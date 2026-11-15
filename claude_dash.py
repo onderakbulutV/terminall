@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Claude Dash — canlı Claude Code session paneli (macOS terminal).
 
-~/.claude altındaki yerel dosyaları SADECE OKUR. Hiçbir API çağrısı yapmaz.
+~/.claude altındaki yerel dosyaları okur; hiçbir API çağrısı yapmaz. ~/.claude'a asla yazmaz.
+Tek yazma işlemi: komut alanından, kullanıcının seçtiği session'ın Terminal.app sekmesine metin göndermek.
 Maliyetler "API'de olsaydı" tahminidir; Max aboneliğinde token başına ödeme yoktur.
 """
 from __future__ import annotations
@@ -297,6 +298,7 @@ class Session:
     pid: int | None
     tty: str
     started: float
+    status_since: float
     main: Transcript | None
     agents: list
 
@@ -383,6 +385,9 @@ class Store:
         self._last_glob = 0.0
         self._recent_paths: list[str] = []
         self._last_disk = 0.0
+        self._last_git = 0.0
+        self._root_cache: dict = {}
+        self.commits: list[dict] = []
         self.disk: dict[str, float] = {}           # dosya -> mtime (canlı session klasörlerinde)
 
     def _get(self, path: str, agent=False) -> Transcript:
@@ -395,6 +400,38 @@ class Store:
     def refresh(self):
         with self.lock:
             self._refresh()
+            repos = self._repo_candidates() if time.time() - self._last_git > 10 else None
+        if repos is not None:  # git komutları kilit dışında çalışır, UI donmaz
+            commits = git_commits(repos)
+            with self.lock:
+                self.commits = commits
+                self._last_git = time.time()
+
+    def _repo_candidates(self) -> dict:
+        """Canlı session'ların klasörü, bir alt seviyedeki repolar ve son 48 saatte dokunulan klasörler."""
+        now = time.time()
+        best: dict[str, tuple[float, str]] = {}
+        for s in self.sessions:
+            if not s.live:
+                continue
+            cand: dict[str, float] = {}
+            if s.cwd and os.path.isdir(s.cwd):
+                cand[s.cwd] = 0.0
+                try:
+                    for e in os.scandir(s.cwd):
+                        if e.is_dir() and not e.name.startswith(".") and os.path.exists(os.path.join(e.path, ".git")):
+                            cand.setdefault(e.path, 0.0)
+                except OSError:
+                    pass
+            for tr in s.transcripts:
+                for d, ts in tr.dirs.items():
+                    if ts > now - 48 * 3600 and ts > cand.get(d, -1):
+                        cand[d] = ts
+            for d, ts in cand.items():
+                r = git_root(d, self._root_cache)
+                if r and (r not in best or ts > best[r][0]):
+                    best[r] = (ts, s.name if ts > 0 else "")
+        return {r: name for r, (_, name) in best.items()}
 
     def _refresh(self):
         now = time.time()
@@ -460,6 +497,7 @@ class Store:
             status=d.get("status", "") if alive else "",
             pid=d.get("pid"), tty=tty if alive else "-",
             started=(d.get("startedAt") or 0) / 1000, main=main, agents=agents,
+            status_since=(d.get("statusUpdatedAt") or 0) / 1000 if alive else 0.0,
         )
 
     def snapshot(self, include_closed: bool):
@@ -559,6 +597,121 @@ def scan_mtimes(root: str, since: float, max_depth: int = 6, max_entries: int = 
     return found
 
 
+def git_root(d: str, cache: dict) -> str | None:
+    start = d
+    chain = []
+    while d and d.startswith(HOME + "/"):
+        if d in cache:
+            r = cache[d]
+            break
+        chain.append(d)
+        if os.path.exists(os.path.join(d, ".git")):
+            r = d
+            break
+        d = os.path.dirname(d)
+    else:
+        r = None
+    for c in chain:
+        cache[c] = r
+    return r
+
+
+def _git(root: str, *args: str) -> str:
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    try:
+        return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True,
+                              timeout=4, env=env).stdout
+    except Exception:
+        return ""
+
+
+def git_commits(repos: dict, days: int = 7, per_repo: int = 15, limit: int = 60) -> list[dict]:
+    """repos: kök klasör -> session adı. Son commit'leri (tüm branch'ler) döndürür. Salt-okunur."""
+    out = []
+    for root, owner in list(repos.items())[:25]:
+        log = _git(root, "log", "--branches", "--remotes", "--tags", "--date-order", f"-n{per_repo}", f"--since={days} days ago",
+                   "--format=%H%x1f%ct%x1f%an%x1f%D%x1f%s%x1f%b%x1e")
+        if not log.strip():
+            continue
+        unpushed = set()
+        if _git(root, "remote").strip():
+            unpushed = set(_git(root, "rev-list", "--branches", "--not", "--remotes", "-n", "300").split())
+        for rec in log.split("\x1e"):
+            f = rec.strip("\n").split("\x1f")
+            if len(f) < 6:
+                continue
+            h, ct, an, refs, subj, body = f[:6]
+            low = body.lower()
+            tags = [r.strip()[5:] for r in refs.split(",") if r.strip().startswith("tag: ")]
+            out.append(dict(hash=h, ts=int(ct or 0), author=an, tags=tags, subject=subj,
+                            claude="co-authored-by: claude" in low or "generated with [claude code]" in low,
+                            unpushed=h in unpushed, repo=os.path.basename(root), root=root, owner=owner))
+    out.sort(key=lambda c: -c["ts"])
+    return out[:limit]
+
+
+SEND_SCRIPT = """
+on run argv
+    set targetTty to item 1 of argv
+    set msg to item 2 of argv
+    tell application "Terminal"
+        repeat with w in windows
+            repeat with t in tabs of w
+                if tty of t is targetTty then
+                    do script msg in t
+                    return "ok"
+                end if
+            end repeat
+        end repeat
+    end tell
+    return "notfound"
+end run
+"""
+
+
+def clean_command(text: str) -> str:
+    """Tek satır; yeni satır ve kontrol karakterleri atılır."""
+    text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    return "".join(ch for ch in text if ch.isprintable()).strip()
+
+
+def claude_in_foreground(tty: str) -> bool:
+    """tty'nin ön plan süreci claude mu? (Değilse metin shell'e düşer — gönderme.)"""
+    try:
+        out = subprocess.run(["ps", "-o", "stat=,comm=", "-t", tty.replace("/dev/", "")],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return False
+    for line in out.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and "+" in parts[0] and "claude" in parts[1].lower():
+            return True
+    return False
+
+
+def send_to_tty(tty: str, text: str) -> tuple[bool, str]:
+    """Terminal.app'te tty'si eşleşen sekmeye metni yazar ve Enter'a basar."""
+    if not tty or tty == "-":
+        return False, "Bu session'ın terminali bilinmiyor"
+    dev = tty if tty.startswith("/dev/") else "/dev/" + tty
+    if not claude_in_foreground(dev):
+        return False, f"{tty}: ön planda claude çalışmıyor — gönderilmedi (shell'e düşmesin diye)"
+    try:
+        r = subprocess.run(["osascript", "-", dev, text], input=SEND_SCRIPT, capture_output=True,
+                           text=True, timeout=15)
+    except Exception as e:
+        return False, f"osascript hatası: {e}"
+    res = (r.stdout or "").strip()
+    if r.returncode != 0:
+        err = (r.stderr or "").strip()
+        if "-1743" in err or "Not authorized" in err:
+            return False, "macOS izin vermedi: Sistem Ayarları › Gizlilik › Otomasyon › Terminal'e izin ver"
+        return False, f"osascript: {one_line(err, 120)}"
+    if res == "notfound":
+        return False, f"{tty} bir Terminal.app sekmesinde bulunamadı (iTerm/diğer terminaller desteklenmiyor)"
+    return True, "gönderildi"
+
+
 def today_start() -> float:
     lt = time.localtime()
     return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
@@ -586,7 +739,13 @@ def print_once(store: Store, as_json: bool, include_closed: bool):
     for s in ss:
         c, o, t = s.totals()
         st, act = s.activity()
-        print(f"[{st:9}] {s.name:22} {s.tty:8} {s.model:18} {fmt_tok(o):>7} ≈${c:8.2f}  {ago(s.last_ts, now):>8}  {act}")
+        up = ago(s.started, now) if s.live and s.started else "-"
+        print(f"[{st:9}] {s.name:22} açık {up:>8}  {s.tty:8} {s.model:18} {fmt_tok(o):>7} ≈${c:8.2f}  {ago(s.last_ts, now):>8}  {act}")
+    print("\nSon commit'ler:")
+    for c in store.commits[:15]:
+        mark = ("✦" if c["claude"] else " ") + ("↑" if c["unpushed"] else " ")
+        tag = f"  [{', '.join(c['tags'])}]" if c["tags"] else ""
+        print(f"  {ago(c['ts'], now):>8}  {mark} {c['repo']:18} {c['hash'][:7]}  {one_line(c['subject'], 60)}{tag}")
     print("\nSon düzenlenen dosyalar:")
     for ts, p, tool, s in store.recent_edits(15):
         print(f"  {ago(ts, now):>8}  {tool:10} {short_path(p, s.cwd):60} [{s.name}]")
@@ -601,8 +760,8 @@ def build_app(store: Store, interval: float):
     from rich.text import Text
     from textual.app import App, ComposeResult
     from textual.binding import Binding
-    from textual.containers import Horizontal, VerticalScroll
-    from textual.widgets import DataTable, Footer, Static
+    from textual.containers import Horizontal, Vertical, VerticalScroll
+    from textual.widgets import DataTable, Footer, Input, Static
 
     STATUS_STYLE = {
         "çalışıyor": ("bold #3fb950", "●"),
@@ -621,7 +780,11 @@ def build_app(store: Store, interval: float):
         #bottom { height: 1fr; }
         #detailbox { width: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
         #detail { padding: 0 1; }
-        #files { width: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
+        #right { width: 1fr; }
+        #files { height: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
+        #commits { height: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
+        #cmd { height: 3; margin: 0 0; background: #0d1117; border: round #30363d; border-title-color: #d2a8ff; }
+        #cmd:focus { border: round #d2a8ff; }
         DataTable { background: #0d1117; }
         DataTable > .datatable--cursor { background: #1f6feb 40%; }
         DataTable > .datatable--header { background: #161b22; color: #8b949e; text-style: bold; }
@@ -630,6 +793,8 @@ def build_app(store: Store, interval: float):
             Binding("q", "quit", "Çık"),
             Binding("a", "toggle_closed", "Kapalıları göster/gizle"),
             Binding("r", "force", "Yenile"),
+            Binding("i", "focus_cmd", "Komut yaz"),
+            Binding("escape", "blur_cmd", "Tabloya dön", show=False),
         ]
 
         def __init__(self):
@@ -640,6 +805,7 @@ def build_app(store: Store, interval: float):
             self.busy = False
             self.row_keys: list[str] = []
             self.busy_keys: list[str] = []
+            self.confirm: tuple[str, str, float] | None = None   # (sid, metin, zaman)
 
         def compose(self) -> ComposeResult:
             yield Static(id="bar")
@@ -647,21 +813,28 @@ def build_app(store: Store, interval: float):
             with Horizontal(id="bottom"):
                 with VerticalScroll(id="detailbox"):
                     yield Static(id="detail")
-                yield DataTable(id="files", cursor_type="none")
+                with Vertical(id="right"):
+                    yield DataTable(id="files", cursor_type="none")
+                    yield DataTable(id="commits", cursor_type="none")
+            yield Input(id="cmd", placeholder="Seçili session'a gönderilecek mesaj — Enter gönderir, Esc geri döner")
             yield Footer()
 
         def on_mount(self):
             st = self.query_one("#sessions", DataTable)
             st.border_title = "Session'lar"
-            widths = {"dot": 1, "name": 18, "tty": 5, "status": 9, "doing": 70, "model": 11}
-            for label, key in [("", "dot"), ("Session", "name"), ("Durum", "status"), ("Son 5sa $", "c5"),
+            widths = {"dot": 1, "name": 18, "tty": 5, "status": 18, "up": 9, "doing": 70, "model": 11}
+            for label, key in [("", "dot"), ("Session", "name"), ("Durum", "status"), ("Açık", "up"), ("Son 5sa $", "c5"),
                                ("Toplam ≈$", "cost"), ("Çıktı tok", "out"), ("Son akt.", "last"),
-                               ("Pencere", "tty"), ("Model", "model"), ("Ne yapıyor", "doing")]:
+                               ("Ne yapıyor", "doing"), ("Pencere", "tty"), ("Model", "model")]:
                 st.add_column(label, key=key, width=widths.get(key))
             ft = self.query_one("#files", DataTable)
             ft.border_title = "Son düzenlenen dosyalar"
             for label, key in [("Ne zaman", "t"), ("İşlem", "op"), ("Dosya", "f"), ("Session", "s"), ("Klasör", "d")]:
                 ft.add_column(label, key=key)
+            ct = self.query_one("#commits", DataTable)
+            ct.border_title = "Son commit'ler  ✦ Claude  ↑ push edilmedi"
+            for label, key in [("Ne zaman", "t"), ("Repo", "r"), ("Mesaj", "m"), ("Commit", "h"), ("Session", "s")]:
+                ct.add_column(label, key=key)
             self.query_one("#detailbox").border_title = "Detay"
             self.query_one("#bar", Static).update(Text(" Yükleniyor… (ilk tarama birkaç saniye sürebilir)", style="#8b949e"))
             self.refresh_data()
@@ -698,6 +871,7 @@ def build_app(store: Store, interval: float):
                 self.render_bar()
                 self.render_sessions()
                 self.render_files()
+                self.render_commits()
                 self.render_detail()
 
         def render_bar(self):
@@ -737,14 +911,15 @@ def build_app(store: Store, interval: float):
             return {
                 "dot": Text(dot, style=style),
                 "name": name,
-                "status": Text(st, style=style),
+                "status": Text.assemble((st, style), (f" {ago(s.status_since, now)}" if s.status_since else "", "#6e7681")),
+                "up": Text(ago(s.started, now) if s.live and s.started else "-", justify="right", style="#c9d1d9"),
                 "c5": Text(f"${c5:,.2f}" if c5 else "-", justify="right", style="bold #e3b341" if c5 else "#6e7681"),
                 "cost": Text(f"${c:,.2f}", justify="right", style="#d29922"),
                 "out": Text(fmt_tok(o), justify="right", style="#79c0ff"),
                 "last": Text(ago(s.last_ts, now), justify="right", style="#8b949e"),
+                "doing": Text(one_line(act, 70), style="#c9d1d9" if s.live else "#6e7681"),
                 "tty": Text(s.tty.replace("ttys", "s") if s.tty != "-" else "-", style="#8b949e"),
                 "model": Text((s.model or "-").replace("claude-", ""), style="#a5d6ff"),
-                "doing": Text(one_line(act, 70), style="#c9d1d9" if s.live else "#6e7681"),
             }
 
         def render_sessions(self):
@@ -769,6 +944,30 @@ def build_app(store: Store, interval: float):
                     self.selected = keys[0]
             self.busy_keys = [s.sid for s in ss if s.live and s.status == "busy"]
             st.border_title = f"Session'lar ({len(ss)})" + ("  · kapalılar dahil" if self.include_closed else "")
+
+        def render_commits(self):
+            ct = self.query_one("#commits", DataTable)
+            ct.clear()
+            now = time.time()
+            for c in store.commits:
+                fresh = now - c["ts"] < 1800
+                h = Text()
+                h.append("↑" if c["unpushed"] else " ", style="bold #f0883e")
+                h.append(c["hash"][:7], style="#d29922")
+                m = Text()
+                if c["claude"]:
+                    m.append("✦ ", style="#d2a8ff")
+                m.append(one_line(c["subject"], 52), style="bold #c9d1d9" if fresh else "#c9d1d9")
+                for tg in c["tags"]:
+                    m.append(f"  {tg}", style="bold #3fb950")
+                ct.add_row(
+                    Text(ago(c["ts"], now), style="bold #3fb950" if fresh else "#8b949e"),
+                    Text(one_line(c["repo"], 16), style="#79c0ff"),
+                    m, h,
+                    Text(one_line(c["owner"] or "-", 16), style="#8b949e"),
+                )
+            if not store.commits:
+                ct.add_row(Text("-", style="#6e7681"), Text("son 7 günde commit yok", style="#6e7681"), "", "", "")
 
         def render_files(self):
             ft = self.query_one("#files", DataTable)
@@ -840,6 +1039,76 @@ def build_app(store: Store, interval: float):
                 self.selected = event.row_key.value
                 with store.lock:
                     self.render_detail()
+                    self.update_cmd_title()
+
+        def on_data_table_row_selected(self, event):
+            if event.data_table.id == "sessions":
+                self.action_focus_cmd()
+
+        def _target(self):
+            with store.lock:
+                return next((x for x in store.all_sessions() if x.sid == self.selected), None)
+
+        def update_cmd_title(self):
+            inp = self.query_one("#cmd", Input)
+            s = next((x for x in store.all_sessions() if x.sid == self.selected), None)
+            if not s:
+                inp.border_title = "Komut  (session seçin)"
+            elif not s.live:
+                inp.border_title = f"Komut  → {s.name}  (kapalı — gönderilemez)"
+            else:
+                inp.border_title = f"Komut  → {s.name}  ({s.tty})   i: yaz · Enter: gönder · Esc: geri"
+
+        def action_focus_cmd(self):
+            self.update_cmd_title()
+            self.query_one("#cmd", Input).focus()
+
+        def action_blur_cmd(self):
+            self.confirm = None
+            self.query_one("#sessions", DataTable).focus()
+
+        def on_input_submitted(self, event):
+            if event.input.id != "cmd":
+                return
+            text = clean_command(event.value)
+            s = self._target()
+            if not text:
+                return
+            if not s or not s.live or s.tty == "-":
+                self.notify("Seçili session açık değil — gönderilmedi", severity="error")
+                return
+            st, act = s.activity()
+            now = time.time()
+            if st == "onay?":
+                if not (self.confirm and self.confirm[0] == s.sid and self.confirm[1] == text
+                        and now - self.confirm[2] < 8):
+                    self.confirm = (s.sid, text, now)
+                    self.notify(f"{s.name} bir onay ekranında olabilir ({act}). Metin + Enter oradaki "
+                                "seçeneği seçebilir. Yine de göndermek için Enter'a tekrar bas.",
+                                severity="warning", timeout=8)
+                    return
+            self.confirm = None
+            sid, tty, name, busy = s.sid, s.tty, s.name, st == "çalışıyor"
+            event.input.value = ""
+            self.notify(f"→ {name} ({tty}) gönderiliyor…", timeout=2)
+
+            def work():
+                ok, msg = send_to_tty(tty, text)
+                if ok:
+                    msg = f"→ {name}: gönderildi" + (" (session meşgul — sıraya alınır)" if busy else "")
+                self.call_from_thread(self.notify, msg, severity="information" if ok else "error",
+                                      timeout=4 if ok else 8)
+                if not ok:
+                    self.call_from_thread(self._restore, sid, text)
+                else:
+                    self.call_from_thread(self.refresh_data)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def _restore(self, sid, text):
+            inp = self.query_one("#cmd", Input)
+            if not inp.value and self.selected == sid:
+                inp.value = text
 
         def action_toggle_closed(self):
             self.include_closed = not self.include_closed
@@ -853,7 +1122,7 @@ def build_app(store: Store, interval: float):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Claude Code session paneli (salt-okunur, API çağrısı yok)")
+    ap = argparse.ArgumentParser(description="Claude Code session paneli (API çağrısı yok; komut alanı Terminal.app ile çalışır)")
     ap.add_argument("--once", action="store_true", help="tek seferlik metin çıktısı ver ve çık")
     ap.add_argument("--json", action="store_true", help="tek seferlik JSON çıktısı")
     ap.add_argument("--all", action="store_true", help="--once/--json: kapalı session'ları da göster")
