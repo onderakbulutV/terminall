@@ -1,0 +1,127 @@
+# Claude Dash
+
+A live terminal dashboard for macOS that shows all your open Claude Code sessions and regular terminals on one screen.
+
+- **No API calls.** It reads the local files under `~/.claude` and never writes to them, so it doesn't affect your plan or usage.
+- **Writes in one place only.** The message field sends the text you type to the selected row's Terminal.app tab.
+- **$ values are estimates.** They show what the usage would cost on the API. They come to about 90–97% of Claude Code's own record. A Max plan has no per-token charge, so treat them as a way to compare sessions.
+
+## Requirements
+
+- macOS with **Terminal.app**. Sending messages, creating windows and reading screens only work there.
+- Python 3.10 or later. The launcher creates a virtualenv and installs [Textual](https://textual.textualize.io/) on first run.
+- `git`, for the commit and diff panels.
+
+## Run
+
+```sh
+./claude-dash
+```
+
+Add an alias to `~/.zshrc` to start it from anywhere:
+
+```sh
+alias cdash='/path/to/claude-dash/claude-dash'
+```
+
+Options: `--once` (print a text snapshot and exit), `--json`, `--all` (include closed sessions), `--hours 24`, `--interval 1.0`.
+
+On first use, macOS asks for permission to let Terminal control Terminal (Automation). That permission is needed to send messages and create windows.
+
+## Keys
+
+Each key does exactly one thing. While the replies or git diff view is open, the main-screen keys are disabled.
+
+| Key | Action |
+|---|---|
+| `↑/↓` | Select a row (Claude or Terminal) |
+| `i`, or `Enter` on a row | Go to the message field (`Esc` goes back to the table) |
+| `/` | Command field |
+| `y` | Replies of the selected Claude session |
+| `d` | Git diff |
+| `t` | Recently edited files: all ↔ selected only |
+| `f` | Live feed: all ↔ selected only |
+| `a` | Show or hide closed sessions |
+| `Ctrl+C` | Quit |
+
+## Screen
+
+| Area | What it shows and where it comes from |
+|---|---|
+| **Sessions** | Claude sessions and regular terminals in one table. The **Type** column says `Claude` or `Terminal`. |
+| Status | Claude: `working` / `idle` / `input?` / `closed`, with how long it has been in that state. The data comes from `~/.claude/sessions/<pid>.json`. Terminal: `running` (with the command's duration) or `idle`. |
+| Uptime | How long the window has been open. |
+| Activity 30m | Activity over the last 30 minutes, in 2.5-minute bars. Claude bars count tool calls. Terminal bars count output changes. |
+| Last 5h $ / Total ≈$ / Out tok | Token `usage` from the transcripts, including subagents and advisor calls. Shown for Claude rows only. |
+| Doing | Claude: the latest tool call that hasn't returned yet (subagents are marked `⤷`). Terminal: the running command and its last output line. |
+| Window (`s000`, `s001`…) | The tty. Run `tty` in a terminal to see which window it is. |
+| **Details** | The selected row. Claude: title, current action, usage, last request and a preview of the last reply. Terminal: the last lines of its screen. |
+| **Live feed** | Events from every session, newest first. `✎` edit / `✚` write ━▶ file, `◉` read ◀━ file, `⌘` command, `⤷` subagent task, `✉` message from you or from the dashboard, `⎇` commit, `▶`/`✓` started/finished. Terminal commands also appear when they start and finish. New lines flash. A running step shows a spinner and its elapsed time, and a finished step shows `✓ duration` or `✗ error`. |
+| **Recently edited files** | Edit/Write tool calls, plus files changed on disk under live session folders (marked `disk`). Press `t` to switch between **all** sessions, where each row uses its session's colour and the selected session's rows are marked `▌`, and **selected only**. |
+| **Recent commits** | Commits from the last 7 days in the repos the open sessions work in. `✦` marks commits with Claude as co-author. `↑` marks commits that haven't been pushed. |
+| **Replies** (`y`) | The last 12 messages of the selected session (your request and Claude's reply), rendered as Markdown. The view updates live while it's open. |
+
+## Message field
+
+What it does depends on the type of the selected row. The target is shown above the field (`Message → name (ttys000)`).
+
+**Claude row:**
+
+1. **Enter** types the text into that session's input box. Nothing is submitted yet.
+2. **Enter again on an empty field** sends a single Enter to the session, which submits the message. If you type more in between, it's appended. `Esc` cancels, and the text stays in the session's input box.
+
+Before the second Enter, the dashboard reads the terminal screen. It sends Enter **only if your text is waiting on Claude's input line**. If a menu or permission prompt is open, if the message already ran (slash commands usually run on the first Enter), or if more than 2 minutes have passed, it sends nothing and shows the reason.
+
+**Terminal row:**
+
+1. **Enter** stages the command. Nothing is sent yet.
+2. **Enter again on an empty field** runs the command in that terminal.
+
+The dashboard refuses to send to a terminal where Claude or the dashboard itself is running. If a program is running in the terminal (for example `npm run dev`), it warns you that the text will go to that program.
+
+Only single lines are sent.
+
+## Git diff (`d`)
+
+The view lists **uncommitted changes** in the selected row's repos, plus the **files that session edited** in the last 24 hours. Files are grouped as repo › folder › file, with repos that have uncommitted changes at the top.
+
+- `↑/↓` moves through files, and the diff is previewed on the right with colours and old/new line numbers. `←/→` collapses and expands folders.
+- `y` or `Enter` opens the selected file's changes full screen. `Esc` or `y` returns to the list.
+- `t` switches the scope between the selected session and all open sessions' repos. Every time the view opens it starts with the selected session. `Esc` or `d` closes it.
+- Badges:
+
+  | Badge | Meaning |
+  |---|---|
+  | `M` | Modified |
+  | `+` | New file, not tracked yet |
+  | `A` | Added |
+  | `D` | Deleted |
+  | `R` | Renamed |
+  | `✓` | Committed. Shows the last commit's change to the file. |
+  | `⊘` | Ignored by git. Shows the file's contents. |
+  | `·` | Outside any git repo. Shows the file's contents. |
+
+## Command field (`/`)
+
+| Command | What it does |
+|---|---|
+| `/create terminal-session [folder] [--name title]` | Opens a new Terminal.app window and selects it in the table |
+| `/create claude-session [folder] [--name title]` | Starts `claude` in a new window |
+| `/focus` | Brings the selected row's Terminal window to the front |
+| `/help` | Lists the commands |
+
+If you don't give a folder, the selected row's folder is used. Commands autocomplete as you type; press → to accept.
+
+## How it works
+
+- **Claude sessions** come from `~/.claude/sessions/*.json`, checked against running processes. Transcripts in `~/.claude/projects/**.jsonl` are tailed incrementally.
+- **Terminals** come from `ps` (every tty without Claude), `lsof` (working directory) and Terminal.app's AppleScript interface (title and screen contents).
+- **GitHub isn't contacted.** Commit and diff data come from local `git` commands. "Not pushed" is measured against your local remote-tracking branches as of your last fetch or push.
+
+## Limitations
+
+- When the dashboard starts, a terminal may already be running a command whose prompt line has scrolled off screen. In that case the row shows the current child process (for example `sleep 2`) instead of the typed command. Commands started later are shown correctly. With a heavily customised prompt, the typed command can't be read, so the process name is shown.
+- "Last 5h" is a rolling window. It doesn't match your plan's actual usage reset.
+- `input?` means Claude Code is in its `waiting` state (a question or permission menu is open), or that it's idle while its last tool call hasn't returned.
+- `disk` rows are assigned to the session whose tool calls touched that folder most specifically. If several sessions work in the same folder, a row can be assigned to the wrong one. Hidden folders, `node_modules`, build folders and files such as `.log` and `.db` aren't scanned.
+- Claude Code's internal file format can change between versions. Lines it can't read are skipped.
