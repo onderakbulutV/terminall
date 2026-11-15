@@ -67,7 +67,7 @@ What it does depends on the type of the selected row. The target is shown above 
 
 **Claude row:**
 
-1. **Enter** types the text into that session's input box. Nothing is submitted yet.
+1. **Enter** types the text into that session's input box. Claude keeps longer text there without submitting it, but it may submit a short message right away. If that happens, the second Enter is skipped and you're told the message already ran.
 2. **Enter again on an empty field** sends a single Enter to the session, which submits the message. If you type more in between, it's appended. `Esc` cancels, and the text stays in the session's input box.
 
 Before the second Enter, terminALL reads the terminal screen. It sends Enter **only if your text is waiting on Claude's input line**. If a menu or permission prompt is open, if the message already ran (slash commands usually run on the first Enter), or if more than 2 minutes have passed, it sends nothing and shows the reason.
@@ -117,6 +117,44 @@ If you don't give a folder, the selected row's folder is used. Commands autocomp
 - **Claude sessions** come from `~/.claude/sessions/*.json`, checked against running processes. Transcripts in `~/.claude/projects/**.jsonl` are tailed incrementally.
 - **Terminals** come from `ps` (every tty without Claude), `lsof` (working directory) and Terminal.app's AppleScript interface (title and screen contents).
 - **GitHub isn't contacted.** Commit and diff data come from local `git` commands. "Not pushed" is measured against your local remote-tracking branches as of your last fetch or push.
+
+## Project structure
+
+```
+terminall                     launcher: creates .venv on first run, then runs `python -m terminall`
+src/terminall/
+  cli.py                      arguments; starts the dashboard or prints a snapshot (snapshot.py)
+  config.py                   paths, history windows and refresh intervals
+  formatting.py               durations, token counts, short paths
+  store.py                    collects and refreshes everything the dashboard shows
+  claude/                     transcript parsing, session status, API-equivalent pricing
+  terminals.py                plain terminals: running command, screen, typed command line
+  git.py, changes.py          read-only git queries; which files changed for the diff view
+  filesystem.py               files changed on disk under a folder
+  messaging.py                two-step sending to a Claude session or a terminal (no UI code)
+  commands.py                 /create, /focus, /help (no UI code)
+  system/terminal_app.py      TerminalGateway: the only code that acts on Terminal.app
+  system/processes.py         ps / lsof queries
+  tui/app.py                  layout, key bindings and the refresh loop
+  tui/panels/                 one widget per panel: header, sessions, details, feed, files, commits
+  tui/command_bar.py          message and command fields
+  tui/screens/                replies view and git diff views
+tests/                        pytest suite with synthetic transcripts and a fake gateway
+```
+
+Design notes:
+
+- **One gateway for side effects.** Everything that types into a terminal, opens a window or reads a screen goes through `TerminalGateway`. The app and the senders receive it in their constructor, so tests pass a fake and never touch a real terminal.
+- **Logic without UI.** `messaging.py` and `commands.py` return a `Step`: a notice to show now and blocking work for a background thread. The UI only shows notices and runs the work.
+- **One lock, one render pass.** `Store.refresh()` runs on a background thread. The UI renders every panel in `TerminallApp.render_all()` with the store lock held.
+- **Own window by tty.** terminALL recognises its own window by its tty, not by its file name, so renaming files can't break the guard.
+
+## Development
+
+```sh
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+```
 
 ## Limitations
 
