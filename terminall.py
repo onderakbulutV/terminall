@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Dash — live Claude Code session dashboard (macOS terminal).
+"""terminALL — Claude Code sessions and terminals in one live dashboard (macOS terminal).
 
 Reads local files under ~/.claude; makes no API calls and never writes to ~/.claude.
 The only write: sending text from the message field to the selected session's Terminal.app tab.
@@ -1027,8 +1027,8 @@ def scan_terminals() -> list[dict]:
     terms = []
     for tty, procs in by_tty.items():
         names = {p["name"] for p in procs}
-        if "claude" in names or any("claude_dash.py" in p["args"] for p in procs):
-            continue   # Claude sessions and this dashboard are listed elsewhere
+        if "claude" in names or any("terminall.py" in p["args"] for p in procs):
+            continue   # Claude sessions are listed separately; terminALL's own window is skipped
         shells = [p for p in procs if p["name"] in SHELLS]
         shell = min(shells, key=lambda p: p["pid"]) if shells else None
         tpgid = procs[0]["tpgid"]
@@ -1155,8 +1155,8 @@ def send_to_terminal(tty: str, text: str) -> tuple[bool, str]:
     procs = tty_procs(dev)
     if not procs:
         return False, f"{tty} is no longer open"
-    if any("claude_dash.py" in a for a in procs):
-        return False, "this is the dashboard's own window — not sent"
+    if any("terminall.py" in a for a in procs):
+        return False, "this is terminALL's own window — not sent"
     if any(os.path.basename(a.split()[0]).lstrip("-") == "claude" for a in procs):
         return False, "Claude is now running in this terminal — select its Claude row in the table"
     ok, res = _osa(SEND_SCRIPT, dev, text)
@@ -1777,7 +1777,7 @@ def build_app(store: Store, interval: float):
             self.action_reload()
 
     class Dash(App):
-        TITLE = "Claude Dash"
+        TITLE = "terminALL"
         CSS = """
         Screen { background: #0d1117; }
         #bar { height: 3; padding: 0 1; background: #161b22; color: #c9d1d9; border-bottom: solid #30363d; }
@@ -1979,7 +1979,7 @@ def build_app(store: Store, interval: float):
                 x = obj
                 icon, col = EXTRA.get(x["kind"], ("•", "#8b949e"))
                 if x["kind"] in ("dash", "enter", "tcmd"):
-                    who("dash", "#f778ba")
+                    who("terminALL", "#f778ba")
                     left.append(f"{icon} {'typed' if x['kind'] == 'dash' else 'run'} ", style=f"bold {col}")
                     left.append("━▶ ", style=col)
                     left.append(x["name"] + " ", style=f"bold {x.get('color') or '#c9d1d9'}")
@@ -2048,7 +2048,7 @@ def build_app(store: Store, interval: float):
             c5, o5 = store.window_totals(now - 5 * 3600)
             cd, od = store.window_totals(today_start())
             t = Text()
-            t.append(" ◆ CLAUDE DASH  ", style="bold #d2a8ff")
+            t.append(" ◆ terminALL  ", style="bold #d2a8ff")
             t.append(f"{len(live)} open", style="bold #c9d1d9")
             t.append(" · ", style="#484f58")
             t.append(f"{working} working", style="bold #3fb950" if working else "#8b949e")
@@ -2529,7 +2529,7 @@ def build_app(store: Store, interval: float):
                 tok[0] = "/" + tok[0]
             c = tok[0].lower()
             if c in ("/help", "/?"):
-                self.notify(HELP_TEXT, title="Claude Dash", timeout=15)
+                self.notify(HELP_TEXT, title="terminALL", timeout=15)
             elif c == "/create":
                 what = tok[1].lower() if len(tok) > 1 else ""
                 if what in ("terminal-session", "terminal", "term"):
@@ -2663,7 +2663,7 @@ def build_app(store: Store, interval: float):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Claude Code session dashboard (no API calls; the message field works with Terminal.app)")
+    ap = argparse.ArgumentParser(description="terminALL: Claude Code sessions and terminals in one dashboard (no API calls; sending works with Terminal.app)")
     ap.add_argument("--once", action="store_true", help="print a one-off text snapshot and exit")
     ap.add_argument("--json", action="store_true", help="one-off JSON snapshot")
     ap.add_argument("--all", action="store_true", help="--once/--json: include closed sessions")

@@ -1,6 +1,6 @@
-# Claude Dash
+# terminALL
 
-A live terminal dashboard for macOS that shows all your open Claude Code sessions and regular terminals on one screen.
+All your terminals on one screen: a live terminal dashboard for macOS that shows your open Claude Code sessions and regular terminals together.
 
 - **No API calls.** It reads the local files under `~/.claude` and never writes to them, so it doesn't affect your plan or usage.
 - **Writes in one place only.** The message field sends the text you type to the selected row's Terminal.app tab.
@@ -15,13 +15,13 @@ A live terminal dashboard for macOS that shows all your open Claude Code session
 ## Run
 
 ```sh
-./claude-dash
+./terminall
 ```
 
 Add an alias to `~/.zshrc` to start it from anywhere:
 
 ```sh
-alias cdash='/path/to/claude-dash/claude-dash'
+alias terminall='/path/to/terminall/terminall'
 ```
 
 Options: `--once` (print a text snapshot and exit), `--json`, `--all` (include closed sessions), `--hours 24`, `--interval 1.0`.
@@ -56,7 +56,7 @@ Each key does exactly one thing. While the replies or git diff view is open, the
 | Doing | Claude: the latest tool call that hasn't returned yet (subagents are marked `⤷`). Terminal: the running command and its last output line. |
 | Window (`s000`, `s001`…) | The tty. Run `tty` in a terminal to see which window it is. |
 | **Details** | The selected row. Claude: title, current action, usage, last request and a preview of the last reply. Terminal: the last lines of its screen. |
-| **Live feed** | Events from every session, newest first. `✎` edit / `✚` write ━▶ file, `◉` read ◀━ file, `⌘` command, `⤷` subagent task, `✉` message from you or from the dashboard, `⎇` commit, `▶`/`✓` started/finished. Terminal commands also appear when they start and finish. New lines flash. A running step shows a spinner and its elapsed time, and a finished step shows `✓ duration` or `✗ error`. |
+| **Live feed** | Events from every session, newest first. `✎` edit / `✚` write ━▶ file, `◉` read ◀━ file, `⌘` command, `⤷` subagent task, `✉` message from you or from terminALL, `⎇` commit, `▶`/`✓` started/finished. Terminal commands also appear when they start and finish. New lines flash. A running step shows a spinner and its elapsed time, and a finished step shows `✓ duration` or `✗ error`. |
 | **Recently edited files** | Edit/Write tool calls, plus files changed on disk under live session folders (marked `disk`). Press `t` to switch between **all** sessions, where each row uses its session's colour and the selected session's rows are marked `▌`, and **selected only**. |
 | **Recent commits** | Commits from the last 7 days in the repos the open sessions work in. `✦` marks commits with Claude as co-author. `↑` marks commits that haven't been pushed. |
 | **Replies** (`y`) | The last 12 messages of the selected session (your request and Claude's reply), rendered as Markdown. The view updates live while it's open. |
@@ -70,14 +70,14 @@ What it does depends on the type of the selected row. The target is shown above 
 1. **Enter** types the text into that session's input box. Nothing is submitted yet.
 2. **Enter again on an empty field** sends a single Enter to the session, which submits the message. If you type more in between, it's appended. `Esc` cancels, and the text stays in the session's input box.
 
-Before the second Enter, the dashboard reads the terminal screen. It sends Enter **only if your text is waiting on Claude's input line**. If a menu or permission prompt is open, if the message already ran (slash commands usually run on the first Enter), or if more than 2 minutes have passed, it sends nothing and shows the reason.
+Before the second Enter, terminALL reads the terminal screen. It sends Enter **only if your text is waiting on Claude's input line**. If a menu or permission prompt is open, if the message already ran (slash commands usually run on the first Enter), or if more than 2 minutes have passed, it sends nothing and shows the reason.
 
 **Terminal row:**
 
 1. **Enter** stages the command. Nothing is sent yet.
 2. **Enter again on an empty field** runs the command in that terminal.
 
-The dashboard refuses to send to a terminal where Claude or the dashboard itself is running. If a program is running in the terminal (for example `npm run dev`), it warns you that the text will go to that program.
+terminALL refuses to send to a terminal where Claude or terminALL itself is running. If a program is running in the terminal (for example `npm run dev`), it warns you that the text will go to that program.
 
 Only single lines are sent.
 
@@ -120,7 +120,7 @@ If you don't give a folder, the selected row's folder is used. Commands autocomp
 
 ## Limitations
 
-- When the dashboard starts, a terminal may already be running a command whose prompt line has scrolled off screen. In that case the row shows the current child process (for example `sleep 2`) instead of the typed command. Commands started later are shown correctly. With a heavily customised prompt, the typed command can't be read, so the process name is shown.
+- When terminALL starts, a terminal may already be running a command whose prompt line has scrolled off screen. In that case the row shows the current child process (for example `sleep 2`) instead of the typed command. Commands started later are shown correctly. With a heavily customised prompt, the typed command can't be read, so the process name is shown.
 - "Last 5h" is a rolling window. It doesn't match your plan's actual usage reset.
 - `input?` means Claude Code is in its `waiting` state (a question or permission menu is open), or that it's idle while its last tool call hasn't returned.
 - `disk` rows are assigned to the session whose tool calls touched that folder most specifically. If several sessions work in the same folder, a row can be assigned to the wrong one. Hidden folders, `node_modules`, build folders and files such as `.log` and `.db` aren't scanned.
