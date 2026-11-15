@@ -11,6 +11,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -213,6 +214,7 @@ class Transcript:
     pending: dict = field(default_factory=dict)     # tool_use_id -> Event
     dirs: dict = field(default_factory=dict)        # dokunulan klasör -> ts
     last_kind: str = ""                             # "tool" / "text" / "user"
+    turns: list = field(default_factory=list)       # [ts, "user"/"assistant", metin]
 
     def update(self, is_agent: bool = False):
         try:
@@ -232,8 +234,10 @@ class Transcript:
         self.offset += end + 1
         for raw in chunk[: end + 1].splitlines():
             self._line(raw, is_agent)
-        if len(self.events) > 200:
-            self.events = self.events[-200:]
+        if len(self.events) > 1500:
+            self.events = self.events[-1000:]
+        if len(self.turns) > 60:
+            self.turns = self.turns[-40:]
         if len(self.edits) > 200:
             self.edits = self.edits[-200:]
 
@@ -291,6 +295,12 @@ class Transcript:
                             self.edits.append((ts, p, name))
                 elif bt == "text" and (blk.get("text") or "").strip():
                     self.last_kind = "text"
+                    txt = blk["text"].strip()
+                    if self.turns and self.turns[-1][1] == "assistant":
+                        self.turns[-1][2] += "\n\n" + txt
+                        self.turns[-1][0] = ts
+                    else:
+                        self.turns.append([ts, "assistant", txt])
         elif t == "user":
             prompt = None
             if isinstance(content, list):
@@ -314,6 +324,7 @@ class Transcript:
                 ptxt = prompt.strip()
                 if ptxt and not ptxt.startswith("<") and not ptxt.startswith("[Request interrupted"):
                     self.events.append(Event(ts, "prompt", one_line(ptxt, 160), is_agent, kind="prompt"))
+                    self.turns.append([ts, "user", ptxt])
 
 
 # ---------------------------------------------------------------- session modeli
@@ -389,6 +400,11 @@ class Session:
             if self.main and self.main.last_kind == "text":
                 return "çalışıyor", "yanıt yazıyor…"
             return "çalışıyor", "düşünüyor…"
+        if self.status == "waiting":
+            if pend:
+                e = pend[-1]
+                return "onay?", f"yanıtını bekliyor · {e.tool}: {e.text}"
+            return "onay?", "yanıtını bekliyor"
         if pend and time.time() - pend[-1].ts < 3600:
             e = pend[-1]
             return "onay?", f"{e.tool}: {e.text}"
@@ -810,6 +826,51 @@ def send_to_tty(tty: str, text: str) -> tuple[bool, str]:
     return True, "gönderildi"
 
 
+SCREEN_SCRIPT = """
+on run argv
+    set targetTty to item 1 of argv
+    tell application "Terminal"
+        repeat with w in windows
+            try
+                repeat with t in tabs of w
+                    if tty of t is targetTty then return history of t
+                end repeat
+            end try
+        end repeat
+    end tell
+    return ""
+end run
+"""
+
+
+def text_waiting_in_input(tty: str, text: str) -> tuple[bool, str]:
+    """Terminal ekranının son '❯' satırında (Claude giriş satırı) bu metin bekliyor mu?
+    Menü/onay açıksa son '❯' satırı bir seçenek olur ("❯ 1. ..."), metin çalıştıysa satır boştur."""
+    dev = tty if tty.startswith("/dev/") else "/dev/" + tty
+    try:
+        r = subprocess.run(["osascript", "-", dev], input=SCREEN_SCRIPT, capture_output=True, text=True, timeout=10)
+    except Exception as e:
+        return False, f"ekran okunamadı: {e}"
+    lines = [ln for ln in (r.stdout or "").splitlines()[-80:] if ln.strip()]
+    idx = max((i for i, ln in enumerate(lines) if ln.lstrip().startswith("❯")), default=-1)
+    if idx < 0:
+        return False, "giriş satırı bulunamadı"
+    tail = []
+    for ln in lines[idx: idx + 8]:
+        if ln.strip().startswith(("⏵", "───")) or set(ln.strip()) <= set("─ "):
+            break
+        tail.append(ln)
+    screen = "".join("".join(tail).split()).lstrip("❯")
+    want = "".join(text.split())[:40]
+    if want and want in screen:
+        return True, ""
+    if re.match(r"^\s*❯\s*\d+\.", lines[idx]):
+        return False, "ekranda bir menü/onay açık"
+    if not screen:
+        return False, "giriş satırı boş — mesaj zaten çalışmış olabilir"
+    return False, "giriş satırında başka bir metin var"
+
+
 def today_start() -> float:
     lt = time.localtime()
     return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
@@ -870,7 +931,24 @@ def build_app(store: Store, interval: float):
     from textual.app import App, ComposeResult
     from textual.binding import Binding
     from textual.containers import Horizontal, Vertical, VerticalScroll
+    from textual.widget import Widget
     from textual.widgets import DataTable, Footer, Input, Static
+
+    class TextView(Widget):
+        """Yerleşimi (layout) tetiklemeden yeniden çizilen basit metin alanı."""
+        DEFAULT_CSS = "TextView { height: 1fr; }"
+
+        def __init__(self, **kw):
+            super().__init__(**kw)
+            self._t = Text("")
+
+        def set(self, t):
+            if t != self._t:
+                self._t = t
+                self.refresh()
+
+        def render(self):
+            return self._t
 
     STATUS_STYLE = {
         "çalışıyor": ("bold #3fb950", "●"),
@@ -896,6 +974,58 @@ def build_app(store: Store, interval: float):
         "close": ("■", "#6e7681"), "dash": ("✉", "#f778ba"), "enter": ("↵", "#f778ba"),
     }
 
+    from textual.screen import ModalScreen
+    from textual.widgets import Markdown
+
+    class ReplyScreen(ModalScreen):
+        BINDINGS = [Binding("escape", "dismiss", "Kapat"), Binding("y", "dismiss", "Kapat"),
+                    Binding("ctrl+c", "app.quit", "Çık", priority=True)]
+        CSS = """
+        ReplyScreen { align: center middle; background: #010409 70%; }
+        #rbox { width: 92%; height: 92%; border: round #d2a8ff; background: #0d1117; border-title-color: #d2a8ff; }
+        #rmd { padding: 0 2; background: #0d1117; }
+        """
+
+        def __init__(self, sid: str):
+            super().__init__()
+            self.sid = sid
+            self.sig = None
+
+        def compose(self) -> ComposeResult:
+            with VerticalScroll(id="rbox"):
+                yield Markdown("", id="rmd")
+            yield Footer()
+
+        def on_mount(self):
+            self.reload(scroll_end=True)
+
+        def reload(self, scroll_end=False):
+            with store.lock:
+                s = next((x for x in store.all_sessions() if x.sid == self.sid), None)
+                turns = [list(t) for t in (s.main.turns if s and s.main else [])][-12:]
+                name = s.name if s else "?"
+                st = s.activity()[0] if s else ""
+            sig = (len(turns), turns[-1][0] if turns else 0, len(turns[-1][2]) if turns else 0, st)
+            if sig == self.sig:
+                return
+            self.sig = sig
+            parts = []
+            for ts, role, text in turns:
+                hhmm = time.strftime("%H:%M", time.localtime(ts))
+                if role == "user":
+                    parts.append(f"---\n\n### 🧑 Sen · {hhmm}\n\n> " + text.replace("\n", "\n> "))
+                else:
+                    parts.append(f"### ◆ Claude · {hhmm}\n\n{text}")
+            if st == "çalışıyor":
+                parts.append("*… Claude çalışıyor, yanıt geldikçe burada görünecek*")
+            box = self.query_one("#rbox")
+            at_end = scroll_end or box.scroll_y >= box.max_scroll_y - 2
+            self.query_one("#rmd", Markdown).update("\n\n".join(parts) or "*Bu session'da henüz yanıt yok*")
+            box.border_title = f"Yanıtlar · {name}  (son {len(turns)} mesaj · canlı)   Esc/y: kapat"
+            if at_end:  # Markdown yerleşimi asenkron: biraz sonra en alta kaydır
+                self.set_timer(0.25, lambda: box.scroll_end(animate=False))
+                self.set_timer(0.8, lambda: box.scroll_end(animate=False))
+
     class Dash(App):
         TITLE = "Claude Dash"
         CSS = """
@@ -919,6 +1049,7 @@ def build_app(store: Store, interval: float):
         BINDINGS = [
             Binding("ctrl+c", "quit", "Çık", priority=True),
             Binding("f", "toggle_flow", "Akış: tümü/seçili"),
+            Binding("y", "show_reply", "Yanıtlar"),
             Binding("a", "toggle_closed", "Kapalıları göster/gizle"),
             Binding("r", "force", "Yenile"),
             Binding("i", "focus_cmd", "Komut yaz"),
@@ -937,15 +1068,17 @@ def build_app(store: Store, interval: float):
             self.armed: dict | None = None      # 1. Enter sonrası: metin session'da hazır, 2. Enter çalıştırır
             self.flow_only = False
             self.flow_cache: list = []
+            self.flow_anim = False
+            self._cell_cache: dict = {}
 
         def compose(self) -> ComposeResult:
-            yield Static(id="bar")
+            yield TextView(id="bar")
             yield DataTable(id="sessions", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="bottom"):
                 with Vertical(id="left"):
                     with VerticalScroll(id="detailbox"):
                         yield Static(id="detail")
-                    yield Static(id="flow")
+                    yield TextView(id="flow")
                 with Vertical(id="right"):
                     yield DataTable(id="files", cursor_type="none")
                     yield DataTable(id="commits", cursor_type="none")
@@ -971,10 +1104,10 @@ def build_app(store: Store, interval: float):
                 ct.add_column(label, key=key)
             self.query_one("#detailbox").border_title = "Detay"
             self.query_one("#flow").border_title = "Canlı akış"
-            self.query_one("#bar", Static).update(Text(" Yükleniyor… (ilk tarama birkaç saniye sürebilir)", style="#8b949e"))
+            self.query_one("#bar", TextView).set(Text(" Yükleniyor… (ilk tarama birkaç saniye sürebilir)", style="#8b949e"))
             self.refresh_data()
             self.set_interval(interval, self.refresh_data)
-            self.set_interval(0.12, self.animate)
+            self.set_interval(0.16, self.animate)
 
         def refresh_data(self):
             if self.busy:
@@ -988,14 +1121,21 @@ def build_app(store: Store, interval: float):
             finally:
                 self.busy = False
             self.call_from_thread(self.render_all)
+            self.call_from_thread(self._refresh_modal)
+
+        def _refresh_modal(self):
+            if isinstance(self.screen, ReplyScreen):
+                self.screen.reload()
 
         def animate(self):
             self.tick += 1
-            self.render_flow()
-            if not self.busy_keys:
+            # akış sadece dönen simge / parlayan satır varken ve saniyede ~3 kez yeniden çizilir
+            if self.flow_anim and self.tick % 2 == 0:
+                self.render_flow()
+            if not self.busy_keys or self.tick % 2:
                 return
             st = self.query_one("#sessions", DataTable)
-            dot = Text(SPIN[self.tick % len(SPIN)], style=STATUS_STYLE["çalışıyor"][0])
+            dot = Text(SPIN[(self.tick // 2) % len(SPIN)], style=STATUS_STYLE["çalışıyor"][0])
             for k in self.busy_keys:
                 try:
                     st.update_cell(k, "dot", dot)
@@ -1095,20 +1235,27 @@ def build_app(store: Store, interval: float):
             return left
 
         def render_flow(self):
-            box = self.query_one("#flow", Static)
+            box = self.query_one("#flow", TextView)
             w, h = box.content_size.width, box.content_size.height
             if w <= 0 or h <= 0:
                 return
             now = time.time()
-            lines = [self._flow_line(it, now, w) for it in self.flow_cache[:h]]
+            shown = self.flow_cache[:h]
+            self.flow_anim = any(now - it[1] < 6 or (it[0] == "ev" and it[3].kind == "tool" and not it[3].done
+                                                     and it[2].live and now - it[1] < 3600) for it in shown)
+            lines = [self._flow_line(it, now, w) for it in shown]
             if not lines:
                 lines = [Text("  Henüz akış yok — session'lar çalıştıkça burada görünecek", style="#484f58")]
             out = Text("\n").join(lines)
-            box.update(out)
+            box.set(out)
             recent = sum(1 for it in self.flow_cache if now - it[1] < 60)
             scope = "sadece seçili" if self.flow_only else "tümü"
             box.border_title = f"Canlı akış · {scope}  ⚡ son 1dk: {recent}"
             box.border_subtitle = "✎ düzenle  ◉ oku  ⌘ komut  ⤷ ajan  ✉ mesaj  ⎇ commit"
+
+        def action_show_reply(self):
+            if self.selected:
+                self.push_screen(ReplyScreen(self.selected))
 
         def action_toggle_flow(self):
             self.flow_only = not self.flow_only
@@ -1138,7 +1285,7 @@ def build_app(store: Store, interval: float):
             t.append(time.strftime("%H:%M:%S"), style="#8b949e")
             t.append("\n $ değerleri API eşdeğeri tahmindir — Max aboneliğinde ek ücret yok",
                      style="italic #484f58")
-            self.query_one("#bar", Static).update(t)
+            self.query_one("#bar", TextView).set(t)
 
         def _row(self, s: Session, now: float, c5since: float):
             st, act = s.activity()
@@ -1182,11 +1329,17 @@ def build_app(store: Store, interval: float):
             keys = [s.sid for s in ss]
             since = now - 5 * 3600
             if keys == self.row_keys:
+                cache = self._cell_cache
                 for s in ss:
                     for col, val in self._row(s, now, since).items():
-                        st.update_cell(s.sid, col, val)
+                        if col == "dot" and s.sid in self.busy_keys:
+                            continue   # dönen simgeyi animate() yönetir
+                        if cache.get((s.sid, col)) != val:
+                            cache[(s.sid, col)] = val
+                            st.update_cell(s.sid, col, val)
             else:
                 st.clear()
+                self._cell_cache = {}
                 for s in ss:
                     r = self._row(s, now, since)
                     st.add_row(*r.values(), key=s.sid)
@@ -1200,8 +1353,12 @@ def build_app(store: Store, interval: float):
 
         def render_commits(self):
             ct = self.query_one("#commits", DataTable)
-            ct.clear()
             now = time.time()
+            sig = (tuple(c["hash"] for c in store.commits), tuple(c["unpushed"] for c in store.commits), int(now / 30))
+            if sig == getattr(self, "_commits_sig", None):
+                return
+            self._commits_sig = sig
+            ct.clear()
             for c in store.commits:
                 fresh = now - c["ts"] < 1800
                 h = Text()
@@ -1224,9 +1381,15 @@ def build_app(store: Store, interval: float):
 
         def render_files(self):
             ft = self.query_one("#files", DataTable)
-            ft.clear()
             now = time.time()
-            for ts, p, tool, s in store.recent_edits(60, include_closed=True):
+            rows = store.recent_edits(60, include_closed=True)
+            newest = rows[0][0] if rows else 0
+            sig = (tuple((r[0], r[1], r[2], r[3].sid) for r in rows), int(now / (5 if now - newest < 300 else 30)))
+            if sig == getattr(self, "_files_sig", None):
+                return
+            self._files_sig = sig
+            ft.clear()
+            for ts, p, tool, s in rows:
                 fresh = now - ts < 120
                 folder = os.path.dirname(p)
                 rel = short_path(folder, s.cwd) if folder != s.cwd.rstrip("/") else "."
@@ -1252,6 +1415,8 @@ def build_app(store: Store, interval: float):
             st, act = s.activity()
             t = Text()
             t.append(f"{s.title or s.name}\n", style=f"bold {s.color}")
+            t.append("Şu an: ", style="bold #8b949e")
+            t.append(act + "\n", style=STATUS_STYLE.get(st, ("#c9d1d9",))[0] or "#c9d1d9")
             t.append(f"{s.name}", style="bold")
             t.append(f"  ·  {short_path(s.cwd)}\n", style="#8b949e")
             t.append("Durum: ", style="#8b949e"); t.append(f"{st}", style=STATUS_STYLE.get(st, ("",))[0])
@@ -1275,8 +1440,14 @@ def build_app(store: Store, interval: float):
             if s.main and s.main.last_prompt:
                 t.append("\nSon istek\n", style="bold #8b949e")
                 t.append(one_line(s.main.last_prompt, 400) + "\n", style="#c9d1d9")
-            t.append("\nŞu an: ", style="bold #8b949e"); t.append(act + "\n", style="#c9d1d9")
-            box.update(t)
+            reply = next((x for x in reversed(s.main.turns) if x[1] == "assistant"), None) if s.main else None
+            if reply:
+                t.append(f"\nSon yanıt · {ago(reply[0], now)} önce", style="bold #8b949e")
+                t.append("   (y: tümünü gör)\n", style="#484f58")
+                t.append(one_line(reply[2], 600) + "\n", style="#c9d1d9")
+            if t != getattr(self, "_detail_last", None):
+                self._detail_last = t
+                box.update(t)
 
         def on_data_table_row_highlighted(self, event):
             if event.data_table.id == "sessions" and event.row_key is not None:
@@ -1321,8 +1492,14 @@ def build_app(store: Store, interval: float):
             self.query_one("#sessions", DataTable).focus()
 
         def _run_armed(self, s):
-            """2. aşama: session'a tek Enter gönder."""
+            """2. aşama: ekranda metnin giriş satırında beklediğini doğrula, sonra tek Enter gönder."""
             a = self.armed
+            if time.time() - a["ts"] > 120:
+                self.armed = None
+                self.update_cmd_title()
+                self.notify("Hazır metin 2 dakikadan eski — güvenlik için Enter gönderilmedi. "
+                            "Terminalden ya da metni yeniden yazarak gönder.", severity="warning", timeout=7)
+                return
             if not s or s.sid != a["sid"]:
                 self.notify("Seçili session değişti — çalıştırmak için önce o session'ı seç", severity="warning")
                 return
@@ -1339,11 +1516,16 @@ def build_app(store: Store, interval: float):
                 self.armed = None
                 self.update_cmd_title()
                 return
-            tty, name, sid, color = s.tty, s.name, s.sid, s.color
+            tty, name, sid, color, text = s.tty, s.name, s.sid, s.color, a.get("text", "")
             self.armed = None
             self.update_cmd_title()
 
             def work():
+                ready, why = text_waiting_in_input(tty, text)
+                if not ready:
+                    self.call_from_thread(self.notify, f"{name}: Enter gönderilmedi — {why}.",
+                                          severity="warning", timeout=7)
+                    return
                 ok, msg = send_to_tty(tty, "")
                 if ok:
                     store.add_flow(time.time(), sid, name, "enter", "", color)
@@ -1389,7 +1571,7 @@ def build_app(store: Store, interval: float):
                 if ok:
                     store.add_flow(time.time(), sid, name, "dash", one_line(text, 80), color)
                     msg = f"→ {name}: giriş kutusuna yazıldı — çalıştırmak için Enter'a tekrar bas"
-                    self.call_from_thread(self._arm, sid, tty, name)
+                    self.call_from_thread(self._arm, sid, tty, name, text)
                 self.call_from_thread(self.notify, msg, severity="information" if ok else "error",
                                       timeout=5 if ok else 8)
                 if not ok:
@@ -1399,8 +1581,10 @@ def build_app(store: Store, interval: float):
 
             threading.Thread(target=work, daemon=True).start()
 
-        def _arm(self, sid, tty, name):
-            self.armed = dict(sid=sid, tty=tty, name=name, ts=time.time())
+        def _arm(self, sid, tty, name, text):
+            if self.armed and self.armed["sid"] == sid:
+                text = self.armed["text"] + " " + text   # ekleme: ekranda baştaki metin aranır
+            self.armed = dict(sid=sid, tty=tty, name=name, ts=time.time(), text=text)
             with store.lock:
                 self.update_cmd_title()
 
