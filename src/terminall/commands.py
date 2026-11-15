@@ -14,7 +14,7 @@ from .store import Store
 from .system.terminal_app import TerminalGateway
 
 COMMANDS = ["/create terminal-session", "/create claude-session", "/close", "/interrupt", "/focus", "/help"]
-HELP_TEXT = ("Commands:\n"
+HELP_TEXT = ("Commands (Tab completes):\n"
              "/create terminal-session [folder] [--name name]  → new Terminal window\n"
              "/create claude-session [folder] [--name name]  → starts claude in a new window\n"
              "/close  → closes the selected row's window (asks to confirm)\n"

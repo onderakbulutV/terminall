@@ -199,6 +199,8 @@ class TerminallApp(App):
         self.query_one(CommandBar).focus_command()
 
     def action_back_to_table(self):
+        if self.query_one(CommandBar).close_menu():    # Esc first closes the suggestion list
+            return
         for outcome in self.query_one(CommandBar).cancel_pending():
             self._notify(outcome)
         with self.store.lock:

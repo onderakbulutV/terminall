@@ -1,24 +1,51 @@
-"""Bottom bar: the message field (sends to the selected row) and the command field (/create, /close…)."""
+"""Bottom bar: the message field (sends to the selected row) and the command field (/create, /close…).
+
+The command field completes with Tab. One candidate fills the field; several open a list above it,
+where ↑/↓ (or Tab) move, Enter picks and Esc closes."""
 from __future__ import annotations
 
 import os
 
+from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.suggester import SuggestFromList
-from textual.widgets import Input
+from textual.widgets import Input, OptionList, Static
+from textual.widgets.option_list import Option
 
 from ..commands import COMMANDS, CommandRunner, Selection
+from ..completion import common_prefix, complete, display_name
 from ..config import HOME
 from ..formatting import one_line
 from ..messaging import ClaudeMessenger, Outcome, TerminalMessenger, clean_command
 from ..store import Store, is_terminal_key
 
-COMMAND_TITLE = "Command  (/)"
+COMMAND_TITLE = "Command  (/)  ·  Tab: complete"
+
+
+class CommandInput(Input):
+    """The command field: Tab completes, and ↑/↓ drive the suggestion list while it is open."""
+    BINDINGS = [
+        Binding("tab", "complete", "Complete", show=False),
+        Binding("down", "menu_move(1)", show=False),
+        Binding("up", "menu_move(-1)", show=False),
+    ]
+
+    def action_complete(self):
+        self.app.query_one(CommandBar).complete()
+
+    def action_menu_move(self, step: int):
+        self.app.query_one(CommandBar).move_highlight(step)
 
 
 class CommandBar(Vertical):
     DEFAULT_CSS = """
     CommandBar { height: auto; }
+    CommandBar #menurow { height: auto; display: none; }
+    CommandBar #menurow.open { display: block; }
+    CommandBar #menuspace { width: 3fr; height: 1; }
+    CommandBar #menu { width: 2fr; height: auto; max-height: 10; background: #161b22;
+                       border: round #56d4dd; border-title-color: #56d4dd; }
+    CommandBar #menu > .option-list--option-highlighted { background: #1f6feb 60%; }
     CommandBar #inputs { height: 3; }
     CommandBar #cmd { width: 3fr; height: 3; background: #0d1117; border: round #30363d; border-title-color: #d2a8ff; }
     CommandBar #gcmd { width: 2fr; height: 3; background: #0d1117; border: round #30363d; border-title-color: #56d4dd; }
@@ -30,15 +57,21 @@ class CommandBar(Vertical):
                  commands: CommandRunner, **kw):
         super().__init__(**kw)
         self.store, self.claude, self.terminal, self.commands = store, claude, terminal, commands
+        self._candidates: list[str] = []
 
     def compose(self):
+        with Horizontal(id="menurow"):
+            yield Static(id="menuspace")
+            yield OptionList(id="menu")
         with Horizontal(id="inputs"):
             yield Input(id="cmd", placeholder="Message/command for the selected row — Enter, then Enter on an empty field")
-            yield Input(id="gcmd", placeholder="/create terminal-session · /close · /help",
+            yield CommandInput(id="gcmd", placeholder="/create terminal-session · /close · /help",
                                suggester=SuggestFromList(COMMANDS, case_sensitive=False), select_on_focus=False)
 
     def on_mount(self):
         self.query_one("#gcmd", Input).border_title = COMMAND_TITLE
+        menu = self.query_one("#menu", OptionList)
+        menu.can_focus = False      # focus stays in the command field; keys are forwarded
 
     # ---- focus
     def focus_message(self):
@@ -59,6 +92,72 @@ class CommandBar(Vertical):
         field = self.query_one("#cmd", Input)
         if not field.value:
             field.value = text
+
+    # ---- completion
+    @property
+    def menu_open(self) -> bool:
+        return self.query_one("#menurow").has_class("open")
+
+    def complete(self):
+        """Tab: fill the only candidate, or extend to the common prefix and list the candidates."""
+        if self.menu_open:
+            self.move_highlight(1)
+            return
+        field = self.query_one("#gcmd", Input)
+        candidates = complete(field.value, self.selection().folder)
+        if not candidates:
+            self.app.bell()
+            return
+        if len(candidates) == 1:
+            self._fill(candidates[0])
+            return
+        prefix = common_prefix(candidates)
+        if len(prefix) > len(field.value):
+            self._fill(prefix)
+        self._open_menu(candidates)
+
+    def move_highlight(self, step: int):
+        if not self.menu_open:
+            return
+        menu = self.query_one("#menu", OptionList)
+        count = len(self._candidates)
+        current = menu.highlighted if menu.highlighted is not None else -step
+        menu.highlighted = (current + step) % count
+
+    def close_menu(self) -> bool:
+        """Closes the suggestion list; returns whether it was open."""
+        if not self.menu_open:
+            return False
+        self.query_one("#menurow").remove_class("open")
+        self._candidates = []
+        return True
+
+    def _open_menu(self, candidates: list[str]):
+        self._candidates = candidates
+        menu = self.query_one("#menu", OptionList)
+        menu.clear_options()
+        menu.add_options([Option(display_name(c)) for c in candidates])
+        menu.highlighted = 0
+        menu.border_title = f"{len(candidates)} matches · ↑/↓ · Enter: pick · Esc: close"
+        self.query_one("#menurow").add_class("open")
+
+    def _pick_highlighted(self):
+        menu = self.query_one("#menu", OptionList)
+        if menu.highlighted is not None and self._candidates:
+            choice = self._candidates[menu.highlighted]
+            self.close_menu()
+            self._fill(choice)
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected):   # mouse click
+        event.stop()
+        self.query_one("#menu", OptionList).highlighted = event.option_index
+        self._pick_highlighted()
+        self.query_one("#gcmd", Input).focus()
+
+    def _fill(self, text: str):
+        field = self.query_one("#gcmd", Input)
+        field.value = text
+        field.cursor_position = len(text)
 
     # ---- titles
     def update_title(self, selected: str | None):
@@ -107,6 +206,9 @@ class CommandBar(Vertical):
         self.app.perform(step)
 
     def _submit_command(self, event: Input.Submitted):
+        if self.menu_open:              # Enter picks from the list instead of running
+            self._pick_highlighted()
+            return
         raw = event.value.strip()
         event.input.value = ""
         if raw and raw != "/":

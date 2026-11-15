@@ -125,3 +125,22 @@ def test_create_selects_the_new_window(world):
 
     run(app, scenario)
 
+
+def test_tab_completes_and_lists_several_matches(store, gateway):
+    async def scenario(app, pilot):
+        from terminall.tui.command_bar import CommandBar
+        bar = app.query_one(CommandBar)
+        field = app.query_one("#gcmd", Input)
+        await pilot.press("slash", "c", "l", "tab")           # one match: filled in directly
+        assert field.value == "/close" and not bar.menu_open
+        field.value = "/cr"
+        await pilot.press("tab")                              # two matches: common prefix + list
+        assert field.value == "/create " and bar.menu_open
+        await pilot.press("down", "enter")                    # Enter picks, it doesn't run anything
+        assert field.value == "/create claude-session" and not bar.menu_open
+        assert gateway.calls == []
+        field.value = "/cr"
+        await pilot.press("tab", "escape")                    # Esc closes the list and keeps the field
+        assert not bar.menu_open and app.focused is field
+
+    run(TerminallApp(store, gateway), scenario)
