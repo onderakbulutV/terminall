@@ -535,6 +535,10 @@ class Store:
             prev = self._term_prev.get(tty)
             h = hash(tuple(t["screen"][-12:]))
             t["changed"] = (now if h != prev["hash"] else prev["changed"]) if prev else 0.0
+            changes = (prev.get("changes", []) if prev else [])
+            if prev and h != prev["hash"]:
+                changes = (changes + [now])[-400:]
+            t["changes"] = changes
             if not t["idle"] and not t.get("typed") and prev and prev.get("key"):
                 t["cmd"] = prev["cmd"]   # prompt satırı ekrandan kaydı: komut kesintisiz sürüyor, eskisini koru
             key = t["cmd"] if not t["idle"] else None
@@ -551,7 +555,7 @@ class Store:
                     if key:
                         self.add_flow(start, "term:" + tty, name, "tstart", f"başladı: {t['cmd']}", color)
             self._term_prev[tty] = dict(hash=h, changed=t["changed"], key=key, cmd=t["cmd"],
-                                        start=start, label=t["label"])
+                                        start=start, label=t["label"], changes=changes)
         for tty in list(self._term_prev):
             if tty not in seen:
                 if self._terms_init:
@@ -1054,6 +1058,106 @@ def scan_terminals() -> list[dict]:
     return terms
 
 
+CREATE_SCRIPT = """
+on run argv
+    set p to item 1 of argv
+    set mode to item 2 of argv
+    set ttl to item 3 of argv
+    set cmd to "cd " & quoted form of p
+    if mode is "claude" then set cmd to cmd & " && claude"
+    tell application "Terminal"
+        set t to do script cmd
+        if ttl is not "" then set custom title of t to ttl
+        return tty of t
+    end tell
+end run
+"""
+FOCUS_SCRIPT = """
+on run argv
+    set target to item 1 of argv
+    tell application "Terminal"
+        repeat with w in windows
+            try
+                repeat with ti from 1 to count of tabs of w
+                    if tty of tab ti of w is target then
+                        set selected of tab ti of w to true
+                        set index of w to 1
+                        activate
+                        return "ok"
+                    end if
+                end repeat
+            end try
+        end repeat
+    end tell
+    return "notfound"
+end run
+"""
+
+
+def _osa(script: str, *args: str, timeout: float = 15) -> tuple[bool, str]:
+    try:
+        r = subprocess.run(["osascript", "-", *args], input=script, capture_output=True, text=True, timeout=timeout)
+    except Exception as e:
+        return False, f"osascript hatası: {e}"
+    if r.returncode != 0:
+        err = (r.stderr or "").strip()
+        if "-1743" in err or "Not authorized" in err:
+            return False, "macOS izin vermedi: Sistem Ayarları › Gizlilik › Otomasyon › Terminal'e izin ver"
+        return False, f"osascript: {one_line(err, 120)}"
+    return True, (r.stdout or "").strip()
+
+
+def tty_procs(tty: str) -> list[str]:
+    try:
+        out = subprocess.run(["ps", "-o", "args=", "-t", tty.replace("/dev/", "")],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return []
+    return [ln.strip() for ln in out.splitlines() if ln.strip()]
+
+
+def send_to_terminal(tty: str, text: str) -> tuple[bool, str]:
+    """Normal terminale komut yazar ve çalıştırır (shell satırına yazılıp Enter'lanır)."""
+    dev = tty if tty.startswith("/dev/") else "/dev/" + tty
+    procs = tty_procs(dev)
+    if not procs:
+        return False, f"{tty} artık açık değil"
+    if any("claude_dash.py" in a for a in procs):
+        return False, "bu, dashboard'un kendi penceresi — gönderilmedi"
+    if any(os.path.basename(a.split()[0]).lstrip("-") == "claude" for a in procs):
+        return False, "bu terminalde artık Claude çalışıyor — tablodaki Claude satırını seç"
+    ok, res = _osa(SEND_SCRIPT, dev, text)
+    if not ok:
+        return False, res
+    if res == "notfound":
+        return False, f"{tty} bir Terminal.app sekmesinde bulunamadı (iTerm/diğer terminaller desteklenmiyor)"
+    return True, "çalıştırıldı"
+
+
+def create_terminal(path: str, mode: str = "terminal", title: str = "") -> tuple[bool, str]:
+    """Terminal.app'te yeni pencere açar (mode='claude' ise içinde claude başlatır). Dönüş: (ok, tty|hata)."""
+    ok, res = _osa(CREATE_SCRIPT, path, mode, title)
+    if not ok:
+        return False, res
+    return (True, res.replace("/dev/", "")) if res.startswith("/dev/") else (False, f"beklenmeyen yanıt: {res}")
+
+
+def focus_terminal(tty: str) -> tuple[bool, str]:
+    ok, res = _osa(FOCUS_SCRIPT, "/dev/" + tty.replace("/dev/", ""))
+    if ok and res == "notfound":
+        return False, f"{tty} bir Terminal.app sekmesinde bulunamadı"
+    return ok, res
+
+
+def spark_counts(times, now: float, n: int = 12, span: float = 1800) -> list[int]:
+    b = [0] * n
+    start = now - span
+    for ts in times:
+        if ts >= start:
+            b[min(n - 1, int((ts - start) / span * n))] += 1
+    return b
+
+
 def today_start() -> float:
     lt = time.localtime()
     return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
@@ -1122,6 +1226,16 @@ def build_app(store: Store, interval: float):
     from textual.containers import Horizontal, Vertical, VerticalScroll
     from textual.widget import Widget
     from textual.widgets import DataTable, Footer, Input, Static
+    from textual.suggester import SuggestFromList
+    import shlex
+
+    DASH_COMMANDS = ["/create terminal-session", "/create claude-session", "/focus", "/help"]
+    HELP_TEXT = ("Genel komutlar:\n"
+                 "/create terminal-session [klasör] [--name ad]  → yeni Terminal penceresi\n"
+                 "/create claude-session [klasör] [--name ad]  → yeni pencerede claude başlatır\n"
+                 "/focus  → seçili satırın Terminal penceresini öne getirir\n"
+                 "/help  → bu liste\n"
+                 "Klasör verilmezse seçili satırın klasörü kullanılır.")
 
     class TextView(Widget):
         """Yerleşimi (layout) tetiklemeden yeniden çizilen basit metin alanı."""
@@ -1162,6 +1276,7 @@ def build_app(store: Store, interval: float):
         "start": ("▶", "#7ee787"), "done": ("✓", "#3fb950"), "open": ("★", "#e3b341"),
         "close": ("■", "#6e7681"), "dash": ("✉", "#f778ba"), "enter": ("↵", "#f778ba"),
         "tstart": ("▶", "#e3b341"), "tdone": ("✓", "#56d4dd"), "topen": ("★", "#56d4dd"), "tclose": ("■", "#6e7681"),
+        "tcmd": ("⌘", "#e3b341"),
     }
 
     from textual.screen import ModalScreen
@@ -1221,9 +1336,8 @@ def build_app(store: Store, interval: float):
         CSS = """
         Screen { background: #0d1117; }
         #bar { height: 3; padding: 0 1; background: #161b22; color: #c9d1d9; border-bottom: solid #30363d; }
-        #sessions { height: auto; max-height: 40%; min-height: 6; border: round #30363d; border-title-color: #d2a8ff; }
-        #terms { height: auto; max-height: 25%; min-height: 4; border: round #30363d; border-title-color: #56d4dd; }
-        #sessions:focus, #terms:focus { border: round #8b949e; }
+        #sessions { height: auto; max-height: 45%; min-height: 6; border: round #30363d; border-title-color: #d2a8ff; }
+        #sessions:focus { border: round #8b949e; }
         #bottom { height: 1fr; }
         #left { width: 1fr; }
         #detailbox { height: 40%; border: round #30363d; border-title-color: #d2a8ff; }
@@ -1232,8 +1346,11 @@ def build_app(store: Store, interval: float):
         #right { width: 1fr; }
         #files { height: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
         #commits { height: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
-        #cmd { height: 3; margin: 0 0; background: #0d1117; border: round #30363d; border-title-color: #d2a8ff; }
+        #cmdrow { height: 3; }
+        #cmd { width: 3fr; height: 3; background: #0d1117; border: round #30363d; border-title-color: #d2a8ff; }
+        #gcmd { width: 2fr; height: 3; background: #0d1117; border: round #30363d; border-title-color: #56d4dd; }
         #cmd:focus { border: round #d2a8ff; }
+        #gcmd:focus { border: round #56d4dd; }
         DataTable { background: #0d1117; }
         DataTable > .datatable--cursor { background: #1f6feb 40%; }
         DataTable > .datatable--header { background: #161b22; color: #8b949e; text-style: bold; }
@@ -1245,8 +1362,7 @@ def build_app(store: Store, interval: float):
             Binding("a", "toggle_closed", "Kapalıları göster/gizle"),
             Binding("r", "force", "Yenile"),
             Binding("i", "focus_cmd", "Komut yaz"),
-            Binding("t", "focus_terms", "Terminaller"),
-            Binding("c", "focus_sessions", "Claude"),
+            Binding("slash", "focus_gcmd", "Genel komut (/)"),
             Binding("escape", "blur_cmd", "Tabloya dön", show=False),
         ]
 
@@ -1264,15 +1380,12 @@ def build_app(store: Store, interval: float):
             self.flow_cache: list = []
             self.flow_anim = False
             self._cell_cache: dict = {}
-            self.term_keys: list[str] = []
-            self.term_cache: dict = {}
-            self.detail_mode = "claude"          # "claude" / "term"
-            self.sel_term: str | None = None
+            self.term_armed: dict | None = None  # terminal: 1. Enter onay, 2. Enter çalıştır
+            self.pending_tty: tuple[str, float] | None = None   # yeni açılan pencereyi seç
 
         def compose(self) -> ComposeResult:
             yield TextView(id="bar")
             yield DataTable(id="sessions", cursor_type="row", zebra_stripes=False)
-            yield DataTable(id="terms", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="bottom"):
                 with Vertical(id="left"):
                     with VerticalScroll(id="detailbox"):
@@ -1281,14 +1394,17 @@ def build_app(store: Store, interval: float):
                 with Vertical(id="right"):
                     yield DataTable(id="files", cursor_type="none")
                     yield DataTable(id="commits", cursor_type="none")
-            yield Input(id="cmd", placeholder="Seçili session'a gönderilecek mesaj — Enter gönderir, Esc geri döner")
+            with Horizontal(id="cmdrow"):
+                yield Input(id="cmd", placeholder="Seçili satıra gönderilecek mesaj/komut — Enter, sonra boşken Enter")
+                yield Input(id="gcmd", placeholder="/create terminal-session · /help",
+                            suggester=SuggestFromList(DASH_COMMANDS, case_sensitive=False), select_on_focus=False)
             yield Footer()
 
         def on_mount(self):
             st = self.query_one("#sessions", DataTable)
             st.border_title = "Session'lar"
-            widths = {"dot": 1, "name": 18, "tty": 5, "status": 18, "up": 9, "spark": 12, "doing": 70, "model": 11}
-            for label, key in [("", "dot"), ("Session", "name"), ("Durum", "status"), ("Açık", "up"),
+            widths = {"dot": 1, "kind": 8, "name": 18, "tty": 5, "status": 18, "up": 9, "spark": 12, "doing": 70, "model": 11}
+            for label, key in [("", "dot"), ("Tür", "kind"), ("Session", "name"), ("Durum", "status"), ("Açık", "up"),
                                ("Aktivite 30dk", "spark"), ("Son 5sa $", "c5"),
                                ("Toplam ≈$", "cost"), ("Çıktı tok", "out"), ("Son akt.", "last"),
                                ("Ne yapıyor", "doing"), ("Pencere", "tty"), ("Model", "model")]:
@@ -1302,12 +1418,7 @@ def build_app(store: Store, interval: float):
             for label, key in [("Ne zaman", "t"), ("Repo", "r"), ("Mesaj", "m"), ("Commit", "h"), ("Session", "s")]:
                 ct.add_column(label, key=key)
             self.query_one("#detailbox").border_title = "Detay"
-            tt = self.query_one("#terms", DataTable)
-            tt.border_title = "Terminaller (Claude dışı)"
-            for label, key, w in [("", "dot", 1), ("Terminal", "label", 20), ("Durum", "state", 9),
-                                  ("Çalışan", "cmd", 34), ("Süre", "dur", 9), ("Çıktı", "chg", 8),
-                                  ("Klasör", "cwd", 20), ("Pencere", "tty", 5), ("Son satır", "last", 70)]:
-                tt.add_column(label, key=key, width=w)
+            self.query_one("#gcmd", Input).border_title = "Genel komut  (/)"
             self.query_one("#flow").border_title = "Canlı akış"
             self.query_one("#bar", TextView).set(Text(" Yükleniyor… (ilk tarama birkaç saniye sürebilir)", style="#8b949e"))
             self.refresh_data()
@@ -1351,7 +1462,6 @@ def build_app(store: Store, interval: float):
             with store.lock:
                 self.render_bar()
                 self.render_sessions()
-                self.render_terms()
                 self.render_files()
                 self.render_commits()
                 self.render_detail()
@@ -1421,7 +1531,7 @@ def build_app(store: Store, interval: float):
             else:
                 x = obj
                 icon, col = EXTRA.get(x["kind"], ("•", "#8b949e"))
-                if x["kind"] in ("dash", "enter"):
+                if x["kind"] in ("dash", "enter", "tcmd"):
                     who("dash", "#f778ba")
                     left.append(f"{icon} {'yazdı' if x['kind'] == 'dash' else 'çalıştır'} ", style=f"bold {col}")
                     left.append("━▶ ", style=col)
@@ -1460,6 +1570,9 @@ def build_app(store: Store, interval: float):
             box.border_subtitle = "✎ düzenle  ◉ oku  ⌘ komut  ⤷ ajan  ✉ mesaj  ⎇ commit"
 
         def action_show_reply(self):
+            if self.selected and self.selected.startswith("term:"):
+                self.notify("Terminallerde yanıt görünümü yok — ekran Detay panelinde", timeout=4)
+                return
             if self.selected:
                 self.push_screen(ReplyScreen(self.selected))
 
@@ -1503,6 +1616,7 @@ def build_app(store: Store, interval: float):
             name = Text(one_line(s.name, 18), style=f"bold {s.color}" if s.live else "#6e7681")
             return {
                 "dot": Text(dot, style=style),
+                "kind": Text("Claude", style="bold #d2a8ff" if s.live else "#6e7681"),
                 "name": name,
                 "status": Text.assemble((st, style), (f" {ago(s.status_since, now)}" if s.status_since else "", "#6e7681")),
                 "up": Text(ago(s.started, now) if s.live and s.started else "-", justify="right", style="#c9d1d9"),
@@ -1532,30 +1646,46 @@ def build_app(store: Store, interval: float):
             st = self.query_one("#sessions", DataTable)
             now = time.time()
             ss = store.snapshot(self.include_closed)
-            keys = [s.sid for s in ss]
             since = now - 5 * 3600
+            # sıra: açık Claude'lar, terminaller, (istenirse) kapalı Claude'lar
+            rows = [(s.sid, self._row(s, now, since)) for s in ss if s.live]
+            rows += [("term:" + t["tty"], self._term_row(t, now)) for t in store.terms]
+            rows += [(s.sid, self._row(s, now, since)) for s in ss if not s.live]
+            keys = [k for k, _ in rows]
+            self.busy_keys = [s.sid for s in ss if s.live and s.status == "busy"]
             if keys == self.row_keys:
                 cache = self._cell_cache
-                for s in ss:
-                    for col, val in self._row(s, now, since).items():
-                        if col == "dot" and s.sid in self.busy_keys:
+                for k, r in rows:
+                    for col, val in r.items():
+                        if col == "dot" and k in self.busy_keys:
                             continue   # dönen simgeyi animate() yönetir
-                        if cache.get((s.sid, col)) != val:
-                            cache[(s.sid, col)] = val
-                            st.update_cell(s.sid, col, val)
+                        if cache.get((k, col)) != val:
+                            cache[(k, col)] = val
+                            st.update_cell(k, col, val)
             else:
                 st.clear()
                 self._cell_cache = {}
-                for s in ss:
-                    r = self._row(s, now, since)
-                    st.add_row(*r.values(), key=s.sid)
+                for k, r in rows:
+                    st.add_row(*r.values(), key=k)
                 self.row_keys = keys
                 if self.selected in keys:
                     st.move_cursor(row=keys.index(self.selected))
                 elif keys:
                     self.selected = keys[0]
-            self.busy_keys = [s.sid for s in ss if s.live and s.status == "busy"]
-            st.border_title = f"Session'lar ({len(ss)})" + ("  · kapalılar dahil" if self.include_closed else "")
+            if self.pending_tty:   # /create ile açılan pencere görününce onu seç
+                tty, t0 = self.pending_tty
+                hit = next((k for k in keys if k == "term:" + tty), None) or \
+                      next((s.sid for s in ss if s.live and s.tty == tty), None)
+                if hit:
+                    self.selected = hit
+                    st.move_cursor(row=keys.index(hit))
+                    self.pending_tty = None
+                elif now - t0 > 30:
+                    self.pending_tty = None
+            n_claude = sum(1 for s in ss if s.live)
+            n_term = len(store.terms)
+            st.border_title = (f"Session'lar · {n_claude} Claude · {n_term} Terminal"
+                               + ("  · kapalılar dahil" if self.include_closed else ""))
 
         def render_commits(self):
             ct = self.query_one("#commits", DataTable)
@@ -1612,7 +1742,7 @@ def build_app(store: Store, interval: float):
 
         def render_detail(self):
             box = self.query_one("#detail", Static)
-            if self.detail_mode == "term":
+            if self.selected and self.selected.startswith("term:"):
                 self.query_one("#detailbox").border_title = "Detay · terminal"
                 self.render_term_detail(box)
                 return
@@ -1661,35 +1791,18 @@ def build_app(store: Store, interval: float):
                 box.update(t)
 
         def on_data_table_row_highlighted(self, event):
-            if event.data_table.id == "terms" and event.row_key is not None:
-                self.sel_term = event.row_key.value
-                if self.focused is event.data_table:
-                    self.detail_mode = "term"
-                with store.lock:
-                    self.render_detail()
-                return
             if event.data_table.id == "sessions" and event.row_key is not None:
                 self.selected = event.row_key.value
-                if self.focused is event.data_table:
-                    self.detail_mode = "claude"
                 with store.lock:
                     self.render_detail()
                     self.update_cmd_title()
 
-        def on_descendant_focus(self, event):
-            wid = getattr(event.widget, "id", None)
-            if wid in ("terms", "sessions"):
-                self.detail_mode = "term" if wid == "terms" else "claude"
-                with store.lock:
-                    self.render_detail()
+        def _term(self, key):
+            if not key or not key.startswith("term:"):
+                return None
+            return next((t for t in store.terms if "term:" + t["tty"] == key), None)
 
-        def action_focus_terms(self):
-            self.query_one("#terms", DataTable).focus()
-
-        def action_focus_sessions(self):
-            self.query_one("#sessions", DataTable).focus()
-
-        # ------------------------------------------------ terminaller
+        # ------------------------------------------------ terminal satırı
         def _term_row(self, t: dict, now: float) -> dict:
             fresh = t.get("changed") and now - t["changed"] < 4
             if t["idle"]:
@@ -1698,51 +1811,43 @@ def build_app(store: Store, interval: float):
                 dot, dstyle, state = "▶", "bold #e3b341", "çalışıyor"
             if fresh:
                 dot, dstyle = "●", "bold #7ee787"
+            b = spark_counts(t.get("changes", []), now)
+            mx = max(b) or 1
+            sp = Text()
+            for i, v in enumerate(b):
+                if v == 0:
+                    sp.append("·", style="#30363d")
+                else:
+                    sp.append(BARS[min(len(BARS) - 1, int(v / mx * (len(BARS) - 1)))],
+                              style="bold #56d4dd" if i >= len(b) - 2 else "#56d4dd")
+            if t["idle"]:
+                doing = Text(f"$ {t['last_cmd']}" if t.get("last_cmd") else "komut bekliyor", style="#6e7681")
+            else:
+                doing = Text(t["cmd"] or "?", style="#e6edf3")
+                if t["last"]:
+                    doing.append(f"  › {t['last']}", style="#7ee787" if fresh else "#6e7681")
+            dash = Text("-", justify="right", style="#30363d")
             return {
                 "dot": Text(dot, style=dstyle),
-                "label": Text(one_line(t["label"], 20), style="bold #56d4dd"),
-                "state": Text(state, style="bold #e3b341" if not t["idle"] else "#8b949e"),
-                "cmd": Text(t["cmd"] or "—", style="#e6edf3" if t["cmd"] else "#484f58"),
-                "dur": Text(fmt_dur(t["run_sec"]) if not t["idle"] else "-", justify="right", style="#c9d1d9"),
-                "chg": Text(ago(t["changed"], now) if t.get("changed") else "-", justify="right",
-                            style="bold #7ee787" if fresh else "#8b949e"),
-                "cwd": Text(one_line("/".join(short_path(t["cwd"]).split("/")[-2:]), 20), style="#8b949e"),
+                "kind": Text("Terminal", style="bold #56d4dd"),
+                "name": Text(one_line(t["label"], 18), style="bold #56d4dd"),
+                "status": Text.assemble((state, "bold #e3b341" if not t["idle"] else "#8b949e"),
+                                        (f" {fmt_dur(t['run_sec'])}" if not t["idle"] else "", "#6e7681")),
+                "up": Text(fmt_dur(t["open_sec"]) if t["open_sec"] else "-", justify="right", style="#c9d1d9"),
+                "spark": sp,
+                "c5": dash, "cost": dash, "out": dash,
+                "last": Text(ago(t["changed"], now) if t.get("changed") else "-", justify="right",
+                             style="bold #7ee787" if fresh else "#8b949e"),
+                "doing": doing,
                 "tty": Text(t["tty"].replace("ttys", "s"), style="#8b949e"),
-                "last": Text(one_line(t["last"], 70), style="#c9d1d9" if fresh else "#8b949e"),
+                "model": Text("-", style="#30363d"),
             }
 
-        def render_terms(self):
-            tt = self.query_one("#terms", DataTable)
-            now = time.time()
-            terms = store.terms
-            keys = [t["tty"] for t in terms]
-            if keys == self.term_keys and keys:
-                for t in terms:
-                    for col, val in self._term_row(t, now).items():
-                        if self.term_cache.get((t["tty"], col)) != val:
-                            self.term_cache[(t["tty"], col)] = val
-                            tt.update_cell(t["tty"], col, val)
-            elif keys != self.term_keys or not keys:
-                tt.clear()
-                self.term_cache = {}
-                for t in terms:
-                    tt.add_row(*self._term_row(t, now).values(), key=t["tty"])
-                if not terms:
-                    tt.add_row(Text(""), Text("açık normal terminal yok", style="#484f58"), *[Text("")] * 7, key="_none")
-                self.term_keys = keys
-                if self.sel_term in keys:
-                    tt.move_cursor(row=keys.index(self.sel_term))
-                elif keys:
-                    self.sel_term = keys[0]
-            running = sum(1 for t in terms if not t["idle"])
-            tt.border_title = f"Terminaller (Claude dışı) · {len(terms)} açık · {running} çalışıyor"
-            tt.border_subtitle = "t: terminallere geç · c: Claude'a dön"
-
         def render_term_detail(self, box):
-            t = next((x for x in store.terms if x["tty"] == self.sel_term), None)
+            t = self._term(self.selected)
             now = time.time()
             if not t:
-                box.update(Text("Terminal seçin (t, ↑/↓)", style="#6e7681"))
+                box.update(Text("Terminal kapanmış", style="#6e7681"))
                 return
             d = Text()
             d.append(f"⌨ {t['label']}\n", style="bold #56d4dd")
@@ -1766,7 +1871,7 @@ def build_app(store: Store, interval: float):
                 d.append(f"  ·  {t['window']}", style="#6e7681")
             d.append(f"\nAçık: {fmt_dur(t['open_sec'])}   Son çıktı: {ago(t['changed'], now) + ' önce' if t.get('changed') else '-'}\n",
                      style="#8b949e")
-            d.append("\nKomut alanı yalnızca Claude session'larına gönderir.", style="italic #484f58")
+            d.append("\ni: komut yaz → Enter onaylar, boşken Enter çalıştırır", style="italic #484f58")
             if d != getattr(self, "_detail_last", None):
                 self._detail_last = d
                 box.update(d)
@@ -1781,6 +1886,16 @@ def build_app(store: Store, interval: float):
 
         def update_cmd_title(self):
             inp = self.query_one("#cmd", Input)
+            t = self._term(self.selected)
+            if t:
+                a = self.term_armed
+                if a and a["key"] == self.selected:
+                    inp.border_title = (f"⌘ “{one_line(a['text'], 40)}” → ⌨ {t['label']}: ÇALIŞTIRMAK için boşken Enter"
+                                        "  ·  yeni metin yazarsan değişir  ·  Esc: vazgeç")
+                else:
+                    extra = f"  ·  şu an {one_line(t['cmd'], 24)} çalışıyor: metin ona gider" if not t["idle"] else ""
+                    inp.border_title = f"Komut  → ⌨ {t['label']}  ({t['tty']})   Enter: onayla · 2. Enter: çalıştır{extra}"
+                return
             s = next((x for x in store.all_sessions() if x.sid == self.selected), None)
             if not s:
                 inp.border_title = "Komut  (session seçin)"
@@ -1796,8 +1911,20 @@ def build_app(store: Store, interval: float):
             self.update_cmd_title()
             self.query_one("#cmd", Input).focus()
 
+        def action_focus_gcmd(self):
+            g = self.query_one("#gcmd", Input)
+            g.focus()
+            if not g.value:
+                g.value = "/"
+                g.cursor_position = 1
+
         def action_blur_cmd(self):
             self.confirm = None
+            if self.term_armed:
+                self.notify("Terminal komutu iptal edildi (çalıştırılmadı).", timeout=4)
+                self.term_armed = None
+                with store.lock:
+                    self.update_cmd_title()
             if self.armed:
                 self.notify(f"Vazgeçildi. Not: metin {self.armed['name']} giriş kutusunda duruyor "
                             "(orada silebilir ya da düzenleyebilirsin).", severity="warning", timeout=6)
@@ -1851,10 +1978,141 @@ def build_app(store: Store, interval: float):
 
             threading.Thread(target=work, daemon=True).start()
 
+        # ------------------------------------------------ terminal komutu (iki adım)
+        def _submit_terminal(self, event, text: str):
+            key = self.selected
+            with store.lock:
+                t = self._term(key)
+            if not text:
+                a = self.term_armed
+                if not a or a["key"] != key:
+                    return
+                self.term_armed = None
+                self.update_cmd_title()
+                if time.time() - a["ts"] > 120:
+                    self.notify("Onay 2 dakikadan eski — çalıştırılmadı. Komutu yeniden yaz.", severity="warning")
+                    return
+                if not t or t["tty"] != a["tty"]:
+                    self.notify("Terminal kapanmış — çalıştırılmadı", severity="error")
+                    return
+                tty, label, cmd = a["tty"], a["label"], a["text"]
+
+                def work():
+                    ok, msg = send_to_terminal(tty, cmd)
+                    if ok:
+                        store.add_flow(time.time(), key, f"⌨ {label}", "tcmd", one_line(cmd, 80), "#56d4dd")
+                        msg = f"⌘ ⌨ {label}: “{one_line(cmd, 50)}” çalıştırıldı"
+                        store._last_terms = 0
+                    self.call_from_thread(self.notify, msg, severity="information" if ok else "error",
+                                          timeout=4 if ok else 8)
+                    self.call_from_thread(self.refresh_data)
+
+                threading.Thread(target=work, daemon=True).start()
+                return
+            if not t:
+                self.notify("Seçili terminal kapanmış", severity="error")
+                return
+            self.term_armed = dict(key=key, tty=t["tty"], label=t["label"], text=text, ts=time.time())
+            event.input.value = ""
+            warn = f" Şu an {t['cmd']} çalışıyor — metin ona gidecek." if not t["idle"] else ""
+            self.notify(f"Onaylandı: “{one_line(text, 60)}” → ⌨ {t['label']}. Çalıştırmak için boşken Enter.{warn}",
+                        timeout=6, severity="warning" if warn else "information")
+            self.update_cmd_title()
+
+        # ------------------------------------------------ genel komutlar
+        def _default_dir(self) -> str:
+            with store.lock:
+                t = self._term(self.selected)
+                if t and t["cwd"]:
+                    return t["cwd"]
+                s = next((x for x in store.all_sessions() if x.sid == self.selected), None)
+                if s and s.cwd and os.path.isdir(s.cwd):
+                    return s.cwd
+            return HOME
+
+        def _selected_tty(self) -> str | None:
+            with store.lock:
+                t = self._term(self.selected)
+                if t:
+                    return t["tty"]
+                s = next((x for x in store.all_sessions() if x.sid == self.selected), None)
+                return s.tty if s and s.live and s.tty != "-" else None
+
+        def run_dash_command(self, raw: str):
+            try:
+                tok = shlex.split(raw)
+            except ValueError as e:
+                self.notify(f"Komut okunamadı: {e}", severity="error")
+                return
+            if not tok:
+                return
+            if not tok[0].startswith("/"):
+                tok[0] = "/" + tok[0]
+            c = tok[0].lower()
+            if c in ("/help", "/yardim", "/yardım", "/?"):
+                self.notify(HELP_TEXT, title="Claude Dash", timeout=15)
+            elif c == "/create":
+                what = tok[1].lower() if len(tok) > 1 else ""
+                if what in ("terminal-session", "terminal", "term"):
+                    mode = "terminal"
+                elif what in ("claude-session", "claude"):
+                    mode = "claude"
+                else:
+                    self.notify("Kullanım: /create terminal-session [klasör] [--name ad]  ya da  /create claude-session …",
+                                severity="warning", timeout=8)
+                    return
+                name, path, rest, i = "", None, tok[2:], 0
+                while i < len(rest):
+                    if rest[i] in ("--name", "-n") and i + 1 < len(rest):
+                        name = rest[i + 1]; i += 2
+                    else:
+                        path = rest[i]; i += 1
+                path = os.path.abspath(os.path.expanduser(path)) if path else self._default_dir()
+                if not os.path.isdir(path):
+                    self.notify(f"Klasör bulunamadı: {path}", severity="error")
+                    return
+
+                def work():
+                    ok, res = create_terminal(path, mode, name)
+                    if ok:
+                        self.pending_tty = (res, time.time())
+                        store._last_terms = 0
+                        kind = "Claude session" if mode == "claude" else "Terminal"
+                        msg = f"★ Yeni {kind} açıldı: {res} · {short_path(path)}"
+                    else:
+                        msg = f"Açılamadı: {res}"
+                    self.call_from_thread(self.notify, msg, severity="information" if ok else "error", timeout=6)
+                    self.call_from_thread(self.refresh_data)
+
+                threading.Thread(target=work, daemon=True).start()
+            elif c == "/focus":
+                tty = self._selected_tty()
+                if not tty:
+                    self.notify("Seçili satırın açık bir penceresi yok", severity="warning")
+                    return
+
+                def work():
+                    ok, res = focus_terminal(tty)
+                    if not ok:
+                        self.call_from_thread(self.notify, res, severity="error")
+
+                threading.Thread(target=work, daemon=True).start()
+            else:
+                self.notify(f"Bilinmeyen komut: {tok[0]} — /help", severity="warning")
+
         def on_input_submitted(self, event):
+            if event.input.id == "gcmd":
+                raw = event.value.strip()
+                event.input.value = ""
+                if raw and raw != "/":
+                    self.run_dash_command(raw)
+                return
             if event.input.id != "cmd":
                 return
             text = clean_command(event.value)
+            if self.selected and self.selected.startswith("term:"):
+                self._submit_terminal(event, text)
+                return
             s = self._target()
             if not text:
                 if self.armed:
