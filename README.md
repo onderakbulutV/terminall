@@ -107,10 +107,16 @@ The view lists **uncommitted changes** in the selected row's repos, plus the **f
 |---|---|
 | `/create terminal-session [folder] [--name title]` | Opens a new Terminal.app window and selects it in the table |
 | `/create claude-session [folder] [--name title]` | Starts `claude` in a new window |
+| `/close` | Closes the selected row's window. Asks first: press Enter on the empty command field to confirm, `Esc` to cancel. Its programs (Claude, or the running command) are stopped first, so Terminal.app doesn't ask again. |
+| `/interrupt` | Sends Ctrl+C to the selected row, exactly as if you pressed it there. Stops a running command, or interrupts what Claude is doing. |
 | `/focus` | Brings the selected row's Terminal window to the front |
 | `/help` | Lists the commands |
 
-If you don't give a folder, the selected row's folder is used. Commands autocomplete as you type; press → to accept.
+If you don't give a folder, the selected row's folder is used. Commands that act on a window refuse terminALL's own window.
+
+**Tab completes** the command field. If there's one match, Tab fills it in. If there are several, Tab fills in what they have in common and lists them above the field: `↑/↓` (or Tab again) moves through the list, Enter picks one without running it, and `Esc` closes the list. After `/create … ` Tab completes folder names, shell-style; spaces are escaped with a backslash.
+
+`Ctrl+C` itself always quits terminALL; use `/interrupt` to send it to a session.
 
 ## How it works
 
@@ -132,7 +138,7 @@ src/terminall/
   git.py, changes.py          read-only git queries; which files changed for the diff view
   filesystem.py               files changed on disk under a folder
   messaging.py                two-step sending to a Claude session or a terminal (no UI code)
-  commands.py                 /create, /focus, /help (no UI code)
+  commands.py, completion.py  /create, /close, /interrupt, /focus, /help and Tab completion (no UI code)
   system/terminal_app.py      TerminalGateway: the only code that acts on Terminal.app
   system/processes.py         ps / lsof queries
   tui/app.py                  layout, key bindings and the refresh loop
