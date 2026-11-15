@@ -452,6 +452,10 @@ class Store:
         self.flow_extra: list[dict] = []           # durum değişimi, dash'ten gönderim vb.
         self._prev_status: dict = {}
         self._status_init = False
+        self.terms: list[dict] = []
+        self._last_terms = 0.0
+        self._term_prev: dict = {}
+        self._terms_init = False
 
     def add_flow(self, ts: float, sid: str, name: str, kind: str, text: str = "", color: str = ""):
         with self.lock:
@@ -516,6 +520,45 @@ class Store:
             with self.lock:
                 self.commits = commits
                 self._last_git = time.time()
+        if time.time() - self._last_terms > 2.5:
+            terms = scan_terminals()          # ps/lsof/osascript kilit dışında
+            with self.lock:
+                self._update_terms(terms, time.time())
+                self._last_terms = time.time()
+
+    def _update_terms(self, terms: list[dict], now: float):
+        seen = set()
+        color = "#56d4dd"
+        for t in terms:
+            tty = t["tty"]
+            seen.add(tty)
+            prev = self._term_prev.get(tty)
+            h = hash(tuple(t["screen"][-12:]))
+            t["changed"] = (now if h != prev["hash"] else prev["changed"]) if prev else 0.0
+            if not t["idle"] and not t.get("typed") and prev and prev.get("key"):
+                t["cmd"] = prev["cmd"]   # prompt satırı ekrandan kaydı: komut kesintisiz sürüyor, eskisini koru
+            key = t["cmd"] if not t["idle"] else None
+            start = prev["start"] if prev and prev["key"] == key and key else now - t["run_sec"]
+            t["run_sec"] = int(now - start) if key else 0
+            name = f"⌨ {t['label']}"
+            if self._terms_init:
+                if prev is None:
+                    self.add_flow(now, "term:" + tty, name, "topen", "yeni terminal", color)
+                elif prev["key"] != key:
+                    if prev["key"]:
+                        self.add_flow(now, "term:" + tty, name, "tdone",
+                                      f"bitti: {prev['cmd']} · {fmt_dur(now - prev['start'])}", color)
+                    if key:
+                        self.add_flow(start, "term:" + tty, name, "tstart", f"başladı: {t['cmd']}", color)
+            self._term_prev[tty] = dict(hash=h, changed=t["changed"], key=key, cmd=t["cmd"],
+                                        start=start, label=t["label"])
+        for tty in list(self._term_prev):
+            if tty not in seen:
+                if self._terms_init:
+                    self.add_flow(now, "term:" + tty, f"⌨ {self._term_prev[tty]['label']}", "tclose", "terminal kapandı", color)
+                self._term_prev.pop(tty)
+        self.terms = terms
+        self._terms_init = True
 
     def _repo_candidates(self) -> dict:
         """Canlı session'ların klasörü, bir alt seviyedeki repolar ve son 48 saatte dokunulan klasörler."""
@@ -871,6 +914,146 @@ def text_waiting_in_input(tty: str, text: str) -> tuple[bool, str]:
     return False, "giriş satırında başka bir metin var"
 
 
+# ---------------------------------------------------------------- normal terminaller
+TABS_SCRIPT = """
+on run argv
+    set RS to (ASCII character 30)
+    set US to (ASCII character 31)
+    set out to ""
+    tell application "Terminal"
+        repeat with wi from 1 to count of windows
+            try
+                set w to window wi
+                set wname to name of w
+                repeat with ti from 1 to count of tabs of w
+                    set t to tty of tab ti of w
+                    if argv contains t then
+                        set c to (contents of tab ti of w) as text
+                        if length of c > 4000 then set c to text -4000 thru -1 of c
+                        set ctitle to ""
+                        try
+                            set ctitle to custom title of tab ti of w
+                        end try
+                        set out to out & t & US & ctitle & US & wname & US & c & RS
+                    end if
+                end repeat
+            end try
+        end repeat
+    end tell
+    return out
+end run
+"""
+SHELLS = {"zsh", "bash", "fish", "sh", "tcsh", "nu", "dash"}
+PROMPT_RE = re.compile(r"^[\w.-]+@[\w.-]+ .*?[%$#](?:\s(.*))?$")   # varsayılan zsh/bash prompt'u: kullanıcı@makine … %
+GENERIC_TITLES = {"terminal", "zsh", "-zsh", "bash", "-bash", "login", ""}
+
+
+def etime_sec(v: str) -> int:
+    try:
+        d = 0
+        if "-" in v:
+            dd, v = v.split("-", 1)
+            d = int(dd)
+        parts = [int(x) for x in v.split(":")]
+        while len(parts) < 3:
+            parts.insert(0, 0)
+        return d * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
+    except Exception:
+        return 0
+
+
+def short_cmd(args: str, n: int = 70) -> str:
+    toks = []
+    for tk in args.split()[:10]:
+        if tk.startswith("/") and len(tk) > 1:
+            tk = os.path.basename(tk.rstrip("/")) or tk
+        toks.append(tk)
+    return one_line(" ".join(toks), n)
+
+
+def scan_terminals() -> list[dict]:
+    """Claude çalışmayan tüm tty'ler (Terminal, iTerm, VS Code…). Başlık/ekran sadece Terminal.app için."""
+    try:
+        out = subprocess.run(["ps", "-ax", "-o", "pid=,pgid=,tpgid=,etime=,tty=,args="],
+                             capture_output=True, text=True, timeout=4).stdout
+    except Exception:
+        return []
+    by_tty: dict[str, list] = {}
+    for line in out.splitlines():
+        parts = line.split(None, 5)
+        if len(parts) < 6 or parts[4] in ("??", "-") or not parts[4].startswith("tty"):
+            continue
+        pid, pgid, tpgid, et, tty, args = parts
+        name = os.path.basename(args.split()[0]).lstrip("-") if args.split() else ""
+        by_tty.setdefault(tty, []).append(dict(pid=int(pid), pgid=int(pgid), tpgid=int(tpgid),
+                                               sec=etime_sec(et), args=args, name=name))
+    terms = []
+    for tty, procs in by_tty.items():
+        names = {p["name"] for p in procs}
+        if "claude" in names or any("claude_dash.py" in p["args"] for p in procs):
+            continue   # Claude session'ları ve bu dashboard kendi tablolarında
+        shells = [p for p in procs if p["name"] in SHELLS]
+        shell = min(shells, key=lambda p: p["pid"]) if shells else None
+        tpgid = procs[0]["tpgid"]
+        fg = [p for p in procs if p["pgid"] == tpgid]
+        leader = next((p for p in fg if p["pid"] == tpgid), fg[0] if fg else shell)
+        idle = leader is None or leader["name"] in SHELLS or leader["name"] == "login"
+        terms.append(dict(tty=tty, idle=idle, cmd="" if idle else short_cmd(leader["args"]),
+                          fg_pid=None if idle else leader["pid"], run_sec=0 if idle else leader["sec"],
+                          shell_pid=shell["pid"] if shell else (leader["pid"] if leader else 0),
+                          open_sec=shell["sec"] if shell else 0, cwd="", title="", window="",
+                          screen=[], known=False))
+    if not terms:
+        return terms
+    # klasörler
+    pids = [str(t["fg_pid"] or t["shell_pid"]) for t in terms if (t["fg_pid"] or t["shell_pid"])]
+    cwd = {}
+    try:
+        lo = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn", "-p", ",".join(pids)],
+                            capture_output=True, text=True, timeout=4).stdout
+        cur = None
+        for ln in lo.splitlines():
+            if ln.startswith("p"):
+                cur = int(ln[1:])
+            elif ln.startswith("n") and cur:
+                cwd[cur] = ln[1:]
+    except Exception:
+        pass
+    # Terminal.app başlık + ekran
+    tabs = {}
+    try:
+        r = subprocess.run(["osascript", "-", *["/dev/" + t["tty"] for t in terms]], input=TABS_SCRIPT,
+                           capture_output=True, text=True, timeout=8)
+        for rec in r.stdout.split("\x1e"):
+            f = rec.split("\x1f")
+            if len(f) >= 4:
+                tabs[f[0].strip().replace("/dev/", "")] = f
+    except Exception:
+        pass
+    for t in terms:
+        t["cwd"] = cwd.get(t["fg_pid"] or t["shell_pid"]) or cwd.get(t["shell_pid"], "")
+        f = tabs.get(t["tty"])
+        if f:
+            t["known"] = True
+            t["title"] = f[1].strip()
+            t["window"] = re.sub(r"\s+—\s+\d+×\d+$", "", f[2].strip())
+            t["screen"] = [ln.rstrip() for ln in f[3].splitlines() if ln.strip()][-40:]
+        base = os.path.basename((t["cwd"] or "").rstrip("/"))
+        t["label"] = (t["title"] if t["title"].lower() not in GENERIC_TITLES else "") or base or t["tty"]
+        sc = t["screen"]
+        typed = [m.group(1).strip() for m in (PROMPT_RE.match(ln) for ln in sc) if m and (m.group(1) or "").strip()]
+        t["last_cmd"] = one_line(typed[-1], 120) if typed else ""
+        if not t["idle"] and sc and (m := PROMPT_RE.match(next((ln for ln in reversed(sc) if PROMPT_RE.match(ln)), ""))):
+            typed_now = re.sub(r"^cd\s+(?:'[^']*'|\"[^\"]*\"|\S+)\s*&&\s*", "", (m.group(1) or "").strip())
+            if typed_now:
+                t["cmd"] = one_line(typed_now, 70)   # ekrandan: döngü/pipe dahil yazılan komut
+                t["typed"] = True
+        outs = [ln for ln in sc if not PROMPT_RE.match(ln)]
+        t["last"] = outs[-1] if outs else (sc[-1] if sc else "")
+    terms.sort(key=lambda t: t["tty"])
+    return terms
+
+
 def today_start() -> float:
     lt = time.localtime()
     return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
@@ -900,6 +1083,12 @@ def print_once(store: Store, as_json: bool, include_closed: bool):
         st, act = s.activity()
         up = ago(s.started, now) if s.live and s.started else "-"
         print(f"[{st:9}] {s.name:22} açık {up:>8}  {s.tty:8} {s.model:18} {fmt_tok(o):>7} ≈${c:8.2f}  {ago(s.last_ts, now):>8}  {act}")
+    print("\nTerminaller (Claude dışı):")
+    for t in store.terms:
+        state = f"▶ {t['cmd']} ({fmt_dur(t['run_sec'])})" if not t["idle"] else "○ boşta"
+        print(f"  {t['tty']:8} {one_line(t['label'], 22):22} {one_line(short_path(t['cwd']), 34):34} {state}  | {one_line(t['last'], 50)}")
+    if not store.terms:
+        print("  (açık normal terminal yok)")
     print("\nCanlı akış (son 15):")
     for kind, ts, s, obj in store.flow(now - 2 * 3600)[:15]:
         who = s.name if s else obj.get("name", obj.get("owner", "")) if isinstance(obj, dict) else ""
@@ -972,6 +1161,7 @@ def build_app(store: Store, interval: float):
     EXTRA = {  # tür -> (simge, renk)
         "start": ("▶", "#7ee787"), "done": ("✓", "#3fb950"), "open": ("★", "#e3b341"),
         "close": ("■", "#6e7681"), "dash": ("✉", "#f778ba"), "enter": ("↵", "#f778ba"),
+        "tstart": ("▶", "#e3b341"), "tdone": ("✓", "#56d4dd"), "topen": ("★", "#56d4dd"), "tclose": ("■", "#6e7681"),
     }
 
     from textual.screen import ModalScreen
@@ -1031,7 +1221,9 @@ def build_app(store: Store, interval: float):
         CSS = """
         Screen { background: #0d1117; }
         #bar { height: 3; padding: 0 1; background: #161b22; color: #c9d1d9; border-bottom: solid #30363d; }
-        #sessions { height: auto; max-height: 50%; min-height: 6; border: round #30363d; border-title-color: #d2a8ff; }
+        #sessions { height: auto; max-height: 40%; min-height: 6; border: round #30363d; border-title-color: #d2a8ff; }
+        #terms { height: auto; max-height: 25%; min-height: 4; border: round #30363d; border-title-color: #56d4dd; }
+        #sessions:focus, #terms:focus { border: round #8b949e; }
         #bottom { height: 1fr; }
         #left { width: 1fr; }
         #detailbox { height: 40%; border: round #30363d; border-title-color: #d2a8ff; }
@@ -1053,6 +1245,8 @@ def build_app(store: Store, interval: float):
             Binding("a", "toggle_closed", "Kapalıları göster/gizle"),
             Binding("r", "force", "Yenile"),
             Binding("i", "focus_cmd", "Komut yaz"),
+            Binding("t", "focus_terms", "Terminaller"),
+            Binding("c", "focus_sessions", "Claude"),
             Binding("escape", "blur_cmd", "Tabloya dön", show=False),
         ]
 
@@ -1070,10 +1264,15 @@ def build_app(store: Store, interval: float):
             self.flow_cache: list = []
             self.flow_anim = False
             self._cell_cache: dict = {}
+            self.term_keys: list[str] = []
+            self.term_cache: dict = {}
+            self.detail_mode = "claude"          # "claude" / "term"
+            self.sel_term: str | None = None
 
         def compose(self) -> ComposeResult:
             yield TextView(id="bar")
             yield DataTable(id="sessions", cursor_type="row", zebra_stripes=False)
+            yield DataTable(id="terms", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="bottom"):
                 with Vertical(id="left"):
                     with VerticalScroll(id="detailbox"):
@@ -1103,6 +1302,12 @@ def build_app(store: Store, interval: float):
             for label, key in [("Ne zaman", "t"), ("Repo", "r"), ("Mesaj", "m"), ("Commit", "h"), ("Session", "s")]:
                 ct.add_column(label, key=key)
             self.query_one("#detailbox").border_title = "Detay"
+            tt = self.query_one("#terms", DataTable)
+            tt.border_title = "Terminaller (Claude dışı)"
+            for label, key, w in [("", "dot", 1), ("Terminal", "label", 20), ("Durum", "state", 9),
+                                  ("Çalışan", "cmd", 34), ("Süre", "dur", 9), ("Çıktı", "chg", 8),
+                                  ("Klasör", "cwd", 20), ("Pencere", "tty", 5), ("Son satır", "last", 70)]:
+                tt.add_column(label, key=key, width=w)
             self.query_one("#flow").border_title = "Canlı akış"
             self.query_one("#bar", TextView).set(Text(" Yükleniyor… (ilk tarama birkaç saniye sürebilir)", style="#8b949e"))
             self.refresh_data()
@@ -1146,6 +1351,7 @@ def build_app(store: Store, interval: float):
             with store.lock:
                 self.render_bar()
                 self.render_sessions()
+                self.render_terms()
                 self.render_files()
                 self.render_commits()
                 self.render_detail()
@@ -1406,6 +1612,11 @@ def build_app(store: Store, interval: float):
 
         def render_detail(self):
             box = self.query_one("#detail", Static)
+            if self.detail_mode == "term":
+                self.query_one("#detailbox").border_title = "Detay · terminal"
+                self.render_term_detail(box)
+                return
+            self.query_one("#detailbox").border_title = "Detay · Claude"
             s = next((x for x in store.all_sessions() if x.sid == self.selected), None)
             if not s:
                 box.update(Text("Session seçin (↑/↓)", style="#6e7681"))
@@ -1450,11 +1661,115 @@ def build_app(store: Store, interval: float):
                 box.update(t)
 
         def on_data_table_row_highlighted(self, event):
+            if event.data_table.id == "terms" and event.row_key is not None:
+                self.sel_term = event.row_key.value
+                if self.focused is event.data_table:
+                    self.detail_mode = "term"
+                with store.lock:
+                    self.render_detail()
+                return
             if event.data_table.id == "sessions" and event.row_key is not None:
                 self.selected = event.row_key.value
+                if self.focused is event.data_table:
+                    self.detail_mode = "claude"
                 with store.lock:
                     self.render_detail()
                     self.update_cmd_title()
+
+        def on_descendant_focus(self, event):
+            wid = getattr(event.widget, "id", None)
+            if wid in ("terms", "sessions"):
+                self.detail_mode = "term" if wid == "terms" else "claude"
+                with store.lock:
+                    self.render_detail()
+
+        def action_focus_terms(self):
+            self.query_one("#terms", DataTable).focus()
+
+        def action_focus_sessions(self):
+            self.query_one("#sessions", DataTable).focus()
+
+        # ------------------------------------------------ terminaller
+        def _term_row(self, t: dict, now: float) -> dict:
+            fresh = t.get("changed") and now - t["changed"] < 4
+            if t["idle"]:
+                dot, dstyle, state = "○", "#6e7681", "boşta"
+            else:
+                dot, dstyle, state = "▶", "bold #e3b341", "çalışıyor"
+            if fresh:
+                dot, dstyle = "●", "bold #7ee787"
+            return {
+                "dot": Text(dot, style=dstyle),
+                "label": Text(one_line(t["label"], 20), style="bold #56d4dd"),
+                "state": Text(state, style="bold #e3b341" if not t["idle"] else "#8b949e"),
+                "cmd": Text(t["cmd"] or "—", style="#e6edf3" if t["cmd"] else "#484f58"),
+                "dur": Text(fmt_dur(t["run_sec"]) if not t["idle"] else "-", justify="right", style="#c9d1d9"),
+                "chg": Text(ago(t["changed"], now) if t.get("changed") else "-", justify="right",
+                            style="bold #7ee787" if fresh else "#8b949e"),
+                "cwd": Text(one_line("/".join(short_path(t["cwd"]).split("/")[-2:]), 20), style="#8b949e"),
+                "tty": Text(t["tty"].replace("ttys", "s"), style="#8b949e"),
+                "last": Text(one_line(t["last"], 70), style="#c9d1d9" if fresh else "#8b949e"),
+            }
+
+        def render_terms(self):
+            tt = self.query_one("#terms", DataTable)
+            now = time.time()
+            terms = store.terms
+            keys = [t["tty"] for t in terms]
+            if keys == self.term_keys and keys:
+                for t in terms:
+                    for col, val in self._term_row(t, now).items():
+                        if self.term_cache.get((t["tty"], col)) != val:
+                            self.term_cache[(t["tty"], col)] = val
+                            tt.update_cell(t["tty"], col, val)
+            elif keys != self.term_keys or not keys:
+                tt.clear()
+                self.term_cache = {}
+                for t in terms:
+                    tt.add_row(*self._term_row(t, now).values(), key=t["tty"])
+                if not terms:
+                    tt.add_row(Text(""), Text("açık normal terminal yok", style="#484f58"), *[Text("")] * 7, key="_none")
+                self.term_keys = keys
+                if self.sel_term in keys:
+                    tt.move_cursor(row=keys.index(self.sel_term))
+                elif keys:
+                    self.sel_term = keys[0]
+            running = sum(1 for t in terms if not t["idle"])
+            tt.border_title = f"Terminaller (Claude dışı) · {len(terms)} açık · {running} çalışıyor"
+            tt.border_subtitle = "t: terminallere geç · c: Claude'a dön"
+
+        def render_term_detail(self, box):
+            t = next((x for x in store.terms if x["tty"] == self.sel_term), None)
+            now = time.time()
+            if not t:
+                box.update(Text("Terminal seçin (t, ↑/↓)", style="#6e7681"))
+                return
+            d = Text()
+            d.append(f"⌨ {t['label']}\n", style="bold #56d4dd")
+            d.append("Şu an: ", style="bold #8b949e")
+            if t["idle"]:
+                d.append("boşta (komut bekliyor)\n", style="#8b949e")
+            else:
+                d.append(f"{t['cmd']}", style="bold #e3b341")
+                d.append(f"  · {fmt_dur(t['run_sec'])}'dir çalışıyor\n", style="#8b949e")
+            if t["screen"]:
+                for ln in t["screen"][-14:]:
+                    d.append("│ ", style="#30363d"); d.append(ln[:160] + "\n", style="#c9d1d9")
+            elif not t["known"]:
+                d.append("(ekran içeriği yalnızca Terminal.app pencerelerinde okunabiliyor)\n", style="#6e7681")
+            cw = short_path(t["cwd"])
+            d.append(f"Klasör: {'…/' + '/'.join(cw.split('/')[-3:]) if cw.count('/') > 3 else cw or '-'}\n", style="#8b949e")
+            if t.get("last_cmd") and t["idle"]:
+                d.append("Son komut: ", style="#8b949e"); d.append(t["last_cmd"] + "\n", style="#c9d1d9")
+            d.append(f"Pencere: {t['tty']}", style="#8b949e")
+            if t["window"]:
+                d.append(f"  ·  {t['window']}", style="#6e7681")
+            d.append(f"\nAçık: {fmt_dur(t['open_sec'])}   Son çıktı: {ago(t['changed'], now) + ' önce' if t.get('changed') else '-'}\n",
+                     style="#8b949e")
+            d.append("\nKomut alanı yalnızca Claude session'larına gönderir.", style="italic #484f58")
+            if d != getattr(self, "_detail_last", None):
+                self._detail_last = d
+                box.update(d)
 
         def on_data_table_row_selected(self, event):
             if event.data_table.id == "sessions":
