@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -114,6 +115,15 @@ def ago(ts: float, now: float | None = None) -> str:
     return f"{d // 86400}g"
 
 
+def fmt_dur(sec: float) -> str:
+    sec = max(0, int(sec))
+    if sec < 60:
+        return f"{sec}sn"
+    if sec < 3600:
+        return f"{sec // 60}dk {sec % 60}sn" if sec < 600 else f"{sec // 60}dk"
+    return f"{sec // 3600}sa {sec % 3600 // 60}dk"
+
+
 def short_path(p: str, base: str | None = None) -> str:
     if not p:
         return ""
@@ -182,6 +192,10 @@ class Event:
     tool: str
     text: str
     agent: bool = False
+    path: str = ""
+    kind: str = "tool"          # tool / prompt
+    done: float = 0.0           # tool sonucu geldiği an
+    error: bool = False
 
 
 @dataclass
@@ -261,7 +275,8 @@ class Transcript:
                 if bt == "tool_use":
                     name = blk.get("name") or "?"
                     inp = blk.get("input") or {}
-                    ev = Event(ts, name, one_line(tool_summary(name, inp), 120), is_agent)
+                    ev = Event(ts, name, one_line(tool_summary(name, inp), 120), is_agent,
+                               path=inp.get("file_path") or inp.get("notebook_path") or "")
                     self.events.append(ev)
                     self.pending[blk.get("id")] = ev
                     for dd in extract_dirs(inp):
@@ -277,17 +292,32 @@ class Transcript:
                 elif bt == "text" and (blk.get("text") or "").strip():
                     self.last_kind = "text"
         elif t == "user":
+            prompt = None
             if isinstance(content, list):
+                has_result = False
                 for blk in content:
                     if isinstance(blk, dict) and blk.get("type") == "tool_result":
-                        self.pending.pop(blk.get("tool_use_id"), None)
-            elif isinstance(content, str) and not d.get("isMeta"):
+                        has_result = True
+                        ev = self.pending.pop(blk.get("tool_use_id"), None)
+                        if ev:
+                            ev.done = ts or time.time()
+                            ev.error = bool(blk.get("is_error"))
+                if not has_result:
+                    prompt = " ".join(b.get("text", "") for b in content
+                                      if isinstance(b, dict) and b.get("type") == "text")
+            elif isinstance(content, str):
+                prompt = content
+            if prompt is not None and not d.get("isMeta"):
                 self.last_kind = "user"
                 if len(self.pending) > 50:
                     self.pending.clear()
+                ptxt = prompt.strip()
+                if ptxt and not ptxt.startswith("<") and not ptxt.startswith("[Request interrupted"):
+                    self.events.append(Event(ts, "prompt", one_line(ptxt, 160), is_agent, kind="prompt"))
 
 
 # ---------------------------------------------------------------- session modeli
+SESSION_COLORS = ["#f778ba", "#79c0ff", "#56d4dd", "#ffa657", "#d2a8ff", "#7ee787", "#ff7b72", "#e3b341"]
 @dataclass
 class Session:
     sid: str
@@ -330,6 +360,20 @@ class Session:
         ev = [e for tr in self.transcripts for e in tr.events]
         ev.sort(key=lambda e: e.ts)
         return ev
+
+    @property
+    def color(self) -> str:
+        return SESSION_COLORS[zlib.crc32(self.sid.encode()) % len(SESSION_COLORS)]
+
+    def spark(self, now: float, n: int = 12, span: float = 1800) -> list[int]:
+        """Son `span` saniyedeki işlem sayısı, n kovada (eskiden yeniye)."""
+        b = [0] * n
+        start = now - span
+        for tr in self.transcripts:
+            for e in tr.events:
+                if e.ts >= start:
+                    b[min(n - 1, int((e.ts - start) / span * n))] += 1
+        return b
 
     def activity(self) -> tuple[str, str]:
         """(durum etiketi, ne yapıyor)"""
@@ -389,6 +433,56 @@ class Store:
         self._root_cache: dict = {}
         self.commits: list[dict] = []
         self.disk: dict[str, float] = {}           # dosya -> mtime (canlı session klasörlerinde)
+        self.flow_extra: list[dict] = []           # durum değişimi, dash'ten gönderim vb.
+        self._prev_status: dict = {}
+        self._status_init = False
+
+    def add_flow(self, ts: float, sid: str, name: str, kind: str, text: str = "", color: str = ""):
+        with self.lock:
+            self.flow_extra.append(dict(ts=ts, sid=sid, name=name, kind=kind, text=text, color=color))
+            if len(self.flow_extra) > 300:
+                self.flow_extra = self.flow_extra[-200:]
+
+    def _track_status(self, sessions, now: float):
+        cur = {s.sid: s for s in sessions if s.live}
+        if self._status_init:
+            for sid, s in cur.items():
+                prev = self._prev_status.get(sid)
+                if prev is None:
+                    self.add_flow(now, sid, s.name, "open", "yeni session açıldı", s.color)
+                elif prev[0] != s.status:
+                    at = s.status_since or now
+                    if s.status == "busy":
+                        self.add_flow(at, sid, s.name, "start", "çalışmaya başladı", s.color)
+                    elif prev[0] == "busy":
+                        self.add_flow(at, sid, s.name, "done", f"tamamladı · {fmt_dur(at - prev[1])}", s.color)
+            for sid, (st, since, name, color) in self._prev_status.items():
+                if sid not in cur:
+                    self.add_flow(now, sid, name, "close", "kapandı", color)
+        self._prev_status = {sid: (s.status, s.status_since or now, s.name, s.color) for sid, s in cur.items()}
+        self._status_init = True
+
+    def flow(self, since: float, sid: str | None = None, limit: int = 120) -> list[tuple]:
+        """Akış öğeleri, yeniden eskiye: (tür, ts, session|None, nesne)."""
+        items = []
+        names = {}
+        for s in self.sessions:
+            names[s.name] = s
+            if sid and s.sid != sid:
+                continue
+            for tr in s.transcripts:
+                for e in tr.events:
+                    if e.ts >= since:
+                        items.append(("ev", e.ts, s, e))
+        for x in self.flow_extra:
+            if x["ts"] >= since and (not sid or x["sid"] == sid):
+                items.append(("x", x["ts"], None, x))
+        sel = next((s for s in self.sessions if s.sid == sid), None) if sid else None
+        for c in self.commits:
+            if c["ts"] >= since and (not sid or (sel and c["owner"] == sel.name)):
+                items.append(("commit", c["ts"], names.get(c["owner"]), c))
+        items.sort(key=lambda x: -x[1])
+        return items[:limit]
 
     def _get(self, path: str, agent=False) -> Transcript:
         t = self.tr.get(path)
@@ -476,6 +570,7 @@ class Store:
                     sessions.append(s)
                 seen.add(sid)
         self.sessions = sessions
+        self._track_status(sessions, now)
         if now - self._last_disk > 8:
             disk = {}
             for root in {s.cwd for s in sessions if s.live and s.cwd}:
@@ -656,12 +751,14 @@ on run argv
     set msg to item 2 of argv
     tell application "Terminal"
         repeat with w in windows
-            repeat with t in tabs of w
-                if tty of t is targetTty then
-                    do script msg in t
-                    return "ok"
-                end if
-            end repeat
+            try
+                repeat with t in tabs of w
+                    if tty of t is targetTty then
+                        do script msg in t
+                        return "ok"
+                    end if
+                end repeat
+            end try
         end repeat
     end tell
     return "notfound"
@@ -690,7 +787,8 @@ def claude_in_foreground(tty: str) -> bool:
 
 
 def send_to_tty(tty: str, text: str) -> tuple[bool, str]:
-    """Terminal.app'te tty'si eşleşen sekmeye metni yazar ve Enter'a basar."""
+    """Terminal.app'te tty'si eşleşen sekmeye metni yazar. Claude bunu giriş kutusuna koyar ama
+    göndermez (yapıştırma gibi algılar); ayrı bir boş gönderim (text="") tek Enter olarak çalıştırır."""
     if not tty or tty == "-":
         return False, "Bu session'ın terminali bilinmiyor"
     dev = tty if tty.startswith("/dev/") else "/dev/" + tty
@@ -741,6 +839,17 @@ def print_once(store: Store, as_json: bool, include_closed: bool):
         st, act = s.activity()
         up = ago(s.started, now) if s.live and s.started else "-"
         print(f"[{st:9}] {s.name:22} açık {up:>8}  {s.tty:8} {s.model:18} {fmt_tok(o):>7} ≈${c:8.2f}  {ago(s.last_ts, now):>8}  {act}")
+    print("\nCanlı akış (son 15):")
+    for kind, ts, s, obj in store.flow(now - 2 * 3600)[:15]:
+        who = s.name if s else obj.get("name", obj.get("owner", "")) if isinstance(obj, dict) else ""
+        if kind == "ev":
+            what = f"{obj.tool}: {obj.text}" if obj.kind == "tool" else f"istek: {obj.text}"
+            st = "…" if not obj.done else ("✗" if obj.error else "✓")
+        elif kind == "commit":
+            what, st = f"commit {obj['repo']} {obj['hash'][:7]} {obj['subject']}", ""
+        else:
+            what, st = obj["text"], ""
+        print(f"  {time.strftime('%H:%M:%S', time.localtime(ts))}  {who:18} {st} {one_line(what, 80)}")
     print("\nSon commit'ler:")
     for c in store.commits[:15]:
         mark = ("✦" if c["claude"] else " ") + ("↑" if c["unpushed"] else " ")
@@ -770,6 +879,22 @@ def build_app(store: Store, interval: float):
         "kapalı": ("#484f58", "·"),
     }
     SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+    BARS = "▁▂▃▄▅▆▇█"
+    # araç -> (simge, fiil, renk, yön)  yön: out = session ━▶ hedef, in = hedef ━▶ session
+    OPS = {
+        "Edit": ("✎", "düzenledi", "#7ee787", "out"), "MultiEdit": ("✎", "düzenledi", "#7ee787", "out"),
+        "NotebookEdit": ("✎", "düzenledi", "#7ee787", "out"), "Write": ("✚", "yazdı", "#7ee787", "out"),
+        "Read": ("◉", "okudu", "#79c0ff", "in"), "Grep": ("⌕", "aradı", "#79c0ff", "in"),
+        "Glob": ("⌕", "aradı", "#79c0ff", "in"), "Bash": ("⌘", "çalıştırdı", "#e3b341", "out"),
+        "Agent": ("⤷", "ajan", "#d2a8ff", "out"), "Task": ("⤷", "ajan", "#d2a8ff", "out"),
+        "WebFetch": ("◍", "web", "#56d4dd", "in"), "WebSearch": ("◍", "web ara", "#56d4dd", "in"),
+        "SendMessage": ("✉", "mesaj", "#f778ba", "out"), "AskUserQuestion": ("?", "soru", "#ffa657", "out"),
+        "Skill": ("✦", "skill", "#d2a8ff", "out"), "TodoWrite": ("☑", "plan", "#8b949e", "out"),
+    }
+    EXTRA = {  # tür -> (simge, renk)
+        "start": ("▶", "#7ee787"), "done": ("✓", "#3fb950"), "open": ("★", "#e3b341"),
+        "close": ("■", "#6e7681"), "dash": ("✉", "#f778ba"), "enter": ("↵", "#f778ba"),
+    }
 
     class Dash(App):
         TITLE = "Claude Dash"
@@ -778,7 +903,9 @@ def build_app(store: Store, interval: float):
         #bar { height: 3; padding: 0 1; background: #161b22; color: #c9d1d9; border-bottom: solid #30363d; }
         #sessions { height: auto; max-height: 50%; min-height: 6; border: round #30363d; border-title-color: #d2a8ff; }
         #bottom { height: 1fr; }
-        #detailbox { width: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
+        #left { width: 1fr; }
+        #detailbox { height: 40%; border: round #30363d; border-title-color: #d2a8ff; }
+        #flow { height: 1fr; border: round #30363d; border-title-color: #d2a8ff; padding: 0 1; }
         #detail { padding: 0 1; }
         #right { width: 1fr; }
         #files { height: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
@@ -790,7 +917,8 @@ def build_app(store: Store, interval: float):
         DataTable > .datatable--header { background: #161b22; color: #8b949e; text-style: bold; }
         """
         BINDINGS = [
-            Binding("q", "quit", "Çık"),
+            Binding("ctrl+c", "quit", "Çık", priority=True),
+            Binding("f", "toggle_flow", "Akış: tümü/seçili"),
             Binding("a", "toggle_closed", "Kapalıları göster/gizle"),
             Binding("r", "force", "Yenile"),
             Binding("i", "focus_cmd", "Komut yaz"),
@@ -806,13 +934,18 @@ def build_app(store: Store, interval: float):
             self.row_keys: list[str] = []
             self.busy_keys: list[str] = []
             self.confirm: tuple[str, str, float] | None = None   # (sid, metin, zaman)
+            self.armed: dict | None = None      # 1. Enter sonrası: metin session'da hazır, 2. Enter çalıştırır
+            self.flow_only = False
+            self.flow_cache: list = []
 
         def compose(self) -> ComposeResult:
             yield Static(id="bar")
             yield DataTable(id="sessions", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="bottom"):
-                with VerticalScroll(id="detailbox"):
-                    yield Static(id="detail")
+                with Vertical(id="left"):
+                    with VerticalScroll(id="detailbox"):
+                        yield Static(id="detail")
+                    yield Static(id="flow")
                 with Vertical(id="right"):
                     yield DataTable(id="files", cursor_type="none")
                     yield DataTable(id="commits", cursor_type="none")
@@ -822,8 +955,9 @@ def build_app(store: Store, interval: float):
         def on_mount(self):
             st = self.query_one("#sessions", DataTable)
             st.border_title = "Session'lar"
-            widths = {"dot": 1, "name": 18, "tty": 5, "status": 18, "up": 9, "doing": 70, "model": 11}
-            for label, key in [("", "dot"), ("Session", "name"), ("Durum", "status"), ("Açık", "up"), ("Son 5sa $", "c5"),
+            widths = {"dot": 1, "name": 18, "tty": 5, "status": 18, "up": 9, "spark": 12, "doing": 70, "model": 11}
+            for label, key in [("", "dot"), ("Session", "name"), ("Durum", "status"), ("Açık", "up"),
+                               ("Aktivite 30dk", "spark"), ("Son 5sa $", "c5"),
                                ("Toplam ≈$", "cost"), ("Çıktı tok", "out"), ("Son akt.", "last"),
                                ("Ne yapıyor", "doing"), ("Pencere", "tty"), ("Model", "model")]:
                 st.add_column(label, key=key, width=widths.get(key))
@@ -836,6 +970,7 @@ def build_app(store: Store, interval: float):
             for label, key in [("Ne zaman", "t"), ("Repo", "r"), ("Mesaj", "m"), ("Commit", "h"), ("Session", "s")]:
                 ct.add_column(label, key=key)
             self.query_one("#detailbox").border_title = "Detay"
+            self.query_one("#flow").border_title = "Canlı akış"
             self.query_one("#bar", Static).update(Text(" Yükleniyor… (ilk tarama birkaç saniye sürebilir)", style="#8b949e"))
             self.refresh_data()
             self.set_interval(interval, self.refresh_data)
@@ -856,6 +991,7 @@ def build_app(store: Store, interval: float):
 
         def animate(self):
             self.tick += 1
+            self.render_flow()
             if not self.busy_keys:
                 return
             st = self.query_one("#sessions", DataTable)
@@ -873,6 +1009,110 @@ def build_app(store: Store, interval: float):
                 self.render_files()
                 self.render_commits()
                 self.render_detail()
+                now = time.time()
+                self.flow_cache = store.flow(now - 3 * 3600, self.selected if self.flow_only else None)
+                self.update_cmd_title()
+            self.render_flow()
+
+        # ------------------------------------------------ canlı akış
+        def _flow_line(self, item, now: float, width: int) -> Text:
+            kind, ts, s, obj = item
+            age = now - ts
+            compact = width < 76
+            nw = 10 if compact else 14
+            left = Text(no_wrap=True)
+            sel = s is not None and s.sid == self.selected
+            left.append("▌" if sel else " ", style=s.color if s else "#30363d")
+            left.append(time.strftime("%H:%M " if compact else "%H:%M:%S ", time.localtime(ts)),
+                        style="#8b949e" if age < 60 else "#484f58")
+            suffix = Text(no_wrap=True)
+
+            def who(name, color, agent=False):
+                if agent:
+                    left.append("⤷", style="#6e7681")
+                w_ = nw - 1 if agent else nw
+                left.append(one_line(name, w_).ljust(w_), style=f"bold {color}")
+                left.append(" ")
+
+            if kind == "ev":
+                e = obj
+                if e.kind == "prompt":
+                    if e.agent:
+                        who(s.name, s.color, agent=True)
+                        left.append("⤷ " if compact else "⤷ görev ", style="bold #d2a8ff"); left.append("◀━ ", style="#d2a8ff")
+                    else:
+                        who("sen", "#c9d1d9")
+                        left.append("✉ " if compact else "✉ mesaj ", style="bold #f778ba"); left.append("━▶ ", style="#f778ba")
+                        left.append(s.name + " ", style=f"bold {s.color}")
+                    left.append(f"“{e.text}”", style="#c9d1d9")
+                else:
+                    icon, verb, col, direction = OPS.get(e.tool, ("•", e.tool, "#8b949e", "out"))
+                    who(s.name, s.color, agent=e.agent)
+                    left.append(f"{icon} " if compact else f"{icon} {verb} ", style=f"bold {col}")
+                    left.append("━▶ " if direction == "out" else "◀━ ", style=col)
+                    if e.path:
+                        left.append(os.path.basename(e.path), style="bold #e6edf3")
+                        folder = os.path.dirname(e.path)
+                        if folder.rstrip("/") != (s.cwd or "").rstrip("/") and not compact:
+                            left.append(f"  {short_path(folder, s.cwd)}", style="#484f58")
+                    else:
+                        left.append(e.text, style="#c9d1d9")
+                    if e.error:
+                        suffix.append(" ✗ hata", style="bold #ff7b72")
+                    elif e.done:
+                        dd = e.done - e.ts
+                        suffix.append(f" ✓ {fmt_dur(dd)}" if dd >= 1 else " ✓", style="#3fb950")
+                    elif s.live and age < 3600:
+                        suffix.append(f" {SPIN[self.tick % len(SPIN)]} {fmt_dur(age)}", style="bold #e3b341")
+            elif kind == "commit":
+                c = obj
+                who(c["owner"] or c["repo"], s.color if s else "#79c0ff")
+                left.append("⎇ " if compact else "⎇ commit ", style="bold #ffa657"); left.append("━▶ ", style="#ffa657")
+                left.append(f"{c['repo']} ", style="bold #79c0ff"); left.append(f"{c['hash'][:7]} ", style="#d29922")
+                left.append(c["subject"], style="#c9d1d9")
+                if c["unpushed"]:
+                    suffix.append(" ↑ push yok", style="#f0883e")
+            else:
+                x = obj
+                icon, col = EXTRA.get(x["kind"], ("•", "#8b949e"))
+                if x["kind"] in ("dash", "enter"):
+                    who("dash", "#f778ba")
+                    left.append(f"{icon} {'yazdı' if x['kind'] == 'dash' else 'çalıştır'} ", style=f"bold {col}")
+                    left.append("━▶ ", style=col)
+                    left.append(x["name"] + " ", style=f"bold {x.get('color') or '#c9d1d9'}")
+                    if x["text"]:
+                        left.append(f"“{x['text']}”", style="#c9d1d9")
+                else:
+                    who(x["name"], x.get("color") or "#c9d1d9")
+                    left.append(f"{icon} {x['text']}", style=f"bold {col}")
+            room = max(10, width - suffix.cell_len)
+            left.truncate(room, overflow="ellipsis", pad=True)
+            left.append_text(suffix)
+            if age < 2.5:
+                left.stylize("on #1b2f23")
+            elif age < 6:
+                left.stylize("on #141f19")
+            return left
+
+        def render_flow(self):
+            box = self.query_one("#flow", Static)
+            w, h = box.content_size.width, box.content_size.height
+            if w <= 0 or h <= 0:
+                return
+            now = time.time()
+            lines = [self._flow_line(it, now, w) for it in self.flow_cache[:h]]
+            if not lines:
+                lines = [Text("  Henüz akış yok — session'lar çalıştıkça burada görünecek", style="#484f58")]
+            out = Text("\n").join(lines)
+            box.update(out)
+            recent = sum(1 for it in self.flow_cache if now - it[1] < 60)
+            scope = "sadece seçili" if self.flow_only else "tümü"
+            box.border_title = f"Canlı akış · {scope}  ⚡ son 1dk: {recent}"
+            box.border_subtitle = "✎ düzenle  ◉ oku  ⌘ komut  ⤷ ajan  ✉ mesaj  ⎇ commit"
+
+        def action_toggle_flow(self):
+            self.flow_only = not self.flow_only
+            self.render_all()
 
         def render_bar(self):
             now = time.time()
@@ -907,12 +1147,13 @@ def build_app(store: Store, interval: float):
                 dot = SPIN[self.tick % len(SPIN)]
             c, o, _ = s.totals()
             c5, _, _ = s.totals(c5since)
-            name = Text(one_line(s.name, 18), style="bold" if s.live else "#6e7681")
+            name = Text(one_line(s.name, 18), style=f"bold {s.color}" if s.live else "#6e7681")
             return {
                 "dot": Text(dot, style=style),
                 "name": name,
                 "status": Text.assemble((st, style), (f" {ago(s.status_since, now)}" if s.status_since else "", "#6e7681")),
                 "up": Text(ago(s.started, now) if s.live and s.started else "-", justify="right", style="#c9d1d9"),
+                "spark": self._spark(s, now),
                 "c5": Text(f"${c5:,.2f}" if c5 else "-", justify="right", style="bold #e3b341" if c5 else "#6e7681"),
                 "cost": Text(f"${c:,.2f}", justify="right", style="#d29922"),
                 "out": Text(fmt_tok(o), justify="right", style="#79c0ff"),
@@ -921,6 +1162,18 @@ def build_app(store: Store, interval: float):
                 "tty": Text(s.tty.replace("ttys", "s") if s.tty != "-" else "-", style="#8b949e"),
                 "model": Text((s.model or "-").replace("claude-", ""), style="#a5d6ff"),
             }
+
+        def _spark(self, s: Session, now: float) -> Text:
+            b = s.spark(now)
+            mx = max(b) or 1
+            t = Text()
+            for i, v in enumerate(b):
+                if v == 0:
+                    t.append("·", style="#30363d")
+                else:
+                    t.append(BARS[min(len(BARS) - 1, int(v / mx * (len(BARS) - 1)))],
+                             style=f"bold {s.color}" if i >= len(b) - 2 else s.color)
+            return t
 
         def render_sessions(self):
             st = self.query_one("#sessions", DataTable)
@@ -998,7 +1251,7 @@ def build_app(store: Store, interval: float):
             c, o, tot = s.totals()
             st, act = s.activity()
             t = Text()
-            t.append(f"{s.title or s.name}\n", style="bold #d2a8ff")
+            t.append(f"{s.title or s.name}\n", style=f"bold {s.color}")
             t.append(f"{s.name}", style="bold")
             t.append(f"  ·  {short_path(s.cwd)}\n", style="#8b949e")
             t.append("Durum: ", style="#8b949e"); t.append(f"{st}", style=STATUS_STYLE.get(st, ("",))[0])
@@ -1023,15 +1276,6 @@ def build_app(store: Store, interval: float):
                 t.append("\nSon istek\n", style="bold #8b949e")
                 t.append(one_line(s.main.last_prompt, 400) + "\n", style="#c9d1d9")
             t.append("\nŞu an: ", style="bold #8b949e"); t.append(act + "\n", style="#c9d1d9")
-            ev = s.events()[-14:]
-            if ev:
-                t.append("\nSon aktiviteler\n", style="bold #8b949e")
-                for e in reversed(ev):
-                    t.append(f"{ago(e.ts, now):>7}  ", style="#6e7681")
-                    if e.agent:
-                        t.append("⤷ ", style="#6e7681")
-                    t.append(f"{e.tool:<9}", style="#d2a8ff")
-                    t.append(f" {one_line(e.text, 70)}\n", style="#c9d1d9")
             box.update(t)
 
         def on_data_table_row_highlighted(self, event):
@@ -1056,8 +1300,11 @@ def build_app(store: Store, interval: float):
                 inp.border_title = "Komut  (session seçin)"
             elif not s.live:
                 inp.border_title = f"Komut  → {s.name}  (kapalı — gönderilemez)"
+            elif self.armed and self.armed["sid"] == s.sid:
+                inp.border_title = (f"↵ Metin {s.name} giriş kutusunda hazır — ÇALIŞTIRMAK için boşken Enter"
+                                    "  ·  ekleme yapmak için yaz  ·  Esc: vazgeç")
             else:
-                inp.border_title = f"Komut  → {s.name}  ({s.tty})   i: yaz · Enter: gönder · Esc: geri"
+                inp.border_title = f"Komut  → {s.name}  ({s.tty})   Enter: session'a yaz · 2. Enter: çalıştır · Esc: geri"
 
         def action_focus_cmd(self):
             self.update_cmd_title()
@@ -1065,7 +1312,47 @@ def build_app(store: Store, interval: float):
 
         def action_blur_cmd(self):
             self.confirm = None
+            if self.armed:
+                self.notify(f"Vazgeçildi. Not: metin {self.armed['name']} giriş kutusunda duruyor "
+                            "(orada silebilir ya da düzenleyebilirsin).", severity="warning", timeout=6)
+                self.armed = None
+                with store.lock:
+                    self.update_cmd_title()
             self.query_one("#sessions", DataTable).focus()
+
+        def _run_armed(self, s):
+            """2. aşama: session'a tek Enter gönder."""
+            a = self.armed
+            if not s or s.sid != a["sid"]:
+                self.notify("Seçili session değişti — çalıştırmak için önce o session'ı seç", severity="warning")
+                return
+            if not s.live:
+                self.notify("Session kapanmış", severity="error"); self.armed = None
+                return
+            st, act = s.activity()
+            if st == "onay?":
+                self.notify(f"{s.name} bir onay ekranında ({act}). Enter oradaki seçeneği seçerdi — "
+                            "gönderilmedi. Terminalden yanıtla.", severity="error", timeout=8)
+                return
+            if s.main and any(e.kind == "prompt" and not e.agent and e.ts >= a["ts"] - 1 for e in s.main.events[-20:]):
+                self.notify(f"{s.name}: mesaj zaten çalıştırılmış", timeout=4)
+                self.armed = None
+                self.update_cmd_title()
+                return
+            tty, name, sid, color = s.tty, s.name, s.sid, s.color
+            self.armed = None
+            self.update_cmd_title()
+
+            def work():
+                ok, msg = send_to_tty(tty, "")
+                if ok:
+                    store.add_flow(time.time(), sid, name, "enter", "", color)
+                    msg = f"↵ {name}: çalıştırıldı"
+                self.call_from_thread(self.notify, msg, severity="information" if ok else "error",
+                                      timeout=4 if ok else 8)
+                self.call_from_thread(self.refresh_data)
+
+            threading.Thread(target=work, daemon=True).start()
 
         def on_input_submitted(self, event):
             if event.input.id != "cmd":
@@ -1073,6 +1360,9 @@ def build_app(store: Store, interval: float):
             text = clean_command(event.value)
             s = self._target()
             if not text:
+                if self.armed:
+                    with store.lock:
+                        self._run_armed(s)
                 return
             if not s or not s.live or s.tty == "-":
                 self.notify("Seçili session açık değil — gönderilmedi", severity="error")
@@ -1092,18 +1382,27 @@ def build_app(store: Store, interval: float):
             event.input.value = ""
             self.notify(f"→ {name} ({tty}) gönderiliyor…", timeout=2)
 
+            color = s.color
+
             def work():
                 ok, msg = send_to_tty(tty, text)
                 if ok:
-                    msg = f"→ {name}: gönderildi" + (" (session meşgul — sıraya alınır)" if busy else "")
+                    store.add_flow(time.time(), sid, name, "dash", one_line(text, 80), color)
+                    msg = f"→ {name}: giriş kutusuna yazıldı — çalıştırmak için Enter'a tekrar bas"
+                    self.call_from_thread(self._arm, sid, tty, name)
                 self.call_from_thread(self.notify, msg, severity="information" if ok else "error",
-                                      timeout=4 if ok else 8)
+                                      timeout=5 if ok else 8)
                 if not ok:
                     self.call_from_thread(self._restore, sid, text)
                 else:
                     self.call_from_thread(self.refresh_data)
 
             threading.Thread(target=work, daemon=True).start()
+
+        def _arm(self, sid, tty, name):
+            self.armed = dict(sid=sid, tty=tty, name=name, ts=time.time())
+            with store.lock:
+                self.update_cmd_title()
 
         def _restore(self, sid, text):
             inp = self.query_one("#cmd", Input)
@@ -1127,7 +1426,7 @@ def main():
     ap.add_argument("--json", action="store_true", help="tek seferlik JSON çıktısı")
     ap.add_argument("--all", action="store_true", help="--once/--json: kapalı session'ları da göster")
     ap.add_argument("--hours", type=float, default=24, help="kaç saatlik geçmiş taransın (vars. 24)")
-    ap.add_argument("--interval", type=float, default=1.5, help="yenileme aralığı sn (vars. 1.5)")
+    ap.add_argument("--interval", type=float, default=1.0, help="yenileme aralığı sn (vars. 1.0)")
     a = ap.parse_args()
     store = Store(recent_hours=a.hours)
     if a.once or a.json:
