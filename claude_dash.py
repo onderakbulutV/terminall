@@ -1510,7 +1510,7 @@ def build_app(store: Store, interval: float):
     class DiffScreen(ModalScreen):
         BINDINGS = [Binding("escape", "dismiss", "Kapat"), Binding("d", "dismiss", "Kapat"),
                     Binding("y", "open_full", "Değişiklikleri gör"), Binding("t", "toggle_scope", "Kapsam: seçili/tümü"),
-                    Binding("r", "reload", "Yenile"), Binding("ctrl+c", "app.quit", "Çık", priority=True)]
+                    Binding("ctrl+c", "app.quit", "Çık", priority=True)]
         CSS = """
         DiffScreen { align: center middle; background: #010409 70%; }
         #dbox { width: 96%; height: 94%; border: round #79c0ff; background: #0d1117; border-title-color: #79c0ff;
@@ -1661,7 +1661,7 @@ def build_app(store: Store, interval: float):
             box = self.query_one("#dbox")
             box.border_title = f"Git değişiklikleri · {label} · {n_dirty} commit'lenmemiş · {len(items)} dosya"
             box.border_subtitle = ("↑/↓ gez · ←/→ klasör aç/kapa · y/Enter: değişiklikleri tam ekran gör · "
-                                   f"t: {'sadece seçili' if self.all else 'tümü'} · r: yenile · Esc: kapat")
+                                   f"t: {'sadece seçili' if self.all else 'tümü'} · Esc: kapat")
             if first is not None:
                 self.call_after_refresh(tr.move_cursor, first)
                 self._preview(first.data)
@@ -1769,12 +1769,12 @@ def build_app(store: Store, interval: float):
         """
         BINDINGS = [
             Binding("ctrl+c", "quit", "Çık", priority=True),
-            Binding("t", "toggle_scope", "Kapsam: seçili/tümü"),
+            Binding("i", "focus_cmd", "Komut yaz"),
             Binding("y", "show_reply", "Yanıtlar"),
             Binding("d", "show_diff", "Git diff"),
-            Binding("a", "toggle_closed", "Kapalıları göster/gizle"),
-            Binding("r", "force", "Yenile"),
-            Binding("i", "focus_cmd", "Komut yaz"),
+            Binding("t", "toggle_files", "Dosyalar: seçili/tümü"),
+            Binding("f", "toggle_flow", "Akış: seçili/tümü"),
+            Binding("a", "toggle_closed", "Kapalılar"),
             Binding("slash", "focus_gcmd", "Genel komut (/)"),
             Binding("escape", "blur_cmd", "Tabloya dön", show=False),
         ]
@@ -1789,7 +1789,8 @@ def build_app(store: Store, interval: float):
             self.busy_keys: list[str] = []
             self.confirm: tuple[str, str, float] | None = None   # (sid, metin, zaman)
             self.armed: dict | None = None      # 1. Enter sonrası: metin session'da hazır, 2. Enter çalıştırır
-            self.scope_all = True     # t: seçili session ↔ tümü (dosyalar, akış, git diff)
+            self.files_all = True     # t: son düzenlenen dosyalar — tümü / sadece seçili
+            self.flow_all = True      # f: canlı akış — tümü / sadece seçili
             self.flow_cache: list = []
             self.flow_anim = False
             self._cell_cache: dict = {}
@@ -1879,7 +1880,7 @@ def build_app(store: Store, interval: float):
                 self.render_commits()
                 self.render_detail()
                 now = time.time()
-                self.flow_cache = store.flow(now - 3 * 3600, None if self.scope_all else self.selected)
+                self.flow_cache = store.flow(now - 3 * 3600, None if self.flow_all else self.selected)
                 self.update_cmd_title()
             self.render_flow()
 
@@ -1974,17 +1975,17 @@ def build_app(store: Store, interval: float):
                                                      and it[2].live and now - it[1] < 3600) for it in shown)
             lines = [self._flow_line(it, now, w) for it in shown]
             if not lines:
-                lines = [Text("  Henüz akış yok — session'lar çalıştıkça burada görünecek" if self.scope_all else
-                              "  Seçili satırda son 3 saatte işlem yok  (t: tümünü göster)", style="#484f58")]
+                lines = [Text("  Henüz akış yok — session'lar çalıştıkça burada görünecek" if self.flow_all else
+                              "  Seçili satırda son 3 saatte işlem yok  (f: tümünü göster)", style="#484f58")]
             out = Text("\n").join(lines)
             box.set(out)
             recent = sum(1 for it in self.flow_cache if now - it[1] < 60)
-            scope = "tümü" if self.scope_all else "sadece seçili"
+            scope = "tümü" if self.flow_all else "sadece seçili"
             box.border_title = f"Canlı akış · {scope}  ⚡ son 1dk: {recent}"
-            box.border_subtitle = "✎ düzenle  ◉ oku  ⌘ komut  ⤷ ajan  ✉ mesaj  ⎇ commit"
+            box.border_subtitle = f"f: {'sadece seçili' if self.flow_all else 'tümü'} · ✎ düzenle ◉ oku ⌘ komut ⤷ ajan ✉ mesaj ⎇ commit"
 
         def action_show_diff(self):
-            self.push_screen(DiffScreen(self.selected, self.scope_all))
+            self.push_screen(DiffScreen(self.selected))
 
         def action_show_reply(self):
             if self.selected and self.selected.startswith("term:"):
@@ -1993,10 +1994,18 @@ def build_app(store: Store, interval: float):
             if self.selected:
                 self.push_screen(ReplyScreen(self.selected))
 
-        def action_toggle_scope(self):
-            self.scope_all = not self.scope_all
-            self.notify("Kapsam: " + ("tümü — tüm session'lar" if self.scope_all else "sadece seçili session"), timeout=2)
-            self.render_all()
+        def action_toggle_files(self):
+            self.files_all = not self.files_all
+            self.notify("Son düzenlenen dosyalar: " + ("tümü" if self.files_all else "sadece seçili session"), timeout=2)
+            with store.lock:
+                self.render_files()
+
+        def action_toggle_flow(self):
+            self.flow_all = not self.flow_all
+            self.notify("Canlı akış: " + ("tümü" if self.flow_all else "sadece seçili session"), timeout=2)
+            with store.lock:
+                self.flow_cache = store.flow(time.time() - 3 * 3600, None if self.flow_all else self.selected)
+            self.render_flow()
 
         def render_bar(self):
             now = time.time()
@@ -2136,13 +2145,13 @@ def build_app(store: Store, interval: float):
         def render_files(self):
             ft = self.query_one("#files", DataTable)
             now = time.time()
-            if self.scope_all:
+            if self.files_all:
                 rows = store.recent_edits(60, include_closed=True)
             else:
                 rows = [r for r in store.recent_edits(1000, include_closed=True) if r[3].sid == self.selected][:60]
             newest = rows[0][0] if rows else 0
             sig = (tuple((r[0], r[1], r[2], r[3].sid) for r in rows), int(now / (5 if now - newest < 300 else 30)),
-                   self.selected, self.scope_all)
+                   self.selected, self.files_all)
             if sig == getattr(self, "_files_sig", None):
                 return
             self._files_sig = sig
@@ -2167,14 +2176,14 @@ def build_app(store: Store, interval: float):
             if not rows:
                 sel = self._term(self.selected)
                 msg = ("seçili satır bir terminal — dosya kaydı yok" if sel else "bu session henüz dosya düzenlemedi") \
-                    if not self.scope_all else "son 24 saatte düzenlenen dosya yok"
+                    if not self.files_all else "son 24 saatte düzenlenen dosya yok"
                 ft.add_row(Text(""), Text(""), Text(msg, style="#6e7681"), Text(""), Text(""))
             sel_s = next((x for x in store.all_sessions() if x.sid == self.selected), None)
-            if self.scope_all:
+            if self.files_all:
                 ft.border_title = "Son düzenlenen dosyalar  ·  tümü"
             else:
                 ft.border_title = "Son düzenlenen dosyalar  ·  sadece " + (sel_s.name if sel_s else "seçili")
-            ft.border_subtitle = f"t: {'sadece seçili' if self.scope_all else 'tümü'} · d: git diff"
+            ft.border_subtitle = f"t: {'sadece seçili' if self.files_all else 'tümü'} · d: git diff"
 
         def render_detail(self):
             box = self.query_one("#detail", Static)
@@ -2608,8 +2617,14 @@ def build_app(store: Store, interval: float):
             self.row_keys = []
             self.render_all()
 
-        def action_force(self):
-            self.refresh_data()
+        # açık bir pencere (yanıtlar / git diff) varken ana ekran kısayolları arkada çalışmasın
+        MAIN_ACTIONS = {"focus_cmd", "show_reply", "show_diff", "toggle_files", "toggle_flow",
+                        "toggle_closed", "focus_gcmd", "blur_cmd"}
+
+        def check_action(self, action, parameters):
+            if action in self.MAIN_ACTIONS and len(self.screen_stack) > 1:
+                return False
+            return True
 
     return Dash()
 
