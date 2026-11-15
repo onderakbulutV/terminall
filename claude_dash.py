@@ -1,0 +1,871 @@
+#!/usr/bin/env python3
+"""Claude Dash — canlı Claude Code session paneli (macOS terminal).
+
+~/.claude altındaki yerel dosyaları SADECE OKUR. Hiçbir API çağrısı yapmaz.
+Maliyetler "API'de olsaydı" tahminidir; Max aboneliğinde token başına ödeme yoktur.
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+CLAUDE_DIR = os.path.expanduser("~/.claude")
+PROJECTS_DIR = os.path.join(CLAUDE_DIR, "projects")
+SESSIONS_DIR = os.path.join(CLAUDE_DIR, "sessions")
+HOME = os.path.expanduser("~")
+
+# ---------------------------------------------------------------- fiyatlar
+# $/MTok: (input, output, cache_read). Cache yazma: 5dk = 1.25x input, 1sa = 2x input.
+PRICES = {
+    "claude-fable-5-2": (8, 40, 0.20), "claude-mythos-5-2": (8, 40, 0.20),
+    "claude-fable-5-1": (10, 50, 0.25), "claude-mythos-5-1": (10, 50, 0.25),
+    "claude-fable-5": (10, 50, 1.0), "claude-mythos-5": (10, 50, 1.0),
+    "claude-opus-5-5": (4, 20, 0.20), "claude-opus-5": (5, 25, 0.50),
+    "claude-opus-4-8": (5, 25, 0.50), "claude-opus-4-7": (5, 25, 0.50),
+    "claude-opus-4-6": (5, 25, 0.50), "claude-opus-4-5": (5, 25, 0.50),
+    "claude-opus-4-1": (15, 75, 1.50), "claude-opus-4": (15, 75, 1.50),
+    "claude-sonnet-5-5": (2, 10, 0.10), "claude-sonnet-5": (2, 10, 0.20),
+    "claude-sonnet-4-6": (3, 15, 0.30), "claude-sonnet-4-5": (3, 15, 0.30),
+    "claude-sonnet-4": (3, 15, 0.30),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01), "claude-haiku-4-5": (1, 5, 0.10),
+    "claude-3-5-haiku": (0.8, 4, 0.08),
+}
+_PRICE_KEYS = sorted(PRICES, key=len, reverse=True)
+
+
+def price_for(model: str):
+    m = (model or "").split("[")[0]
+    for k in _PRICE_KEYS:
+        if m == k or m.startswith(k + "-"):
+            return PRICES[k]
+    return None
+
+
+def usage_cost(model: str, u: dict, speed: str | None = None) -> float:
+    p = price_for(model)
+    if not p:
+        return 0.0
+    inp, out, cr = p
+    cc = u.get("cache_creation") or {}
+    w1 = cc.get("ephemeral_1h_input_tokens", 0) or 0
+    w5 = cc.get("ephemeral_5m_input_tokens", 0) or 0
+    if not cc:
+        w5 = u.get("cache_creation_input_tokens", 0) or 0
+    i = u.get("input_tokens", 0) or 0
+    r = u.get("cache_read_input_tokens", 0) or 0
+    o = u.get("output_tokens", 0) or 0
+    if (model or "").startswith("claude-haiku-5-5") and i + r + w1 + w5 > 100_000:
+        inp, out, cr = 0.50, 2.50, 0.05
+    c = (i * inp + o * out + r * cr + w5 * inp * 1.25 + w1 * inp * 2.0) / 1e6
+    return c * 2 if speed == "fast" else c
+
+
+def message_cost(msg: dict) -> tuple[float, int, int]:
+    """(maliyet, çıktı token, toplam token) — advisor iterasyonları dahil."""
+    model = msg.get("model") or ""
+    u = msg.get("usage") or {}
+    speed = u.get("speed")
+    its = u.get("iterations") or []
+    parts = []
+    if its:
+        for it in its:
+            parts.append((it.get("model") or model, it))
+    else:
+        parts.append((model, u))
+    cost = out = tot = 0
+    for m, x in parts:
+        cost += usage_cost(m, x, speed)
+        o = x.get("output_tokens", 0) or 0
+        out += o
+        tot += o + (x.get("input_tokens", 0) or 0) + (x.get("cache_read_input_tokens", 0) or 0) \
+            + (x.get("cache_creation_input_tokens", 0) or 0)
+    return cost, out, tot
+
+
+# ---------------------------------------------------------------- yardımcılar
+def parse_ts(s) -> float:
+    if not s:
+        return 0.0
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
+
+
+def ago(ts: float, now: float | None = None) -> str:
+    if not ts:
+        return "-"
+    d = max(0, int((now or time.time()) - ts))
+    if d < 60:
+        return f"{d}sn"
+    if d < 3600:
+        return f"{d // 60}dk"
+    if d < 86400:
+        return f"{d // 3600}sa {d % 3600 // 60}dk"
+    return f"{d // 86400}g"
+
+
+def short_path(p: str, base: str | None = None) -> str:
+    if not p:
+        return ""
+    if base and p.startswith(base.rstrip("/") + "/"):
+        return p[len(base.rstrip("/")) + 1:]
+    if p.startswith(HOME):
+        return "~" + p[len(HOME):]
+    return p
+
+
+def fmt_tok(n: int) -> str:
+    if n >= 1_000_000_000:
+        return f"{n / 1e9:.1f}B"
+    if n >= 1_000_000:
+        return f"{n / 1e6:.1f}M"
+    if n >= 1_000:
+        return f"{n / 1e3:.1f}K"
+    return str(n)
+
+
+def one_line(s: str, n: int = 90) -> str:
+    s = " ".join(str(s or "").split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+_PATH_RE = None
+
+
+def extract_dirs(inp: dict) -> set[str]:
+    """Tool girdisinde geçen mutlak yollardan klasörleri çıkarır (disk değişikliklerini session'a bağlamak için)."""
+    global _PATH_RE
+    import re
+    if _PATH_RE is None:
+        _PATH_RE = re.compile(r'"(/(?:Users|Volumes|opt|private)/[^"\n]+)"|\'(/(?:Users|Volumes|opt|private)/[^\'\n]+)\'|(/(?:Users|Volumes|opt|private)/[^\s"\';|&)]+)')
+    out = set()
+    for v in inp.values():
+        if not isinstance(v, str) or "/" not in v:
+            continue
+        for m in _PATH_RE.finditer(v):
+            p = (m.group(1) or m.group(2) or m.group(3) or "").rstrip("/")
+            if not p:
+                continue
+            base = os.path.basename(p)
+            out.add(os.path.dirname(p) if "." in base else p)
+    return out
+
+
+def tool_summary(name: str, inp: dict) -> str:
+    inp = inp or {}
+    if name == "Bash":
+        return inp.get("description") or inp.get("command") or ""
+    for k in ("file_path", "notebook_path", "path"):
+        if inp.get(k):
+            return short_path(inp[k])
+    for k in ("pattern", "description", "url", "query", "skill", "prompt"):
+        if inp.get(k):
+            return str(inp[k])
+    return ""
+
+
+# ---------------------------------------------------------------- transcript takibi
+@dataclass
+class Event:
+    ts: float
+    tool: str
+    text: str
+    agent: bool = False
+
+
+@dataclass
+class Transcript:
+    path: str
+    offset: int = 0
+    msgs: dict = field(default_factory=dict)        # id -> (ts, cost, out, tot, model)
+    title: str = ""
+    last_prompt: str = ""
+    model: str = ""
+    cwd: str = ""
+    last_ts: float = 0.0
+    events: list = field(default_factory=list)      # Event
+    edits: list = field(default_factory=list)       # (ts, path, tool)
+    pending: dict = field(default_factory=dict)     # tool_use_id -> Event
+    dirs: dict = field(default_factory=dict)        # dokunulan klasör -> ts
+    last_kind: str = ""                             # "tool" / "text" / "user"
+
+    def update(self, is_agent: bool = False):
+        try:
+            size = os.path.getsize(self.path)
+        except OSError:
+            return
+        if size < self.offset:  # dosya küçüldü/yeniden yazıldı
+            self.__init__(self.path)
+        if size == self.offset:
+            return
+        with open(self.path, "rb") as f:
+            f.seek(self.offset)
+            chunk = f.read()
+        end = chunk.rfind(b"\n")
+        if end < 0:
+            return
+        self.offset += end + 1
+        for raw in chunk[: end + 1].splitlines():
+            self._line(raw, is_agent)
+        if len(self.events) > 200:
+            self.events = self.events[-200:]
+        if len(self.edits) > 200:
+            self.edits = self.edits[-200:]
+
+    def _line(self, raw: bytes, is_agent: bool):
+        head = raw[:400]
+        if not any(t in raw for t in (b'"type":"assistant"', b'"type":"user"', b'"type":"ai-title"',
+                                      b'"type":"last-prompt"')):
+            return
+        if b'"type":"api-request' in head or b'"type":"file-history' in head:
+            return
+        try:
+            d = json.loads(raw)
+        except Exception:
+            return
+        t = d.get("type")
+        if t == "ai-title":
+            self.title = d.get("aiTitle") or self.title
+            return
+        if t == "last-prompt":
+            self.last_prompt = d.get("lastPrompt") or self.last_prompt
+            return
+        ts = parse_ts(d.get("timestamp"))
+        if ts:
+            self.last_ts = max(self.last_ts, ts)
+        if d.get("cwd"):
+            self.cwd = d["cwd"]
+        m = d.get("message") or {}
+        content = m.get("content")
+        if t == "assistant":
+            model = m.get("model") or ""
+            if model and model != "<synthetic>":
+                self.model = model
+                mid = m.get("id") or d.get("uuid")
+                c, o, tot = message_cost(m)
+                prev = self.msgs.get(mid)
+                self.msgs[mid] = (prev[0] if prev else ts, c, o, tot, model)
+            for blk in content if isinstance(content, list) else []:
+                bt = blk.get("type")
+                if bt == "tool_use":
+                    name = blk.get("name") or "?"
+                    inp = blk.get("input") or {}
+                    ev = Event(ts, name, one_line(tool_summary(name, inp), 120), is_agent)
+                    self.events.append(ev)
+                    self.pending[blk.get("id")] = ev
+                    for dd in extract_dirs(inp):
+                        self.dirs[dd] = ts
+                    if len(self.dirs) > 400:
+                        for k, _ in sorted(self.dirs.items(), key=lambda kv: kv[1])[:100]:
+                            self.dirs.pop(k, None)
+                    self.last_kind = "tool"
+                    if name in EDIT_TOOLS:
+                        p = inp.get("file_path") or inp.get("notebook_path")
+                        if p:
+                            self.edits.append((ts, p, name))
+                elif bt == "text" and (blk.get("text") or "").strip():
+                    self.last_kind = "text"
+        elif t == "user":
+            if isinstance(content, list):
+                for blk in content:
+                    if isinstance(blk, dict) and blk.get("type") == "tool_result":
+                        self.pending.pop(blk.get("tool_use_id"), None)
+            elif isinstance(content, str) and not d.get("isMeta"):
+                self.last_kind = "user"
+                if len(self.pending) > 50:
+                    self.pending.clear()
+
+
+# ---------------------------------------------------------------- session modeli
+@dataclass
+class Session:
+    sid: str
+    name: str
+    cwd: str
+    live: bool
+    status: str
+    pid: int | None
+    tty: str
+    started: float
+    main: Transcript | None
+    agents: list
+
+    @property
+    def transcripts(self):
+        return ([self.main] if self.main else []) + self.agents
+
+    @property
+    def title(self):
+        return (self.main.title if self.main else "") or ""
+
+    def totals(self, since: float = 0.0):
+        c = o = tot = 0
+        for tr in self.transcripts:
+            for ts, mc, mo, mt, _ in tr.msgs.values():
+                if ts >= since:
+                    c += mc; o += mo; tot += mt
+        return c, o, tot
+
+    @property
+    def last_ts(self):
+        return max([t.last_ts for t in self.transcripts] + [0])
+
+    @property
+    def model(self):
+        return self.main.model if self.main else ""
+
+    def events(self):
+        ev = [e for tr in self.transcripts for e in tr.events]
+        ev.sort(key=lambda e: e.ts)
+        return ev
+
+    def activity(self) -> tuple[str, str]:
+        """(durum etiketi, ne yapıyor)"""
+        if not self.live:
+            return "kapalı", one_line(self.title or self.main.last_prompt if self.main else "", 80)
+        pend = [e for tr in self.transcripts for e in tr.pending.values()]
+        pend.sort(key=lambda e: e.ts)
+        if self.status == "busy":
+            if pend:
+                e = pend[-1]
+                pre = "⤷ ajan · " if e.agent else ""
+                return "çalışıyor", f"{pre}{e.tool}: {e.text}"
+            if self.main and self.main.last_kind == "text":
+                return "çalışıyor", "yanıt yazıyor…"
+            return "çalışıyor", "düşünüyor…"
+        if pend and time.time() - pend[-1].ts < 3600:
+            e = pend[-1]
+            return "onay?", f"{e.tool}: {e.text}"
+        return "bekliyor", "girdi bekliyor"
+
+
+def find_transcript(sid: str) -> str | None:
+    hits = glob.glob(os.path.join(PROJECTS_DIR, "*", f"{sid}.jsonl"))
+    if not hits:
+        return None
+    return max(hits, key=lambda p: os.path.getmtime(p))
+
+
+def ps_info(pids: list[int]) -> dict[int, tuple[str, str]]:
+    if not pids:
+        return {}
+    try:
+        out = subprocess.run(["ps", "-o", "pid=,tty=,comm=", "-p", ",".join(map(str, pids))],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return {}
+    res = {}
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) >= 3 and parts[0].isdigit():
+            res[int(parts[0])] = (parts[1], parts[2])
+    return res
+
+
+class Store:
+    """Tüm verileri toplar; her tick'te yalnızca dosyalara eklenen yeni satırları okur."""
+
+    def __init__(self, recent_hours: float = 24):
+        self.recent_hours = recent_hours
+        self.tr: dict[str, Transcript] = {}
+        self.sessions: list[Session] = []
+        self.lock = threading.RLock()
+        self._last_glob = 0.0
+        self._recent_paths: list[str] = []
+        self._last_disk = 0.0
+        self.disk: dict[str, float] = {}           # dosya -> mtime (canlı session klasörlerinde)
+
+    def _get(self, path: str, agent=False) -> Transcript:
+        t = self.tr.get(path)
+        if t is None:
+            t = self.tr[path] = Transcript(path)
+        t.update(is_agent=agent)
+        return t
+
+    def refresh(self):
+        with self.lock:
+            self._refresh()
+
+    def _refresh(self):
+        now = time.time()
+        # canlı session kayıtları
+        live = {}
+        for f in glob.glob(os.path.join(SESSIONS_DIR, "*.json")):
+            try:
+                with open(f) as fh:
+                    d = json.load(fh)
+            except Exception:
+                continue
+            if d.get("sessionId") and d.get("pid"):
+                live[d["sessionId"]] = d
+        info = ps_info([int(d["pid"]) for d in live.values()])
+        # son X saatte değişen transcript'ler (her 10 sn'de bir tara)
+        if now - self._last_glob > 10:
+            cut = now - self.recent_hours * 3600
+            paths = []
+            for p in glob.glob(os.path.join(PROJECTS_DIR, "*", "*.jsonl")):
+                try:
+                    if os.path.getmtime(p) >= cut:
+                        paths.append(p)
+                except OSError:
+                    pass
+            self._recent_paths = paths
+            self._last_glob = now
+
+        sessions = []
+        seen = set()
+        for sid, d in live.items():
+            pid = int(d["pid"])
+            pi = info.get(pid)
+            alive = pi is not None and "claude" in pi[1].lower() or (pi is not None and "node" in pi[1].lower())
+            path = find_transcript(sid)
+            sessions.append(self._build(sid, path, d, alive, pi[0] if pi else "-"))
+            seen.add(sid)
+        for p in self._recent_paths:
+            sid = os.path.basename(p)[:-6]
+            if sid not in seen:
+                s = self._build(sid, p, None, False, "-")
+                if s.main and s.main.msgs:
+                    sessions.append(s)
+                seen.add(sid)
+        self.sessions = sessions
+        if now - self._last_disk > 8:
+            disk = {}
+            for root in {s.cwd for s in sessions if s.live and s.cwd}:
+                disk.update(scan_mtimes(root, now - self.recent_hours * 3600))
+            self.disk = disk
+            self._last_disk = now
+
+    def _build(self, sid, path, d, alive, tty) -> Session:
+        main = self._get(path) if path else None
+        agents = []
+        if path:
+            for ap in glob.glob(os.path.join(path[:-6], "subagents", "*.jsonl")):
+                agents.append(self._get(ap, agent=True))
+        d = d or {}
+        cwd = d.get("cwd") or (main.cwd if main else "")
+        name = d.get("name") or os.path.basename(cwd or "") or sid[:8]
+        return Session(
+            sid=sid, name=name, cwd=cwd, live=bool(d) and alive,
+            status=d.get("status", "") if alive else "",
+            pid=d.get("pid"), tty=tty if alive else "-",
+            started=(d.get("startedAt") or 0) / 1000, main=main, agents=agents,
+        )
+
+    def snapshot(self, include_closed: bool):
+        with self.lock:
+            ss = list(self.sessions)
+        if not include_closed:
+            ss = [s for s in ss if s.live]
+        order = {"çalışıyor": 0, "onay?": 1, "bekliyor": 2, "kapalı": 3}
+        ss.sort(key=lambda s: (order.get(s.activity()[0], 9), -s.last_ts))
+        return ss
+
+    def all_sessions(self):
+        with self.lock:
+            return list(self.sessions)
+
+    def window_totals(self, since: float):
+        c = o = 0
+        for s in self.all_sessions():
+            sc, so, _ = s.totals(since)
+            c += sc; o += so
+        return c, o
+
+    @staticmethod
+    def _owner(p: str, live: list):
+        """Dosyayı, o klasöre en derinden dokunmuş (eşitlikte en son) canlı session'a bağla."""
+        best, best_key = None, (-1, 0.0)
+        for s in live:
+            for tr in s.transcripts:
+                for d, ts in tr.dirs.items():
+                    if p.startswith(d + "/") and (len(d), ts) > best_key:
+                        best, best_key = s, (len(d), ts)
+        if best:
+            return best
+        return next((s for s in live if p.startswith(s.cwd.rstrip("/") + "/")), None)
+
+    def recent_edits(self, n=40, include_closed=True):
+        rows = {}
+        for s in self.all_sessions():
+            if not include_closed and not s.live:
+                continue
+            for tr in s.transcripts:
+                for ts, p, tool in tr.edits:
+                    if p.startswith(("/private/tmp/claude-", "/tmp/claude-")):
+                        continue  # Claude scratchpad dosyaları
+                    if p not in rows or rows[p][0] < ts:
+                        rows[p] = (ts, p, tool, s)
+        live = sorted([s for s in self.all_sessions() if s.live and s.cwd], key=lambda s: -len(s.cwd))
+        for p, m in self.disk.items():
+            if p in rows and rows[p][0] >= m - 5:
+                continue
+            owner = self._owner(p, live)
+            if owner:
+                prev = rows.get(p)
+                rows[p] = (m, p, prev[2] if prev and m - prev[0] < 5 else "disk", owner)
+        return sorted(rows.values(), key=lambda r: -r[0])[:n]
+
+
+SKIP_DIRS = {"node_modules", "build", "Build", "DerivedData", "Pods", "dist", "target", "venv", ".venv",
+             "__pycache__", "vendor", "Carthage", "out", "coverage", "tmp", "cache", "Cache"}
+
+
+NOISE_EXT = (".log", ".db", ".db-journal", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".pyc", ".lock",
+             ".tmp", ".swp", ".pid", ".sock")
+
+
+def scan_mtimes(root: str, since: float, max_depth: int = 6, max_entries: int = 40000) -> dict[str, float]:
+    """root altında since'ten sonra değişen dosyalar (gizli/derleme klasörleri hariç)."""
+    found: dict[str, float] = {}
+    if not root or not os.path.isdir(root) or root.rstrip("/") == HOME:
+        return found
+    stack = [(root, 0)]
+    seen = 0
+    while stack and seen < max_entries:
+        d, depth = stack.pop()
+        try:
+            it = os.scandir(d)
+        except OSError:
+            continue
+        with it:
+            for e in it:
+                seen += 1
+                n = e.name
+                if n.startswith("."):
+                    continue
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        if depth < max_depth and n not in SKIP_DIRS and not n.endswith((".xcassets", ".app", ".xcarchive")):
+                            stack.append((e.path, depth + 1))
+                    elif e.is_file(follow_symlinks=False):
+                        if n.endswith(NOISE_EXT):
+                            continue
+                        m = e.stat().st_mtime
+                        if m >= since:
+                            found[e.path] = m
+                except OSError:
+                    pass
+    return found
+
+
+def today_start() -> float:
+    lt = time.localtime()
+    return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+
+
+# ---------------------------------------------------------------- --once çıktısı
+def print_once(store: Store, as_json: bool, include_closed: bool):
+    store.refresh()
+    ss = store.snapshot(include_closed)
+    now = time.time()
+    if as_json:
+        out = []
+        for s in ss:
+            c, o, t = s.totals()
+            st, act = s.activity()
+            out.append(dict(name=s.name, sid=s.sid, status=st, doing=act, tty=s.tty, cwd=s.cwd,
+                            title=s.title, model=s.model, cost_usd_est=round(c, 4),
+                            output_tokens=o, total_tokens=t, last_activity_ago=ago(s.last_ts, now),
+                            subagents=len(s.agents)))
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return
+    c5, o5 = store.window_totals(now - 5 * 3600)
+    cd, od = store.window_totals(today_start())
+    print(f"Son 5 saat: {fmt_tok(o5)} çıktı tok ≈${c5:.2f}   Bugün: {fmt_tok(od)} ≈${cd:.2f}")
+    for s in ss:
+        c, o, t = s.totals()
+        st, act = s.activity()
+        print(f"[{st:9}] {s.name:22} {s.tty:8} {s.model:18} {fmt_tok(o):>7} ≈${c:8.2f}  {ago(s.last_ts, now):>8}  {act}")
+    print("\nSon düzenlenen dosyalar:")
+    for ts, p, tool, s in store.recent_edits(15):
+        print(f"  {ago(ts, now):>8}  {tool:10} {short_path(p, s.cwd):60} [{s.name}]")
+
+
+# ---------------------------------------------------------------- TUI
+def run_tui(store: Store, interval: float):
+    build_app(store, interval).run()
+
+
+def build_app(store: Store, interval: float):
+    from rich.text import Text
+    from textual.app import App, ComposeResult
+    from textual.binding import Binding
+    from textual.containers import Horizontal, VerticalScroll
+    from textual.widgets import DataTable, Footer, Static
+
+    STATUS_STYLE = {
+        "çalışıyor": ("bold #3fb950", "●"),
+        "onay?": ("bold #d29922", "◆"),
+        "bekliyor": ("#8b949e", "○"),
+        "kapalı": ("#484f58", "·"),
+    }
+    SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+
+    class Dash(App):
+        TITLE = "Claude Dash"
+        CSS = """
+        Screen { background: #0d1117; }
+        #bar { height: 3; padding: 0 1; background: #161b22; color: #c9d1d9; border-bottom: solid #30363d; }
+        #sessions { height: auto; max-height: 50%; min-height: 6; border: round #30363d; border-title-color: #d2a8ff; }
+        #bottom { height: 1fr; }
+        #detailbox { width: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
+        #detail { padding: 0 1; }
+        #files { width: 1fr; border: round #30363d; border-title-color: #d2a8ff; }
+        DataTable { background: #0d1117; }
+        DataTable > .datatable--cursor { background: #1f6feb 40%; }
+        DataTable > .datatable--header { background: #161b22; color: #8b949e; text-style: bold; }
+        """
+        BINDINGS = [
+            Binding("q", "quit", "Çık"),
+            Binding("a", "toggle_closed", "Kapalıları göster/gizle"),
+            Binding("r", "force", "Yenile"),
+        ]
+
+        def __init__(self):
+            super().__init__()
+            self.include_closed = False
+            self.selected: str | None = None
+            self.tick = 0
+            self.busy = False
+            self.row_keys: list[str] = []
+            self.busy_keys: list[str] = []
+
+        def compose(self) -> ComposeResult:
+            yield Static(id="bar")
+            yield DataTable(id="sessions", cursor_type="row", zebra_stripes=False)
+            with Horizontal(id="bottom"):
+                with VerticalScroll(id="detailbox"):
+                    yield Static(id="detail")
+                yield DataTable(id="files", cursor_type="none")
+            yield Footer()
+
+        def on_mount(self):
+            st = self.query_one("#sessions", DataTable)
+            st.border_title = "Session'lar"
+            widths = {"dot": 1, "name": 18, "tty": 5, "status": 9, "doing": 70, "model": 11}
+            for label, key in [("", "dot"), ("Session", "name"), ("Durum", "status"), ("Son 5sa $", "c5"),
+                               ("Toplam ≈$", "cost"), ("Çıktı tok", "out"), ("Son akt.", "last"),
+                               ("Pencere", "tty"), ("Model", "model"), ("Ne yapıyor", "doing")]:
+                st.add_column(label, key=key, width=widths.get(key))
+            ft = self.query_one("#files", DataTable)
+            ft.border_title = "Son düzenlenen dosyalar"
+            for label, key in [("Ne zaman", "t"), ("İşlem", "op"), ("Dosya", "f"), ("Session", "s"), ("Klasör", "d")]:
+                ft.add_column(label, key=key)
+            self.query_one("#detailbox").border_title = "Detay"
+            self.query_one("#bar", Static).update(Text(" Yükleniyor… (ilk tarama birkaç saniye sürebilir)", style="#8b949e"))
+            self.refresh_data()
+            self.set_interval(interval, self.refresh_data)
+            self.set_interval(0.12, self.animate)
+
+        def refresh_data(self):
+            if self.busy:
+                return
+            self.busy = True
+            threading.Thread(target=self._bg, daemon=True).start()
+
+        def _bg(self):
+            try:
+                store.refresh()
+            finally:
+                self.busy = False
+            self.call_from_thread(self.render_all)
+
+        def animate(self):
+            self.tick += 1
+            if not self.busy_keys:
+                return
+            st = self.query_one("#sessions", DataTable)
+            dot = Text(SPIN[self.tick % len(SPIN)], style=STATUS_STYLE["çalışıyor"][0])
+            for k in self.busy_keys:
+                try:
+                    st.update_cell(k, "dot", dot)
+                except Exception:
+                    pass
+
+        def render_all(self):
+            with store.lock:
+                self.render_bar()
+                self.render_sessions()
+                self.render_files()
+                self.render_detail()
+
+        def render_bar(self):
+            now = time.time()
+            ss = store.all_sessions()
+            live = [s for s in ss if s.live]
+            working = sum(1 for s in live if s.status == "busy")
+            c5, o5 = store.window_totals(now - 5 * 3600)
+            cd, od = store.window_totals(today_start())
+            t = Text()
+            t.append(" ◆ CLAUDE DASH  ", style="bold #d2a8ff")
+            t.append(f"{len(live)} açık", style="bold #c9d1d9")
+            t.append(" · ", style="#484f58")
+            t.append(f"{working} çalışıyor", style="bold #3fb950" if working else "#8b949e")
+            t.append("   │   ", style="#30363d")
+            t.append("Son 5 saat ", style="#8b949e")
+            t.append(f"{fmt_tok(o5)} çıktı", style="bold #79c0ff")
+            t.append(f" ≈${c5:,.2f}", style="#e3b341")
+            t.append("   │   ", style="#30363d")
+            t.append("Bugün ", style="#8b949e")
+            t.append(f"{fmt_tok(od)} çıktı", style="bold #79c0ff")
+            t.append(f" ≈${cd:,.2f}", style="#e3b341")
+            t.append("   │   ", style="#30363d")
+            t.append(time.strftime("%H:%M:%S"), style="#8b949e")
+            t.append("\n $ değerleri API eşdeğeri tahmindir — Max aboneliğinde ek ücret yok",
+                     style="italic #484f58")
+            self.query_one("#bar", Static).update(t)
+
+        def _row(self, s: Session, now: float, c5since: float):
+            st, act = s.activity()
+            style, dot = STATUS_STYLE.get(st, ("", "?"))
+            if st == "çalışıyor":
+                dot = SPIN[self.tick % len(SPIN)]
+            c, o, _ = s.totals()
+            c5, _, _ = s.totals(c5since)
+            name = Text(one_line(s.name, 18), style="bold" if s.live else "#6e7681")
+            return {
+                "dot": Text(dot, style=style),
+                "name": name,
+                "status": Text(st, style=style),
+                "c5": Text(f"${c5:,.2f}" if c5 else "-", justify="right", style="bold #e3b341" if c5 else "#6e7681"),
+                "cost": Text(f"${c:,.2f}", justify="right", style="#d29922"),
+                "out": Text(fmt_tok(o), justify="right", style="#79c0ff"),
+                "last": Text(ago(s.last_ts, now), justify="right", style="#8b949e"),
+                "tty": Text(s.tty.replace("ttys", "s") if s.tty != "-" else "-", style="#8b949e"),
+                "model": Text((s.model or "-").replace("claude-", ""), style="#a5d6ff"),
+                "doing": Text(one_line(act, 70), style="#c9d1d9" if s.live else "#6e7681"),
+            }
+
+        def render_sessions(self):
+            st = self.query_one("#sessions", DataTable)
+            now = time.time()
+            ss = store.snapshot(self.include_closed)
+            keys = [s.sid for s in ss]
+            since = now - 5 * 3600
+            if keys == self.row_keys:
+                for s in ss:
+                    for col, val in self._row(s, now, since).items():
+                        st.update_cell(s.sid, col, val)
+            else:
+                st.clear()
+                for s in ss:
+                    r = self._row(s, now, since)
+                    st.add_row(*r.values(), key=s.sid)
+                self.row_keys = keys
+                if self.selected in keys:
+                    st.move_cursor(row=keys.index(self.selected))
+                elif keys:
+                    self.selected = keys[0]
+            self.busy_keys = [s.sid for s in ss if s.live and s.status == "busy"]
+            st.border_title = f"Session'lar ({len(ss)})" + ("  · kapalılar dahil" if self.include_closed else "")
+
+        def render_files(self):
+            ft = self.query_one("#files", DataTable)
+            ft.clear()
+            now = time.time()
+            for ts, p, tool, s in store.recent_edits(60, include_closed=True):
+                fresh = now - ts < 120
+                folder = os.path.dirname(p)
+                rel = short_path(folder, s.cwd) if folder != s.cwd.rstrip("/") else "."
+                parts = rel.split("/")
+                if len(parts) > 3:
+                    rel = "…/" + "/".join(parts[-3:])
+                ft.add_row(
+                    Text(ago(ts, now), style="bold #3fb950" if fresh else "#8b949e"),
+                    Text(tool, style="#6e7681" if tool == "disk" else "#d2a8ff"),
+                    Text(one_line(os.path.basename(p), 30), style="bold #c9d1d9" if fresh else "#c9d1d9"),
+                    Text(one_line(s.name, 16), style="#8b949e"),
+                    Text(one_line(rel, 30), style="#6e7681"),
+                )
+
+        def render_detail(self):
+            box = self.query_one("#detail", Static)
+            s = next((x for x in store.all_sessions() if x.sid == self.selected), None)
+            if not s:
+                box.update(Text("Session seçin (↑/↓)", style="#6e7681"))
+                return
+            now = time.time()
+            c, o, tot = s.totals()
+            st, act = s.activity()
+            t = Text()
+            t.append(f"{s.title or s.name}\n", style="bold #d2a8ff")
+            t.append(f"{s.name}", style="bold")
+            t.append(f"  ·  {short_path(s.cwd)}\n", style="#8b949e")
+            t.append("Durum: ", style="#8b949e"); t.append(f"{st}", style=STATUS_STYLE.get(st, ("",))[0])
+            t.append(f"   Pencere: {s.tty}   PID: {s.pid or '-'}   Ajan: {len(s.agents)}\n", style="#8b949e")
+            t.append("Model: ", style="#8b949e"); t.append(f"{s.model or '-'}\n", style="#a5d6ff")
+            t.append("Toplam (tüm geçmiş): ", style="#8b949e")
+            t.append(f"{fmt_tok(o)} çıktı · {fmt_tok(tot)} tok", style="#79c0ff")
+            t.append(f" · ≈${c:,.2f}\n", style="#e3b341")
+            if s.started:
+                sc, so, _ = s.totals(s.started)
+                t.append("Bu pencere açılalı: ", style="#8b949e")
+                t.append(f"{fmt_tok(so)} çıktı", style="#79c0ff")
+                t.append(f" · ≈${sc:,.2f}\n", style="#e3b341")
+            c5, o5, _ = s.totals(now - 5 * 3600)
+            t.append("Son 5 saat: ", style="#8b949e")
+            t.append(f"{fmt_tok(o5)} çıktı", style="#79c0ff")
+            t.append(f" · ≈${c5:,.2f}\n", style="#e3b341")
+            if s.started:
+                t.append(f"Pencere açıldı: {time.strftime('%d.%m %H:%M', time.localtime(s.started))} ({ago(s.started, now)} önce)\n",
+                         style="#8b949e")
+            if s.main and s.main.last_prompt:
+                t.append("\nSon istek\n", style="bold #8b949e")
+                t.append(one_line(s.main.last_prompt, 400) + "\n", style="#c9d1d9")
+            t.append("\nŞu an: ", style="bold #8b949e"); t.append(act + "\n", style="#c9d1d9")
+            ev = s.events()[-14:]
+            if ev:
+                t.append("\nSon aktiviteler\n", style="bold #8b949e")
+                for e in reversed(ev):
+                    t.append(f"{ago(e.ts, now):>7}  ", style="#6e7681")
+                    if e.agent:
+                        t.append("⤷ ", style="#6e7681")
+                    t.append(f"{e.tool:<9}", style="#d2a8ff")
+                    t.append(f" {one_line(e.text, 70)}\n", style="#c9d1d9")
+            box.update(t)
+
+        def on_data_table_row_highlighted(self, event):
+            if event.data_table.id == "sessions" and event.row_key is not None:
+                self.selected = event.row_key.value
+                with store.lock:
+                    self.render_detail()
+
+        def action_toggle_closed(self):
+            self.include_closed = not self.include_closed
+            self.row_keys = []
+            self.render_all()
+
+        def action_force(self):
+            self.refresh_data()
+
+    return Dash()
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Claude Code session paneli (salt-okunur, API çağrısı yok)")
+    ap.add_argument("--once", action="store_true", help="tek seferlik metin çıktısı ver ve çık")
+    ap.add_argument("--json", action="store_true", help="tek seferlik JSON çıktısı")
+    ap.add_argument("--all", action="store_true", help="--once/--json: kapalı session'ları da göster")
+    ap.add_argument("--hours", type=float, default=24, help="kaç saatlik geçmiş taransın (vars. 24)")
+    ap.add_argument("--interval", type=float, default=1.5, help="yenileme aralığı sn (vars. 1.5)")
+    a = ap.parse_args()
+    store = Store(recent_hours=a.hours)
+    if a.once or a.json:
+        print_once(store, a.json, a.all)
+    else:
+        run_tui(store, a.interval)
+
+
+if __name__ == "__main__":
+    main()
