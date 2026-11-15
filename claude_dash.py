@@ -215,6 +215,13 @@ class Transcript:
     dirs: dict = field(default_factory=dict)        # touched folder -> ts
     last_kind: str = ""                             # "tool" / "text" / "user"
     turns: list = field(default_factory=list)       # [ts, "user"/"assistant", text]
+    last_stop: str = ""                             # stop_reason of the latest assistant message
+    desc: str = ""                                  # subagent description (from .meta.json)
+    meta_loaded: bool = False
+
+    def agent_running(self, now: float, stale: float = 900) -> bool:
+        """Subagent transcript: still running unless its last assistant message ended the turn."""
+        return bool(self.last_ts) and self.last_stop != "end_turn" and now - self.last_ts < stale
 
     def update(self, is_agent: bool = False):
         try:
@@ -267,6 +274,10 @@ class Transcript:
         m = d.get("message") or {}
         content = m.get("content")
         if t == "assistant":
+            if m.get("stop_reason"):
+                self.last_stop = m["stop_reason"]
+            elif any(isinstance(b, dict) and b.get("type") == "tool_use" for b in content or []):
+                self.last_stop = "tool_use"
             model = m.get("model") or ""
             if model and model != "<synthetic>":
                 self.model = model
@@ -392,6 +403,20 @@ class Session:
             return "closed", one_line(self.title or self.main.last_prompt if self.main else "", 80)
         pend = [e for tr in self.transcripts for e in tr.pending.values()]
         pend.sort(key=lambda e: e.ts)
+        now = time.time()
+        running = sorted((a for a in self.agents if a.agent_running(now)), key=lambda a: a.last_ts)
+        main_pend = [e for e in (self.main.pending.values() if self.main else [])
+                     if e.tool not in ("Agent", "Task")]
+        if running and not main_pend and self.status in ("busy", "idle"):
+            a = running[-1]
+            what = a.desc or "subagent"
+            if len(running) > 1:
+                what = f"{len(running)} subagents ({', '.join(x.desc or 'subagent' for x in running)})"
+            cur = sorted(a.pending.values(), key=lambda e: e.ts)
+            tail = f" · {cur[-1].tool}: {cur[-1].text}" if cur else ""
+            if self.status == "busy":
+                return "working", f"⤷ waiting for subagent: {what}{tail}"
+            return "idle", f"⤷ subagent running in background: {what}{tail}"
         if self.status == "busy":
             if pend:
                 e = pend[-1]
@@ -646,7 +671,15 @@ class Store:
         agents = []
         if path:
             for ap in glob.glob(os.path.join(path[:-6], "subagents", "*.jsonl")):
-                agents.append(self._get(ap, agent=True))
+                at = self._get(ap, agent=True)
+                if not at.meta_loaded:
+                    at.meta_loaded = True
+                    try:
+                        with open(ap[:-6] + ".meta.json") as fh:
+                            at.desc = (json.load(fh).get("description") or "").strip()
+                    except Exception:
+                        pass
+                agents.append(at)
         d = d or {}
         cwd = d.get("cwd") or (main.cwd if main else "")
         name = d.get("name") or os.path.basename(cwd or "") or sid[:8]
