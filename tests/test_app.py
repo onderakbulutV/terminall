@@ -38,6 +38,15 @@ def run(app, scenario):
     asyncio.run(main())
 
 
+async def wait_for(pilot, condition, timeout=5.0):
+    """Background work (sends, refreshes) finishes on its own thread: poll instead of sleeping blindly."""
+    for _ in range(int(timeout / 0.05)):
+        if condition():
+            return
+        await pilot.pause(0.05)
+    assert condition()
+
+
 async def select(app, pilot, key):
     for _ in range(10):
         if app.selected == key:
@@ -77,8 +86,7 @@ def test_terminal_row_runs_a_command_on_the_second_enter(world):
         await pilot.press("i", *"ls", "enter")
         assert gw.calls == [] and app.terminal.is_pending_for("term:ttys005")
         await pilot.press("enter")
-        await pilot.pause(0.3)
-        assert gw.calls == [("type", "ttys005", "ls")]
+        await wait_for(pilot, lambda: gw.calls == [("type", "ttys005", "ls")])
 
         await pilot.press(*"pwd", "enter", "escape")        # Esc cancels a staged command
         await pilot.pause(0.2)
@@ -96,9 +104,8 @@ def test_failed_send_puts_the_text_back(world):
     async def scenario(app, pilot):
         await select(app, pilot, "s-1")
         await pilot.press("i", *"hello", "enter")
-        await pilot.pause(0.4)
+        await wait_for(pilot, lambda: app.query_one("#cmd", Input).value == "hello")
         assert gw.calls == []
-        assert app.query_one("#cmd", Input).value == "hello"
 
     run(app, scenario)
 
@@ -114,7 +121,7 @@ def test_create_selects_the_new_window(world):
         await pilot.press("slash")
         app.query_one("#gcmd", Input).value = f"/create terminal-session {world}"
         await pilot.press("enter")
-        await pilot.pause(1.5)
-        assert app.selected == "term:ttys005"
+        await wait_for(pilot, lambda: app.selected == "term:ttys005")
 
     run(app, scenario)
+
