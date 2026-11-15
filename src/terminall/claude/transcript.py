@@ -1,0 +1,192 @@
+"""Incremental parser for Claude Code transcript files (~/.claude/projects/**/<session>.jsonl)."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from dataclasses import dataclass, field
+
+from ..formatting import one_line, parse_ts, short_path
+from .pricing import message_cost
+
+
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+
+_ABS_PATH_RE = re.compile(r'"(/(?:Users|Volumes|opt|private)/[^"\n]+)"|\'(/(?:Users|Volumes|opt|private)/[^\'\n]+)\'|(/(?:Users|Volumes|opt|private)/[^\s"\';|&)]+)')
+
+
+def extract_dirs(inp: dict) -> set[str]:
+    """Extracts folders from absolute paths in a tool input (used to attribute disk changes to a session)."""
+    out = set()
+    for v in inp.values():
+        if not isinstance(v, str) or "/" not in v:
+            continue
+        for m in _ABS_PATH_RE.finditer(v):
+            p = (m.group(1) or m.group(2) or m.group(3) or "").rstrip("/")
+            if not p:
+                continue
+            base = os.path.basename(p)
+            out.add(os.path.dirname(p) if "." in base else p)
+    return out
+
+def tool_summary(name: str, inp: dict) -> str:
+    inp = inp or {}
+    if name == "Bash":
+        return inp.get("description") or inp.get("command") or ""
+    for k in ("file_path", "notebook_path", "path"):
+        if inp.get(k):
+            return short_path(inp[k])
+    for k in ("pattern", "description", "url", "query", "skill", "prompt"):
+        if inp.get(k):
+            return str(inp[k])
+    return ""
+
+@dataclass
+class Event:
+    ts: float
+    tool: str
+    text: str
+    agent: bool = False
+    path: str = ""
+    kind: str = "tool"          # tool / prompt
+    done: float = 0.0           # when the tool result arrived
+    error: bool = False
+
+@dataclass
+class Transcript:
+    path: str
+    offset: int = 0
+    msgs: dict = field(default_factory=dict)        # id -> (ts, cost, out, tot, model)
+    title: str = ""
+    last_prompt: str = ""
+    model: str = ""
+    cwd: str = ""
+    last_ts: float = 0.0
+    events: list = field(default_factory=list)      # Event
+    edits: list = field(default_factory=list)       # (ts, path, tool)
+    pending: dict = field(default_factory=dict)     # tool_use_id -> Event
+    dirs: dict = field(default_factory=dict)        # touched folder -> ts
+    last_kind: str = ""                             # "tool" / "text" / "user"
+    turns: list = field(default_factory=list)       # [ts, "user"/"assistant", text]
+    last_stop: str = ""                             # stop_reason of the latest assistant message
+    desc: str = ""                                  # subagent description (from .meta.json)
+    meta_loaded: bool = False
+
+    def agent_running(self, now: float, stale: float = 900) -> bool:
+        """Subagent transcript: still running unless its last assistant message ended the turn."""
+        return bool(self.last_ts) and self.last_stop != "end_turn" and now - self.last_ts < stale
+
+    def update(self, is_agent: bool = False):
+        try:
+            size = os.path.getsize(self.path)
+        except OSError:
+            return
+        if size < self.offset:  # file shrank / was rewritten
+            self.__init__(self.path)
+        if size == self.offset:
+            return
+        with open(self.path, "rb") as f:
+            f.seek(self.offset)
+            chunk = f.read()
+        end = chunk.rfind(b"\n")
+        if end < 0:
+            return
+        self.offset += end + 1
+        for raw in chunk[: end + 1].splitlines():
+            self._line(raw, is_agent)
+        if len(self.events) > 1500:
+            self.events = self.events[-1000:]
+        if len(self.turns) > 60:
+            self.turns = self.turns[-40:]
+        if len(self.edits) > 200:
+            self.edits = self.edits[-200:]
+
+    def _line(self, raw: bytes, is_agent: bool):
+        head = raw[:400]
+        if not any(t in raw for t in (b'"type":"assistant"', b'"type":"user"', b'"type":"ai-title"',
+                                      b'"type":"last-prompt"')):
+            return
+        if b'"type":"api-request' in head or b'"type":"file-history' in head:
+            return
+        try:
+            d = json.loads(raw)
+        except Exception:
+            return
+        t = d.get("type")
+        if t == "ai-title":
+            self.title = d.get("aiTitle") or self.title
+            return
+        if t == "last-prompt":
+            self.last_prompt = d.get("lastPrompt") or self.last_prompt
+            return
+        ts = parse_ts(d.get("timestamp"))
+        if ts:
+            self.last_ts = max(self.last_ts, ts)
+        if d.get("cwd"):
+            self.cwd = d["cwd"]
+        m = d.get("message") or {}
+        content = m.get("content")
+        if t == "assistant":
+            if m.get("stop_reason"):
+                self.last_stop = m["stop_reason"]
+            elif any(isinstance(b, dict) and b.get("type") == "tool_use" for b in content or []):
+                self.last_stop = "tool_use"
+            model = m.get("model") or ""
+            if model and model != "<synthetic>":
+                self.model = model
+                mid = m.get("id") or d.get("uuid")
+                c, o, tot = message_cost(m)
+                prev = self.msgs.get(mid)
+                self.msgs[mid] = (prev[0] if prev else ts, c, o, tot, model)
+            for blk in content if isinstance(content, list) else []:
+                bt = blk.get("type")
+                if bt == "tool_use":
+                    name = blk.get("name") or "?"
+                    inp = blk.get("input") or {}
+                    ev = Event(ts, name, one_line(tool_summary(name, inp), 120), is_agent,
+                               path=inp.get("file_path") or inp.get("notebook_path") or "")
+                    self.events.append(ev)
+                    self.pending[blk.get("id")] = ev
+                    for dd in extract_dirs(inp):
+                        self.dirs[dd] = ts
+                    if len(self.dirs) > 400:
+                        for k, _ in sorted(self.dirs.items(), key=lambda kv: kv[1])[:100]:
+                            self.dirs.pop(k, None)
+                    self.last_kind = "tool"
+                    if name in EDIT_TOOLS:
+                        p = inp.get("file_path") or inp.get("notebook_path")
+                        if p:
+                            self.edits.append((ts, p, name))
+                elif bt == "text" and (blk.get("text") or "").strip():
+                    self.last_kind = "text"
+                    txt = blk["text"].strip()
+                    if self.turns and self.turns[-1][1] == "assistant":
+                        self.turns[-1][2] += "\n\n" + txt
+                        self.turns[-1][0] = ts
+                    else:
+                        self.turns.append([ts, "assistant", txt])
+        elif t == "user":
+            prompt = None
+            if isinstance(content, list):
+                has_result = False
+                for blk in content:
+                    if isinstance(blk, dict) and blk.get("type") == "tool_result":
+                        has_result = True
+                        ev = self.pending.pop(blk.get("tool_use_id"), None)
+                        if ev:
+                            ev.done = ts or time.time()
+                            ev.error = bool(blk.get("is_error"))
+                if not has_result:
+                    prompt = " ".join(b.get("text", "") for b in content
+                                      if isinstance(b, dict) and b.get("type") == "text")
+            elif isinstance(content, str):
+                prompt = content
+            if prompt is not None and not d.get("isMeta"):
+                self.last_kind = "user"
+                if len(self.pending) > 50:
+                    self.pending.clear()
+                ptxt = prompt.strip()
+                if ptxt and not ptxt.startswith("<") and not ptxt.startswith("[Request interrupted"):
+                    self.events.append(Event(ts, "prompt", one_line(ptxt, 160), is_agent, kind="prompt"))
+                    self.turns.append([ts, "user", ptxt])

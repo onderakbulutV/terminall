@@ -1,0 +1,338 @@
+"""Collects everything the dashboard shows and keeps it current.
+
+Each refresh reads only the lines appended to transcripts since the last read. Slower sources
+(disk scan, git, terminals) are re-read on their own intervals. `lock` guards all state: the
+background refresh holds it while updating and the UI holds it while rendering."""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import threading
+import time
+
+from . import config, git
+from .claude.session import RAW_BUSY, STATUS_ORDER, Session, find_transcript
+from .claude.transcript import Transcript
+from .filesystem import scan_mtimes
+from .formatting import fmt_dur
+from .system.processes import ps_info
+from .system.terminal_app import TerminalGateway
+from .terminals import scan_terminals
+
+TERM_PREFIX = "term:"
+
+
+def terminal_key(tty: str) -> str:
+    """Row key of a plain terminal (Claude sessions use their session id)."""
+    return TERM_PREFIX + tty
+
+
+def is_terminal_key(key: str | None) -> bool:
+    return bool(key) and key.startswith(TERM_PREFIX)
+
+
+class Store:
+    def __init__(self, gateway: TerminalGateway, claude_dir: str = config.CLAUDE_DIR,
+                 recent_hours: float = config.DEFAULT_HISTORY_HOURS, own_tty: str | None = None):
+        self.gateway = gateway
+        self.sessions_dir = os.path.join(claude_dir, "sessions")
+        self.projects_dir = os.path.join(claude_dir, "projects")
+        self.recent_hours = recent_hours
+        self.own_tty = own_tty
+        self.lock = threading.RLock()
+
+        self.sessions: list[Session] = []
+        self.terms: list[dict] = []
+        self.commits: list[dict] = []
+        self.disk: dict[str, float] = {}           # file -> mtime (in live session folders)
+        self.flow_extra: list[dict] = []           # status changes, sends from terminALL, terminal events
+
+        self._transcripts: dict[str, Transcript] = {}
+        self._root_cache: dict = {}
+        self._recent_paths: list[str] = []
+        self._last_glob = self._last_disk = self._last_git = self._last_terms = 0.0
+        self._prev_status: dict = {}
+        self._status_init = False
+        self._term_prev: dict = {}
+        self._terms_init = False
+
+    # ------------------------------------------------------------------ refresh
+    def refresh(self):
+        with self.lock:
+            self._refresh_sessions()
+            repos = self.repo_candidates() if time.time() - self._last_git > config.GIT_RESCAN else None
+        if repos is not None:  # git runs outside the lock so the UI never freezes
+            commits = git.recent_commits(repos)
+            with self.lock:
+                self.commits = commits
+                self._last_git = time.time()
+        if time.time() - self._last_terms > config.TERMINAL_RESCAN:
+            terms = scan_terminals(self.gateway, exclude_tty=self.own_tty)   # ps/lsof/osascript outside the lock
+            with self.lock:
+                self._update_terms(terms, time.time())
+                self._last_terms = time.time()
+
+    def request_terminal_rescan(self):
+        """Re-read terminals on the next refresh (after a command ran or a window opened)."""
+        self._last_terms = 0.0
+
+    def _refresh_sessions(self):
+        now = time.time()
+        live = {}
+        for f in glob.glob(os.path.join(self.sessions_dir, "*.json")):
+            try:
+                with open(f) as fh:
+                    d = json.load(fh)
+            except Exception:
+                continue
+            if d.get("sessionId") and d.get("pid"):
+                live[d["sessionId"]] = d
+        info = ps_info([int(d["pid"]) for d in live.values()])
+        if now - self._last_glob > config.TRANSCRIPT_RESCAN:
+            cut = now - self.recent_hours * config.HOUR
+            paths = []
+            for p in glob.glob(os.path.join(self.projects_dir, "*", "*.jsonl")):
+                try:
+                    if os.path.getmtime(p) >= cut:
+                        paths.append(p)
+                except OSError:
+                    pass
+            self._recent_paths = paths
+            self._last_glob = now
+
+        sessions = []
+        seen = set()
+        for sid, d in live.items():
+            pi = info.get(int(d["pid"]))
+            alive = pi is not None and ("claude" in pi[1].lower() or "node" in pi[1].lower())
+            path = find_transcript(self.projects_dir, sid)
+            sessions.append(self._build(sid, path, d, alive, pi[0] if pi else "-"))
+            seen.add(sid)
+        for p in self._recent_paths:
+            sid = os.path.basename(p)[:-6]
+            if sid not in seen:
+                s = self._build(sid, p, None, False, "-")
+                if s.main and s.main.msgs:
+                    sessions.append(s)
+                seen.add(sid)
+        self.sessions = sessions
+        self._track_status(sessions, now)
+        if now - self._last_disk > config.DISK_RESCAN:
+            disk = {}
+            for root in {s.cwd for s in sessions if s.live and s.cwd}:
+                disk.update(scan_mtimes(root, now - self.recent_hours * config.HOUR))
+            self.disk = disk
+            self._last_disk = now
+
+    def _transcript(self, path: str, agent=False) -> Transcript:
+        t = self._transcripts.get(path)
+        if t is None:
+            t = self._transcripts[path] = Transcript(path)
+        t.update(is_agent=agent)
+        return t
+
+    def _build(self, sid, path, d, alive, tty) -> Session:
+        main = self._transcript(path) if path else None
+        agents = []
+        if path:
+            for ap in glob.glob(os.path.join(path[:-6], "subagents", "*.jsonl")):
+                at = self._transcript(ap, agent=True)
+                if not at.meta_loaded:
+                    at.meta_loaded = True
+                    try:
+                        with open(ap[:-6] + ".meta.json") as fh:
+                            at.desc = (json.load(fh).get("description") or "").strip()
+                    except Exception:
+                        pass
+                agents.append(at)
+        d = d or {}
+        cwd = d.get("cwd") or (main.cwd if main else "")
+        name = d.get("name") or os.path.basename(cwd or "") or sid[:8]
+        return Session(
+            sid=sid, name=name, cwd=cwd, live=bool(d) and alive,
+            status=d.get("status", "") if alive else "",
+            pid=d.get("pid"), tty=tty if alive else "-",
+            started=(d.get("startedAt") or 0) / 1000, main=main, agents=agents,
+            status_since=(d.get("statusUpdatedAt") or 0) / 1000 if alive else 0.0,
+        )
+
+    # ------------------------------------------------------------------ feed events
+    def add_flow(self, ts: float, sid: str, name: str, kind: str, text: str = "", color: str = ""):
+        with self.lock:
+            self.flow_extra.append(dict(ts=ts, sid=sid, name=name, kind=kind, text=text, color=color))
+            if len(self.flow_extra) > 300:
+                self.flow_extra = self.flow_extra[-200:]
+
+    def _track_status(self, sessions, now: float):
+        cur = {s.sid: s for s in sessions if s.live}
+        if self._status_init:
+            for sid, s in cur.items():
+                prev = self._prev_status.get(sid)
+                if prev is None:
+                    self.add_flow(now, sid, s.name, "open", "session opened", s.color)
+                elif prev[0] != s.status:
+                    at = s.status_since or now
+                    if s.status == RAW_BUSY:
+                        self.add_flow(at, sid, s.name, "start", "started working", s.color)
+                    elif prev[0] == RAW_BUSY:
+                        self.add_flow(at, sid, s.name, "done", f"finished · {fmt_dur(at - prev[1])}", s.color)
+            for sid, (st, since, name, color) in self._prev_status.items():
+                if sid not in cur:
+                    self.add_flow(now, sid, name, "close", "closed", color)
+        self._prev_status = {sid: (s.status, s.status_since or now, s.name, s.color) for sid, s in cur.items()}
+        self._status_init = True
+
+    def _update_terms(self, terms: list[dict], now: float):
+        """Adds change history to fresh terminal scans and turns command starts/ends into feed events."""
+        seen = set()
+        for t in terms:
+            tty = t["tty"]
+            seen.add(tty)
+            prev = self._term_prev.get(tty)
+            h = hash(tuple(t["screen"][-12:]))
+            t["changed"] = (now if h != prev["hash"] else prev["changed"]) if prev else 0.0
+            changes = (prev.get("changes", []) if prev else [])
+            if prev and h != prev["hash"]:
+                changes = (changes + [now])[-400:]
+            t["changes"] = changes
+            if not t["idle"] and not t.get("typed") and prev and prev.get("key"):
+                t["cmd"] = prev["cmd"]   # the prompt line scrolled off: the command is still running, keep it
+            key = t["cmd"] if not t["idle"] else None
+            start = prev["start"] if prev and prev["key"] == key and key else now - t["run_sec"]
+            t["run_sec"] = int(now - start) if key else 0
+            name = f"⌨ {t['label']}"
+            if self._terms_init:
+                if prev is None:
+                    self.add_flow(now, terminal_key(tty), name, "topen", "terminal opened", config.TERMINAL_COLOR)
+                elif prev["key"] != key:
+                    if prev["key"]:
+                        self.add_flow(now, terminal_key(tty), name, "tdone",
+                                      f"finished: {prev['cmd']} · {fmt_dur(now - prev['start'])}", config.TERMINAL_COLOR)
+                    if key:
+                        self.add_flow(start, terminal_key(tty), name, "tstart", f"started: {t['cmd']}", config.TERMINAL_COLOR)
+            self._term_prev[tty] = dict(hash=h, changed=t["changed"], key=key, cmd=t["cmd"],
+                                        start=start, label=t["label"], changes=changes)
+        for tty in list(self._term_prev):
+            if tty not in seen:
+                if self._terms_init:
+                    self.add_flow(now, terminal_key(tty), f"⌨ {self._term_prev[tty]['label']}", "tclose",
+                                  "terminal closed", config.TERMINAL_COLOR)
+                self._term_prev.pop(tty)
+        self.terms = terms
+        self._terms_init = True
+
+    def flow(self, since: float, sid: str | None = None, limit: int = 120) -> list[tuple]:
+        """Feed items, newest first: (kind, ts, session|None, object)."""
+        items = []
+        names = {}
+        for s in self.sessions:
+            names[s.name] = s
+            if sid and s.sid != sid:
+                continue
+            for tr in s.transcripts:
+                for e in tr.events:
+                    if e.ts >= since:
+                        items.append(("ev", e.ts, s, e))
+        for x in self.flow_extra:
+            if x["ts"] >= since and (not sid or x["sid"] == sid):
+                items.append(("x", x["ts"], None, x))
+        sel = self.find_session(sid) if sid else None
+        for c in self.commits:
+            if c["ts"] >= since and (not sid or (sel and c["owner"] == sel.name)):
+                items.append(("commit", c["ts"], names.get(c["owner"]), c))
+        items.sort(key=lambda x: -x[1])
+        return items[:limit]
+
+    # ------------------------------------------------------------------ queries
+    def all_sessions(self) -> list[Session]:
+        with self.lock:
+            return list(self.sessions)
+
+    def snapshot(self, include_closed: bool) -> list[Session]:
+        """Sessions sorted by status (working first), then by latest activity."""
+        ss = self.all_sessions()
+        if not include_closed:
+            ss = [s for s in ss if s.live]
+        ss.sort(key=lambda s: (STATUS_ORDER.get(s.activity()[0], 9), -s.last_ts))
+        return ss
+
+    def find_session(self, sid: str | None) -> Session | None:
+        return next((s for s in self.sessions if s.sid == sid), None) if sid else None
+
+    def find_terminal(self, key: str | None) -> dict | None:
+        if not is_terminal_key(key):
+            return None
+        return next((t for t in self.terms if terminal_key(t["tty"]) == key), None)
+
+    def window_totals(self, since: float) -> tuple[float, int]:
+        c = o = 0
+        for s in self.all_sessions():
+            sc, so, _ = s.totals(since)
+            c += sc; o += so
+        return c, o
+
+    def git_root(self, path: str) -> str | None:
+        return git.find_root(path, self._root_cache)
+
+    def repo_candidates(self) -> dict[str, str]:
+        """repo root -> owning session name, from live sessions' folders, repos one level below
+        them and folders their tools touched recently."""
+        now = time.time()
+        best: dict[str, tuple[float, str]] = {}
+        for s in self.sessions:
+            if not s.live:
+                continue
+            cand: dict[str, float] = {}
+            if s.cwd and os.path.isdir(s.cwd):
+                cand[s.cwd] = 0.0
+                try:
+                    for e in os.scandir(s.cwd):
+                        if e.is_dir() and not e.name.startswith(".") and os.path.exists(os.path.join(e.path, ".git")):
+                            cand.setdefault(e.path, 0.0)
+                except OSError:
+                    pass
+            for tr in s.transcripts:
+                for d, ts in tr.dirs.items():
+                    if ts > now - config.TOUCHED_DIRS_WINDOW and ts > cand.get(d, -1):
+                        cand[d] = ts
+            for d, ts in cand.items():
+                r = self.git_root(d)
+                if r and (r not in best or ts > best[r][0]):
+                    best[r] = (ts, s.name if ts > 0 else "")
+        return {r: name for r, (_, name) in best.items()}
+
+    def recent_edits(self, n=40, include_closed=True) -> list[tuple]:
+        """(ts, path, tool, session) newest first: tool edits plus disk changes attributed to a session."""
+        rows = {}
+        for s in self.all_sessions():
+            if not include_closed and not s.live:
+                continue
+            for tr in s.transcripts:
+                for ts, p, tool in tr.edits:
+                    if p.startswith(config.SCRATCH_PREFIXES):
+                        continue
+                    if p not in rows or rows[p][0] < ts:
+                        rows[p] = (ts, p, tool, s)
+        live = sorted([s for s in self.all_sessions() if s.live and s.cwd], key=lambda s: -len(s.cwd))
+        for p, m in self.disk.items():
+            if p in rows and rows[p][0] >= m - 5:
+                continue
+            owner = self._owner(p, live)
+            if owner:
+                prev = rows.get(p)
+                rows[p] = (m, p, prev[2] if prev and m - prev[0] < 5 else "disk", owner)
+        return sorted(rows.values(), key=lambda r: -r[0])[:n]
+
+    @staticmethod
+    def _owner(p: str, live: list[Session]) -> Session | None:
+        """The live session that touched the file's folder most specifically (latest wins a tie)."""
+        best, best_key = None, (-1, 0.0)
+        for s in live:
+            for tr in s.transcripts:
+                for d, ts in tr.dirs.items():
+                    if p.startswith(d + "/") and (len(d), ts) > best_key:
+                        best, best_key = s, (len(d), ts)
+        if best:
+            return best
+        return next((s for s in live if p.startswith(s.cwd.rstrip("/") + "/")), None)

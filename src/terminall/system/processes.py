@@ -1,0 +1,108 @@
+"""Process queries through `ps` and `lsof` (read-only)."""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+
+
+def own_tty() -> str | None:
+    """The tty this process runs in ("ttys002"), or None when it has no terminal (tests, pipes)."""
+    try:
+        return os.ttyname(sys.stdin.fileno()).replace("/dev/", "")
+    except OSError:
+        return None
+
+
+def ps_info(pids: list[int]) -> dict[int, tuple[str, str]]:
+    """pid -> (tty, command name)."""
+    if not pids:
+        return {}
+    try:
+        out = subprocess.run(["ps", "-o", "pid=,tty=,comm=", "-p", ",".join(map(str, pids))],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return {}
+    res = {}
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) >= 3 and parts[0].isdigit():
+            res[int(parts[0])] = (parts[1], parts[2])
+    return res
+
+
+def tty_commands(tty: str) -> list[str]:
+    """Command lines of every process on a tty."""
+    try:
+        out = subprocess.run(["ps", "-o", "args=", "-t", tty.replace("/dev/", "")],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return []
+    return [ln.strip() for ln in out.splitlines() if ln.strip()]
+
+
+def claude_in_foreground(tty: str) -> bool:
+    """Is claude the foreground process of the tty? (If not, typed text would reach the shell.)"""
+    try:
+        out = subprocess.run(["ps", "-o", "stat=,comm=", "-t", tty.replace("/dev/", "")],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return False
+    for line in out.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and "+" in parts[0] and "claude" in parts[1].lower():
+            return True
+    return False
+
+
+def etime_sec(v: str) -> int:
+    """Parses ps's elapsed time ("[[dd-]hh:]mm:ss") into seconds."""
+    try:
+        d = 0
+        if "-" in v:
+            dd, v = v.split("-", 1)
+            d = int(dd)
+        parts = [int(x) for x in v.split(":")]
+        while len(parts) < 3:
+            parts.insert(0, 0)
+        return d * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
+    except Exception:
+        return 0
+
+
+def tty_process_table() -> dict[str, list[dict]]:
+    """Every process attached to a tty, grouped by tty: pid, pgid, tpgid, sec (age), args, name."""
+    try:
+        out = subprocess.run(["ps", "-ax", "-o", "pid=,pgid=,tpgid=,etime=,tty=,args="],
+                             capture_output=True, text=True, timeout=4).stdout
+    except Exception:
+        return {}
+    by_tty: dict[str, list] = {}
+    for line in out.splitlines():
+        parts = line.split(None, 5)
+        if len(parts) < 6 or parts[4] in ("??", "-") or not parts[4].startswith("tty"):
+            continue
+        pid, pgid, tpgid, et, tty, args = parts
+        name = os.path.basename(args.split()[0]).lstrip("-") if args.split() else ""
+        by_tty.setdefault(tty, []).append(dict(pid=int(pid), pgid=int(pgid), tpgid=int(tpgid),
+                                               sec=etime_sec(et), args=args, name=name))
+    return by_tty
+
+
+def working_dirs(pids: list[int]) -> dict[int, str]:
+    """pid -> current working directory."""
+    if not pids:
+        return {}
+    cwd: dict[int, str] = {}
+    try:
+        lo = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn", "-p", ",".join(map(str, pids))],
+                            capture_output=True, text=True, timeout=4).stdout
+        cur = None
+        for ln in lo.splitlines():
+            if ln.startswith("p"):
+                cur = int(ln[1:])
+            elif ln.startswith("n") and cur:
+                cwd[cur] = ln[1:]
+    except Exception:
+        pass
+    return cwd

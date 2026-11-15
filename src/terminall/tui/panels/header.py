@@ -1,0 +1,45 @@
+"""Top bar: open/working counts and token usage."""
+from __future__ import annotations
+
+import time
+
+from rich.text import Text
+
+from ... import config
+from ...formatting import fmt_tok, today_start
+from ...store import Store
+from ..widgets import TextView
+
+SEPARATOR = ("   │   ", "#30363d")
+
+
+class StatusBar(TextView):
+    DEFAULT_CSS = """
+    StatusBar { height: 3; padding: 0 1; background: #161b22; color: #c9d1d9; border-bottom: solid #30363d; }
+    """
+
+    def on_mount(self):
+        self.set(Text(" Loading… (the first scan can take a few seconds)", style="#8b949e"))
+
+    def show(self, store: Store, now: float) -> None:
+        live = [s for s in store.all_sessions() if s.live]
+        working = sum(1 for s in live if s.is_busy)
+        c5, o5 = store.window_totals(now - config.USAGE_WINDOW)
+        cd, od = store.window_totals(today_start())
+        t = Text()
+        t.append(" ◆ terminALL  ", style="bold #d2a8ff")
+        t.append(f"{len(live)} open", style="bold #c9d1d9")
+        t.append(" · ", style="#484f58")
+        t.append(f"{working} working", style="bold #3fb950" if working else "#8b949e")
+        t.append(*SEPARATOR)
+        t.append("Last 5h ", style="#8b949e")
+        t.append(f"{fmt_tok(o5)} out", style="bold #79c0ff")
+        t.append(f" ≈${c5:,.2f}", style="#e3b341")
+        t.append(*SEPARATOR)
+        t.append("Today ", style="#8b949e")
+        t.append(f"{fmt_tok(od)} out", style="bold #79c0ff")
+        t.append(f" ≈${cd:,.2f}", style="#e3b341")
+        t.append(*SEPARATOR)
+        t.append(time.strftime("%H:%M:%S"), style="#8b949e")
+        t.append("\n $ values are API-equivalent estimates — no extra charge on a Max plan", style="italic #484f58")
+        self.set(t)
