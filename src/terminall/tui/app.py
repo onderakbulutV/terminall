@@ -9,7 +9,7 @@ import time
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Grid
 from textual.widgets import DataTable, Footer
 
 from .. import config
@@ -35,10 +35,8 @@ class TerminallApp(App):
     TITLE = "terminALL"
     CSS = """
     Screen { background: #0d1117; }
-    #bottom { height: 1fr; }
-    #left, #right { width: 1fr; }
-    #details { height: 40%; }
-    #feed, #files, #commits { height: 1fr; }
+    #bottom { layout: grid; grid-size: 2 2; grid-columns: 1fr 1fr; grid-rows: 1fr 1fr; height: 1fr; }
+    #bottom > * { width: 1fr; height: 1fr; }
     DataTable { background: #0d1117; }
     DataTable > .datatable--cursor { background: #1f6feb 40%; }
     DataTable > .datatable--header { background: #161b22; color: #8b949e; text-style: bold; }
@@ -76,13 +74,11 @@ class TerminallApp(App):
     def compose(self) -> ComposeResult:
         yield StatusBar(id="bar")
         yield SessionsTable(id="sessions")
-        with Horizontal(id="bottom"):
-            with Vertical(id="left"):
-                yield DetailsPanel(id="details")
-                yield LiveFeed(id="feed")
-            with Vertical(id="right"):
-                yield FilesTable(id="files")
-                yield CommitsTable(id="commits")
+        with Grid(id="bottom"):
+            yield DetailsPanel(id="details")
+            yield FilesTable(id="files")
+            yield LiveFeed(id="feed")
+            yield CommitsTable(id="commits")
         yield CommandBar(self.store, self.claude, self.terminal, self.commands, id="cmdrow")
         yield Footer()
 
