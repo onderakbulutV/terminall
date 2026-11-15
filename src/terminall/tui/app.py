@@ -62,7 +62,7 @@ class TerminallApp(App):
         self.interval = interval
         self.claude = ClaudeMessenger(store, gateway)
         self.terminal = TerminalMessenger(store, gateway, own_tty=store.own_tty)
-        self.commands = CommandRunner(store, gateway)
+        self.commands = CommandRunner(store, gateway, own_tty=store.own_tty)
         self.selected: str | None = None       # row key: session id or terminal key
         self.include_closed = False            # a: show closed sessions
         self.files_all = True                  # t: recently edited files — all / selected only

@@ -109,6 +109,55 @@ on run argv
 end run
 """
 
+INTERRUPT_SCRIPT = """
+on run argv
+    set targetTty to item 1 of argv
+    tell application "Terminal"
+        repeat with w in windows
+            try
+                repeat with t in tabs of w
+                    if tty of t is targetTty then
+                        do script (character id 3) in t
+                        return "ok"
+                    end if
+                end repeat
+            end try
+        end repeat
+    end tell
+    return "notfound"
+end run
+"""
+
+CLOSE_SCRIPT = """
+on run argv
+    set target to item 1 of argv
+    tell application "Terminal"
+        repeat with w in windows
+            try
+                set n to count of tabs of w
+            on error
+                set n to 0
+            end try
+            repeat with ti from 1 to n
+                if tty of tab ti of w is target then
+                    try
+                        if n is 1 then
+                            close w
+                        else
+                            close tab ti of w
+                        end if
+                        return "ok"
+                    on error errMsg
+                        return "error: " & errMsg
+                    end try
+                end if
+            end repeat
+        end repeat
+    end tell
+    return "notfound"
+end run
+"""
+
 NOT_FOUND = "was not found in a Terminal.app tab (iTerm and other terminals are not supported)"
 
 
@@ -170,6 +219,24 @@ class TerminalGateway:
         ok, res = _osascript(FOCUS_SCRIPT, _dev(tty))
         if ok and res == "notfound":
             return False, f"{tty} {NOT_FOUND}"
+        return ok, res
+
+    def interrupt(self, tty: str) -> tuple[bool, str]:
+        """Sends Ctrl+C (the ETX byte) to the tab, exactly like pressing it there."""
+        ok, res = _osascript(INTERRUPT_SCRIPT, _dev(tty))
+        if ok and res == "notfound":
+            return False, f"{tty} {NOT_FOUND}"
+        return ok, res
+
+    def close(self, tty: str) -> tuple[bool, str]:
+        """Stops the tab's programs (keeping the shell, so Terminal.app doesn't ask), then closes the tab
+        or its window."""
+        processes.stop_tty_processes(_dev(tty))
+        ok, res = _osascript(CLOSE_SCRIPT, _dev(tty))
+        if ok and res == "notfound":
+            return False, f"{tty} {NOT_FOUND}"
+        if ok and res.startswith("error:"):
+            return False, f"its programs were stopped, but the tab could not be closed ({res[6:].strip()})"
         return ok, res
 
     # ---- processes (used by the senders' safety checks)

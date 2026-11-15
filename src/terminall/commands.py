@@ -1,31 +1,55 @@
-"""The command field (/create, /focus, /help), without any UI code."""
+"""The command field (/create, /close, /interrupt, /focus, /help), without any UI code."""
 from __future__ import annotations
 
 import os
 import shlex
+import time
 from dataclasses import dataclass
+from typing import Callable
 
+from . import config
 from .formatting import short_path
 from .messaging import Outcome, Step
 from .store import Store
 from .system.terminal_app import TerminalGateway
 
-COMMANDS = ["/create terminal-session", "/create claude-session", "/focus", "/help"]
+COMMANDS = ["/create terminal-session", "/create claude-session", "/close", "/interrupt", "/focus", "/help"]
 HELP_TEXT = ("Commands:\n"
              "/create terminal-session [folder] [--name name]  → new Terminal window\n"
              "/create claude-session [folder] [--name name]  → starts claude in a new window\n"
+             "/close  → closes the selected row's window (asks to confirm)\n"
+             "/interrupt  → sends Ctrl+C to the selected row\n"
              "/focus  → brings the selected row's Terminal window to the front\n"
              "/help  → this list\n"
              "Without a folder, the selected row's folder is used.")
 CREATE_USAGE = "Usage: /create terminal-session [folder] [--name name]  or  /create claude-session …"
+CLOSE_CONFIRM_TIMEOUT = 30
 
 
 @dataclass
 class Command:
-    name: str               # help | create | focus
+    name: str               # help | create | close | interrupt | focus
     mode: str = ""          # create: terminal | claude
     path: str | None = None
     title: str = ""
+
+
+@dataclass
+class Selection:
+    """What a command acts on: the selected row of the sessions table."""
+    key: str | None = None
+    name: str = ""
+    tty: str | None = None          # its window, when it has one
+    folder: str = config.HOME       # where /create opens new windows
+    is_claude: bool = False
+
+
+@dataclass
+class _PendingClose:
+    key: str | None
+    tty: str
+    name: str
+    ts: float
 
 
 def parse_command(raw: str) -> Command | Outcome:
@@ -41,8 +65,8 @@ def parse_command(raw: str) -> Command | Outcome:
     c = tok[0].lower()
     if c in ("/help", "/?"):
         return Command("help")
-    if c == "/focus":
-        return Command("focus")
+    if c in ("/focus", "/close", "/interrupt"):
+        return Command(c[1:])
     if c != "/create":
         return Outcome(f"Unknown command: {tok[0]} — /help", severity="warning")
     what = tok[1].lower() if len(tok) > 1 else ""
@@ -64,19 +88,69 @@ def parse_command(raw: str) -> Command | Outcome:
 
 
 class CommandRunner:
-    def __init__(self, store: Store, gateway: TerminalGateway):
-        self.store, self.gateway = store, gateway
+    def __init__(self, store: Store, gateway: TerminalGateway, own_tty: str | None = None,
+                 clock: Callable[[], float] = time.time):
+        self.store, self.gateway, self.own_tty, self.clock = store, gateway, own_tty, clock
+        self.pending_close: _PendingClose | None = None   # /close waiting for Enter on an empty field
 
-    def run(self, raw: str, default_dir: str, selected_tty: str | None) -> Step:
+    def run(self, raw: str, sel: Selection) -> Step:
         cmd = parse_command(raw)
         if isinstance(cmd, Outcome):
             return Step(cmd if cmd.message else None)
         if cmd.name == "help":
             return Step(Outcome(HELP_TEXT, title="terminALL", timeout=15))
+        if cmd.name == "create":
+            return self._create(cmd, sel.folder)
+        if not sel.tty:
+            return Step(Outcome("The selected row has no open window", severity="warning"))
+        if sel.tty == self.own_tty:
+            return Step(Outcome(f"This is terminALL's own window — /{cmd.name} doesn't act on it", severity="warning"))
         if cmd.name == "focus":
-            return self._focus(selected_tty)
-        return self._create(cmd, default_dir)
+            return self._focus(sel.tty)
+        if cmd.name == "interrupt":
+            return self._interrupt(sel)
+        return self._ask_to_close(sel)
 
+    # ---- /close: two steps, like every other destructive send
+    def confirm(self, sel: Selection) -> Step:
+        """Enter on an empty command field: closes the window a /close is waiting on."""
+        p = self.pending_close
+        if not p:
+            return Step()
+        self.pending_close = None
+        if self.clock() - p.ts > CLOSE_CONFIRM_TIMEOUT:
+            return Step(Outcome("The /close confirmation expired — nothing was closed. Run /close again.",
+                                severity="warning"))
+        if sel.key != p.key:
+            return Step(Outcome("The selection changed — nothing was closed. Select the row and run /close again.",
+                                severity="warning"))
+
+        def work() -> Outcome:
+            ok, msg = self.gateway.close(p.tty)
+            if not ok:
+                return Outcome(f"Could not close {p.name}: {msg}", severity="error", timeout=8)
+            self.store.request_terminal_rescan()
+            self.store.add_flow(self.clock(), p.key or "", p.name, "closewin", "", config.TERMINAL_COLOR)
+            return Outcome(f"■ Closed {p.name} ({p.tty})")
+
+        return Step(work=work)
+
+    def cancel(self) -> Outcome | None:
+        if not self.pending_close:
+            return None
+        name, self.pending_close = self.pending_close.name, None
+        return Outcome(f"/close cancelled — {name} stays open.")
+
+    def is_close_pending(self) -> bool:
+        return self.pending_close is not None
+
+    def _ask_to_close(self, sel: Selection) -> Step:
+        self.pending_close = _PendingClose(sel.key, sel.tty, sel.name, self.clock())
+        what = "Claude stops and its window closes" if sel.is_claude else "its running program stops and the window closes"
+        return Step(Outcome(f"Close {sel.name} ({sel.tty})? {what}. Press Enter on the empty command field to "
+                            "confirm · Esc: cancel", severity="warning", timeout=8))
+
+    # ---- one-step commands
     def _create(self, cmd: Command, default_dir: str) -> Step:
         path = os.path.abspath(os.path.expanduser(cmd.path)) if cmd.path else default_dir
         if not os.path.isdir(path):
@@ -92,10 +166,17 @@ class CommandRunner:
 
         return Step(work=work)
 
-    def _focus(self, tty: str | None) -> Step:
-        if not tty:
-            return Step(Outcome("The selected row has no open window", severity="warning"))
+    def _interrupt(self, sel: Selection) -> Step:
+        def work() -> Outcome:
+            ok, msg = self.gateway.interrupt(sel.tty)
+            if not ok:
+                return Outcome(msg, severity="error")
+            self.store.add_flow(self.clock(), sel.key or "", sel.name, "ctrlc", "", config.TERMINAL_COLOR)
+            return Outcome(f"⌃C sent to {sel.name}")
 
+        return Step(work=work)
+
+    def _focus(self, tty: str) -> Step:
         def work() -> Outcome:
             ok, res = self.gateway.focus(tty)
             return Outcome() if ok else Outcome(res, severity="error")

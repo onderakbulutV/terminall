@@ -37,6 +37,14 @@ class FakeGateway(TerminalGateway):
         self.calls.append(("focus", tty))
         return True, "ok"
 
+    def interrupt(self, tty):
+        self.calls.append(("interrupt", tty))
+        return True, "ok"
+
+    def close(self, tty):
+        self.calls.append(("close", tty))
+        return True, "ok"
+
     def claude_in_foreground(self, tty):
         return self.foreground_claude
 

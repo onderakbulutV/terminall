@@ -31,9 +31,10 @@ EXTRA = {
     "start": ("▶", "#7ee787"), "done": ("✓", "#3fb950"), "open": ("★", "#e3b341"),
     "close": ("■", "#6e7681"), "dash": ("✉", "#f778ba"), "enter": ("↵", "#f778ba"),
     "tstart": ("▶", "#e3b341"), "tdone": ("✓", "#56d4dd"), "topen": ("★", "#56d4dd"), "tclose": ("■", "#6e7681"),
-    "tcmd": ("⌘", "#e3b341"),
+    "tcmd": ("⌘", "#e3b341"), "ctrlc": ("⌃", "#ffa657"), "closewin": ("■", "#ff7b72"),
 }
-SENT_FROM_TERMINALL = ("dash", "enter", "tcmd")   # feed kinds that terminALL itself caused
+# Feed kinds that terminALL itself caused -> verb shown in the feed
+SENT_FROM_TERMINALL = {"dash": "typed", "enter": "run", "tcmd": "run", "ctrlc": "Ctrl+C", "closewin": "closed"}
 
 # Recently edited files: tool -> colour
 TOOL_COLORS = {"Write": "#7ee787", "Edit": "#e3b341", "MultiEdit": "#e3b341", "NotebookEdit": "#e3b341"}

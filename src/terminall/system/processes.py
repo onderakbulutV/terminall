@@ -1,9 +1,11 @@
-"""Process queries through `ps` and `lsof` (read-only)."""
+"""Process queries through `ps` and `lsof`, plus stopping a tty's programs before its window closes."""
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
+import time
 
 
 def own_tty() -> str | None:
@@ -53,6 +55,43 @@ def claude_in_foreground(tty: str) -> bool:
         if len(parts) == 2 and "+" in parts[0] and "claude" in parts[1].lower():
             return True
     return False
+
+
+SHELL_NAMES = {"zsh", "bash", "fish", "sh", "tcsh", "nu", "dash", "login"}
+
+
+def stop_tty_processes(tty: str, grace: float = 3.0) -> int:
+    """Ends every process on the tty except its shell and login (SIGTERM, then SIGKILL after `grace`
+    seconds). Returns how many were signalled. Used before closing a window so Terminal.app doesn't
+    stop to ask about running processes."""
+    def others() -> list[int]:
+        try:
+            out = subprocess.run(["ps", "-o", "pid=,args=", "-t", tty.replace("/dev/", "")],
+                                 capture_output=True, text=True, timeout=3).stdout
+        except Exception:
+            return []
+        pids = []
+        for line in out.splitlines():
+            parts = line.split(None, 1)
+            if len(parts) == 2 and os.path.basename(parts[1].split()[0]).lstrip("-") not in SHELL_NAMES:
+                pids.append(int(parts[0]))
+        return pids
+
+    signalled = 0
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        remaining = others()          # re-read each round: only processes that are still alive
+        if not remaining:
+            break
+        for pid in remaining:
+            try:
+                os.kill(pid, sig)
+                signalled += 1
+            except OSError:
+                pass
+        deadline = time.time() + grace
+        while time.time() < deadline and others():
+            time.sleep(0.1)
+    return signalled
 
 
 def etime_sec(v: str) -> int:

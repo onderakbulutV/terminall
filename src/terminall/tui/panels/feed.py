@@ -79,7 +79,7 @@ def feed_line(item: tuple, now: float, width: int, selected: str | None, tick: i
         icon, col = EXTRA.get(x["kind"], ("•", "#8b949e"))
         if x["kind"] in SENT_FROM_TERMINALL:
             who("terminALL", "#f778ba")
-            left.append(f"{icon} {'typed' if x['kind'] == 'dash' else 'run'} ", style=f"bold {col}")
+            left.append(f"{icon} {SENT_FROM_TERMINALL[x['kind']]} ", style=f"bold {col}")
             left.append("━▶ ", style=col)
             left.append(x["name"] + " ", style=f"bold {x.get('color') or '#c9d1d9'}")
             if x["text"]:
