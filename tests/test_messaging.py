@@ -1,0 +1,114 @@
+import time
+
+import pytest
+
+from terminall.claude.session import RAW_BUSY, RAW_WAITING, Session
+from terminall.claude.transcript import Transcript
+from terminall.messaging import ClaudeMessenger, TerminalMessenger, clean_command, input_line_has
+
+from conftest import FakeGateway
+
+INPUT_BOX = "─────\n❯ {}\n─────\n  ⏵⏵ auto mode on"
+
+
+class Clock:
+    def __init__(self):
+        self.now = time.time()
+
+    def __call__(self):
+        return self.now
+
+
+def claude_session(status=RAW_BUSY):
+    return Session(sid="s1", name="demo", cwd="/tmp", live=True, status=status, pid=1, tty="ttys001",
+                   started=0, status_since=0, main=Transcript("/dev/null"), agents=[])
+
+
+# ---------------------------------------------------------------- pure helpers
+def test_clean_command_is_single_line():
+    assert clean_command("ls\n-la\t\x07 ") == "ls -la"
+
+
+@pytest.mark.parametrize("screen, ok, reason", [
+    (INPUT_BOX.format("fix the login bug"), True, ""),
+    (INPUT_BOX.format(""), False, "input line is empty — the message may have already run"),
+    ("Pick one\n❯ 1. Yes\n  2. No\nEnter to select", False, "a menu/prompt is open on screen"),
+    (INPUT_BOX.format("something else"), False, "the input line holds different text"),
+    ("no prompt here", False, "input line not found"),
+])
+def test_input_line_check(screen, ok, reason):
+    assert input_line_has(screen, "fix the login bug") == (ok, reason)
+
+
+# ---------------------------------------------------------------- Claude: two steps
+def test_claude_message_is_typed_then_submitted(store):
+    gw, clock = FakeGateway(screen=INPUT_BOX.format("hello")), Clock()
+    m = ClaudeMessenger(store, gw, clock)
+    s = claude_session()
+
+    first = m.submit(s, "hello")
+    assert first.clear_input and first.work().message.startswith("→ demo: typed")
+    assert gw.calls == [("type", "ttys001", "hello")] and m.is_pending_for("s1")
+
+    second = m.submit(s, "")
+    assert second.work().message == "↵ demo: submitted"
+    assert gw.calls[-1] == ("type", "ttys001", "")     # a lone Enter
+    assert not m.is_pending_for("s1")
+
+
+def test_claude_enter_is_withheld_when_screen_does_not_show_the_text(store):
+    gw = FakeGateway(screen="❯ 1. Allow\n  2. Deny")
+    m = ClaudeMessenger(store, gw)
+    m.submit(claude_session(), "hello").work()
+    outcome = m.submit(claude_session(), "").work()
+    assert "a menu/prompt is open" in outcome.message
+    assert gw.calls == [("type", "ttys001", "hello")]   # no Enter sent
+
+
+def test_claude_refuses_when_claude_is_not_in_the_foreground(store):
+    gw = FakeGateway(foreground_claude=False)
+    outcome = ClaudeMessenger(store, gw).submit(claude_session(), "rm -rf x").work()
+    assert outcome.severity == "error" and outcome.restore_text == "rm -rf x"
+    assert gw.calls == []
+
+
+def test_claude_pending_text_expires(store):
+    gw, clock = FakeGateway(screen=INPUT_BOX.format("hi")), Clock()
+    m = ClaudeMessenger(store, gw, clock)
+    m.submit(claude_session(), "hi").work()
+    clock.now += 121
+    step = m.submit(claude_session(), "")
+    assert step.work is None and "older than 2 minutes" in step.notice.message
+
+
+def test_claude_prompt_state_needs_a_second_enter(store):
+    gw = FakeGateway()
+    m = ClaudeMessenger(store, gw)
+    s = claude_session(status=RAW_WAITING)
+    assert m.submit(s, "yes").work is None              # first press only warns
+    assert m.submit(s, "yes").work is not None          # repeated press sends
+
+
+# ---------------------------------------------------------------- terminal: two steps
+TERM = dict(tty="ttys005", label="api", idle=True, cmd="")
+
+
+def test_terminal_command_is_staged_then_run(store):
+    gw = FakeGateway()
+    m = TerminalMessenger(store, gw, own_tty="ttys009")
+    staged = m.submit("term:ttys005", TERM, "npm test")
+    assert staged.work is None and staged.clear_input and gw.calls == []
+    run = m.submit("term:ttys005", TERM, "")
+    assert run.work().message == "⌘ ⌨ api: ran “npm test”"
+    assert gw.calls == [("type", "ttys005", "npm test")]
+
+
+@pytest.mark.parametrize("tty, commands, reason", [
+    ("ttys009", ["-zsh"], "terminALL's own window"),
+    ("ttys005", ["-zsh", "claude"], "Claude is now running"),
+    ("ttys005", [], "no longer open"),
+])
+def test_terminal_refuses_unsafe_targets(store, tty, commands, reason):
+    gw = FakeGateway(tty_commands=commands)
+    ok, msg = TerminalMessenger(store, gw, own_tty="ttys009").run(tty, "ls")
+    assert not ok and reason in msg and gw.calls == []

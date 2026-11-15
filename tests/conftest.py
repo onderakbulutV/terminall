@@ -1,0 +1,76 @@
+"""Shared fixtures. Everything here is synthetic: no real transcripts, no real terminals."""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+
+import pytest
+
+from terminall.store import Store
+from terminall.system.terminal_app import TerminalGateway
+
+
+class FakeGateway(TerminalGateway):
+    """Records what would have been sent to Terminal.app instead of sending it."""
+
+    def __init__(self, screen: str = "", foreground_claude: bool = True, tty_commands: list[str] | None = None):
+        self.calls: list[tuple] = []
+        self.screen = screen
+        self.foreground_claude = foreground_claude
+        self.commands = tty_commands if tty_commands is not None else ["-zsh"]
+
+    def type_text(self, tty, text):
+        self.calls.append(("type", tty, text))
+        return True, "ok"
+
+    def read_screen(self, tty):
+        return self.screen
+
+    def read_tabs(self, ttys):
+        return {}
+
+    def open_window(self, path, mode="terminal", title=""):
+        self.calls.append(("open", path, mode, title))
+        return True, "ttys042"
+
+    def focus(self, tty):
+        self.calls.append(("focus", tty))
+        return True, "ok"
+
+    def claude_in_foreground(self, tty):
+        return self.foreground_claude
+
+    def tty_commands(self, tty):
+        return self.commands
+
+
+def iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def line(**d) -> str:
+    """One transcript line in Claude Code's compact JSON format (the parser's fast filter relies on it)."""
+    return json.dumps(d, separators=(",", ":"), ensure_ascii=False)
+
+
+def assistant(ts, msg_id, content, stop="tool_use", model="claude-opus-5-5", usage=None):
+    return line(type="assistant", timestamp=iso(ts), cwd="/tmp/proj",
+                message=dict(id=msg_id, model=model, stop_reason=stop, content=content,
+                             usage=usage or {"input_tokens": 10, "output_tokens": 100,
+                                             "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}))
+
+
+def user(ts, content):
+    return line(type="user", timestamp=iso(ts), message=dict(role="user", content=content))
+
+
+@pytest.fixture
+def gateway():
+    return FakeGateway()
+
+
+@pytest.fixture
+def store(tmp_path, gateway):
+    (tmp_path / "sessions").mkdir()
+    (tmp_path / "projects").mkdir()
+    return Store(gateway, claude_dir=str(tmp_path), own_tty="ttys009")
