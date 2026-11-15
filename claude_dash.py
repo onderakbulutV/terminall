@@ -1158,6 +1158,136 @@ def spark_counts(times, now: float, n: int = 12, span: float = 1800) -> list[int
     return b
 
 
+# ---------------------------------------------------------------- git diff
+def git_status_entries(root: str, limit: int = 300) -> list[dict]:
+    """Commit'lenmemiş değişiklikler: [{xy, path, old, adds, dels}] (path repo köküne göre)."""
+    out = _git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    parts = out.split("\0")
+    res, i = [], 0
+    while i < len(parts) and len(res) < limit:
+        e = parts[i]
+        if len(e) < 4:
+            i += 1
+            continue
+        xy, path = e[:2], e[3:]
+        old = None
+        if xy[0] in "RC" and i + 1 < len(parts):
+            old = parts[i + 1]
+            i += 2
+        else:
+            i += 1
+        res.append(dict(xy=xy, path=path, old=old, adds=None, dels=None))
+    nums = {}
+    for ln in _git(root, "diff", "HEAD", "--numstat", "-M").splitlines():
+        f = ln.split("\t")
+        if len(f) >= 3:
+            nums[f[2].split(" => ")[-1].rstrip("}")] = (f[0], f[1])
+    for r in res:
+        a_d = nums.get(r["path"])
+        if a_d:
+            r["adds"], r["dels"] = a_d
+        elif r["xy"] == "??":
+            try:
+                with open(os.path.join(root, r["path"]), "rb") as fh:
+                    r["adds"], r["dels"] = str(fh.read(2_000_000).count(b"\n")), "0"
+            except OSError:
+                pass
+    return res
+
+
+def file_diff(root: str | None, rel: str, kind: str) -> str:
+    """kind: dirty | untracked | committed"""
+    if not root:
+        return ""
+    if kind == "untracked":
+        return _git(root, "diff", "--no-color", "--no-index", "--", "/dev/null", rel)
+    if kind == "committed":
+        return _git(root, "log", "-1", "-p", "--no-color", "-M",
+                    "--format=commit %h · %an · %ar%n    %s%n", "--", rel)
+    return _git(root, "diff", "HEAD", "--no-color", "-M", "--", rel)
+
+
+def git_ignored(root: str, rels: list[str]) -> set[str]:
+    if not rels:
+        return set()
+    try:
+        r = subprocess.run(["git", "-C", root, "check-ignore", "--stdin"], input="\n".join(rels),
+                           capture_output=True, text=True, timeout=4, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+        return {ln.strip() for ln in r.stdout.splitlines() if ln.strip()}
+    except Exception:
+        return set()
+
+
+def file_preview(path: str, max_lines: int = 400):
+    """Diff olmayan dosyalar için satır numaralı içerik."""
+    from rich.text import Text
+    t = Text()
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(400_000)
+    except OSError as e:
+        t.append(f"(okunamadı: {e})", style="#6e7681")
+        return t
+    if b"\0" in data[:4000]:
+        t.append("(ikili dosya — içerik gösterilmiyor)", style="#6e7681")
+        return t
+    lines = data.decode("utf-8", "replace").splitlines()
+    for i, ln in enumerate(lines[:max_lines], 1):
+        t.append(f"{i:>5} ", style="#484f58"); t.append("│ ", style="#30363d"); t.append(ln + "\n", style="#c9d1d9")
+    if len(lines) > max_lines:
+        t.append(f"\n… {len(lines) - max_lines} satır daha\n", style="italic #e3b341")
+    return t
+
+
+_HUNK_RE = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def diff_to_text(raw: str, max_lines: int = 4000):
+    """Renkli, satır numaralı diff."""
+    from rich.text import Text
+    t = Text(no_wrap=False)
+    lines = raw.splitlines()
+    o = n = 0
+    in_hunk = False
+    for ln in lines[:max_lines]:
+        gut = "            "
+        if ln.startswith("diff --git") or ln.startswith("commit "):
+            in_hunk = False
+            style = "bold #d2a8ff"
+        elif not in_hunk and (ln.startswith(("index ", "new file", "deleted file", "similarity", "rename", "old mode",
+                                              "new mode", "Binary")) or ln.startswith("    ")):
+            style = "#8b949e"
+        elif ln.startswith("+++") or ln.startswith("---"):
+            style = "bold #8b949e"
+        elif ln.startswith("@@"):
+            m = _HUNK_RE.match(ln)
+            if m:
+                o, n = int(m.group(1)), int(m.group(2))
+            in_hunk = True
+            style = "bold #79c0ff on #0d2340"
+        elif in_hunk and ln.startswith("+"):
+            gut = f"      {n:>5} "; n += 1
+            style = "#aff5b4 on #0f2a18"
+        elif in_hunk and ln.startswith("-"):
+            gut = f"{o:>5}       "; o += 1
+            style = "#ffdcd7 on #3a1418"
+        elif in_hunk and ln.startswith("\\"):
+            style = "italic #6e7681"
+        elif in_hunk:
+            gut = f"{o:>5} {n:>5} "; o += 1; n += 1
+            style = "#c9d1d9"
+        else:
+            style = "#c9d1d9"
+        t.append(gut, style="#484f58")
+        t.append("│ ", style="#30363d")
+        t.append(ln + "\n", style=style)
+    if len(lines) > max_lines:
+        t.append(f"\n… {len(lines) - max_lines} satır daha (kısaltıldı)\n", style="italic #e3b341")
+    if not lines:
+        t.append("(fark yok)\n", style="#6e7681")
+    return t
+
+
 def today_start() -> float:
     lt = time.localtime()
     return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
@@ -1331,6 +1461,288 @@ def build_app(store: Store, interval: float):
                 self.set_timer(0.25, lambda: box.scroll_end(animate=False))
                 self.set_timer(0.8, lambda: box.scroll_end(animate=False))
 
+    from textual.widgets import Tree
+
+    STATUS_BADGE = {   # tür -> (rozet, renk, açıklama)
+        "M": ("M", "#e3b341", "değiştirildi (commit'lenmemiş)"),
+        "A": ("A", "#7ee787", "eklendi (stage'de)"),
+        "??": ("+", "#7ee787", "yeni dosya (git'te henüz yok)"),
+        "D": ("D", "#ff7b72", "silindi (commit'lenmemiş)"),
+        "R": ("R", "#79c0ff", "yeniden adlandırıldı"),
+        "✓": ("✓", "#8b949e", "commit'lendi — son commit'teki değişikliği gösteriliyor"),
+        "·": ("·", "#6e7681", "git deposunda değil — dosya içeriği gösteriliyor"),
+        "⊘": ("⊘", "#6e7681", "git'te izlenmiyor (ignore/exclude) — dosya içeriği gösteriliyor"),
+    }
+
+    def _badge(xy: str) -> str:
+        if xy == "??":
+            return "??"
+        for ch in xy:
+            if ch in "MADR":
+                return ch
+        return "M"
+
+    class DiffFileScreen(ModalScreen):
+        BINDINGS = [Binding("escape", "dismiss", "Geri"), Binding("y", "dismiss", "Geri"),
+                    Binding("ctrl+c", "app.quit", "Çık", priority=True)]
+        CSS = """
+        DiffFileScreen { align: center middle; background: #010409 70%; }
+        #fbox { width: 96%; height: 96%; border: round #79c0ff; background: #0d1117; border-title-color: #79c0ff;
+                border-subtitle-color: #8b949e; }
+        #ftext { padding: 0 1; }
+        """
+
+        def __init__(self, title: str, subtitle: str, body):
+            super().__init__()
+            self._title, self._sub, self._body = title, subtitle, body
+
+        def compose(self) -> ComposeResult:
+            with VerticalScroll(id="fbox"):
+                yield Static(self._body, id="ftext")
+            yield Footer()
+
+        def on_mount(self):
+            box = self.query_one("#fbox")
+            box.border_title = self._title
+            box.border_subtitle = self._sub + "   ·   Esc/y: listeye dön"
+            box.focus()
+
+    class DiffScreen(ModalScreen):
+        BINDINGS = [Binding("escape", "dismiss", "Kapat"), Binding("d", "dismiss", "Kapat"),
+                    Binding("y", "open_full", "Değişiklikleri gör"), Binding("a", "toggle_scope", "Kapsam: seçili/tümü"),
+                    Binding("r", "reload", "Yenile"), Binding("ctrl+c", "app.quit", "Çık", priority=True)]
+        CSS = """
+        DiffScreen { align: center middle; background: #010409 70%; }
+        #dbox { width: 96%; height: 94%; border: round #79c0ff; background: #0d1117; border-title-color: #79c0ff;
+                border-subtitle-color: #8b949e; }
+        #dtree { width: 42%; height: 1fr; background: #0d1117; border-right: solid #30363d; padding: 0 1; }
+        #dprev { width: 58%; height: 1fr; }
+        #dprevtxt { padding: 0 1; }
+        Tree > .tree--cursor { background: #1f6feb 45%; }
+        """
+
+        def __init__(self, key: str | None):
+            super().__init__()
+            self.key = key
+            self.all = False
+            self.cache: dict = {}
+            self.want = None
+
+        def compose(self) -> ComposeResult:
+            with Vertical(id="dbox"):
+                with Horizontal():
+                    yield Tree("değişiklikler", id="dtree")
+                    with VerticalScroll(id="dprev"):
+                        yield Static(Text("Yükleniyor…", style="#6e7681"), id="dprevtxt")
+            yield Footer()
+
+        def on_mount(self):
+            tr = self.query_one("#dtree", Tree)
+            tr.show_root = False
+            tr.guide_depth = 2
+            tr.focus()
+            self.action_reload()
+
+        # ---- veri
+        def _scope(self):
+            now = time.time()
+            with store.lock:
+                if self.all:
+                    roots = set(store._repo_candidates().keys())
+                    edits = [(ts, p, tool, s.name) for ts, p, tool, s in store.recent_edits(400)]
+                    return "tüm açık session'lar", roots, edits
+                key = self.key or ""
+                if key.startswith("term:"):
+                    t = next((x for x in store.terms if "term:" + x["tty"] == key), None)
+                    if not t:
+                        return "?", set(), []
+                    r = git_root(t["cwd"], store._root_cache) if t["cwd"] else None
+                    return f"⌨ {t['label']}", {r} if r else set(), []
+                s = next((x for x in store.all_sessions() if x.sid == key), None)
+                if not s:
+                    return "?", set(), []
+                dirs = {s.cwd} if s.cwd else set()
+                for tr in s.transcripts:
+                    dirs.update(d for d, ts in tr.dirs.items() if ts > now - 48 * 3600)
+                edits = [(ts, p, tool, s.name) for ts, p, tool, ss in store.recent_edits(400) if ss.sid == s.sid]
+                dirs.update(os.path.dirname(p) for _, p, _, _ in edits)
+                roots = {r for r in (git_root(d, store._root_cache) for d in dirs if d) if r}
+                return s.name, roots, edits
+
+        def action_reload(self):
+            self.cache.clear()
+            self.query_one("#dbox").border_title = "Git değişiklikleri · yükleniyor…"
+            threading.Thread(target=self._load, daemon=True).start()
+
+        def _load(self):
+            label, roots, edits = self._scope()
+            items = []   # dict(root, rel, abs, kind, badge, adds, dels, by)
+            seen = set()
+            for root in sorted(roots):
+                for e in git_status_entries(root):
+                    ab = os.path.join(root, e["path"])
+                    seen.add(ab)
+                    b = _badge(e["xy"])
+                    items.append(dict(root=root, rel=e["path"], abs=ab, badge=b,
+                                      kind="untracked" if b == "??" else "dirty",
+                                      adds=e["adds"], dels=e["dels"], by="", old=e["old"]))
+            edited_by = {}
+            for ts, p, tool, who in sorted(edits):
+                edited_by[p] = who
+            for p, who in edited_by.items():
+                if p in seen:
+                    continue
+                if p.startswith(("/private/tmp/claude-", "/tmp/claude-")):
+                    continue
+                root = git_root(os.path.dirname(p), store._root_cache)
+                if root and not os.path.exists(p):
+                    continue
+                items.append(dict(root=root, rel=os.path.relpath(p, root) if root else p, abs=p,
+                                  badge="✓" if root else "·", kind="committed" if root else "none",
+                                  adds=None, dels=None, by=who, old=None))
+                seen.add(p)
+            for it in items:
+                if it["abs"] in edited_by:
+                    it["by"] = edited_by[it["abs"]]
+            by_root: dict = {}
+            for it in items:
+                if it["kind"] == "committed":
+                    by_root.setdefault(it["root"], []).append(it)
+            for root, its in by_root.items():
+                ign = git_ignored(root, [it["rel"] for it in its])
+                for it in its:
+                    if it["rel"] in ign:
+                        it["badge"], it["kind"] = "⊘", "none"
+            self.app.call_from_thread(self._fill, label, items)
+
+        def _fill(self, label, items):
+            tr = self.query_one("#dtree", Tree)
+            tr.clear()
+            groups: dict = {}
+            for it in items:
+                groups.setdefault(it["root"] or "", []).append(it)
+            first = None
+            n_dirty = sum(1 for it in items if it["kind"] in ("dirty", "untracked"))
+            def dirty_count(r):
+                return sum(1 for it in groups[r] if it["kind"] in ("dirty", "untracked"))
+            for root in sorted(groups, key=lambda r: (r == "", -dirty_count(r), r)):
+                its = groups[root]
+                d = sum(1 for it in its if it["kind"] in ("dirty", "untracked"))
+                rl = Text()
+                if root:
+                    rl.append(f"⎇ {os.path.basename(root)}", style="bold #79c0ff")
+                    rl.append(f"  {d} commit'lenmemiş" if d else "  temiz", style="#e3b341" if d else "#3fb950")
+                    rest = len(its) - d
+                    if rest:
+                        rl.append(f" · {rest} commit'li düzenleme", style="#6e7681")
+                else:
+                    rl.append("git dışı dosyalar", style="bold #8b949e")
+                rnode = tr.root.add(rl, expand=True)
+                folders: dict = {}
+                for it in sorted(its, key=lambda x: (os.path.dirname(x["rel"]), os.path.basename(x["rel"]))):
+                    folder = os.path.dirname(it["rel"]) if root else short_path(os.path.dirname(it["rel"]))
+                    fnode = folders.get(folder)
+                    if fnode is None:
+                        fl = Text(f"{folder or '.'}/", style="#8b949e")
+                        fnode = folders[folder] = rnode.add(fl, expand=True)
+                    bdg, col, _ = STATUS_BADGE.get(it["badge"], ("?", "#8b949e", ""))
+                    lab = Text()
+                    lab.append(f"{bdg:<2}", style=f"bold {col}")
+                    lab.append(os.path.basename(it["rel"]), style="bold #e6edf3" if it["kind"] != "committed" else "#c9d1d9")
+                    if it["adds"] is not None and it["adds"] != "-":
+                        lab.append(f"  +{it['adds']}", style="#7ee787")
+                        lab.append(f" −{it['dels']}", style="#ff7b72")
+                    if it["by"]:
+                        lab.append(f"  ● {it['by']}", style="#6e7681")
+                    leaf = fnode.add_leaf(lab, data=it)
+                    first = first or leaf
+            if not items:
+                tr.root.add_leaf(Text("Bu kapsamda değişen dosya yok  (a: tüm repolar)", style="#6e7681"))
+            box = self.query_one("#dbox")
+            box.border_title = f"Git değişiklikleri · {label} · {n_dirty} commit'lenmemiş · {len(items)} dosya"
+            box.border_subtitle = ("↑/↓ gez · ←/→ klasör aç/kapa · y/Enter: değişiklikleri tam ekran gör · "
+                                   f"a: {'seçili session' if self.all else 'tüm repolar'} · r: yenile · Esc: kapat")
+            if first is not None:
+                self.call_after_refresh(tr.move_cursor, first)
+                self._preview(first.data)
+            else:
+                self.query_one("#dprevtxt", Static).update(Text(""))
+
+        # ---- önizleme
+        def _header(self, it) -> Text:
+            bdg, col, desc = STATUS_BADGE.get(it["badge"], ("?", "#8b949e", ""))
+            h = Text()
+            h.append(f"{os.path.basename(it['rel'])}\n", style="bold #e6edf3")
+            h.append(f"{short_path(it['abs'])}\n", style="#6e7681")
+            h.append(f"{bdg} {desc}", style=f"bold {col}")
+            if it["adds"] is not None and it["adds"] != "-":
+                h.append(f"   +{it['adds']}", style="bold #7ee787"); h.append(f" −{it['dels']}", style="bold #ff7b72")
+            if it["by"]:
+                h.append(f"   ● {it['by']} düzenledi", style="#8b949e")
+            if it.get("old"):
+                h.append(f"\neski ad: {it['old']}", style="#79c0ff")
+            h.append("\n\n")
+            return h
+
+        def _body(self, it):
+            k = it["abs"]
+            if k not in self.cache:
+                if it["kind"] == "none":
+                    self.cache[k] = file_preview(it["abs"])
+                else:
+                    raw = file_diff(it["root"], it["rel"], it["kind"])
+                    if not raw.strip() and it["kind"] == "committed":
+                        b = Text("Son commit'lerde bu dosyada değişiklik bulunamadı — mevcut içerik:\n\n", style="#8b949e")
+                        b.append_text(file_preview(it["abs"]))
+                        self.cache[k] = b
+                    else:
+                        self.cache[k] = diff_to_text(raw)
+            return self.cache[k]
+
+        def _preview(self, it):
+            self.want = it["abs"]
+
+            def work():
+                body = self._body(it)
+                if self.want == it["abs"]:
+                    t = self._header(it)
+                    t.append_text(body)
+                    self.app.call_from_thread(self._show, it["abs"], t)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def _show(self, key, t):
+            if self.want == key:
+                self.query_one("#dprevtxt", Static).update(t)
+                self.query_one("#dprev").scroll_home(animate=False)
+
+        def on_tree_node_highlighted(self, event):
+            if event.node.data:
+                self._preview(event.node.data)
+
+        def on_tree_node_selected(self, event):
+            if event.node.data:
+                self.action_open_full()
+
+        def action_open_full(self):
+            node = self.query_one("#dtree", Tree).cursor_node
+            while node is not None and not node.data and node.children:
+                node = node.children[0]     # klasör/repo üzerindeyse içindeki ilk dosya
+            if not node or not node.data:
+                return
+            it = node.data
+            body = self._body(it)
+            t = self._header(it)
+            t.append_text(body)
+            bdg, col, desc = STATUS_BADGE.get(it["badge"], ("?", "#8b949e", ""))
+            title = f"{bdg} {it['rel']}" + (f"  ·  ⎇ {os.path.basename(it['root'])}" if it["root"] else "")
+            sub = desc + (f"  ·  +{it['adds']} −{it['dels']}" if it["adds"] not in (None, "-") else "")
+            self.app.push_screen(DiffFileScreen(title, sub, t))
+
+        def action_toggle_scope(self):
+            self.all = not self.all
+            self.action_reload()
+
     class Dash(App):
         TITLE = "Claude Dash"
         CSS = """
@@ -1359,6 +1771,7 @@ def build_app(store: Store, interval: float):
             Binding("ctrl+c", "quit", "Çık", priority=True),
             Binding("f", "toggle_flow", "Akış: tümü/seçili"),
             Binding("y", "show_reply", "Yanıtlar"),
+            Binding("d", "show_diff", "Git diff"),
             Binding("a", "toggle_closed", "Kapalıları göster/gizle"),
             Binding("r", "force", "Yenile"),
             Binding("i", "focus_cmd", "Komut yaz"),
@@ -1569,6 +1982,9 @@ def build_app(store: Store, interval: float):
             box.border_title = f"Canlı akış · {scope}  ⚡ son 1dk: {recent}"
             box.border_subtitle = "✎ düzenle  ◉ oku  ⌘ komut  ⤷ ajan  ✉ mesaj  ⎇ commit"
 
+        def action_show_diff(self):
+            self.push_screen(DiffScreen(self.selected))
+
         def action_show_reply(self):
             if self.selected and self.selected.startswith("term:"):
                 self.notify("Terminallerde yanıt görünümü yok — ekran Detay panelinde", timeout=4)
@@ -1720,7 +2136,8 @@ def build_app(store: Store, interval: float):
             now = time.time()
             rows = store.recent_edits(60, include_closed=True)
             newest = rows[0][0] if rows else 0
-            sig = (tuple((r[0], r[1], r[2], r[3].sid) for r in rows), int(now / (5 if now - newest < 300 else 30)))
+            mine = self.selected if any(r[3].sid == self.selected for r in rows) else None
+            sig = (tuple((r[0], r[1], r[2], r[3].sid) for r in rows), int(now / (5 if now - newest < 300 else 30)), mine)
             if sig == getattr(self, "_files_sig", None):
                 return
             self._files_sig = sig
@@ -1732,13 +2149,27 @@ def build_app(store: Store, interval: float):
                 parts = rel.split("/")
                 if len(parts) > 3:
                     rel = "…/" + "/".join(parts[-3:])
-                ft.add_row(
-                    Text(ago(ts, now), style="bold #3fb950" if fresh else "#8b949e"),
-                    Text(tool, style="#6e7681" if tool == "disk" else "#d2a8ff"),
-                    Text(one_line(os.path.basename(p), 30), style="bold #c9d1d9" if fresh else "#c9d1d9"),
-                    Text(one_line(s.name, 16), style="#8b949e"),
-                    Text(one_line(rel, 30), style="#6e7681"),
-                )
+                if mine and s.sid != mine:      # başka session: soluk
+                    cells = (Text("  " + ago(ts, now), style="#3d444d"), Text(tool, style="#3d444d"),
+                             Text(one_line(os.path.basename(p), 30), style="#484f58"),
+                             Text(one_line(s.name, 16), style="#3d444d"), Text(one_line(rel, 30), style="#30363d"))
+                elif mine:                       # seçili session: kendi rengiyle
+                    tcol = {"Write": "#7ee787", "Edit": "#e3b341", "MultiEdit": "#e3b341",
+                            "NotebookEdit": "#e3b341"}.get(tool, "#8b949e")
+                    tm = Text("▌ ", style=s.color)
+                    tm.append(ago(ts, now), style="bold #7ee787" if fresh else "#c9d1d9")
+                    cells = (tm, Text(tool, style=f"bold {tcol}"),
+                             Text(one_line(os.path.basename(p), 30), style=f"bold {s.color}"),
+                             Text(one_line(s.name, 16), style=s.color), Text(one_line(rel, 30), style="#8b949e"))
+                else:
+                    cells = (Text("  " + ago(ts, now), style="bold #3fb950" if fresh else "#8b949e"),
+                             Text(tool, style="#6e7681" if tool == "disk" else "#d2a8ff"),
+                             Text(one_line(os.path.basename(p), 30), style="bold #c9d1d9" if fresh else "#c9d1d9"),
+                             Text(one_line(s.name, 16), style="#8b949e"), Text(one_line(rel, 30), style="#6e7681"))
+                ft.add_row(*cells)
+            sel = next((x for x in store.all_sessions() if x.sid == mine), None) if mine else None
+            ft.border_title = "Son düzenlenen dosyalar" + (f"  ·  ▌ {sel.name} renkli" if sel else "")
+            ft.border_subtitle = "d: git diff · değişiklikleri incele"
 
         def render_detail(self):
             box = self.query_one("#detail", Static)
@@ -1796,6 +2227,7 @@ def build_app(store: Store, interval: float):
                 with store.lock:
                     self.render_detail()
                     self.update_cmd_title()
+                    self.render_files()
 
         def _term(self, key):
             if not key or not key.startswith("term:"):
