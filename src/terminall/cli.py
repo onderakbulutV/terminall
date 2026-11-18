@@ -50,8 +50,9 @@ def main(argv: list[str] | None = None) -> None:
             print(f"terminall: {w}", file=sys.stderr)
         sys.exit(print_report(gateway, a.report))
     if a.demo:
-        from .demo import build_demo
+        from .demo import build_demo, remove_files_on_terminate
         store, gateway = build_demo()
+        remove_files_on_terminate()
     else:
         store = Store(gateway, recent_hours=a.hours, own_tty=own_tty())
     if a.once or a.json:
@@ -68,7 +69,11 @@ def main(argv: list[str] | None = None) -> None:
     finally:
         set_terminal_title("")           # an empty title gives the tab its usual name back
     if app.restart_requested:
-        # /restart: replace this process with a fresh one, same interpreter and arguments, same tab
+        # /restart: replace this process with a fresh one, same interpreter and arguments, same tab.
+        # os.execv skips atexit, so clean up and flush first.
+        if a.demo:
+            from .demo import remove_demo_files
+            remove_demo_files()
         sys.stdout.flush()
         sys.stderr.flush()
         os.execv(sys.executable, restart_argv())

@@ -10,6 +10,7 @@ import atexit
 import json
 import os
 import shutil
+import signal
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -20,6 +21,7 @@ from .system.terminal_app import TerminalGateway
 
 DEMO_ROOT = os.path.join(config.HOME, "terminall-demo")   # shown as ~/terminall-demo/…; never created
 REFUSED = (False, "demo mode — nothing is sent to a real terminal")
+_FOLDERS: list[str] = []          # temporary folders holding the demo's Claude Code files
 
 
 class DemoGateway(TerminalGateway):
@@ -185,11 +187,29 @@ def _mobile_session(now: float, cwd: str) -> _Transcript:
     return t
 
 
+@atexit.register
+def remove_demo_files() -> None:
+    """Deletes the demo's temporary folders. Runs at exit, and before /restart replaces the process
+    (os.execv skips atexit)."""
+    while _FOLDERS:
+        shutil.rmtree(_FOLDERS.pop(), ignore_errors=True)
+
+
+def remove_files_on_terminate() -> None:
+    """A window closed from Terminal (or /close) ends the process with SIGTERM, which skips atexit.
+    Call from the main thread."""
+    def handler(signum, frame):
+        remove_demo_files()
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+    signal.signal(signal.SIGTERM, handler)
+
+
 def build_demo() -> tuple[DemoStore, DemoGateway]:
     """Writes the demo's Claude Code files to a temporary folder (removed at exit) and returns a store on it."""
     now = time.time()
     tmp = tempfile.mkdtemp(prefix="terminall-demo-")
-    atexit.register(shutil.rmtree, tmp, True)
+    _FOLDERS.append(tmp)
     os.makedirs(os.path.join(tmp, "sessions"))
     sessions = [  # pid, tty, name, folder, raw status, status since, uptime, transcript
         (51001, "ttys001", "api-refactor", "acme-api", "busy", now - 400, 5400, _api_session),

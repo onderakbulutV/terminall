@@ -16,3 +16,13 @@ def test_demo_shows_made_up_sessions_and_never_acts():
     for ok, _ in (gateway.type_text("ttys001", "hi"), gateway.interrupt("ttys001"), gateway.close("ttys001"),
                   gateway.open_window("/tmp"), gateway.focus("ttys001"), gateway.notify("t", "m")):
         assert not ok
+
+
+def test_demo_files_are_removed():
+    import os
+    from terminall.demo import remove_demo_files
+    store, _ = build_demo()
+    folder = os.path.dirname(store.sessions_dir)
+    assert os.path.isdir(folder)
+    remove_demo_files()
+    assert not os.path.exists(folder)
