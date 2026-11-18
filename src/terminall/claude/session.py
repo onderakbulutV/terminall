@@ -7,6 +7,7 @@ import time
 import zlib
 from dataclasses import dataclass
 
+from .. import config
 from ..formatting import one_line
 from .transcript import Transcript
 
@@ -22,7 +23,6 @@ RAW_BUSY = "busy"
 RAW_IDLE = "idle"
 RAW_WAITING = "waiting"
 
-SESSION_COLORS = ["#f778ba", "#79c0ff", "#56d4dd", "#ffa657", "#d2a8ff", "#7ee787", "#ff7b72", "#e3b341"]
 SUBAGENT_TOOLS = ("Agent", "Task")
 
 
@@ -58,7 +58,8 @@ class Session:
 
     @property
     def color(self) -> str:
-        return SESSION_COLORS[zlib.crc32(self.sid.encode()) % len(SESSION_COLORS)]
+        colors = config.SESSION_COLORS
+        return colors[zlib.crc32(self.sid.encode()) % len(colors)]
 
     @property
     def is_busy(self) -> bool:

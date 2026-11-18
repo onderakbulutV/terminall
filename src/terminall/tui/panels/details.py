@@ -8,7 +8,6 @@ from textual.containers import VerticalScroll
 from textual.widgets import Static
 
 from ... import config
-from ...config import TERMINAL_COLOR
 from ...claude.session import Session
 from ...formatting import ago, fmt_dur, fmt_tok, one_line, short_path
 from ...store import Store, is_terminal_key
@@ -58,7 +57,7 @@ def claude_details(s: Session, now: float) -> Text:
 
 def terminal_details(t: dict, now: float) -> Text:
     d = Text()
-    d.append(f"⌨ {t['label']}\n", style=f"bold {TERMINAL_COLOR}")
+    d.append(f"⌨ {t['label']}\n", style=f"bold {config.TERMINAL_COLOR}")
     d.append("Now: ", style="bold #8b949e")
     if t["idle"]:
         d.append("idle (waiting for a command)\n", style="#8b949e")

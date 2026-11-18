@@ -23,6 +23,13 @@ PRICES = {
 
 _PRICE_KEYS = sorted(PRICES, key=len, reverse=True)
 
+
+def set_price(model: str, price: tuple[float, float, float]) -> None:
+    """Adds or replaces a model's price (from the config file's [prices] section)."""
+    global _PRICE_KEYS
+    PRICES[model] = price
+    _PRICE_KEYS = sorted(PRICES, key=len, reverse=True)
+
 def price_for(model: str):
     m = (model or "").split("[")[0]
     for k in _PRICE_KEYS:

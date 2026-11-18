@@ -4,7 +4,6 @@ from __future__ import annotations
 from rich.text import Text
 
 from ... import config
-from ...config import TERMINAL_COLOR
 from ...claude.session import WORKING, Session
 from ...formatting import ago, fmt_dur, fmt_tok, one_line, spark_counts
 from ...store import Store, terminal_key
@@ -60,12 +59,12 @@ def terminal_row(t: dict, now: float) -> dict:
     blank = Text("-", justify="right", style="#30363d")
     return {
         "dot": Text(dot, style=dot_style),
-        "kind": Text("Terminal", style=f"bold {TERMINAL_COLOR}"),
-        "name": Text(one_line(t["label"], 18), style=f"bold {TERMINAL_COLOR}"),
+        "kind": Text("Terminal", style=f"bold {config.TERMINAL_COLOR}"),
+        "name": Text(one_line(t["label"], 18), style=f"bold {config.TERMINAL_COLOR}"),
         "status": Text.assemble((state, "bold #e3b341" if not t["idle"] else "#8b949e"),
                                 (f" {fmt_dur(t['run_sec'])}" if not t["idle"] else "", "#6e7681")),
         "up": Text(fmt_dur(t["open_sec"]) if t["open_sec"] else "-", justify="right", style="#c9d1d9"),
-        "spark": sparkline(spark_counts(t.get("changes", []), now), TERMINAL_COLOR),
+        "spark": sparkline(spark_counts(t.get("changes", []), now), config.TERMINAL_COLOR),
         "c5": blank, "cost": blank, "out": blank,
         "last": Text(ago(t["changed"], now) if t.get("changed") else "-", justify="right",
                      style="bold #7ee787" if fresh else "#8b949e"),

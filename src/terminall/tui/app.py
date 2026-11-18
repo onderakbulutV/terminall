@@ -57,10 +57,12 @@ class TerminallApp(App):
     MAIN_ACTIONS = {"focus_message", "show_replies", "show_diff", "toggle_files", "toggle_feed",
                     "toggle_closed", "focus_command", "back_to_table"}
 
-    def __init__(self, store: Store, gateway: TerminalGateway, interval: float = 1.0):
+    def __init__(self, store: Store, gateway: TerminalGateway, interval: float = 1.0,
+                 warnings: list[str] | None = None):
         super().__init__()
         self.store = store
         self.interval = interval
+        self.warnings = warnings or []          # problems in the config file, shown once at start
         self.claude = ClaudeMessenger(store, gateway)
         self.terminal = TerminalMessenger(store, gateway, own_tty=store.own_tty)
         self.commands = CommandRunner(store, gateway, own_tty=store.own_tty)
@@ -84,6 +86,8 @@ class TerminallApp(App):
         yield Footer()
 
     def on_mount(self):
+        for w in self.warnings:
+            self.notify(w, title="Config file", severity="warning", timeout=12)
         self.refresh_data()
         self.set_interval(self.interval, self.refresh_data)
         self.set_interval(ANIMATION_INTERVAL, self.animate)
