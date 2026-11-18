@@ -11,20 +11,29 @@ terminALL is an independent project. It is not affiliated with, endorsed by or s
 ## Requirements
 
 - macOS with **Terminal.app**. Sending messages, creating windows and reading screens only work there.
-- Python 3.10 or later. The launcher creates a virtualenv and installs [Textual](https://textual.textualize.io/) on first run.
+- Python 3.11 or later, and [Textual](https://textual.textualize.io/) (installed for you by either way below).
 - `git`, for the commit and diff panels.
 
-## Run
+## Install
+
+With [pipx](https://pipx.pypa.io/) (`brew install pipx`), which puts a `terminall` command on your PATH in its own environment:
 
 ```sh
+pipx install git+https://github.com/onderakbulutV/terminall.git
+terminall
+```
+
+Update later with `pipx upgrade terminall`.
+
+Or run it from a clone, without installing anything globally. The launcher creates a virtualenv on first run:
+
+```sh
+git clone https://github.com/onderakbulutV/terminall.git
+cd terminall
 ./terminall
 ```
 
-Add an alias to `~/.zshrc` to start it from anywhere:
-
-```sh
-alias terminall='/path/to/terminall/terminall'
-```
+Add `alias terminall='/path/to/terminall/terminall'` to `~/.zshrc` to start a clone from anywhere.
 
 Options:
 
@@ -181,8 +190,6 @@ sessions = ["#f778ba", "#79c0ff", "#56d4dd", "#ffa657", "#d2a8ff", "#7ee787", "#
 [prices]                   # $ per million tokens: [input, output, cache read]
 "claude-opus-5-5" = [4, 20, 0.20]
 ```
-
-Reading the file needs Python 3.11 or later; on 3.10 it is skipped with a warning.
 
 ## How it works
 

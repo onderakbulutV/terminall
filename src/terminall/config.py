@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+import tomllib
 
 HOME = os.path.expanduser("~")
 CLAUDE_DIR = os.path.join(HOME, ".claude")
@@ -123,10 +124,6 @@ def load_file(path: str | None = None) -> list[str]:
     path = os.path.expanduser(path) if path else CONFIG_PATH
     if not os.path.exists(path):
         return [f"Config file not found: {path}"] if explicit else []
-    try:
-        import tomllib
-    except ImportError:
-        return [f"Ignoring {path}: reading a config file needs Python 3.11 or later"]
     try:
         with open(path, "rb") as fh:
             data = tomllib.load(fh)

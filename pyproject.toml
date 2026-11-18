@@ -9,7 +9,7 @@ description = "Claude Code sessions and plain terminals in one live terminal das
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = ["textual>=8.2,<9"]
 
 [project.optional-dependencies]
