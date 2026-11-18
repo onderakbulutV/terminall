@@ -9,6 +9,7 @@ from terminall.messaging import ClaudeMessenger, TerminalMessenger, clean_comman
 from conftest import FakeGateway
 
 INPUT_BOX = "─────\n❯ {}\n─────\n  ⏵⏵ auto mode on"
+NO_SLEEP = lambda seconds: None
 
 
 class Clock:
@@ -43,7 +44,7 @@ def test_input_line_check(screen, ok, reason):
 # ---------------------------------------------------------------- Claude: two steps
 def test_claude_message_is_typed_then_submitted(store):
     gw, clock = FakeGateway(screen=INPUT_BOX.format("hello")), Clock()
-    m = ClaudeMessenger(store, gw, clock)
+    m = ClaudeMessenger(store, gw, clock, sleep=NO_SLEEP)
     s = claude_session()
 
     first = m.submit(s, "hello")
@@ -58,7 +59,7 @@ def test_claude_message_is_typed_then_submitted(store):
 
 def test_claude_enter_is_withheld_when_screen_does_not_show_the_text(store):
     gw = FakeGateway(screen="❯ 1. Allow\n  2. Deny")
-    m = ClaudeMessenger(store, gw)
+    m = ClaudeMessenger(store, gw, sleep=NO_SLEEP)
     m.submit(claude_session(), "hello").work()
     outcome = m.submit(claude_session(), "").work()
     assert "a menu/prompt is open" in outcome.message
@@ -67,14 +68,14 @@ def test_claude_enter_is_withheld_when_screen_does_not_show_the_text(store):
 
 def test_claude_refuses_when_claude_is_not_in_the_foreground(store):
     gw = FakeGateway(foreground_claude=False)
-    outcome = ClaudeMessenger(store, gw).submit(claude_session(), "rm -rf x").work()
+    outcome = ClaudeMessenger(store, gw, sleep=NO_SLEEP).submit(claude_session(), "rm -rf x").work()
     assert outcome.severity == "error" and outcome.restore_text == "rm -rf x"
     assert gw.calls == []
 
 
 def test_claude_pending_text_expires(store):
     gw, clock = FakeGateway(screen=INPUT_BOX.format("hi")), Clock()
-    m = ClaudeMessenger(store, gw, clock)
+    m = ClaudeMessenger(store, gw, clock, sleep=NO_SLEEP)
     m.submit(claude_session(), "hi").work()
     clock.now += 121
     step = m.submit(claude_session(), "")
@@ -83,10 +84,32 @@ def test_claude_pending_text_expires(store):
 
 def test_claude_prompt_state_needs_a_second_enter(store):
     gw = FakeGateway()
-    m = ClaudeMessenger(store, gw)
+    m = ClaudeMessenger(store, gw, sleep=NO_SLEEP)
     s = claude_session(status=RAW_WAITING)
     assert m.submit(s, "yes").work is None              # first press only warns
     assert m.submit(s, "yes").work is not None          # repeated press sends
+
+
+def test_short_message_submitted_on_the_first_enter_is_not_left_pending(store):
+    gw = FakeGateway(screen=INPUT_BOX.format(""))       # input line empty right after typing
+    m = ClaudeMessenger(store, gw, sleep=NO_SLEEP)
+    outcome = m.submit(claude_session(), "hi").work()
+    assert outcome.message.startswith("↵ demo: submitted right away")
+    assert not m.is_pending_for("s1") and gw.calls == [("type", "ttys001", "hi")]
+
+
+def test_second_enter_is_skipped_only_when_this_text_ran(store, tmp_path):
+    from terminall.claude.transcript import Event
+    gw, clock = FakeGateway(screen=INPUT_BOX.format("deploy it")), Clock()
+    m = ClaudeMessenger(store, gw, clock, sleep=NO_SLEEP)
+    s = claude_session()
+    m.submit(s, "deploy it").work()
+    s.main.events.append(Event(clock.now, "prompt", "something else", kind="prompt"))
+    assert m.submit(s, "").work().message == "↵ demo: submitted"      # another prompt doesn't count
+    m.submit(s, "deploy it").work()
+    s.main.events.append(Event(clock.now, "prompt", "deploy it", kind="prompt"))
+    step = m.submit(s, "")
+    assert step.work is None and "already run" in step.notice.message
 
 
 # ---------------------------------------------------------------- terminal: two steps

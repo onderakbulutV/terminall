@@ -21,6 +21,7 @@ from .store import Store
 from .system.terminal_app import TerminalGateway
 
 PROMPT_CONFIRM_WINDOW = 8   # seconds within which a repeated Enter confirms sending to a session showing a prompt
+SETTLE_READS = (0.4, 0.5, 0.6)  # after typing: pauses before each screen read that checks where the text went
 
 
 @dataclass
@@ -82,8 +83,9 @@ class _Pending:
 
 
 class ClaudeMessenger:
-    def __init__(self, store: Store, gateway: TerminalGateway, clock: Callable[[], float] = time.time):
-        self.store, self.gateway, self.clock = store, gateway, clock
+    def __init__(self, store: Store, gateway: TerminalGateway, clock: Callable[[], float] = time.time,
+                 sleep: Callable[[float], None] = time.sleep):
+        self.store, self.gateway, self.clock, self.sleep = store, gateway, clock, sleep
         self.pending: _Pending | None = None              # text typed into a session, waiting for the 2nd Enter
         self._confirm: tuple[str, str, float] | None = None  # (sid, text, time) of a send needing confirmation
 
@@ -119,6 +121,9 @@ class ClaudeMessenger:
             if not ok:
                 return Outcome(msg, severity="error", timeout=8, restore_text=text)
             self.store.add_flow(self.clock(), sid, name, "dash", one_line(text, 80), color)
+            if not (self.pending and self.pending.key == sid) and self._submitted_at_once(tty, text):
+                self.store.add_flow(self.clock(), sid, name, "enter", "", color)
+                return Outcome(f"↵ {name}: submitted right away (Claude runs short messages on the first Enter)")
             self._arm(sid, tty, name, text)
             return Outcome(f"→ {name}: typed into the input box — press Enter again to submit", timeout=5)
 
@@ -139,7 +144,7 @@ class ClaudeMessenger:
         if status == INPUT:
             return Step(Outcome(f"{session.name} is showing a prompt ({doing}). Enter would pick an option there — "
                                 "not sent. Answer it in the terminal.", severity="error", timeout=8))
-        if session.main and any(e.kind == "prompt" and not e.agent and e.ts >= a.ts - 1 for e in session.main.events[-20:]):
+        if self._prompt_ran(session, a):
             self.pending = None
             return Step(Outcome(f"{session.name}: the message has already run"))
         self.pending = None
@@ -156,6 +161,28 @@ class ClaudeMessenger:
             return Outcome(f"↵ {name}: submitted")
 
         return Step(work=work)
+
+    def _submitted_at_once(self, tty: str, text: str) -> bool:
+        """Claude submits a short typed message on the Enter that `do script` adds, but keeps a longer
+        one (a paste) in its input box. Reads the screen a few times: the text still waiting on the
+        input line means it wasn't submitted; an input line that stays empty means it was."""
+        for pause in SETTLE_READS:
+            self.sleep(pause)
+            ready, why = input_line_has(self.gateway.read_screen(tty), text)
+            if ready:
+                return False
+            if not why.startswith("input line is empty"):
+                return False      # a menu, other text or no input line: leave it to the 2nd Enter's check
+        return True
+
+    @staticmethod
+    def _prompt_ran(session: Session, a: _Pending) -> bool:
+        """The transcript shows this text as a new prompt (it was submitted without our Enter)."""
+        if not session.main:
+            return False
+        want = one_line(a.text, 160)
+        return any(e.kind == "prompt" and not e.agent and e.ts >= a.ts - 1 and e.text == want
+                   for e in session.main.events[-20:])
 
     def _type(self, tty: str, text: str) -> tuple[bool, str]:
         """Types into a Claude session's tab, but only while claude owns the foreground (never the shell)."""
