@@ -140,12 +140,9 @@ on run argv
             end try
             repeat with ti from 1 to n
                 if tty of tab ti of w is target then
+                    if n > 1 then return "multitab"
                     try
-                        if n is 1 then
-                            close w
-                        else
-                            close tab ti of w
-                        end if
+                        close w
                         return "ok"
                     on error errMsg
                         return "error: " & errMsg
@@ -247,6 +244,10 @@ class TerminalGateway:
             return False, f"{tty} {NOT_FOUND}"
         if ok and res.startswith("error:"):
             return False, f"its programs were stopped, but the tab could not be closed ({res[6:].strip()})"
+        if ok and res == "multitab":
+            # Terminal.app shows each tab as its own window, so this only happens with an older
+            # Terminal that groups tabs in one scripted window, where a single tab can't be closed
+            return False, "its programs were stopped, but Terminal can't close one tab of this window — close it there"
         return ok, res
 
     # ---- Notification Center
