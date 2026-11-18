@@ -60,4 +60,21 @@ def main(argv: list[str] | None = None) -> None:
         print_snapshot(store, a.json, a.all)
         return
     from .tui.app import TerminallApp   # Textual is only imported for the interactive dashboard
-    TerminallApp(store, gateway, interval=a.interval, warnings=warnings).run()
+    set_terminal_title(APP_TITLE)
+    try:
+        TerminallApp(store, gateway, interval=a.interval, warnings=warnings).run()
+    finally:
+        set_terminal_title("")           # an empty title gives the tab its usual name back
+
+
+APP_TITLE = "terminALL"
+
+
+def set_terminal_title(title: str) -> None:
+    """Names the window and tab (OSC 0, understood by Terminal.app and most terminals). Terminal.app
+    still adds the running process after it ("terminALL — Python …") unless its profile's tab title
+    settings leave the process out."""
+    out = sys.__stdout__
+    if out is not None and out.isatty():
+        out.write(f"\033]0;{title}\007")
+        out.flush()
