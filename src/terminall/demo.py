@@ -46,7 +46,7 @@ class DemoGateway(TerminalGateway):
     def close(self, tty):
         return REFUSED
 
-    def notify(self, title, message, sound=""):
+    def notify(self, title, message, sound="", tty=None, group=""):
         return REFUSED
 
     def tty_commands(self, tty):

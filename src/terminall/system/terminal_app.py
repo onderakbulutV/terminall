@@ -3,6 +3,9 @@ process checks the senders rely on. The app and the senders receive a gateway in
 can pass a fake and nothing real is ever typed into a terminal during a test."""
 from __future__ import annotations
 
+import re
+import shlex
+import shutil
 import subprocess
 
 from ..formatting import one_line
@@ -165,6 +168,28 @@ on run argv
 end run
 """
 
+TTY_RE = re.compile(r"ttys\d{1,4}")
+
+
+def clickable_notification(title: str, message: str, sound: str = "", tty: str | None = None,
+                           group: str = "terminall", notifier: str | None = None) -> list[str] | None:
+    """terminal-notifier command for a notification that, when clicked, brings the tty's Terminal window
+    to the front (the /focus script). None when terminal-notifier isn't installed."""
+    notifier = notifier or shutil.which("terminal-notifier")
+    if not notifier:
+        return None
+    cmd = [notifier, "-title", title, "-message", message, "-group", group]
+    if sound:
+        cmd += ["-sound", sound]
+    if tty and TTY_RE.fullmatch(tty):
+        lines = [ln for ln in FOCUS_SCRIPT.strip().splitlines() if ln.strip()]
+        focus = "osascript " + " ".join(f"-e {shlex.quote(ln)}" for ln in lines) + f" {shlex.quote(_dev(tty))}"
+        cmd += ["-execute", focus]
+    else:
+        cmd += ["-activate", "com.apple.Terminal"]
+    return cmd
+
+
 NOT_FOUND = "was not found in a Terminal.app tab (iTerm and other terminals are not supported)"
 
 
@@ -251,8 +276,18 @@ class TerminalGateway:
         return ok, res
 
     # ---- Notification Center
-    def notify(self, title: str, message: str, sound: str = "") -> tuple[bool, str]:
-        """Shows a macOS notification. The text is passed as an argument, never inside the script."""
+    def notify(self, title: str, message: str, sound: str = "", tty: str | None = None,
+               group: str = "terminall") -> tuple[bool, str]:
+        """Shows a macOS notification. With terminal-notifier installed, clicking it brings the tty's
+        window to the front; otherwise it comes from osascript, where a click can't lead anywhere.
+        The text is always passed as an argument, never inside a script."""
+        cmd = clickable_notification(title, message, sound, tty, group)
+        if cmd:
+            try:
+                if subprocess.run(cmd, capture_output=True, timeout=10).returncode == 0:
+                    return True, ""
+            except Exception:
+                pass                       # fall back to a plain notification
         return _osascript(NOTIFY_SCRIPT, title, message, sound, timeout=5)
 
     # ---- processes (used by the senders' safety checks)

@@ -46,7 +46,7 @@ class FakeGateway(TerminalGateway):
         self.calls.append(("close", tty))
         return True, "ok"
 
-    def notify(self, title, message, sound=""):
+    def notify(self, title, message, sound="", tty=None, group=""):
         self.notifications.append((title, message))
         return True, ""
 

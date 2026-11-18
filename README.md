@@ -156,7 +156,9 @@ terminALL sends a macOS notification when a session:
 - **finished** working, after at least 20 seconds of work,
 - **may be stuck** (working but silent for 10 minutes; sent once per working stretch).
 
-Nothing is sent for what was already true when terminALL started, and `--once`, `--json` and `--report` never notify. Notifications come from `osascript`, so macOS lists them under **Script Editor**. If none appear, allow Script Editor in System Settings › Notifications. Turn them off with `--no-notify` or in the settings file.
+Nothing is sent for what was already true when terminALL started, and `--once`, `--json` and `--report` never notify. Turn them off with `--no-notify` or in the settings file.
+
+**Click to jump to the session:** with [terminal-notifier](https://github.com/julienXX/terminal-notifier) installed (`brew install terminal-notifier`), clicking a notification brings that session's Terminal window to the front, and a newer notification from the same session replaces the older one. Without it, notifications come from `osascript`: macOS lists them under **Script Editor**, and clicking one opens Script Editor instead. If none appear, allow terminal-notifier (or Script Editor) in System Settings › Notifications.
 
 ## Daily report (`--report`)
 

@@ -17,6 +17,8 @@ from .system.terminal_app import TerminalGateway
 class Notice:
     title: str
     message: str
+    tty: str | None = None       # clicking the notification brings this window to the front
+    sid: str = ""                # one notification group per session: a newer one replaces the older
 
 
 @dataclass
@@ -50,7 +52,7 @@ class Notifier:
                 prev.stuck = True
                 if self._started and config.NOTIFY_STUCK:
                     out.append(Notice(f"{s.name} may be stuck",
-                                      f"Working, but no output for {fmt_dur(s.quiet_for(now))}."))
+                                      f"Working, but no output for {fmt_dur(s.quiet_for(now))}.", s.tty, s.sid))
         for sid in [k for k in self._seen if k not in live]:
             del self._seen[sid]
         self._started = True
@@ -59,16 +61,17 @@ class Notifier:
     @staticmethod
     def _transition(s: Session, prev: _Seen, label: str, doing: str, now: float) -> Notice | None:
         if label == INPUT and config.NOTIFY_INPUT:
-            return Notice(f"{s.name} needs your answer", one_line(doing, 120))
+            return Notice(f"{s.name} needs your answer", one_line(doing, 120), s.tty, s.sid)
         if prev.label == WORKING and label == IDLE and config.NOTIFY_FINISHED:
             worked = now - prev.since
             if worked < config.NOTIFY_MIN_WORK:
                 return None
             tail = " · a subagent is still running in the background" if doing.startswith("⤷") else ""
-            return Notice(f"{s.name} finished", f"Worked for {fmt_dur(worked)}{tail}.")
+            return Notice(f"{s.name} finished", f"Worked for {fmt_dur(worked)}{tail}.", s.tty, s.sid)
         return None
 
     def send(self, notices: list[Notice]) -> None:
-        """Blocking (osascript): call off the UI thread and outside the store lock."""
+        """Blocking (terminal-notifier or osascript): call off the UI thread and outside the store lock."""
         for n in notices[:3]:            # a burst (several sessions at once) shouldn't flood the screen
-            self.gateway.notify(f"terminALL · {n.title}", n.message, config.NOTIFY_SOUND)
+            self.gateway.notify(f"terminALL · {n.title}", n.message, config.NOTIFY_SOUND,
+                                tty=n.tty, group=f"terminall.{n.sid}" if n.sid else "terminall")
