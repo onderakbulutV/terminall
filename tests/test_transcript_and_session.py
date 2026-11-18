@@ -1,6 +1,6 @@
 import time
 
-from terminall.claude.session import IDLE, INPUT, RAW_BUSY, RAW_IDLE, RAW_WAITING, WORKING, Session
+from terminall.claude.session import IDLE, INPUT, RAW_BUSY, RAW_IDLE, RAW_SHELL, RAW_WAITING, WORKING, Session
 from terminall.claude.transcript import Transcript
 
 from conftest import assistant, user
@@ -129,3 +129,13 @@ def test_quiet_working_session_is_stuck_but_a_long_tool_is_not(tmp_path):
     s = session(long_tool)
     assert not s.is_stuck(now)
     assert s.activity()[1] == "⏳ Bash running for 15m: Run the test suite"
+
+
+def test_background_shell_status_reads_as_idle(tmp_path):
+    from terminall.claude.format_check import format_issues
+    main = Transcript(write(tmp_path, "t.jsonl", [assistant(time.time() - 5, "m1", [{"type": "text", "text": "done"}],
+                                                           stop="end_turn")]))
+    main.update()
+    s = session(main, status=RAW_SHELL)
+    assert s.activity() == (IDLE, "⤷ a background command is running") and not s.is_busy
+    assert format_issues([{"status": RAW_SHELL}], 0, [s]) == []        # a known status, not a format change

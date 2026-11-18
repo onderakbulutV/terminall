@@ -22,6 +22,7 @@ STATUS_ORDER = {WORKING: 0, INPUT: 1, IDLE: 2, CLOSED: 3}
 RAW_BUSY = "busy"
 RAW_IDLE = "idle"
 RAW_WAITING = "waiting"
+RAW_SHELL = "shell"      # since 2.1.326: the turn is over, but a background shell command is still running
 
 SUBAGENT_TOOLS = ("Agent", "Task")
 
@@ -154,6 +155,8 @@ class Session:
                 e = pend[-1]
                 return INPUT, f"waiting for your answer · {e.tool}: {e.text}"
             return INPUT, "waiting for your answer"
+        if self.status == RAW_SHELL:
+            return IDLE, "⤷ a background command is running"
         if pend and time.time() - pend[-1].ts < 3600:
             e = pend[-1]
             return INPUT, f"{e.tool}: {e.text}"

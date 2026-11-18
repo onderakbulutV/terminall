@@ -5,9 +5,9 @@ them. The parser then skips what it can't read, and the dashboard would quietly 
 turns the parser's counts into short, human-readable warnings instead (no UI code)."""
 from __future__ import annotations
 
-from .session import RAW_BUSY, RAW_IDLE, RAW_WAITING, Session
+from .session import RAW_BUSY, RAW_IDLE, RAW_SHELL, RAW_WAITING, Session
 
-KNOWN_STATUSES = {RAW_BUSY, RAW_IDLE, RAW_WAITING}
+KNOWN_STATUSES = {RAW_BUSY, RAW_IDLE, RAW_WAITING, RAW_SHELL}
 MIN_BAD = 5               # a few odd lines are noise…
 BAD_SHARE = 0.05          # …more than 5% of a session's messages is a pattern
 MIN_LINES_FOR_SILENCE = 50
