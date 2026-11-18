@@ -6,6 +6,8 @@ All your terminals on one screen: a live terminal dashboard for macOS that shows
 - **Writes in one place only.** The message field sends the text you type to the selected row's Terminal.app tab.
 - **$ values are estimates.** They show what the usage would cost on the API. They come to about 90–97% of Claude Code's own record. A Max plan has no per-token charge, so treat them as a way to compare sessions.
 
+terminALL is an independent project. It is not affiliated with, endorsed by or supported by Anthropic. "Claude" and "Claude Code" are Anthropic's names for its own products and are used here only to say what this tool works with.
+
 ## Requirements
 
 - macOS with **Terminal.app**. Sending messages, creating windows and reading screens only work there.
