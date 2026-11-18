@@ -295,6 +295,12 @@ class Store:
     def git_root(self, path: str) -> str | None:
         return git.find_root(path, self._root_cache)
 
+    def project_of(self, folder: str) -> str:
+        """Project a row belongs to: its git repo's name, else its folder's name ("" when unknown)."""
+        if not folder:
+            return ""
+        return os.path.basename(self.git_root(folder) or folder.rstrip("/")) or folder
+
     def repo_candidates(self) -> dict[str, str]:
         """repo root -> owning session name, from live sessions' folders, repos one level below
         them and folders their tools touched recently."""

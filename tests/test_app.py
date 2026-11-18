@@ -144,3 +144,22 @@ def test_tab_completes_and_lists_several_matches(store, gateway):
         assert not bar.menu_open and app.focused is field
 
     run(TerminallApp(store, gateway), scenario)
+
+
+def test_rows_are_grouped_by_project(world, monkeypatch):
+    from terminall.store import Store
+    from terminall.tui.panels.sessions import SessionsTable
+    other = dict(TERMINAL, tty="ttys006", label="docs", cwd="/var/alpha")
+    monkeypatch.setattr(store_module, "scan_terminals", lambda gateway, exclude_tty=None: [dict(TERMINAL), dict(other)])
+    gw = FakeGateway()
+    app = TerminallApp(Store(gw, claude_dir=world, own_tty="ttys009"), gw)
+
+    async def scenario(app, pilot):
+        table = app.query_one(SessionsTable)
+        await wait_for(pilot, lambda: len(table.keys) == 3)
+        # "alpha" sorts before "tmp"; inside "tmp" the Claude session comes before its terminal
+        assert table.keys == ["term:ttys006", "s-1", "term:ttys005"]
+        cells = [str(table.get_cell(k, "project")) for k in table.keys]
+        assert cells == ["alpha", "tmp", "  〃"]
+
+    run(app, scenario)

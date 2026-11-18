@@ -1,6 +1,8 @@
 """Sessions table: Claude sessions and plain terminals in one list."""
 from __future__ import annotations
 
+import zlib
+
 from rich.text import Text
 
 from ... import config
@@ -12,7 +14,7 @@ from ..widgets import FittedTable, sparkline
 
 # (label, key, width) — row dicts below use the same keys in the same order
 COLUMNS = [
-    ("", "dot", 1), ("Type", "kind", 8), ("Session", "name", 18), ("Status", "status", 18), ("Uptime", "up", 9),
+    ("", "dot", 1), ("Type", "kind", 8), ("Session", "name", 18), ("Project", "project", None), ("Status", "status", 18), ("Uptime", "up", 9),
     ("Activity 30m", "spark", 12), ("5h win $", "c5", None), ("Total ≈$", "cost", None), ("Out tok", "out", None), ("Ctx", "ctx", None),
     ("Last act.", "last", None), ("Doing", "doing", None), ("Window", "tty", None), ("Model", "model", None),
 ]
@@ -30,6 +32,7 @@ def claude_row(s: Session, now: float, tick: int, window_start: float | None = N
         "dot": Text(dot, style=style),
         "kind": Text("Claude", style="bold #d2a8ff" if s.live else "#6e7681"),
         "name": Text(one_line(s.name, 18), style=f"bold {s.color}" if s.live else "#6e7681"),
+        "project": None,     # filled in by SessionsTable.show, which groups the rows
         "status": Text.assemble((status, style), (f" {ago(s.status_since, now)}" if s.status_since else "", "#6e7681")),
         "up": Text(ago(s.started, now) if s.live and s.started else "-", justify="right", style="#c9d1d9"),
         "spark": sparkline(s.spark(now), s.color),
@@ -64,6 +67,7 @@ def terminal_row(t: dict, now: float) -> dict:
         "dot": Text(dot, style=dot_style),
         "kind": Text("Terminal", style=f"bold {config.TERMINAL_COLOR}"),
         "name": Text(one_line(t["label"], 18), style=f"bold {config.TERMINAL_COLOR}"),
+        "project": None,
         "status": Text.assemble((state, "bold #e3b341" if not t["idle"] else "#8b949e"),
                                 (f" {fmt_dur(t['run_sec'])}" if not t["idle"] else "", "#6e7681")),
         "up": Text(fmt_dur(t["open_sec"]) if t["open_sec"] else "-", justify="right", style="#c9d1d9"),
@@ -75,6 +79,16 @@ def terminal_row(t: dict, now: float) -> dict:
         "tty": Text(t["tty"].replace("ttys", "s"), style="#8b949e"),
         "model": Text("-", style="#30363d"),
     }
+
+
+def project_cell(project: str, first: bool, live: bool = True) -> Text:
+    """The project name on a group's first row; the rows below it get a quiet continuation mark."""
+    if not project:
+        return Text("-", style="#30363d")
+    if not first:
+        return Text("  〃", style="#30363d")
+    color = config.SESSION_COLORS[zlib.crc32(project.encode()) % len(config.SESSION_COLORS)]
+    return Text(one_line(project, 16), style=f"bold {color}" if live else "#6e7681")
 
 
 class SessionsTable(FittedTable):
@@ -101,12 +115,21 @@ class SessionsTable(FittedTable):
 
     def show(self, store: Store, selected: str | None, include_closed: bool, now: float, tick: int) -> str | None:
         """Renders all rows and returns the selected key (the first row when the old one is gone).
-        Order: open Claude sessions, terminals, then closed Claude sessions when included."""
+        Open rows are grouped by project (git repo, else folder), groups in name order; inside a
+        group, Claude sessions (working first) come before terminals. Closed sessions follow."""
         sessions = store.snapshot(include_closed)
         start = store.window_start(now)
-        rows = [(s.sid, claude_row(s, now, tick, start)) for s in sessions if s.live]
-        rows += [(terminal_key(t["tty"]), terminal_row(t, now)) for t in store.terms]
-        rows += [(s.sid, claude_row(s, now, tick, start)) for s in sessions if not s.live]
+        open_rows = [(store.project_of(s.cwd), 0, s.sid, claude_row(s, now, tick, start)) for s in sessions if s.live]
+        open_rows += [(store.project_of(t["cwd"]), 1, terminal_key(t["tty"]), terminal_row(t, now)) for t in store.terms]
+        order = {key: i for i, (_, _, key, _) in enumerate(open_rows)}
+        open_rows.sort(key=lambda r: (r[0] == "", r[0].casefold(), r[1], order[r[2]]))
+        closed = [(store.project_of(s.cwd), 0, s.sid, claude_row(s, now, tick, start)) for s in sessions if not s.live]
+        rows, previous = [], None
+        for i, (project, _, key, row) in enumerate(open_rows + closed):
+            live = i < len(open_rows)
+            row["project"] = project_cell(project, first=(project, live) != previous, live=live)
+            previous = (project, live)
+            rows.append((key, row))
         keys = [k for k, _ in rows]
         self.busy_keys = [s.sid for s in sessions if s.is_busy]
         if keys == self.keys:
