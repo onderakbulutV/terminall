@@ -77,6 +77,7 @@ class TerminallApp(App):
         self._refreshing = False
         self._select_tty: tuple[str, float] | None = None   # select a window opened with /create
         self._format_issues: tuple[str, ...] = ()            # format warnings already shown as a toast
+        self.restart_requested = False                       # /restart: the CLI starts terminALL again
 
     def compose(self) -> ComposeResult:
         yield StatusBar(id="bar")
@@ -198,6 +199,10 @@ class TerminallApp(App):
     # ------------------------------------------------------------------ steps from the bottom bar
     def perform(self, step: Step):
         """Shows a step's notice and runs its work off the UI thread, then shows the result."""
+        if step.notice and step.notice.restart:
+            self.restart_requested = True
+            self.exit()
+            return
         if step.notice and step.notice.message:
             self._notify(step.notice)
         with self.store.lock:

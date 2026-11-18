@@ -17,6 +17,7 @@ def runner(store, gateway):
     ("/focus", Command("focus")),
     ("/close", Command("close")),
     ("/interrupt", Command("interrupt")),
+    ("/restart", Command("restart")),
     ("/create terminal-session", Command("create", mode="terminal")),
     ("/create claude-session ~/proj --name api", Command("create", mode="claude", path="~/proj", title="api")),
     ("/create term '/tmp/a b' -n x", Command("create", mode="terminal", path="/tmp/a b", title="x")),
@@ -55,6 +56,11 @@ def test_focus_and_interrupt_act_on_the_selected_window(runner, gateway):
     runner.run("/focus", ROW).work()
     assert runner.run("/interrupt", ROW).work().message == "⌃C sent to ⌨ api"
     assert gateway.calls == [("focus", "ttys005"), ("interrupt", "ttys005")]
+
+
+def test_restart_only_asks_the_app_to_restart(runner, gateway):
+    step = runner.run("/restart", ROW)
+    assert step.notice.restart and step.work is None and gateway.calls == []
 
 
 def test_close_needs_confirmation(runner, gateway):

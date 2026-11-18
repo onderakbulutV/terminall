@@ -140,6 +140,7 @@ The view lists **uncommitted changes** in the selected row's repos, plus the **f
 | `/close` | Closes the selected row's window. Asks first: press Enter on the empty command field to confirm, `Esc` to cancel. Its programs (Claude, or the running command) are stopped first, so Terminal.app doesn't ask again. |
 | `/interrupt` | Sends Ctrl+C to the selected row, exactly as if you pressed it there. Stops a running command, or interrupts what Claude is doing. |
 | `/focus` | Brings the selected row's Terminal window to the front |
+| `/restart` | Restarts terminALL in the same tab, for example after updating it or changing the settings file |
 | `/help` | Lists the commands |
 
 If you don't give a folder, the selected row's folder is used. Commands that act on a window refuse terminALL's own window.

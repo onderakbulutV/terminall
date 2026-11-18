@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from . import config
@@ -60,11 +61,23 @@ def main(argv: list[str] | None = None) -> None:
         print_snapshot(store, a.json, a.all)
         return
     from .tui.app import TerminallApp   # Textual is only imported for the interactive dashboard
+    app = TerminallApp(store, gateway, interval=a.interval, warnings=warnings)
     set_terminal_title(APP_TITLE)
     try:
-        TerminallApp(store, gateway, interval=a.interval, warnings=warnings).run()
+        app.run()
     finally:
         set_terminal_title("")           # an empty title gives the tab its usual name back
+    if app.restart_requested:
+        # /restart: replace this process with a fresh one, same interpreter and arguments, same tab
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.execv(sys.executable, restart_argv())
+
+
+def restart_argv() -> list[str]:
+    """The command line this process was started with, interpreter options included (-m terminall,
+    or the pipx entry point), for os.execv."""
+    return [sys.executable, *sys.orig_argv[1:]]
 
 
 APP_TITLE = "terminALL"

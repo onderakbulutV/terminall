@@ -32,6 +32,7 @@ class Outcome:
     title: str | None = None
     restore_text: str | None = None  # put this text back into the field (sending failed)
     select_tty: str | None = None    # select this window's row once it appears
+    restart: bool = False            # quit and start terminALL again
 
 
 @dataclass

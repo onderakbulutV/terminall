@@ -13,13 +13,15 @@ from .messaging import Outcome, Step
 from .store import Store
 from .system.terminal_app import TerminalGateway
 
-COMMANDS = ["/create terminal-session", "/create claude-session", "/close", "/interrupt", "/focus", "/help"]
+COMMANDS = ["/create terminal-session", "/create claude-session", "/close", "/interrupt", "/focus", "/restart",
+            "/help"]
 HELP_TEXT = ("Commands (Tab completes):\n"
              "/create terminal-session [folder] [--name name]  → new Terminal window\n"
              "/create claude-session [folder] [--name name]  → starts claude in a new window\n"
              "/close  → closes the selected row's window (asks to confirm)\n"
              "/interrupt  → sends Ctrl+C to the selected row\n"
              "/focus  → brings the selected row's Terminal window to the front\n"
+             "/restart  → restarts terminALL (picks up code and settings changes)\n"
              "/help  → this list\n"
              "Without a folder, the selected row's folder is used.")
 CREATE_USAGE = "Usage: /create terminal-session [folder] [--name name]  or  /create claude-session …"
@@ -28,7 +30,7 @@ CLOSE_CONFIRM_TIMEOUT = 30
 
 @dataclass
 class Command:
-    name: str               # help | create | close | interrupt | focus
+    name: str               # help | create | close | interrupt | focus | restart
     mode: str = ""          # create: terminal | claude
     path: str | None = None
     title: str = ""
@@ -65,6 +67,8 @@ def parse_command(raw: str) -> Command | Outcome:
     c = tok[0].lower()
     if c in ("/help", "/?"):
         return Command("help")
+    if c == "/restart":
+        return Command("restart")
     if c in ("/focus", "/close", "/interrupt"):
         return Command(c[1:])
     if c != "/create":
@@ -99,6 +103,8 @@ class CommandRunner:
             return Step(cmd if cmd.message else None)
         if cmd.name == "help":
             return Step(Outcome(HELP_TEXT, title="terminALL", timeout=15))
+        if cmd.name == "restart":
+            return Step(Outcome("Restarting terminALL…", restart=True))
         if cmd.name == "create":
             return self._create(cmd, sel.folder)
         if not sel.tty:

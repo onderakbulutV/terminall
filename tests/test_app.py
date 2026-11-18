@@ -163,3 +163,14 @@ def test_rows_are_grouped_by_project(world, monkeypatch):
         assert cells == ["alpha", "tmp", "  〃"]
 
     run(app, scenario)
+
+
+def test_restart_command_quits_and_asks_for_a_restart(store, gateway):
+    async def scenario(app, pilot):
+        await pilot.press("slash", *"restart", "enter")
+        await wait_for(pilot, lambda: app.restart_requested)
+        assert gateway.calls == []
+
+    app = TerminallApp(store, gateway)
+    run(app, scenario)
+    assert app.restart_requested and app.return_code is not None   # the app has exited
