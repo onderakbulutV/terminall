@@ -29,6 +29,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--interval", type=float, default=config.REFRESH_INTERVAL,
                     help=f"refresh interval in seconds (default {config.REFRESH_INTERVAL:g})")
     ap.add_argument("--no-notify", action="store_true", help="don't send macOS notifications")
+    ap.add_argument("--demo", action="store_true",
+                    help="show made-up sessions instead of yours (nothing is sent to a real terminal)")
     a = ap.parse_args(argv)
     if a.no_notify:
         config.NOTIFY = False
@@ -38,13 +40,19 @@ def main(argv: list[str] | None = None) -> None:
     from .system.processes import own_tty
     from .system.terminal_app import TerminalGateway
 
+    if a.demo and a.report:
+        ap.error("--report reads your own sessions; it can't be combined with --demo")
     gateway = TerminalGateway()
     if a.report:
         from .report import print_report
         for w in warnings:
             print(f"terminall: {w}", file=sys.stderr)
         sys.exit(print_report(gateway, a.report))
-    store = Store(gateway, recent_hours=a.hours, own_tty=own_tty())
+    if a.demo:
+        from .demo import build_demo
+        store, gateway = build_demo()
+    else:
+        store = Store(gateway, recent_hours=a.hours, own_tty=own_tty())
     if a.once or a.json:
         from .snapshot import print_snapshot
         for w in warnings:

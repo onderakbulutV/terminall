@@ -4,6 +4,10 @@
 
 All your terminals on one screen: a live terminal dashboard for macOS that shows your open Claude Code sessions and regular terminals together.
 
+![terminALL showing three Claude Code sessions, two terminals, edited files, the live feed and recent commits](docs/screenshot.svg)
+
+<sub>Made-up data from `terminall --demo`.</sub>
+
 - **No API calls.** It reads the local files under `~/.claude` and never writes to them, so it doesn't affect your plan or usage.
 - **Writes in one place only.** The message field sends the text you type to the selected row's Terminal.app tab.
 - **$ values are estimates.** They show what the usage would cost on the API. They come to about 90–97% of Claude Code's own record. A Max plan has no per-token charge, so treat them as a way to compare sessions.
@@ -46,6 +50,7 @@ Options:
 | `--hours 24` | Hours of history to scan for closed sessions and edited files. |
 | `--interval 1.0` | Refresh interval in seconds. |
 | `--no-notify` | Don't send macOS notifications. |
+| `--demo` | Show made-up sessions, terminals and commits instead of yours, to try terminALL without Claude Code. Nothing is sent to a real terminal. |
 | `--config PATH` | Read settings from another file (see [Settings](#settings)). |
 
 On first use, macOS asks for permission to let Terminal control Terminal (Automation). That permission is needed to send messages and create windows.
@@ -211,6 +216,7 @@ src/terminall/
   claude/                     transcript parsing, session status, context size, pricing, the 5h window
   notifications.py            which status changes become macOS notifications (no UI code)
   report.py                   --report: a day's work as Markdown
+  demo.py                     --demo: made-up sessions for trying it out and for screenshots
   terminals.py                plain terminals: running command, screen, typed command line
   git.py, changes.py          read-only git queries; which files changed for the diff view
   filesystem.py               files changed on disk under a folder
@@ -239,6 +245,8 @@ Design notes:
 .venv/bin/python -m pyflakes src tests
 .venv/bin/python -m pytest
 ```
+
+`PYTHONPATH=src .venv/bin/python scripts/screenshot.py` regenerates `docs/screenshot.svg` from the demo data.
 
 GitHub Actions runs the same lint and tests on macOS with Python 3.11 and 3.14 for every push to `main` and every pull request.
 

@@ -67,12 +67,12 @@ class Store:
             self._refresh_sessions()
             repos = self.repo_candidates() if time.time() - self._last_git > config.GIT_RESCAN else None
         if repos is not None:  # git runs outside the lock so the UI never freezes
-            commits = git.recent_commits(repos)
+            commits = self._recent_commits(repos)
             with self.lock:
                 self.commits = commits
                 self._last_git = time.time()
         if time.time() - self._last_terms > config.TERMINAL_RESCAN:
-            terms = scan_terminals(self.gateway, exclude_tty=self.own_tty)   # ps/lsof/osascript outside the lock
+            terms = self._scan_terminals()   # ps/lsof/osascript outside the lock
             with self.lock:
                 self._update_terms(terms, time.time())
                 self._last_terms = time.time()
@@ -82,6 +82,16 @@ class Store:
         with self.lock:
             self._last_disk = time.time()    # the disk scan isn't needed here
             self._refresh_sessions()
+
+    # ---- the machine: one method per source, so a demo (or a test) can stand in for it
+    def _process_info(self, pids: list[int]) -> dict:
+        return ps_info(pids)
+
+    def _scan_terminals(self) -> list[dict]:
+        return scan_terminals(self.gateway, exclude_tty=self.own_tty)
+
+    def _recent_commits(self, repos: dict) -> list[dict]:
+        return git.recent_commits(repos)
 
     def request_terminal_rescan(self):
         """Re-read terminals on the next refresh (after a command ran or a window opened)."""
@@ -98,7 +108,7 @@ class Store:
                 continue
             if d.get("sessionId") and d.get("pid"):
                 live[d["sessionId"]] = d
-        info = ps_info([int(d["pid"]) for d in live.values()])
+        info = self._process_info([int(d["pid"]) for d in live.values()])
         if now - self._last_glob > config.TRANSCRIPT_RESCAN:
             cut = now - self.recent_hours * config.HOUR
             paths = []
