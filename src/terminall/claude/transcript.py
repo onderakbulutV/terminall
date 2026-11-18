@@ -50,6 +50,17 @@ def context_tokens(usage: dict) -> int:
     return sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
 
 
+def _well_formed(kind: str, m) -> bool:
+    """Does a user/assistant record have the fields this parser relies on? (format check)"""
+    if not isinstance(m, dict):
+        return False
+    if kind == "user":
+        return isinstance(m.get("content"), (str, list))
+    model = m.get("model")
+    return (bool(model) and isinstance(m.get("content"), list)
+            and (model == "<synthetic>" or isinstance(m.get("usage"), dict)))
+
+
 @dataclass
 class Event:
     ts: float
@@ -85,6 +96,9 @@ class Transcript:
     desc: str = ""                                  # subagent description (from .meta.json)
     context: int = 0                                # tokens in the context window at the latest message
     context_peak: int = 0                           # largest context seen (a compaction reports its size)
+    lines_seen: int = 0                             # every complete line read, of any type
+    records: int = 0                                # user/assistant messages read as expected
+    bad: int = 0                                    # user/assistant lines that couldn't be read (format check)
     meta_loaded: bool = False
 
     def agent_running(self, now: float, stale: float = 900) -> bool:
@@ -108,6 +122,7 @@ class Transcript:
             return
         self.offset += end + 1
         for raw in chunk[: end + 1].splitlines():
+            self.lines_seen += 1
             self._line(raw, is_agent)
         if not Transcript.trim:
             return
@@ -128,6 +143,7 @@ class Transcript:
         try:
             d = json.loads(raw)
         except Exception:
+            self.bad += 1           # a complete line that looked like a message but isn't valid JSON
             return
         t = d.get("type")
         if t == "ai-title":
@@ -147,7 +163,13 @@ class Transcript:
             self.last_ts = max(self.last_ts, ts)
         if d.get("cwd"):
             self.cwd = d["cwd"]
-        m = d.get("message") or {}
+        m = d.get("message")
+        if t in ("assistant", "user"):
+            if _well_formed(t, m):
+                self.records += 1
+            else:
+                self.bad += 1
+        m = m if isinstance(m, dict) else {}
         content = m.get("content")
         if t == "assistant":
             if m.get("stop_reason"):

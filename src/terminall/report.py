@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from datetime import datetime, timedelta
 
 from . import config, git
+from .claude.format_check import warning_text
 from .claude.session import Session
 from .claude.transcript import Transcript
 from .formatting import fmt_tok, one_line, short_path
@@ -39,6 +41,8 @@ def print_report(gateway: TerminalGateway, day: str) -> int:
     Transcript.trim = False          # count the whole day, not only what the dashboard keeps
     store = Store(gateway, recent_hours=(time.time() - start) / config.HOUR + 1)
     store.refresh_sessions()
+    if store.format_issues:
+        print(f"terminall: {warning_text(store.format_issues, store.claude_version)}", file=sys.stderr)
     sessions = store.all_sessions()
     repos = repos_used(store, sessions, start, end)
     commits = {root: git.commits_between(root, start, end) for root in repos}

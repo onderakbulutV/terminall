@@ -14,6 +14,7 @@ from textual.css.query import NoMatches
 from textual.widgets import DataTable, Footer
 
 from .. import config
+from ..claude.format_check import warning_text
 from ..commands import CommandRunner
 from ..messaging import ClaudeMessenger, Outcome, Step, TerminalMessenger
 from ..notifications import Notifier
@@ -75,6 +76,7 @@ class TerminallApp(App):
         self.tick = 0
         self._refreshing = False
         self._select_tty: tuple[str, float] | None = None   # select a window opened with /create
+        self._format_issues: tuple[str, ...] = ()            # format warnings already shown as a toast
 
     def compose(self) -> ComposeResult:
         yield StatusBar(id="bar")
@@ -128,6 +130,7 @@ class TerminallApp(App):
         now = time.time()
         with self.store.lock:
             self.query_one(StatusBar).show(self.store, now)
+            self._warn_about_format()
             table = self.query_one(SessionsTable)
             self.selected = table.show(self.store, self.selected, self.include_closed, now, self.tick)
             self._select_new_window(table, now)
@@ -137,6 +140,15 @@ class TerminallApp(App):
             self._load_feed()
             self.query_one(CommandBar).update_title(self.selected)
         self.query_one(LiveFeed).paint(self.selected, self.tick)
+
+    def _warn_about_format(self):
+        """A toast once each time the format warnings change; the header keeps showing them."""
+        issues = tuple(self.store.format_issues)
+        if issues != self._format_issues:
+            self._format_issues = issues
+            if issues:
+                self.notify(warning_text(list(issues), self.store.claude_version), title="Claude Code format",
+                            severity="warning", timeout=20)
 
     def _load_feed(self):
         feed = self.query_one(LiveFeed)

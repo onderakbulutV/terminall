@@ -5,6 +5,7 @@ import time
 
 from rich.text import Text
 
+from ...claude.format_check import warning_text
 from ...formatting import fmt_dur, fmt_tok, today_start
 from ...store import Store
 from ..widgets import TextView
@@ -52,6 +53,9 @@ class StatusBar(TextView):
         t.append(f" ≈${cd:,.2f}", style="#e3b341")
         t.append(*SEPARATOR)
         t.append(time.strftime("%H:%M:%S"), style="#8b949e")
-        t.append("\n $ values are API-equivalent estimates — no extra charge on a Max plan · the 5h window is "
-                 "estimated from this Mac's Claude Code transcripts", style="italic #484f58")
+        if store.format_issues:
+            t.append(f"\n ⚠ {warning_text(store.format_issues, store.claude_version)}", style="bold #e3b341")
+        else:
+            t.append("\n $ values are API-equivalent estimates — no extra charge on a Max plan · the 5h window is "
+                     "estimated from this Mac's Claude Code transcripts", style="italic #484f58")
         self.set(t)

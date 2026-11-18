@@ -12,6 +12,7 @@ import threading
 import time
 
 from . import config, git
+from .claude.format_check import format_issues
 from .claude.session import RAW_BUSY, STATUS_ORDER, Session, find_transcript
 from .claude.transcript import Transcript
 from .claude.usage import current_window
@@ -50,6 +51,8 @@ class Store:
         self.disk: dict[str, float] = {}           # file -> mtime (in live session folders)
         self.flow_extra: list[dict] = []           # status changes, sends from terminALL, terminal events
         self.usage_window: tuple[float, float] | None = None   # estimated 5h plan window (start, end)
+        self.format_issues: list[str] = []         # signs that Claude Code's file format changed
+        self.claude_version = ""                   # Claude Code version of the open sessions
 
         self._transcripts: dict[str, Transcript] = {}
         self._root_cache: dict = {}
@@ -100,14 +103,17 @@ class Store:
     def _refresh_sessions(self):
         now = time.time()
         live = {}
+        malformed = 0
         for f in glob.glob(os.path.join(self.sessions_dir, "*.json")):
             try:
                 with open(f) as fh:
                     d = json.load(fh)
             except Exception:
-                continue
-            if d.get("sessionId") and d.get("pid"):
+                continue            # usually caught mid-write; read again on the next refresh
+            if isinstance(d, dict) and d.get("sessionId") and d.get("pid"):
                 live[d["sessionId"]] = d
+            else:
+                malformed += 1
         info = self._process_info([int(d["pid"]) for d in live.values()])
         if now - self._last_glob > config.TRANSCRIPT_RESCAN:
             cut = now - self.recent_hours * config.HOUR
@@ -141,6 +147,8 @@ class Store:
         self.usage_window = current_window((m[0] for s in sessions for tr in s.transcripts for m in tr.msgs.values()),
                                            now, config.USAGE_WINDOW)
         self._track_status(sessions, now)
+        self.format_issues = format_issues(list(live.values()), malformed, sessions)
+        self.claude_version = next((str(d["version"]) for d in live.values() if d.get("version")), "")
         if now - self._last_disk > config.DISK_RESCAN:
             disk = {}
             for root in {s.cwd for s in sessions if s.live and s.cwd}:
