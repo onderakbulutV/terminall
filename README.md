@@ -1,5 +1,7 @@
 # terminALL
 
+[![tests](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml/badge.svg)](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml)
+
 All your terminals on one screen: a live terminal dashboard for macOS that shows your open Claude Code sessions and regular terminals together.
 
 - **No API calls.** It reads the local files under `~/.claude` and never writes to them, so it doesn't affect your plan or usage.
@@ -234,8 +236,11 @@ Design notes:
 
 ```sh
 .venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pyflakes src tests
 .venv/bin/python -m pytest
 ```
+
+GitHub Actions runs the same lint and tests on macOS with Python 3.11 and 3.14 for every push to `main` and every pull request.
 
 ## Limitations
 
