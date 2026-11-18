@@ -47,3 +47,15 @@ def test_message_cost_counts_advisor_iterations():
     cost, out, _ = message_cost(msg)
     assert out == 2_000_000
     assert cost == price_for("claude-opus-5-5")[1] + price_for("claude-fable-5-2")[1]
+
+
+def test_usage_window_opens_with_the_first_message_after_a_gap():
+    from terminall.claude.usage import current_window, floor_hour
+    H = 3600
+    base = floor_hour(1_800_000_000) + 600          # 10 past some hour
+    msgs = [base, base + H, base + 2 * H]
+    assert current_window(msgs, base + 3 * H, 5 * H) == (base - 600, base - 600 + 5 * H)
+    assert current_window(msgs, base + 5 * H, 5 * H) is None       # ended: the next message opens one
+    later = msgs + [base + 6 * H]                                  # first message after the window ended
+    assert current_window(later, base + 6 * H + 60, 5 * H)[0] == base - 600 + 6 * H
+    assert current_window([], base, 5 * H) is None

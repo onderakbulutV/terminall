@@ -13,18 +13,18 @@ from ..widgets import FittedTable, sparkline
 # (label, key, width) — row dicts below use the same keys in the same order
 COLUMNS = [
     ("", "dot", 1), ("Type", "kind", 8), ("Session", "name", 18), ("Status", "status", 18), ("Uptime", "up", 9),
-    ("Activity 30m", "spark", 12), ("Last 5h $", "c5", None), ("Total ≈$", "cost", None), ("Out tok", "out", None), ("Ctx", "ctx", None),
+    ("Activity 30m", "spark", 12), ("5h win $", "c5", None), ("Total ≈$", "cost", None), ("Out tok", "out", None), ("Ctx", "ctx", None),
     ("Last act.", "last", None), ("Doing", "doing", None), ("Window", "tty", None), ("Model", "model", None),
 ]
 
 
-def claude_row(s: Session, now: float, tick: int) -> dict:
+def claude_row(s: Session, now: float, tick: int, window_start: float | None = None) -> dict:
     status, doing = s.activity()
     style, dot = STATUS_STYLE.get(status, ("", "?"))
     if status == WORKING:
         dot = SPIN[tick % len(SPIN)]
     c, o, _ = s.totals()
-    c5, _, _ = s.totals(now - config.USAGE_WINDOW)
+    c5 = s.totals(window_start)[0] if window_start else 0.0
     pct = s.context_percent()
     return {
         "dot": Text(dot, style=style),
@@ -102,9 +102,10 @@ class SessionsTable(FittedTable):
         """Renders all rows and returns the selected key (the first row when the old one is gone).
         Order: open Claude sessions, terminals, then closed Claude sessions when included."""
         sessions = store.snapshot(include_closed)
-        rows = [(s.sid, claude_row(s, now, tick)) for s in sessions if s.live]
+        start = store.window_start(now)
+        rows = [(s.sid, claude_row(s, now, tick, start)) for s in sessions if s.live]
         rows += [(terminal_key(t["tty"]), terminal_row(t, now)) for t in store.terms]
-        rows += [(s.sid, claude_row(s, now, tick)) for s in sessions if not s.live]
+        rows += [(s.sid, claude_row(s, now, tick, start)) for s in sessions if not s.live]
         keys = [k for k, _ in rows]
         self.busy_keys = [s.sid for s in sessions if s.is_busy]
         if keys == self.keys:

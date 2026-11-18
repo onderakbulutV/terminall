@@ -14,7 +14,7 @@ from ...store import Store, is_terminal_key
 from ..theme import STATUS_STYLE, context_style
 
 
-def claude_details(s: Session, now: float) -> Text:
+def claude_details(s: Session, store: Store, now: float) -> Text:
     c, o, tot = s.totals()
     status, doing = s.activity()
     style = STATUS_STYLE.get(status, ("#c9d1d9",))[0] or "#c9d1d9"
@@ -43,8 +43,9 @@ def claude_details(s: Session, now: float) -> Text:
         t.append("Since this window opened: ", style="#8b949e")
         t.append(f"{fmt_tok(so)} out", style="#79c0ff")
         t.append(f" · ≈${sc:,.2f}\n", style="#e3b341")
-    c5, o5, _ = s.totals(now - config.USAGE_WINDOW)
-    t.append("Last 5h: ", style="#8b949e")
+    start = store.window_start(now)
+    c5, o5, _ = s.totals(start) if start else (0.0, 0, 0)
+    t.append("This 5h window: ", style="#8b949e")
     t.append(f"{fmt_tok(o5)} out", style="#79c0ff")
     t.append(f" · ≈${c5:,.2f}\n", style="#e3b341")
     if s.started:
@@ -113,7 +114,7 @@ class DetailsPanel(VerticalScroll):
         else:
             self.border_title = "Details · Claude"
             s = store.find_session(selected)
-            text = claude_details(s, now) if s else Text("Select a session (↑/↓)", style="#6e7681")
+            text = claude_details(s, store, now) if s else Text("Select a session (↑/↓)", style="#6e7681")
         if text != self._last:
             self._last = text
             self.query_one(Static).update(text)

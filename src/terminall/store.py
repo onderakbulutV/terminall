@@ -14,6 +14,7 @@ import time
 from . import config, git
 from .claude.session import RAW_BUSY, STATUS_ORDER, Session, find_transcript
 from .claude.transcript import Transcript
+from .claude.usage import current_window
 from .filesystem import scan_mtimes
 from .formatting import fmt_dur
 from .system.processes import ps_info
@@ -48,6 +49,7 @@ class Store:
         self.commits: list[dict] = []
         self.disk: dict[str, float] = {}           # file -> mtime (in live session folders)
         self.flow_extra: list[dict] = []           # status changes, sends from terminALL, terminal events
+        self.usage_window: tuple[float, float] | None = None   # estimated 5h plan window (start, end)
 
         self._transcripts: dict[str, Transcript] = {}
         self._root_cache: dict = {}
@@ -120,6 +122,8 @@ class Store:
                     sessions.append(s)
                 seen.add(sid)
         self.sessions = sessions
+        self.usage_window = current_window((m[0] for s in sessions for tr in s.transcripts for m in tr.msgs.values()),
+                                           now, config.USAGE_WINDOW)
         self._track_status(sessions, now)
         if now - self._last_disk > config.DISK_RESCAN:
             disk = {}
@@ -275,6 +279,11 @@ class Store:
         if not is_terminal_key(key):
             return None
         return next((t for t in self.terms if terminal_key(t["tty"]) == key), None)
+
+    def window_start(self, now: float) -> float | None:
+        """Start of the current 5h window, or None when none is open (usage in it is then zero)."""
+        w = self.usage_window
+        return w[0] if w and now < w[1] else None
 
     def window_totals(self, since: float) -> tuple[float, int]:
         c = o = 0

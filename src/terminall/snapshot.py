@@ -26,9 +26,17 @@ def print_snapshot(store: Store, as_json: bool, include_closed: bool):
                             subagents=len(s.agents)))
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return
-    c5, o5 = store.window_totals(now - config.USAGE_WINDOW)
+    start = store.window_start(now)
     cd, od = store.window_totals(today_start())
-    print(f"Last 5h: {fmt_tok(o5)} out tok ≈${c5:.2f}   Today: {fmt_tok(od)} ≈${cd:.2f}")
+    if start:
+        c5, o5 = store.window_totals(start)
+        end = store.usage_window[1]
+        window = (f"5h window ≈{time.strftime('%H:%M', time.localtime(start))}–"
+                  f"{time.strftime('%H:%M', time.localtime(end))} (resets in {fmt_dur(end - now)}): "
+                  f"{fmt_tok(o5)} out tok ≈${c5:.2f}")
+    else:
+        window = "5h window: not open"
+    print(f"{window}   Today: {fmt_tok(od)} ≈${cd:.2f}")
     for s in ss:
         c, o, t = s.totals()
         st, act = s.activity()

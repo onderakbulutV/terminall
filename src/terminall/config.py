@@ -16,7 +16,7 @@ CONFIG_PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOM
 HOUR = 3600
 
 # Windows of history shown on screen
-USAGE_WINDOW = 5 * HOUR            # "Last 5h" usage
+USAGE_WINDOW = 5 * HOUR            # length of a plan usage window (the header estimates the current one)
 FEED_WINDOW = 3 * HOUR             # live feed history
 TOUCHED_DIRS_WINDOW = 48 * HOUR    # folders a session touched that still count as its repos
 DEFAULT_HISTORY_HOURS = 24         # transcripts scanned for closed sessions and file edits
