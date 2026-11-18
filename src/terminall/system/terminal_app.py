@@ -158,6 +158,16 @@ on run argv
 end run
 """
 
+NOTIFY_SCRIPT = """
+on run argv
+    if item 3 of argv is "" then
+        display notification (item 2 of argv) with title (item 1 of argv)
+    else
+        display notification (item 2 of argv) with title (item 1 of argv) sound name (item 3 of argv)
+    end if
+end run
+"""
+
 NOT_FOUND = "was not found in a Terminal.app tab (iTerm and other terminals are not supported)"
 
 
@@ -238,6 +248,11 @@ class TerminalGateway:
         if ok and res.startswith("error:"):
             return False, f"its programs were stopped, but the tab could not be closed ({res[6:].strip()})"
         return ok, res
+
+    # ---- Notification Center
+    def notify(self, title: str, message: str, sound: str = "") -> tuple[bool, str]:
+        """Shows a macOS notification. The text is passed as an argument, never inside the script."""
+        return _osascript(NOTIFY_SCRIPT, title, message, sound, timeout=5)
 
     # ---- processes (used by the senders' safety checks)
     def tty_commands(self, tty: str) -> list[str]:

@@ -16,6 +16,7 @@ from textual.widgets import DataTable, Footer
 from .. import config
 from ..commands import CommandRunner
 from ..messaging import ClaudeMessenger, Outcome, Step, TerminalMessenger
+from ..notifications import Notifier
 from ..store import Store, is_terminal_key
 from ..system.terminal_app import TerminalGateway
 from .command_bar import CommandBar
@@ -66,6 +67,7 @@ class TerminallApp(App):
         self.claude = ClaudeMessenger(store, gateway)
         self.terminal = TerminalMessenger(store, gateway, own_tty=store.own_tty)
         self.commands = CommandRunner(store, gateway, own_tty=store.own_tty)
+        self.notifier = Notifier(gateway)
         self.selected: str | None = None       # row key: session id or terminal key
         self.include_closed = False            # a: show closed sessions
         self.files_all = True                  # t: recently edited files — all / selected only
@@ -100,10 +102,15 @@ class TerminallApp(App):
         threading.Thread(target=self._refresh_in_background, daemon=True).start()
 
     def _refresh_in_background(self):
+        notices = []
         try:
             self.store.refresh()
+            with self.store.lock:
+                notices = self.notifier.check(self.store.sessions, time.time())
         finally:
             self._refreshing = False
+        if notices:
+            threading.Thread(target=self.notifier.send, args=(notices,), daemon=True).start()
         self.call_from_thread(self.render_all)
         self.call_from_thread(self._refresh_open_view)
 

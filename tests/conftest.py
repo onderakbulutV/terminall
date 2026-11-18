@@ -18,6 +18,7 @@ class FakeGateway(TerminalGateway):
         self.screen = screen
         self.foreground_claude = foreground_claude
         self.commands = tty_commands if tty_commands is not None else ["-zsh"]
+        self.notifications: list[tuple] = []     # kept apart from `calls`: they never touch a terminal
 
     def type_text(self, tty, text):
         self.calls.append(("type", tty, text))
@@ -44,6 +45,10 @@ class FakeGateway(TerminalGateway):
     def close(self, tty):
         self.calls.append(("close", tty))
         return True, "ok"
+
+    def notify(self, title, message, sound=""):
+        self.notifications.append((title, message))
+        return True, ""
 
     def claude_in_foreground(self, tty):
         return self.foreground_claude

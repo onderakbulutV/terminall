@@ -26,7 +26,10 @@ def main(argv: list[str] | None = None) -> None:
                     help=f"hours of history to scan (default {config.DEFAULT_HISTORY_HOURS:g})")
     ap.add_argument("--interval", type=float, default=config.REFRESH_INTERVAL,
                     help=f"refresh interval in seconds (default {config.REFRESH_INTERVAL:g})")
+    ap.add_argument("--no-notify", action="store_true", help="don't send macOS notifications")
     a = ap.parse_args(argv)
+    if a.no_notify:
+        config.NOTIFY = False
 
     # Imported after the config file is applied, so module-level defaults see its values
     from .store import Store

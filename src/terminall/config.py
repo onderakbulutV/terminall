@@ -31,6 +31,14 @@ TERMINAL_RESCAN = 2.5
 # A message or command waiting for its second Enter expires after this many seconds
 PENDING_SEND_TIMEOUT = 120
 
+# macOS notifications (sent through Notification Center; nothing leaves the machine)
+NOTIFY = True                      # master switch
+NOTIFY_INPUT = True                # a session asks a question or for a permission
+NOTIFY_FINISHED = True             # a session finished working
+NOTIFY_STUCK = True                # a working session went quiet (see STUCK_MINUTES)
+NOTIFY_MIN_WORK = 20               # seconds: shorter turns don't notify "finished"
+NOTIFY_SOUND = "Glass"             # a sound from /System/Library/Sounds; "" for silent
+
 # Warnings in the sessions table
 STUCK_MINUTES = 10                 # working but nothing written to the transcript for this long
 CONTEXT_WARN_PERCENT = 70          # context usage shown in yellow from here…
@@ -86,6 +94,14 @@ SETTINGS = {
     "dashboard": {
         "interval": ("REFRESH_INTERVAL", _number(0.2, 60)),
         "history_hours": ("DEFAULT_HISTORY_HOURS", _number(1, 24 * 30)),
+    },
+    "notifications": {
+        "enabled": ("NOTIFY", _bool),
+        "input": ("NOTIFY_INPUT", _bool),
+        "finished": ("NOTIFY_FINISHED", _bool),
+        "stuck": ("NOTIFY_STUCK", _bool),
+        "min_working_seconds": ("NOTIFY_MIN_WORK", _number(0, 24 * HOUR)),
+        "sound": ("NOTIFY_SOUND", _str),
     },
     "alerts": {
         "stuck_minutes": ("STUCK_MINUTES", _number(1, 24 * 60)),

@@ -33,7 +33,11 @@ def test_applies_settings_colours_and_prices(tmp_path):
     path = write(tmp_path, """
 [dashboard]
 interval = 2
-history_hours = 6
+[notifications]
+finished = false
+sound = ""
+[alerts]
+stuck_minutes = 5
 [colors]
 terminal = "#112233"
 sessions = ["#aabbcc"]
@@ -41,7 +45,7 @@ sessions = ["#aabbcc"]
 "claude-test-1" = [1, 2, 0.5]
 """)
     assert config.load_file(path) == []
-    assert (config.REFRESH_INTERVAL, config.DEFAULT_HISTORY_HOURS) == (2, 6)
+    assert (config.REFRESH_INTERVAL, config.NOTIFY_FINISHED, config.NOTIFY_SOUND, config.STUCK_MINUTES) == (2, False, "", 5)
     assert config.TERMINAL_COLOR == "#112233"
     s = Session(sid="x", name="x", cwd="", live=False, status="", pid=None, tty="-", started=0,
                 status_since=0, main=None, agents=[])
