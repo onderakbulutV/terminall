@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from rich.text import Text
-from textual.widgets import DataTable
 
 from ... import config
 from ...config import TERMINAL_COLOR
@@ -10,13 +9,13 @@ from ...claude.session import WORKING, Session
 from ...formatting import ago, fmt_dur, fmt_tok, one_line, spark_counts
 from ...store import Store, terminal_key
 from ..theme import SPIN, STATUS_STYLE
-from ..widgets import sparkline
+from ..widgets import FittedTable, sparkline
 
 # (label, key, width) — row dicts below use the same keys in the same order
 COLUMNS = [
     ("", "dot", 1), ("Type", "kind", 8), ("Session", "name", 18), ("Status", "status", 18), ("Uptime", "up", 9),
     ("Activity 30m", "spark", 12), ("Last 5h $", "c5", None), ("Total ≈$", "cost", None), ("Out tok", "out", None),
-    ("Last act.", "last", None), ("Doing", "doing", 70), ("Window", "tty", 5), ("Model", "model", 11),
+    ("Last act.", "last", None), ("Doing", "doing", None), ("Window", "tty", None), ("Model", "model", None),
 ]
 
 
@@ -38,7 +37,7 @@ def claude_row(s: Session, now: float, tick: int) -> dict:
         "cost": Text(f"${c:,.2f}", justify="right", style="#d29922"),
         "out": Text(fmt_tok(o), justify="right", style="#79c0ff"),
         "last": Text(ago(s.last_ts, now), justify="right", style="#8b949e"),
-        "doing": Text(one_line(doing, 70), style="#c9d1d9" if s.live else "#6e7681"),
+        "doing": Text(one_line(doing, 300), style="#c9d1d9" if s.live else "#6e7681", overflow="ellipsis"),
         "tty": Text(s.tty.replace("ttys", "s") if s.tty != "-" else "-", style="#8b949e"),
         "model": Text((s.model or "-").replace("claude-", ""), style="#a5d6ff"),
     }
@@ -76,11 +75,15 @@ def terminal_row(t: dict, now: float) -> dict:
     }
 
 
-class SessionsTable(DataTable):
+class SessionsTable(FittedTable):
     DEFAULT_CSS = """
     SessionsTable { height: auto; max-height: 45%; min-height: 6; border: round #30363d; border-title-color: #d2a8ff; }
     SessionsTable:focus { border: round #8b949e; }
     """
+    COLUMNS = COLUMNS
+    FLEX_COLUMN = "doing"     # "Doing" takes the width the other columns leave
+    FLEX_MIN = 20
+    DROP_ORDER = ("model", "up", "spark", "out", "kind", "cost", "last")   # hidden first on narrow screens
 
     def __init__(self, **kw):
         super().__init__(cursor_type="row", zebra_stripes=False, **kw)
@@ -90,8 +93,9 @@ class SessionsTable(DataTable):
 
     def on_mount(self):
         self.border_title = "Sessions"
-        for label, key, width in COLUMNS:
-            self.add_column(label, key=key, width=width)
+
+    def columns_changed(self) -> None:
+        self.force_rebuild()
 
     def show(self, store: Store, selected: str | None, include_closed: bool, now: float, tick: int) -> str | None:
         """Renders all rows and returns the selected key (the first row when the old one is gone).
@@ -104,22 +108,24 @@ class SessionsTable(DataTable):
         self.busy_keys = [s.sid for s in sessions if s.is_busy]
         if keys == self.keys:
             for k, r in rows:
-                for col, val in r.items():
+                for col in self.shown_columns:
+                    val = r[col]
                     if col == "dot" and k in self.busy_keys:
                         continue   # spin() drives the spinner
                     if self._cells.get((k, col)) != val:
                         self._cells[(k, col)] = val
-                        self.update_cell(k, col, val)
+                        self.update_cell(k, col, val, update_width=col != "doing")
         else:
             self.clear()
             self._cells = {}
             for k, r in rows:
-                self.add_row(*r.values(), key=k)
+                self.add_row(*self.row(r), key=k)
             self.keys = keys
             if selected in keys:
                 self.move_cursor(row=keys.index(selected))
             elif keys:
                 selected = keys[0]
+        self.fit_columns()
         n_claude = sum(1 for s in sessions if s.live)
         self.border_title = (f"Sessions · {n_claude} Claude · {len(store.terms)} Terminal"
                              + ("  · incl. closed" if include_closed else ""))

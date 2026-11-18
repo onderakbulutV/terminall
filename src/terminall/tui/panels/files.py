@@ -4,17 +4,21 @@ from __future__ import annotations
 import os
 
 from rich.text import Text
-from textual.widgets import DataTable
 
 from ...formatting import ago, one_line, short_path
 from ...store import Store
 from ..theme import TOOL_COLORS
+from ..widgets import FittedTable
 
 
-class FilesTable(DataTable):
+class FilesTable(FittedTable):
     DEFAULT_CSS = """
     FilesTable { border: round #30363d; border-title-color: #d2a8ff; }
     """
+    COLUMNS = [("When", "t", None), ("Action", "op", None), ("File", "f", None), ("Session", "s", None),
+               ("Folder", "d", None)]
+    FLEX_COLUMN = "d"         # the folder column stretches
+    DROP_ORDER = ("s", "op")  # the session also shows as the row's colour
 
     def __init__(self, **kw):
         super().__init__(cursor_type="none", **kw)
@@ -22,8 +26,9 @@ class FilesTable(DataTable):
 
     def on_mount(self):
         self.border_title = "Recently edited files"
-        for label, key in [("When", "t"), ("Action", "op"), ("File", "f"), ("Session", "s"), ("Folder", "d")]:
-            self.add_column(label, key=key)
+
+    def columns_changed(self) -> None:
+        self._signature = None
 
     def show(self, store: Store, selected: str | None, show_all: bool, now: float) -> None:
         if show_all:
@@ -39,7 +44,7 @@ class FilesTable(DataTable):
         self._signature = signature
         self.clear()
         for ts, path, tool, s in rows:
-            self.add_row(*self._cells(ts, path, tool, s, selected, now))
+            self.add_row(*self.row(dict(zip("t op f s d".split(), self._cells(ts, path, tool, s, selected, now)))))
         if not rows:
             if show_all:
                 msg = "no files edited in the last 24 hours"
@@ -47,7 +52,8 @@ class FilesTable(DataTable):
                 msg = "the selected row is a terminal — no file records"
             else:
                 msg = "this session hasn't edited any files yet"
-            self.add_row(Text(""), Text(""), Text(msg, style="#6e7681"), Text(""), Text(""))
+            self.add_row(*self.row(dict(t="", op="", f=Text(msg, style="#6e7681"), s="", d="")))
+        self.fit_columns()
         sel = store.find_session(selected)
         self.border_title = ("Recently edited files  ·  all" if show_all else
                              "Recently edited files  ·  only " + (sel.name if sel else "selected"))
@@ -68,4 +74,4 @@ class FilesTable(DataTable):
                 Text(tool, style=f"bold {TOOL_COLORS.get(tool, '#8b949e')}"),
                 Text(one_line(os.path.basename(path), 30), style=f"bold {s.color}"),
                 Text(one_line(s.name, 16), style=s.color),
-                Text(one_line(rel, 30), style="#8b949e"))
+                Text(one_line(rel, 120), style="#8b949e", overflow="ellipsis"))
