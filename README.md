@@ -237,3 +237,7 @@ Design notes:
 - `input?` means Claude Code is in its `waiting` state (a question or permission menu is open), or that it's idle while its last tool call hasn't returned.
 - `disk` rows are assigned to the session whose tool calls touched that folder most specifically. If several sessions work in the same folder, a row can be assigned to the wrong one. Hidden folders, `node_modules`, build folders and files such as `.log` and `.db` aren't scanned.
 - Claude Code's internal file format can change between versions. Lines it can't read are skipped.
+
+## License
+
+[MIT](LICENSE)
