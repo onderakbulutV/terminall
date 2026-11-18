@@ -24,7 +24,16 @@ Add an alias to `~/.zshrc` to start it from anywhere:
 alias terminall='/path/to/terminall/terminall'
 ```
 
-Options: `--once` (print a text snapshot and exit), `--json`, `--all` (include closed sessions), `--hours 24`, `--interval 1.0`.
+Options:
+
+| Option | What it does |
+|---|---|
+| `--once` / `--json` | Print a text or JSON snapshot and exit. `--all` includes closed sessions. |
+| `--report [DATE]` | Print a Markdown report of a day's work and exit: today, or a date like `2026-11-18`. |
+| `--hours 24` | Hours of history to scan for closed sessions and edited files. |
+| `--interval 1.0` | Refresh interval in seconds. |
+| `--no-notify` | Don't send macOS notifications. |
+| `--config PATH` | Read settings from another file (see [Settings](#settings)). |
 
 On first use, macOS asks for permission to let Terminal control Terminal (Automation). That permission is needed to send messages and create windows.
 
@@ -48,13 +57,16 @@ Each key does exactly one thing. While the replies or git diff view is open, the
 
 | Area | What it shows and where it comes from |
 |---|---|
-| **Sessions** | Claude sessions and regular terminals in one table. The **Type** column says `Claude` or `Terminal`. |
+| **Sessions** | Claude sessions and regular terminals in one table. The **Type** column says `Claude` or `Terminal`. Every table fills its panel's width: **Doing** (and the folder and commit-message columns below) take the space left over. In a narrow window, less important columns are hidden first (Model, Uptime, Activity…); 120 columns or more shows nearly everything. |
 | Status | Claude: `working` / `idle` / `input?` / `closed`, with how long it has been in that state. The data comes from `~/.claude/sessions/<pid>.json`. Terminal: `running` (with the command's duration) or `idle`. |
 | Uptime | How long the window has been open. |
 | Activity 30m | Activity over the last 30 minutes, in 2.5-minute bars. Claude bars count tool calls. Terminal bars count output changes. |
-| Last 5h $ / Total ≈$ / Out tok | Token `usage` from the transcripts, including subagents and advisor calls. Shown for Claude rows only. |
-| Doing | Claude: the latest tool call that hasn't returned yet (subagents are marked `⤷`). Terminal: the running command and its last output line. |
+| Project | The git repo the row works in, or its folder when it isn't in a repo. Open rows are grouped by project, in name order. Inside a group, Claude sessions come first, then terminals. `〃` means "same project as the row above". |
+| 5h win $ / Total ≈$ / Out tok | Token `usage` from the transcripts, including subagents and advisor calls. `5h win $` counts the current 5-hour window (see the header). Shown for Claude rows only. |
+| Ctx | How full the session's context window is. It turns yellow at 70% and red at 85%; Claude Code compacts the conversation when it gets close to full. The window size isn't in the transcripts, so it's an estimate: 1M when Claude Code's settings select a `[1m]` model or a larger context was already seen, otherwise 200K. |
+| Doing | Claude: the latest tool call that hasn't returned yet (subagents are marked `⤷`). `⏳` marks a tool that has been running for over 10 minutes. `⚠ no output for …` (orange) means the session is working but has written nothing for 10 minutes and isn't waiting on a tool or subagent, so it may be stuck; `/interrupt` stops it. Terminal: the running command and its last output line. |
 | Window (`s000`, `s001`…) | The tty. Run `tty` in a terminal to see which window it is. |
+| **Header** | Open and working counts, the current **5-hour usage window** (≈start–end, time until it resets, and its usage) and today's usage. The window is estimated: it opens with the first message after the previous one ended, rounded down to the hour, and lasts five hours. |
 | **Details** | The selected row. Claude: title, current action, usage, last request and a preview of the last reply. Terminal: the last lines of its screen. |
 | **Live feed** | Events from every session, newest first. `✎` edit / `✚` write ━▶ file, `◉` read ◀━ file, `⌘` command, `⤷` subagent task, `✉` message from you or from terminALL, `⎇` commit, `▶`/`✓` started/finished. Terminal commands also appear when they start and finish. New lines flash. A running step shows a spinner and its elapsed time, and a finished step shows `✓ duration` or `✗ error`. |
 | **Recently edited files** | Edit/Write tool calls, plus files changed on disk under live session folders (marked `disk`). Press `t` to switch between **all** sessions, where each row uses its session's colour and the selected session's rows are marked `▌`, and **selected only**. |
@@ -67,7 +79,7 @@ What it does depends on the type of the selected row. The target is shown above 
 
 **Claude row:**
 
-1. **Enter** types the text into that session's input box. Claude keeps longer text there without submitting it, but it may submit a short message right away. If that happens, the second Enter is skipped and you're told the message already ran.
+1. **Enter** types the text into that session's input box. Claude keeps longer text there without submitting it, but it submits a short message right away. terminALL reads the screen after typing: if the input line is already empty, it tells you the message was submitted and there is no second step.
 2. **Enter again on an empty field** sends a single Enter to the session, which submits the message. If you type more in between, it's appended. `Esc` cancels, and the text stays in the session's input box.
 
 Before the second Enter, terminALL reads the terminal screen. It sends Enter **only if your text is waiting on Claude's input line**. If a menu or permission prompt is open, if the message already ran (slash commands usually run on the first Enter), or if more than 2 minutes have passed, it sends nothing and shows the reason.
@@ -118,6 +130,58 @@ If you don't give a folder, the selected row's folder is used. Commands that act
 
 `Ctrl+C` itself always quits terminALL; use `/interrupt` to send it to a session.
 
+## Notifications
+
+terminALL sends a macOS notification when a session:
+
+- **needs your answer** (a question or a permission prompt is open),
+- **finished** working, after at least 20 seconds of work,
+- **may be stuck** (working but silent for 10 minutes; sent once per working stretch).
+
+Nothing is sent for what was already true when terminALL started, and `--once`, `--json` and `--report` never notify. Notifications come from `osascript`, so macOS lists them under **Script Editor**. If none appear, allow Script Editor in System Settings › Notifications. Turn them off with `--no-notify` or in the settings file.
+
+## Daily report (`--report`)
+
+`./terminall --report` prints a Markdown summary of today, or of the day you give (`--report 2026-11-18`):
+
+- for each session active that day: its folder, model, active hours, output tokens, ≈$, what you asked and which files it edited,
+- the day's commits in the repos those sessions worked in (`✦` marks Claude co-authored ones).
+
+It reads the same local files as the dashboard, so it doesn't include work from claude.ai or other machines. Save it with `./terminall --report > today.md`.
+
+## Settings
+
+terminALL reads `~/.config/terminall/config.toml` if it exists (or the file given with `--config`). Every setting is optional. Problems in the file are shown as a warning at start, and the defaults are kept.
+
+```toml
+[dashboard]
+interval = 1.0             # refresh interval, seconds
+history_hours = 24         # history scanned for closed sessions and edited files
+
+[notifications]
+enabled = true
+input = true               # a session needs your answer
+finished = true            # a session finished working…
+min_working_seconds = 20   # …after working at least this long
+stuck = true               # a working session went quiet
+sound = "Glass"            # a sound from /System/Library/Sounds, or "" for silent
+
+[alerts]
+stuck_minutes = 10
+context_warn_percent = 70
+context_alert_percent = 85
+context_window = 0         # tokens; 0 = estimate from the model and Claude Code's settings
+
+[colors]
+terminal = "#56d4dd"
+sessions = ["#f778ba", "#79c0ff", "#56d4dd", "#ffa657", "#d2a8ff", "#7ee787", "#ff7b72", "#e3b341"]
+
+[prices]                   # $ per million tokens: [input, output, cache read]
+"claude-opus-5-5" = [4, 20, 0.20]
+```
+
+Reading the file needs Python 3.11 or later; on 3.10 it is skipped with a warning.
+
 ## How it works
 
 - **Claude sessions** come from `~/.claude/sessions/*.json`, checked against running processes. Transcripts in `~/.claude/projects/**.jsonl` are tailed incrementally.
@@ -130,10 +194,12 @@ If you don't give a folder, the selected row's folder is used. Commands that act
 terminall                     launcher: creates .venv on first run, then runs `python -m terminall`
 src/terminall/
   cli.py                      arguments; starts the dashboard or prints a snapshot (snapshot.py)
-  config.py                   paths, history windows and refresh intervals
+  config.py                   defaults and the settings file (~/.config/terminall/config.toml)
   formatting.py               durations, token counts, short paths
   store.py                    collects and refreshes everything the dashboard shows
-  claude/                     transcript parsing, session status, API-equivalent pricing
+  claude/                     transcript parsing, session status, context size, pricing, the 5h window
+  notifications.py            which status changes become macOS notifications (no UI code)
+  report.py                   --report: a day's work as Markdown
   terminals.py                plain terminals: running command, screen, typed command line
   git.py, changes.py          read-only git queries; which files changed for the diff view
   filesystem.py               files changed on disk under a folder
@@ -165,7 +231,9 @@ Design notes:
 ## Limitations
 
 - When terminALL starts, a terminal may already be running a command whose prompt line has scrolled off screen. In that case the row shows the current child process (for example `sleep 2`) instead of the typed command. Commands started later are shown correctly. With a heavily customised prompt, the typed command can't be read, so the process name is shown.
-- "Last 5h" is a rolling window. It doesn't match your plan's actual usage reset.
+- The 5-hour window and its reset time are estimates. Claude Code doesn't store the real ones, and usage from claude.ai or other machines isn't in this Mac's transcripts, so your plan's real window can have started earlier and hold more usage. No "% of limit" is shown, because the limit itself isn't known locally.
+- The context window size is an estimate (see **Ctx**). Set `context_window` in the settings file if it's wrong for your model.
+- In Terminal.app each tab of a window is its own scriptable window, so `/close` on a tab closes just that tab and leaves the others open.
 - `input?` means Claude Code is in its `waiting` state (a question or permission menu is open), or that it's idle while its last tool call hasn't returned.
 - `disk` rows are assigned to the session whose tool calls touched that folder most specifically. If several sessions work in the same folder, a row can be assigned to the wrong one. Hidden folders, `node_modules`, build folders and files such as `.log` and `.db` aren't scanned.
 - Claude Code's internal file format can change between versions. Lines it can't read are skipped.
