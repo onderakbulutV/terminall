@@ -82,3 +82,34 @@ def test_activity_reports_waiting_on_a_running_subagent(tmp_path):
     finished.update(is_agent=True)
     assert not finished.agent_running(now)
     assert session(main, [finished]).activity() == (WORKING, "writing reply…")
+
+
+def test_context_uses_the_last_main_iteration_and_survives_compaction(tmp_path):
+    from conftest import line, iso
+    now = time.time()
+    usage = {"input_tokens": 4, "cache_read_input_tokens": 105535, "cache_creation_input_tokens": 3505, "output_tokens": 501,
+             "iterations": [
+                 {"type": "message", "input_tokens": 2, "cache_read_input_tokens": 51744, "cache_creation_input_tokens": 2047},
+                 {"type": "advisor_message", "model": "claude-fable-5-2", "input_tokens": 55485},
+                 {"type": "message", "input_tokens": 2, "cache_read_input_tokens": 53791, "cache_creation_input_tokens": 1458},
+             ]}
+    t = Transcript(write(tmp_path, "t.jsonl", [assistant(now - 9, "m1", [{"type": "text", "text": "hi"}], usage=usage)]))
+    t.update()
+    assert t.context == 2 + 53791 + 1458            # not the summed top-level usage, not the advisor call
+    with open(t.path, "a") as fh:
+        fh.write(line(type="system", subtype="compact_boundary", timestamp=iso(now - 5),
+                      compactMetadata={"trigger": "auto", "preTokens": 821342}) + "\n")
+    t.update()
+    assert (t.context, t.context_peak) == (0, 821342)
+    s = session(t)
+    assert s.context() == (0, 0) and s.context_percent() is None   # unknown until the next reply
+
+
+def test_context_window_estimate(monkeypatch):
+    from terminall import config
+    from terminall.claude.session import context_window
+    assert context_window("claude-opus-5-5", 150_000, False) == 200_000
+    assert context_window("claude-opus-5-5", 150_000, True) == 1_000_000      # settings say opus[1m]
+    assert context_window("claude-opus-5-5", 821_342, False) == 1_000_000     # already seen above 200K
+    monkeypatch.setattr(config, "CONTEXT_WINDOW", 400_000)
+    assert context_window("claude-opus-5-5", 821_342, False) == 400_000       # the config file wins

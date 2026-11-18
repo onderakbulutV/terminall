@@ -11,7 +11,7 @@ from ... import config
 from ...claude.session import Session
 from ...formatting import ago, fmt_dur, fmt_tok, one_line, short_path
 from ...store import Store, is_terminal_key
-from ..theme import STATUS_STYLE
+from ..theme import STATUS_STYLE, context_style
 
 
 def claude_details(s: Session, now: float) -> Text:
@@ -29,6 +29,12 @@ def claude_details(s: Session, now: float) -> Text:
     t.append(f"   Window: {s.tty}   PID: {s.pid or '-'}   Agents: {len(s.agents)}\n", style="#8b949e")
     t.append("Model: ", style="#8b949e")
     t.append(f"{s.model or '-'}\n", style="#a5d6ff")
+    used, window = s.context()
+    if used:
+        pct = s.context_percent()
+        t.append("Context: ", style="#8b949e")
+        t.append(f"{fmt_tok(used)} / {fmt_tok(window)} ({pct}%)", style=context_style(pct))
+        t.append("  · window size is an estimate\n", style="#484f58")
     t.append("Total (all history): ", style="#8b949e")
     t.append(f"{fmt_tok(o)} out · {fmt_tok(tot)} tok", style="#79c0ff")
     t.append(f" · ≈${c:,.2f}\n", style="#e3b341")

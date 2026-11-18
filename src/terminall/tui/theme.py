@@ -1,6 +1,7 @@
 """Colours, glyphs and labels shared by the panels."""
 from __future__ import annotations
 
+from .. import config
 from ..claude.session import CLOSED, IDLE, INPUT, WORKING
 
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -13,6 +14,19 @@ STATUS_STYLE = {
     IDLE: ("#8b949e", "○"),
     CLOSED: ("#484f58", "·"),
 }
+
+
+
+def context_style(percent: int | None) -> str:
+    """Context usage: plain, then yellow from CONTEXT_WARN_PERCENT and red from CONTEXT_ALERT_PERCENT."""
+    if percent is None:
+        return "#30363d"
+    if percent >= config.CONTEXT_ALERT_PERCENT:
+        return "bold #ff7b72"
+    if percent >= config.CONTEXT_WARN_PERCENT:
+        return "bold #e3b341"
+    return "#8b949e"
+
 
 # Live feed: tool -> (icon, verb, colour, direction); out = session ━▶ target, in = target ━▶ session
 OPS = {

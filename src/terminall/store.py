@@ -38,6 +38,7 @@ class Store:
         self.gateway = gateway
         self.sessions_dir = os.path.join(claude_dir, "sessions")
         self.projects_dir = os.path.join(claude_dir, "projects")
+        self.settings_path = os.path.join(claude_dir, "settings.json")
         self.recent_hours = recent_hours
         self.own_tty = own_tty
         self.lock = threading.RLock()
@@ -56,6 +57,7 @@ class Store:
         self._status_init = False
         self._term_prev: dict = {}
         self._terms_init = False
+        self._large_context = False   # Claude Code's settings pick a 1M-context model
 
     # ------------------------------------------------------------------ refresh
     def refresh(self):
@@ -100,6 +102,7 @@ class Store:
                     pass
             self._recent_paths = paths
             self._last_glob = now
+            self._large_context = "[1m]" in self._settings_model()
 
         sessions = []
         seen = set()
@@ -155,7 +158,15 @@ class Store:
             pid=d.get("pid"), tty=tty if alive else "-",
             started=(d.get("startedAt") or 0) / 1000, main=main, agents=agents,
             status_since=(d.get("statusUpdatedAt") or 0) / 1000 if alive else 0.0,
+            large_context=self._large_context,
         )
+
+    def _settings_model(self) -> str:
+        try:
+            with open(self.settings_path) as fh:
+                return str(json.load(fh).get("model") or "")
+        except Exception:
+            return ""
 
     # ------------------------------------------------------------------ feed events
     def add_flow(self, ts: float, sid: str, name: str, kind: str, text: str = "", color: str = ""):

@@ -42,6 +42,14 @@ def tool_summary(name: str, inp: dict) -> str:
             return str(inp[k])
     return ""
 
+def context_tokens(usage: dict) -> int:
+    """Tokens the model saw for a reply: the prompt side of its last main iteration. The top-level
+    usage sums every iteration (and advisor calls), so it would overstate the context."""
+    its = [it for it in usage.get("iterations") or [] if it.get("type", "message") == "message"]
+    u = its[-1] if its else usage
+    return sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+
+
 @dataclass
 class Event:
     ts: float
@@ -71,6 +79,8 @@ class Transcript:
     turns: list = field(default_factory=list)       # [ts, "user"/"assistant", text]
     last_stop: str = ""                             # stop_reason of the latest assistant message
     desc: str = ""                                  # subagent description (from .meta.json)
+    context: int = 0                                # tokens in the context window at the latest message
+    context_peak: int = 0                           # largest context seen (a compaction reports its size)
     meta_loaded: bool = False
 
     def agent_running(self, now: float, stale: float = 900) -> bool:
@@ -105,7 +115,7 @@ class Transcript:
     def _line(self, raw: bytes, is_agent: bool):
         head = raw[:400]
         if not any(t in raw for t in (b'"type":"assistant"', b'"type":"user"', b'"type":"ai-title"',
-                                      b'"type":"last-prompt"')):
+                                      b'"type":"last-prompt"', b'"subtype":"compact_boundary"')):
             return
         if b'"type":"api-request' in head or b'"type":"file-history' in head:
             return
@@ -119,6 +129,12 @@ class Transcript:
             return
         if t == "last-prompt":
             self.last_prompt = d.get("lastPrompt") or self.last_prompt
+            return
+        if t == "system":
+            if d.get("subtype") == "compact_boundary":
+                pre = (d.get("compactMetadata") or {}).get("preTokens") or 0
+                self.context_peak = max(self.context_peak, pre)
+                self.context = 0        # unknown until the next reply reports it
             return
         ts = parse_ts(d.get("timestamp"))
         if ts:
@@ -139,6 +155,10 @@ class Transcript:
                 c, o, tot = message_cost(m)
                 prev = self.msgs.get(mid)
                 self.msgs[mid] = (prev[0] if prev else ts, c, o, tot, model)
+                ctx = context_tokens(m.get("usage") or {})
+                if ctx:
+                    self.context = ctx
+                    self.context_peak = max(self.context_peak, ctx)
             for blk in content if isinstance(content, list) else []:
                 bt = blk.get("type")
                 if bt == "tool_use":

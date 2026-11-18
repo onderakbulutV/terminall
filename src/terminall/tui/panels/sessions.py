@@ -7,13 +7,13 @@ from ... import config
 from ...claude.session import WORKING, Session
 from ...formatting import ago, fmt_dur, fmt_tok, one_line, spark_counts
 from ...store import Store, terminal_key
-from ..theme import SPIN, STATUS_STYLE
+from ..theme import SPIN, STATUS_STYLE, context_style
 from ..widgets import FittedTable, sparkline
 
 # (label, key, width) — row dicts below use the same keys in the same order
 COLUMNS = [
     ("", "dot", 1), ("Type", "kind", 8), ("Session", "name", 18), ("Status", "status", 18), ("Uptime", "up", 9),
-    ("Activity 30m", "spark", 12), ("Last 5h $", "c5", None), ("Total ≈$", "cost", None), ("Out tok", "out", None),
+    ("Activity 30m", "spark", 12), ("Last 5h $", "c5", None), ("Total ≈$", "cost", None), ("Out tok", "out", None), ("Ctx", "ctx", None),
     ("Last act.", "last", None), ("Doing", "doing", None), ("Window", "tty", None), ("Model", "model", None),
 ]
 
@@ -25,6 +25,7 @@ def claude_row(s: Session, now: float, tick: int) -> dict:
         dot = SPIN[tick % len(SPIN)]
     c, o, _ = s.totals()
     c5, _, _ = s.totals(now - config.USAGE_WINDOW)
+    pct = s.context_percent()
     return {
         "dot": Text(dot, style=style),
         "kind": Text("Claude", style="bold #d2a8ff" if s.live else "#6e7681"),
@@ -35,6 +36,7 @@ def claude_row(s: Session, now: float, tick: int) -> dict:
         "c5": Text(f"${c5:,.2f}" if c5 else "-", justify="right", style="bold #e3b341" if c5 else "#6e7681"),
         "cost": Text(f"${c:,.2f}", justify="right", style="#d29922"),
         "out": Text(fmt_tok(o), justify="right", style="#79c0ff"),
+        "ctx": Text(f"{pct}%" if pct is not None and s.live else "-", justify="right", style=context_style(pct)),
         "last": Text(ago(s.last_ts, now), justify="right", style="#8b949e"),
         "doing": Text(one_line(doing, 300), style="#c9d1d9" if s.live else "#6e7681", overflow="ellipsis"),
         "tty": Text(s.tty.replace("ttys", "s") if s.tty != "-" else "-", style="#8b949e"),
@@ -65,7 +67,7 @@ def terminal_row(t: dict, now: float) -> dict:
                                 (f" {fmt_dur(t['run_sec'])}" if not t["idle"] else "", "#6e7681")),
         "up": Text(fmt_dur(t["open_sec"]) if t["open_sec"] else "-", justify="right", style="#c9d1d9"),
         "spark": sparkline(spark_counts(t.get("changes", []), now), config.TERMINAL_COLOR),
-        "c5": blank, "cost": blank, "out": blank,
+        "c5": blank, "cost": blank, "out": blank, "ctx": blank,
         "last": Text(ago(t["changed"], now) if t.get("changed") else "-", justify="right",
                      style="bold #7ee787" if fresh else "#8b949e"),
         "doing": doing,

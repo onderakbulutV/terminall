@@ -31,6 +31,11 @@ TERMINAL_RESCAN = 2.5
 # A message or command waiting for its second Enter expires after this many seconds
 PENDING_SEND_TIMEOUT = 120
 
+# Warnings in the sessions table
+CONTEXT_WARN_PERCENT = 70          # context usage shown in yellow from here…
+CONTEXT_ALERT_PERCENT = 85         # …and in red from here
+CONTEXT_WINDOW = 0                 # tokens; 0 = guess from the model and Claude Code's settings
+
 # Colour of plain terminals in the sessions table and the live feed, and the session palette
 TERMINAL_COLOR = "#56d4dd"
 SESSION_COLORS = ["#f778ba", "#79c0ff", "#56d4dd", "#ffa657", "#d2a8ff", "#7ee787", "#ff7b72", "#e3b341"]
@@ -80,6 +85,11 @@ SETTINGS = {
     "dashboard": {
         "interval": ("REFRESH_INTERVAL", _number(0.2, 60)),
         "history_hours": ("DEFAULT_HISTORY_HOURS", _number(1, 24 * 30)),
+    },
+    "alerts": {
+        "context_warn_percent": ("CONTEXT_WARN_PERCENT", _number(1, 100)),
+        "context_alert_percent": ("CONTEXT_ALERT_PERCENT", _number(1, 100)),
+        "context_window": ("CONTEXT_WINDOW", _number(0, 100_000_000)),
     },
     "colors": {
         "terminal": ("TERMINAL_COLOR", _color),

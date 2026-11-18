@@ -25,6 +25,19 @@ RAW_WAITING = "waiting"
 
 SUBAGENT_TOOLS = ("Agent", "Task")
 
+STANDARD_CONTEXT = 200_000
+LARGE_CONTEXT = 1_000_000
+
+
+def context_window(model: str, peak: int, large: bool) -> int:
+    """Estimated context window. The transcript doesn't record it: a config override wins, then a
+    1M-context model setting ("[1m]"), then any context already seen above the standard size."""
+    if config.CONTEXT_WINDOW:
+        return int(config.CONTEXT_WINDOW)
+    if large or "[1m]" in (model or "") or peak > STANDARD_CONTEXT:
+        return LARGE_CONTEXT
+    return STANDARD_CONTEXT
+
 
 @dataclass
 class Session:
@@ -39,6 +52,7 @@ class Session:
     status_since: float
     main: Transcript | None
     agents: list[Transcript]
+    large_context: bool = False   # Claude Code's settings select a 1M-context model ("opus[1m]")
 
     @property
     def transcripts(self) -> list[Transcript]:
@@ -64,6 +78,16 @@ class Session:
     @property
     def is_busy(self) -> bool:
         return self.live and self.status == RAW_BUSY
+
+    def context(self) -> tuple[int, int]:
+        """(tokens in the main conversation's context now, estimated window size); (0, 0) when unknown."""
+        if not self.main or not self.main.context:
+            return 0, 0
+        return self.main.context, context_window(self.model, self.main.context_peak, self.large_context)
+
+    def context_percent(self) -> int | None:
+        used, window = self.context()
+        return round(used * 100 / window) if window else None
 
     def totals(self, since: float = 0.0) -> tuple[float, int, int]:
         """(cost, output tokens, total tokens) of messages since `since`, subagents included."""

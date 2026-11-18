@@ -21,7 +21,8 @@ def print_snapshot(store: Store, as_json: bool, include_closed: bool):
             st, act = s.activity()
             out.append(dict(name=s.name, sid=s.sid, status=st, doing=act, tty=s.tty, cwd=s.cwd,
                             title=s.title, model=s.model, cost_usd_est=round(c, 4),
-                            output_tokens=o, total_tokens=t, last_activity_ago=ago(s.last_ts, now),
+                            output_tokens=o, total_tokens=t, context_tokens=s.context()[0],
+                            context_window_est=s.context()[1], last_activity_ago=ago(s.last_ts, now),
                             subagents=len(s.agents)))
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return
@@ -32,7 +33,9 @@ def print_snapshot(store: Store, as_json: bool, include_closed: bool):
         c, o, t = s.totals()
         st, act = s.activity()
         up = ago(s.started, now) if s.live and s.started else "-"
-        print(f"[{st:9}] {s.name:22} up {up:>8}  {s.tty:8} {s.model:18} {fmt_tok(o):>7} ≈${c:8.2f}  {ago(s.last_ts, now):>8}  {act}")
+        pct = s.context_percent()
+        ctx = f"ctx {pct}%" if pct is not None else "ctx -"
+        print(f"[{st:9}] {s.name:22} up {up:>8}  {s.tty:8} {s.model:18} {fmt_tok(o):>7} ≈${c:8.2f}  {ctx:>8}  {ago(s.last_ts, now):>8}  {act}")
     print("\nTerminals (non-Claude):")
     for t in store.terms:
         state = f"▶ {t['cmd']} ({fmt_dur(t['run_sec'])})" if not t["idle"] else "○ idle"
