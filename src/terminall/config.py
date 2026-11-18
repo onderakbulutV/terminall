@@ -45,6 +45,7 @@ STUCK_MINUTES = 10                 # working but nothing written to the transcri
 CONTEXT_WARN_PERCENT = 70          # context usage shown in yellow from here…
 CONTEXT_ALERT_PERCENT = 85         # …and in red from here
 CONTEXT_WINDOW = 0                 # tokens; 0 = guess from the model and Claude Code's settings
+FORMAT_GRACE = 60                  # seconds a file-format problem must last before the dashboard warns
 
 # Colour of plain terminals in the sessions table and the live feed, and the session palette
 TERMINAL_COLOR = "#56d4dd"

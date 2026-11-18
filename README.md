@@ -260,7 +260,7 @@ GitHub Actions runs the same lint and tests on macOS with Python 3.11 and 3.14 f
 - In Terminal.app each tab of a window is its own scriptable window, so `/close` on a tab closes just that tab and leaves the others open.
 - `input?` means Claude Code is in its `waiting` state (a question or permission menu is open), or that it's idle while its last tool call hasn't returned.
 - `disk` rows are assigned to the session whose tool calls touched that folder most specifically. If several sessions work in the same folder, a row can be assigned to the wrong one. Hidden folders, `node_modules`, build folders and files such as `.log` and `.db` aren't scanned.
-- Claude Code's session and transcript files are internal and can change between versions. terminALL checks the open sessions' files as it reads them: if messages stop parsing, fields it relies on disappear or a session reports an unknown status, the header turns into a yellow warning naming the Claude Code version, and `--once`, `--json` and `--report` print the warning to stderr. Please open an issue when you see it.
+- Claude Code's session and transcript files are internal and can change between versions. terminALL checks the open sessions' files as it reads them: if messages stop parsing, fields it relies on disappear or a session reports an unknown status for more than a minute (a single odd read is usually a file caught mid-write), the header turns into a yellow warning naming the Claude Code version, and `--once`, `--json` and `--report` print the warning to stderr. Please open an issue when you see it.
 
 ## License
 

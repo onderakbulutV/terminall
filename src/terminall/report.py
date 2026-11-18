@@ -41,8 +41,8 @@ def print_report(gateway: TerminalGateway, day: str) -> int:
     Transcript.trim = False          # count the whole day, not only what the dashboard keeps
     store = Store(gateway, recent_hours=(time.time() - start) / config.HOUR + 1)
     store.refresh_sessions()
-    if store.format_issues:
-        print(f"terminall: {warning_text(store.format_issues, store.claude_version)}", file=sys.stderr)
+    if store.format_issues_now:          # a one-off read can't wait for an issue to last
+        print(f"terminall: {warning_text(store.format_issues_now, store.claude_version)}", file=sys.stderr)
     sessions = store.all_sessions()
     repos = repos_used(store, sessions, start, end)
     commits = {root: git.commits_between(root, start, end) for root in repos}

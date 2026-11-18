@@ -14,8 +14,8 @@ from .store import Store
 def print_snapshot(store: Store, as_json: bool, include_closed: bool):
     """Prints the current state once, as text or JSON, and returns."""
     store.refresh()
-    if store.format_issues:
-        print(f"terminall: {warning_text(store.format_issues, store.claude_version)}", file=sys.stderr)
+    if store.format_issues_now:          # a one-off read can't wait for an issue to last
+        print(f"terminall: {warning_text(store.format_issues_now, store.claude_version)}", file=sys.stderr)
     ss = store.snapshot(include_closed)
     now = time.time()
     if as_json:

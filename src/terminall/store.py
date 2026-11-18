@@ -12,7 +12,7 @@ import threading
 import time
 
 from . import config, git
-from .claude.format_check import format_issues
+from .claude.format_check import FormatWatch, format_issues
 from .claude.session import RAW_BUSY, STATUS_ORDER, Session, find_transcript
 from .claude.transcript import Transcript
 from .claude.usage import current_window
@@ -51,7 +51,9 @@ class Store:
         self.disk: dict[str, float] = {}           # file -> mtime (in live session folders)
         self.flow_extra: list[dict] = []           # status changes, sends from terminALL, terminal events
         self.usage_window: tuple[float, float] | None = None   # estimated 5h plan window (start, end)
-        self.format_issues: list[str] = []         # signs that Claude Code's file format changed
+        self.format_issues: list[str] = []         # signs that Claude Code's file format changed (lasting)
+        self.format_issues_now: list[str] = []     # the same, from this refresh alone (for one-off output)
+        self._format_watch = FormatWatch(config.FORMAT_GRACE)
         self.claude_version = ""                   # Claude Code version of the open sessions
 
         self._transcripts: dict[str, Transcript] = {}
@@ -147,7 +149,9 @@ class Store:
         self.usage_window = current_window((m[0] for s in sessions for tr in s.transcripts for m in tr.msgs.values()),
                                            now, config.USAGE_WINDOW)
         self._track_status(sessions, now)
-        self.format_issues = format_issues(list(live.values()), malformed, sessions)
+        issues = format_issues(list(live.values()), malformed, sessions)
+        self.format_issues_now = [text for _, text in issues]
+        self.format_issues = self._format_watch.update(issues, now)
         self.claude_version = next((str(d["version"]) for d in live.values() if d.get("version")), "")
         if now - self._last_disk > config.DISK_RESCAN:
             disk = {}
