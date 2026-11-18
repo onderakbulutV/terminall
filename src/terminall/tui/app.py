@@ -10,6 +10,7 @@ import time
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid
+from textual.css.query import NoMatches
 from textual.widgets import DataTable, Footer
 
 from .. import config
@@ -107,6 +108,12 @@ class TerminallApp(App):
             self.screen.reload()
 
     def render_all(self):
+        try:
+            self._render_all()
+        except NoMatches:
+            pass    # a refresh finished while the app was shutting down: there is nothing left to draw
+
+    def _render_all(self):
         now = time.time()
         with self.store.lock:
             self.query_one(StatusBar).show(self.store, now)
@@ -142,10 +149,13 @@ class TerminallApp(App):
         self.tick += 1
         if self.tick % 2:
             return
-        feed = self.query_one(LiveFeed)
-        if feed.animating:
-            feed.paint(self.selected, self.tick)
-        self.query_one(SessionsTable).spin(self.tick // 2)
+        try:
+            feed = self.query_one(LiveFeed)
+            if feed.animating:
+                feed.paint(self.selected, self.tick)
+            self.query_one(SessionsTable).spin(self.tick // 2)
+        except NoMatches:
+            pass    # the timer fired while the app was shutting down
 
     # ------------------------------------------------------------------ selection
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted):
