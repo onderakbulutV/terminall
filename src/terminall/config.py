@@ -32,6 +32,7 @@ TERMINAL_RESCAN = 2.5
 PENDING_SEND_TIMEOUT = 120
 
 # Warnings in the sessions table
+STUCK_MINUTES = 10                 # working but nothing written to the transcript for this long
 CONTEXT_WARN_PERCENT = 70          # context usage shown in yellow from here…
 CONTEXT_ALERT_PERCENT = 85         # …and in red from here
 CONTEXT_WINDOW = 0                 # tokens; 0 = guess from the model and Claude Code's settings
@@ -87,6 +88,7 @@ SETTINGS = {
         "history_hours": ("DEFAULT_HISTORY_HOURS", _number(1, 24 * 30)),
     },
     "alerts": {
+        "stuck_minutes": ("STUCK_MINUTES", _number(1, 24 * 60)),
         "context_warn_percent": ("CONTEXT_WARN_PERCENT", _number(1, 100)),
         "context_alert_percent": ("CONTEXT_ALERT_PERCENT", _number(1, 100)),
         "context_window": ("CONTEXT_WINDOW", _number(0, 100_000_000)),

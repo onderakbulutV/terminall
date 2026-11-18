@@ -8,7 +8,7 @@ import zlib
 from dataclasses import dataclass
 
 from .. import config
-from ..formatting import one_line
+from ..formatting import fmt_dur, one_line
 from .transcript import Transcript
 
 # Status labels shown in the UI
@@ -89,6 +89,21 @@ class Session:
         used, window = self.context()
         return round(used * 100 / window) if window else None
 
+    def quiet_for(self, now: float) -> float:
+        """While working: seconds since anything was written to its transcripts (subagents included)."""
+        if not self.is_busy:
+            return 0.0
+        return max(0.0, now - max(self.last_ts, self.status_since))
+
+    def is_stuck(self, now: float) -> bool:
+        """Working, but silent for STUCK_MINUTES with no tool or subagent it could be waiting on.
+        A long-running tool (a test suite, a build) is not stuck: activity() reports it separately."""
+        if self.quiet_for(now) < config.STUCK_MINUTES * 60:
+            return False
+        if any(tr.pending for tr in self.transcripts):
+            return False
+        return not any(a.agent_running(now) for a in self.agents)
+
     def totals(self, since: float = 0.0) -> tuple[float, int, int]:
         """(cost, output tokens, total tokens) of messages since `since`, subagents included."""
         c = o = tot = 0
@@ -122,10 +137,15 @@ class Session:
         if waiting_on_agent:
             return waiting_on_agent
         if self.status == RAW_BUSY:
+            now = time.time()
             if pend:
                 e = pend[-1]
                 pre = "⤷ agent · " if e.agent else ""
+                if self.quiet_for(now) >= config.STUCK_MINUTES * 60:
+                    return WORKING, f"⏳ {pre}{e.tool} running for {fmt_dur(now - e.ts)}: {e.text}"
                 return WORKING, f"{pre}{e.tool}: {e.text}"
+            if self.is_stuck(now):
+                return WORKING, f"⚠ no output for {fmt_dur(self.quiet_for(now))} — it may be stuck (/interrupt stops it)"
             if self.main and self.main.last_kind == "text":
                 return WORKING, "writing reply…"
             return WORKING, "thinking…"

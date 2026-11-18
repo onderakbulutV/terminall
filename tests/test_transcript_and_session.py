@@ -113,3 +113,19 @@ def test_context_window_estimate(monkeypatch):
     assert context_window("claude-opus-5-5", 821_342, False) == 1_000_000     # already seen above 200K
     monkeypatch.setattr(config, "CONTEXT_WINDOW", 400_000)
     assert context_window("claude-opus-5-5", 821_342, False) == 400_000       # the config file wins
+
+
+def test_quiet_working_session_is_stuck_but_a_long_tool_is_not(tmp_path):
+    now = time.time()
+    quiet = Transcript(write(tmp_path, "q.jsonl", [assistant(now - 900, "m1", [{"type": "text", "text": "…"}])]))
+    quiet.update()
+    s = session(quiet)
+    assert s.is_stuck(now) and s.activity()[1].startswith("⚠ no output for 15m")
+    assert not session(quiet, status=RAW_IDLE).is_stuck(now)          # idle sessions are never stuck
+
+    long_tool = Transcript(write(tmp_path, "b.jsonl", [assistant(now - 900, "m2", [
+        {"type": "tool_use", "id": "x", "name": "Bash", "input": {"description": "Run the test suite"}}])]))
+    long_tool.update()
+    s = session(long_tool)
+    assert not s.is_stuck(now)
+    assert s.activity()[1] == "⏳ Bash running for 15m: Run the test suite"

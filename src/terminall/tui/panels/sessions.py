@@ -38,7 +38,8 @@ def claude_row(s: Session, now: float, tick: int, window_start: float | None = N
         "out": Text(fmt_tok(o), justify="right", style="#79c0ff"),
         "ctx": Text(f"{pct}%" if pct is not None and s.live else "-", justify="right", style=context_style(pct)),
         "last": Text(ago(s.last_ts, now), justify="right", style="#8b949e"),
-        "doing": Text(one_line(doing, 300), style="#c9d1d9" if s.live else "#6e7681", overflow="ellipsis"),
+        "doing": Text(one_line(doing, 300), overflow="ellipsis",
+                      style="bold #ffa657" if s.live and s.is_stuck(now) else "#c9d1d9" if s.live else "#6e7681"),
         "tty": Text(s.tty.replace("ttys", "s") if s.tty != "-" else "-", style="#8b949e"),
         "model": Text((s.model or "-").replace("claude-", ""), style="#a5d6ff"),
     }
