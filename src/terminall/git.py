@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 
 from .config import HOME
 
@@ -57,6 +58,22 @@ def recent_commits(repos: dict, days: int = 7, per_repo: int = 15, limit: int = 
                             unpushed=h in unpushed, repo=os.path.basename(root), root=root, owner=owner))
     out.sort(key=lambda c: -c["ts"])
     return out[:limit]
+
+def commits_between(root: str, since: float, until: float) -> list[dict]:
+    """Commits on local branches made between two times, oldest first. Read-only."""
+    fmt = lambda ts: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts))
+    log = run_git(root, "log", "--branches", "--reverse", f"--since={fmt(since)}", f"--until={fmt(until)}",
+                  "--format=%H%x1f%ct%x1f%an%x1f%s%x1f%b%x1e")
+    out = []
+    for rec in log.split("\x1e"):
+        f = rec.strip("\n").split("\x1f")
+        if len(f) < 5:
+            continue
+        h, ct, an, subj, body = f[:5]
+        low = body.lower()
+        out.append(dict(hash=h, ts=int(ct or 0), author=an, subject=subj,
+                        claude="co-authored-by: claude" in low or "generated with [claude code]" in low))
+    return out
 
 def status_entries(root: str, limit: int = 300) -> list[dict]:
     """Uncommitted changes: [{xy, path, old, adds, dels}] (path relative to the repo root)."""

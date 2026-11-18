@@ -1,4 +1,4 @@
-"""Command-line entry point: the dashboard by default, or a one-off snapshot."""
+"""Command-line entry point: the dashboard by default, or a one-off snapshot or report."""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +21,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--config", metavar="PATH", help=f"settings file (default {config.CONFIG_PATH})")
     ap.add_argument("--once", action="store_true", help="print a one-off text snapshot and exit")
     ap.add_argument("--json", action="store_true", help="one-off JSON snapshot")
+    ap.add_argument("--report", nargs="?", const="today", metavar="DATE",
+                    help="print a Markdown report of a day's work (today, or YYYY-MM-DD) and exit")
     ap.add_argument("--all", action="store_true", help="--once/--json: include closed sessions")
     ap.add_argument("--hours", type=float, default=config.DEFAULT_HISTORY_HOURS,
                     help=f"hours of history to scan (default {config.DEFAULT_HISTORY_HOURS:g})")
@@ -37,6 +39,11 @@ def main(argv: list[str] | None = None) -> None:
     from .system.terminal_app import TerminalGateway
 
     gateway = TerminalGateway()
+    if a.report:
+        from .report import print_report
+        for w in warnings:
+            print(f"terminall: {w}", file=sys.stderr)
+        sys.exit(print_report(gateway, a.report))
     store = Store(gateway, recent_hours=a.hours, own_tty=own_tty())
     if a.once or a.json:
         from .snapshot import print_snapshot

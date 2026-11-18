@@ -63,6 +63,10 @@ class Event:
 
 @dataclass
 class Transcript:
+    # The dashboard keeps only recent events, turns and edits in memory; --report turns this off so a
+    # long day is counted in full
+    trim = True
+
     path: str
     offset: int = 0
     msgs: dict = field(default_factory=dict)        # id -> (ts, cost, out, tot, model)
@@ -105,6 +109,8 @@ class Transcript:
         self.offset += end + 1
         for raw in chunk[: end + 1].splitlines():
             self._line(raw, is_agent)
+        if not Transcript.trim:
+            return
         if len(self.events) > 1500:
             self.events = self.events[-1000:]
         if len(self.turns) > 60:

@@ -77,6 +77,12 @@ class Store:
                 self._update_terms(terms, time.time())
                 self._last_terms = time.time()
 
+    def refresh_sessions(self):
+        """Only the Claude sessions and their transcripts (no terminals, git or disk scan)."""
+        with self.lock:
+            self._last_disk = time.time()    # the disk scan isn't needed here
+            self._refresh_sessions()
+
     def request_terminal_rescan(self):
         """Re-read terminals on the next refresh (after a command ran or a window opened)."""
         self._last_terms = 0.0

@@ -104,12 +104,12 @@ class Session:
             return False
         return not any(a.agent_running(now) for a in self.agents)
 
-    def totals(self, since: float = 0.0) -> tuple[float, int, int]:
-        """(cost, output tokens, total tokens) of messages since `since`, subagents included."""
+    def totals(self, since: float = 0.0, until: float = float("inf")) -> tuple[float, int, int]:
+        """(cost, output tokens, total tokens) of messages from `since` until `until`, subagents included."""
         c = o = tot = 0
         for tr in self.transcripts:
             for ts, mc, mo, mt, _ in tr.msgs.values():
-                if ts >= since:
+                if since <= ts < until:
                     c += mc; o += mo; tot += mt
         return c, o, tot
 
