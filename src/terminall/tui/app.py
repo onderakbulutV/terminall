@@ -8,6 +8,7 @@ import threading
 import time
 
 from textual.app import App, ComposeResult
+from textual import events
 from textual.binding import Binding
 from textual.containers import Grid
 from textual.css.query import NoMatches
@@ -63,6 +64,7 @@ class TerminallApp(App):
                  warnings: list[str] | None = None):
         super().__init__()
         self.store = store
+        self.gateway = gateway
         self.interval = interval
         self.warnings = warnings or []          # problems in the config file, shown once at start
         self.claude = ClaudeMessenger(store, gateway)
@@ -180,6 +182,23 @@ class TerminallApp(App):
             self.query_one(SessionsTable).spin(self.tick // 2)
         except NoMatches:
             pass    # the timer fired while the app was shutting down
+
+    # ------------------------------------------------------------------ copying text
+    def on_text_selected(self, event: events.TextSelected):
+        """Copy on select: Terminal.app keeps ⌘C for itself and can't see the app's own selection,
+        so text selected with the mouse goes to the clipboard as soon as the button is released."""
+        text = self.screen.get_selected_text()
+        if not text:
+            return
+        self.copy_to_clipboard(text)          # OSC 52, for terminals that support it
+
+        def copy():
+            ok, msg = self.gateway.copy_to_clipboard(text)
+            if ok:
+                self.call_from_thread(self.notify, f"Copied {len(text):,} characters", timeout=2)
+            else:
+                self.call_from_thread(self.notify, f"Could not copy: {msg}", severity="error")
+        threading.Thread(target=copy, daemon=True).start()
 
     # ------------------------------------------------------------------ selection
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted):

@@ -174,3 +174,23 @@ def test_restart_command_quits_and_asks_for_a_restart(store, gateway):
     app = TerminallApp(store, gateway)
     run(app, scenario)
     assert app.restart_requested and app.return_code is not None   # the app has exited
+
+
+def test_selected_text_is_copied_to_the_clipboard(world):
+    from textual import events
+    from textual.selection import Selection
+    from textual.widgets import Static
+    from terminall.store import Store
+    from terminall.tui.panels.details import DetailsPanel
+    gw = FakeGateway()
+    app = TerminallApp(Store(gw, claude_dir=world, own_tty="ttys009"), gw)
+
+    async def scenario(app, pilot):
+        await select(app, pilot, "s-1")
+        text = app.query_one(DetailsPanel).query_one(Static)
+        app.screen.selections = {text: Selection(None, None)}     # as if dragged over the whole panel
+        app.screen.post_message(events.TextSelected())
+        await wait_for(pilot, lambda: gw.clipboard)
+        assert "demo" in gw.clipboard[0] and gw.calls == []
+
+    run(app, scenario)

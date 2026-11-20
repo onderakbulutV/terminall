@@ -290,6 +290,16 @@ class TerminalGateway:
                 pass                       # fall back to a plain notification
         return _osascript(NOTIFY_SCRIPT, title, message, sound, timeout=5)
 
+    # ---- clipboard
+    def copy_to_clipboard(self, text: str) -> tuple[bool, str]:
+        """Puts text on the macOS clipboard (pbcopy). Terminal.app ignores the escape sequence apps
+        normally use for this (OSC 52), so the dashboard can't rely on it."""
+        try:
+            r = subprocess.run(["pbcopy"], input=text, text=True, capture_output=True, timeout=5)
+        except Exception as e:
+            return False, f"pbcopy: {e}"
+        return (True, "") if r.returncode == 0 else (False, f"pbcopy: {one_line(r.stderr, 120)}")
+
     # ---- processes (used by the senders' safety checks)
     def tty_commands(self, tty: str) -> list[str]:
         return processes.tty_commands(_dev(tty))

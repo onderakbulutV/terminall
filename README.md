@@ -91,6 +91,12 @@ Each key does exactly one thing. While the replies or git diff view is open, the
 | **Recent commits** | Commits from the last 7 days in the repos the open sessions work in. `✦` marks commits with Claude as co-author. `↑` marks commits that haven't been pushed. |
 | **Replies** (`y`) | The last 12 messages of the selected session (your request and Claude's reply), rendered as Markdown. The view updates live while it's open. |
 
+## Copying text
+
+Select text with the mouse and it is copied as soon as you let go, and a short "Copied" note confirms it. This works in the Details panel, the live feed, the replies view (`y`) and the git diff views. Terminal.app keeps ⌘C for its own selection, which can't see inside the dashboard, so ⌘C isn't needed (and `Ctrl+C` still quits).
+
+The tables (sessions, edited files, commits) can't be selected that way. To copy from them, turn off **View › Allow Mouse Reporting** (⌘R) in Terminal, select with Terminal's own selection and press ⌘C, then press ⌘R again to give the dashboard its mouse back.
+
 ## Message field
 
 What it does depends on the type of the selected row. The target is shown above the field (`Message → name (ttys000)`).
