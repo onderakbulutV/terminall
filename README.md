@@ -41,6 +41,24 @@ cd terminall
 
 Add `alias terminall='/path/to/terminall/terminall'` to `~/.zshrc` to start a clone from anywhere.
 
+### Open it like an app
+
+To start terminALL from the Dock, Launchpad or the Desktop instead of typing a command, build a small launcher app.
+
+From a clone (the app runs this clone's `./terminall`):
+
+```sh
+python3 scripts/make_app.py --desktop
+```
+
+With pipx (the app runs the `terminall` on your PATH):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/onderakbulutV/terminall/main/scripts/make_app.py | python3 - --desktop --command terminall
+```
+
+This creates `~/Applications/terminALL.app` and, with `--desktop`, a shortcut to it on the Desktop. Opening it brings a running dashboard to the front. If no dashboard is running, it opens a Terminal window, fills the screen with it and starts terminALL. The first time you open it, macOS asks whether terminALL may control Terminal: allow it. The app remembers where the clone is, so run the script again if you move the folder. To remove the app, delete `~/Applications/terminALL.app` and the Desktop shortcut.
+
 Options:
 
 | Option | What it does |
@@ -237,6 +255,7 @@ src/terminall/
   tui/panels/                 one widget per panel: header, sessions, details, feed, files, commits
   tui/command_bar.py          message and command fields
   tui/screens/                replies view and git diff views
+scripts/                      make_app.py (the launcher app), screenshot.py (the README screenshot)
 tests/                        pytest suite with synthetic transcripts and a fake gateway
 ```
 
