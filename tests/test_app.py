@@ -194,3 +194,20 @@ def test_selected_text_is_copied_to_the_clipboard(world):
         assert "demo" in gw.clipboard[0] and gw.calls == []
 
     run(app, scenario)
+
+
+def test_a_multi_line_paste_keeps_every_line(world):
+    from textual import events
+    from terminall.store import Store
+    gw = FakeGateway()
+    app = TerminallApp(Store(gw, claude_dir=world, own_tty="ttys009"), gw)
+
+    async def scenario(app, pilot):
+        await select(app, pilot, "s-1")
+        await pilot.press("i", *"see: ")
+        field = app.query_one("#cmd", Input)
+        field.post_message(events.Paste("first line\n  second line\r\n\nthird line\n"))
+        await wait_for(pilot, lambda: field.value == "see: first line second line third line")
+        assert gw.calls == []
+
+    run(app, scenario)

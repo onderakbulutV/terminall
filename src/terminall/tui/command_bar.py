@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 
+from textual import events
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.suggester import SuggestFromList
@@ -22,7 +23,23 @@ from ..store import Store, is_terminal_key
 COMMAND_TITLE = "Command  (/)  ·  Tab: complete"
 
 
-class CommandInput(Input):
+class PasteInput(Input):
+    """A one-line field that keeps all of a multi-line paste, its lines joined with spaces. Textual's
+    Input keeps only the first line; sending turns line breaks into spaces anyway (clean_command)."""
+
+    def on_paste(self, event: events.Paste):
+        event.prevent_default()          # skip Input's own handler, which drops every line after the first
+        event.stop()
+        text = " ".join(line.strip() for line in event.text.splitlines() if line.strip())
+        if not text:
+            return
+        if self.selection.is_empty:
+            self.insert_text_at_cursor(text)
+        else:
+            self.replace(text, *self.selection)
+
+
+class CommandInput(PasteInput):
     """The command field: Tab completes, and ↑/↓ drive the suggestion list while it is open."""
     BINDINGS = [
         Binding("tab", "complete", "Complete", show=False),
@@ -64,7 +81,7 @@ class CommandBar(Vertical):
             yield Static(id="menuspace")
             yield OptionList(id="menu")
         with Horizontal(id="inputs"):
-            yield Input(id="cmd", placeholder="Message/command for the selected row — Enter, then Enter on an empty field")
+            yield PasteInput(id="cmd", placeholder="Message/command for the selected row — Enter, then Enter on an empty field")
             yield CommandInput(id="gcmd", placeholder="/create terminal-session · /close · /help",
                                suggester=SuggestFromList(COMMANDS, case_sensitive=False), select_on_focus=False)
 
