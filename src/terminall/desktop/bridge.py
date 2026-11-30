@@ -1,0 +1,287 @@
+"""The calls the desktop app's page can make (`pywebview.api.*`), with no window code in it.
+
+The page never acts on a terminal itself: it hands the selected row's key and the typed text to
+these methods, which go through the same two-step senders and command runner as the terminal
+interface. Keys coming from the page are looked up in the store again on every call.
+
+pywebview exposes an object's public attributes to the page, so everything that isn't meant to be
+called from it starts with an underscore."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import threading
+import time
+from typing import Callable
+
+from .. import config, viewmodel
+from ..changes import ChangedFile, collect_changes, scope_for
+from ..commands import CommandRunner, Selection
+from ..completion import complete, display_name
+from ..config import HOME
+from ..formatting import one_line, short_path
+from ..messaging import ClaudeMessenger, Outcome, Step, TerminalMessenger, clean_command
+from ..store import Store, is_terminal_key, terminal_key
+from ..system.terminal_app import TerminalGateway
+from . import settings as desktop_settings
+
+NEW_WINDOW_WAIT = 30     # seconds to wait for a window opened with /create to show up as a row
+COMMAND_HINT = "Command  (/)  ·  Tab: complete"
+
+
+class Bridge:
+    def __init__(self, store: Store, gateway: TerminalGateway, on_restart: Callable[[], None] | None = None,
+                 settings_path: str | None = None, config_base: dict | None = None,
+                 locked: dict | None = None):
+        """settings_path: where the window's settings are saved; None keeps changes until the window closes.
+        config_base: the notification and alert settings from config.toml and the command line
+        (settings.config_values()), which the window's own changes are applied on top of; None leaves
+        config alone. locked: "section.key" -> value, settings the command line fixed for this run."""
+        self._store = store
+        self._gateway = gateway
+        self._claude = ClaudeMessenger(store, gateway)
+        self._terminal = TerminalMessenger(store, gateway, own_tty=store.own_tty)
+        self._commands = CommandRunner(store, gateway, own_tty=store.own_tty)
+        self._on_restart = on_restart
+        self._lock = threading.Lock()
+        self._notices: list[dict] = []
+        self._select_tty: tuple[str, float] | None = None
+        self._changed: dict[str, ChangedFile] = {}     # files of the last git changes list, by the key the page sends
+        self._diffs: dict[str, dict] = {}              # their opened views
+        self._changes_run = 0
+        self._settings_path = settings_path
+        self._settings, problems = desktop_settings.load(settings_path)
+        for p in problems:
+            self._notice_text(p, title="Window settings", severity="warning", timeout=12)
+        self._config_base = config_base
+        self._locked = dict(locked or {})
+        if config_base is not None:
+            self._settings["overrides"] = desktop_settings.prune(self._settings["overrides"], config_base)
+            desktop_settings.apply_overrides(config_base, self._settings["overrides"], self._locked)
+
+    # ------------------------------------------------------------------ reading
+    def state(self, view: dict | None = None) -> dict:
+        """Everything the page draws, plus notices that arrived since the last call."""
+        view = view or {}
+        with self._store.lock:
+            out = viewmodel.state(self._store, _text(view.get("selected")) or None,
+                                  bool(view.get("includeClosed")), view.get("filesAll", True) is not False,
+                                  view.get("feedAll", True) is not False)
+            new_row = self._new_window_row(out["sessions"]["rows"])
+            if new_row:
+                out = viewmodel.state(self._store, new_row, bool(view.get("includeClosed")),
+                                      view.get("filesAll", True) is not False, view.get("feedAll", True) is not False)
+            out["fields"] = self._field_titles(out["selected"])
+        with self._lock:
+            out["notices"], self._notices = self._notices, []
+        return out
+
+    def complete(self, selected: str | None, text: str) -> list[dict]:
+        """Tab in the command field: every line the text can be completed to."""
+        sel = self._selection(_text(selected))
+        return [{"value": c, "label": display_name(c)} for c in complete(_text(text), sel.folder)]
+
+    def replies(self, selected: str | None) -> dict:
+        """The replies view of a Claude session (the page asks again while it is open)."""
+        selected = _text(selected)
+        with self._store.lock:
+            data = viewmodel.replies(self._store, selected)
+        if data:
+            return data
+        if is_terminal_key(selected):
+            return {"error": "Terminals have no replies view — the screen is in the Details panel"}
+        return {"error": "Select a Claude session to see its replies"}
+
+    def changes(self, selected: str | None, all_repos: bool = False) -> dict:
+        """The git changes view's file list: the selected row's repos, or every open session's."""
+        all_repos = all_repos is True
+        label, roots, edits = scope_for(self._store, _text(selected) or None, all_repos)
+        files = collect_changes(self._store, roots, edits)
+        with self._lock:
+            self._changes_run += 1
+            keys = {id(f): f"{self._changes_run}:{i}" for i, f in enumerate(files)}
+            self._changed = {keys[id(f)]: f for f in files}
+            self._diffs = {}
+        return viewmodel.changes(label, files, keys, all_repos)
+
+    def change(self, key: str) -> dict:
+        """One file of the last list: its diff, or its contents when it has none. Only files that list
+        named can be opened."""
+        key = _text(key)
+        with self._lock:
+            f, view = self._changed.get(key), self._diffs.get(key)
+        if view:
+            return view
+        if not f:
+            return {"error": "That file is no longer in the list — press t or reopen the view"}
+        view = viewmodel.change(f)
+        with self._lock:
+            if self._changed.get(key) is f:
+                self._diffs[key] = view
+        return view
+
+    def settings(self) -> dict:
+        """The window's settings, the defaults to reset to, and the limits the editor works within."""
+        with self._lock:
+            current = json_copy(self._settings)
+        return {
+            "settings": current,
+            "defaults": desktop_settings.defaults(),
+            "themes": desktop_settings.THEMES, "dataFonts": desktop_settings.DATA_FONTS,
+            "fontSizes": desktop_settings.FONT_SIZES,
+            "grid": {"columns": desktop_settings.GRID_COLUMNS, "rows": desktop_settings.GRID_ROWS,
+                     "minWidth": desktop_settings.MIN_WIDTH, "minHeight": desktop_settings.MIN_HEIGHT},
+            "columns": {"sessions": viewmodel.SESSION_COLUMNS, "files": viewmodel.FILE_COLUMNS,
+                        "commits": viewmodel.COMMIT_COLUMNS},
+            "savedTo": short_path(self._settings_path) if self._settings_path else "",
+            "options": (desktop_settings.describe_options(self._config_base, self._locked)
+                        if self._config_base is not None else {}),
+            "sounds": desktop_settings.sounds(),
+        }
+
+    def _background(self) -> str:
+        with self._lock:
+            return desktop_settings.background(self._settings)
+
+    def save_settings(self, data) -> dict:
+        """Checks and saves settings from the page; returns what was kept (anything invalid is dropped)."""
+        try:
+            saved, problems = desktop_settings.save(self._settings_path, data, self._config_base)
+        except OSError as e:
+            return {"error": f"Couldn't save the settings: {e.strerror or e}"}
+        with self._lock:
+            self._settings = saved
+            if self._config_base is not None:
+                desktop_settings.apply_overrides(self._config_base, saved["overrides"], self._locked)
+        return {"settings": json_copy(saved), "problems": problems}
+
+    def play_sound(self, name: str) -> bool:
+        """Plays one of the system's notification sounds (only those, by name) so it can be chosen by ear."""
+        if _text(name) not in desktop_settings.sounds():
+            return False
+        subprocess.Popen(["/usr/bin/afplay", os.path.join(desktop_settings.SOUNDS_DIR, name + ".aiff")],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+
+    def test_notification(self) -> dict:
+        """Sends a notification as a session would, with the chosen sound."""
+        ok, reason = self._gateway.notify("terminALL · Test notification",
+                                          "This is how terminALL tells you a session needs you.",
+                                          config.NOTIFY_SOUND)
+        return {"sent": bool(ok), "reason": _text(reason)}
+
+    # ------------------------------------------------------------------ acting
+    def send(self, selected: str | None, text: str) -> dict:
+        """Enter in the message field. Returns whether the page should clear the field."""
+        selected, text = _text(selected), clean_command(_text(text))
+        with self._store.lock:
+            if is_terminal_key(selected):
+                step = self._terminal.submit(selected, self._store.find_terminal(selected), text)
+            else:
+                step = self._claude.submit(self._store.find_session(selected), text)
+        self._perform(step)
+        return {"clear": step.clear_input}
+
+    def command(self, selected: str | None, text: str) -> None:
+        """Enter in the command field; an empty field confirms a pending /close."""
+        raw = _text(text).strip()
+        sel = self._selection(_text(selected))
+        if raw and raw != "/":
+            self._perform(self._commands.run(raw, sel))
+        elif self._commands.is_close_pending():
+            self._perform(self._commands.confirm(sel))
+
+    def cancel(self) -> None:
+        """Esc: drop anything waiting for a second Enter."""
+        for o in (self._terminal.cancel(), self._claude.cancel(), self._commands.cancel()):
+            if o:
+                self._notice(o)
+
+    # ------------------------------------------------------------------ internals
+    def _perform(self, step: Step) -> None:
+        if step.notice and step.notice.restart:
+            if self._on_restart:
+                self._on_restart()
+            else:
+                self._notice(Outcome("Restart isn't available here", severity="warning"))
+            return
+        if step.notice and step.notice.message:
+            self._notice(step.notice)
+        if step.work:
+            def run():
+                outcome = step.work()
+                if outcome.select_tty:
+                    self._select_tty = (outcome.select_tty, time.time())
+                self._notice(outcome)
+            threading.Thread(target=run, daemon=True).start()
+
+    def _notice_text(self, message: str, title: str = "", severity: str = "information", timeout: float = 4) -> None:
+        self._notice(Outcome(message, severity=severity, timeout=timeout, title=title))
+
+    def _notice(self, o: Outcome) -> None:
+        if not (o.message or o.restore_text):
+            return
+        with self._lock:
+            self._notices.append({"message": o.message, "title": o.title or "", "severity": o.severity,
+                                  "timeout": o.timeout, "restore": o.restore_text or ""})
+
+    def _new_window_row(self, rows: list[dict]) -> str | None:
+        """The row of a window opened with /create, once it is listed."""
+        if not self._select_tty:
+            return None
+        tty, since = self._select_tty
+        keys = {r["key"] for r in rows}
+        key = terminal_key(tty) if terminal_key(tty) in keys else next(
+            (s.sid for s in self._store.all_sessions() if s.live and s.tty == tty and s.sid in keys), None)
+        if key or time.time() - since > NEW_WINDOW_WAIT:
+            self._select_tty = None
+        return key
+
+    def _selection(self, selected: str | None) -> Selection:
+        with self._store.lock:
+            t = self._store.find_terminal(selected)
+            if t:
+                return Selection(key=selected, name=f"⌨ {t['label']}", tty=t["tty"], folder=t["cwd"] or HOME)
+            s = self._store.find_session(selected)
+            if not s:
+                return Selection(key=selected)
+            return Selection(key=selected, name=s.name, tty=s.tty if s.live and s.tty != "-" else None,
+                             folder=s.cwd if s.cwd and os.path.isdir(s.cwd) else HOME, is_claude=True)
+
+    def _field_titles(self, selected: str | None) -> dict:
+        """What the next Enter in each field will do. Call with the store lock held."""
+        p = self._commands.pending_close
+        out = {"command": f"■ Close {p.name}? Enter on an empty field: confirm · Esc: cancel" if p else COMMAND_HINT,
+               "commandPending": bool(p), "messagePending": False}
+        t = self._store.find_terminal(selected)
+        if t:
+            if self._terminal.is_pending_for(selected):
+                out["messagePending"] = True
+                out["message"] = (f"⌘ “{one_line(self._terminal.pending.text, 40)}” → ⌨ {t['label']}: press Enter on "
+                                  "an empty field to RUN · typing new text replaces it · Esc: cancel")
+            else:
+                extra = f" · {one_line(t['cmd'], 24)} is running: the text goes to it" if not t["idle"] else ""
+                out["message"] = f"Message → ⌨ {t['label']} ({t['tty']}) · Enter: confirm · 2nd Enter: run{extra}"
+            return out
+        s = self._store.find_session(selected)
+        if not s:
+            out["message"] = "Message (select a session)"
+        elif not s.live:
+            out["message"] = f"Message → {s.name} (closed — can't send)"
+        elif self._claude.is_pending_for(s.sid):
+            out["messagePending"] = True
+            out["message"] = (f"↵ Text is waiting in {s.name}'s input box — press Enter on an empty field to SUBMIT"
+                              " · type to append · Esc: cancel")
+        else:
+            out["message"] = f"Message → {s.name} ({s.tty}) · Enter: type into session · 2nd Enter: submit"
+        return out
+
+
+def json_copy(value):
+    return json.loads(json.dumps(value))
+
+
+def _text(value) -> str:
+    """Values from the page are untrusted: anything that isn't a string becomes empty."""
+    return value if isinstance(value, str) else ""

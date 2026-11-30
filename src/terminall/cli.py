@@ -30,9 +30,12 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--interval", type=float, default=config.REFRESH_INTERVAL,
                     help=f"refresh interval in seconds (default {config.REFRESH_INTERVAL:g})")
     ap.add_argument("--no-notify", action="store_true", help="don't send macOS notifications")
+    ap.add_argument("--app", action="store_true",
+                    help="open the dashboard in its own window instead of the terminal (needs pywebview)")
     ap.add_argument("--demo", action="store_true",
                     help="show made-up sessions instead of yours (nothing is sent to a real terminal)")
     a = ap.parse_args(argv)
+    notify_from_config = config.NOTIFY       # what the window's Settings start from, before --no-notify
     if a.no_notify:
         config.NOTIFY = False
 
@@ -61,14 +64,19 @@ def main(argv: list[str] | None = None) -> None:
             print(f"terminall: {w}", file=sys.stderr)
         print_snapshot(store, a.json, a.all)
         return
-    from .tui.app import TerminallApp   # Textual is only imported for the interactive dashboard
-    app = TerminallApp(store, gateway, interval=a.interval, warnings=warnings)
-    set_terminal_title(APP_TITLE)
-    try:
-        app.run()
-    finally:
-        set_terminal_title("")           # an empty title gives the tab its usual name back
-    if app.restart_requested:
+    if a.app:
+        restart = run_window(store, gateway, a.interval, warnings, demo=a.demo, notify=notify_from_config,
+                             locked={"notifications.enabled": False} if a.no_notify else {})
+    else:
+        from .tui.app import TerminallApp   # Textual is only imported for the interactive dashboard
+        app = TerminallApp(store, gateway, interval=a.interval, warnings=warnings)
+        set_terminal_title(APP_TITLE)
+        try:
+            app.run()
+        finally:
+            set_terminal_title("")           # an empty title gives the tab its usual name back
+        restart = app.restart_requested
+    if restart:
         # /restart: replace this process with a fresh one, same interpreter and arguments, same tab.
         # os.execv skips atexit, so clean up and flush first.
         if a.demo:
@@ -77,6 +85,23 @@ def main(argv: list[str] | None = None) -> None:
         sys.stdout.flush()
         sys.stderr.flush()
         os.execv(sys.executable, restart_argv())
+
+
+def run_window(store, gateway, interval: float, warnings: list[str], demo: bool = False,
+               notify: bool = True, locked: dict | None = None) -> bool:
+    """The desktop window (--app). Returns True when /restart asked for a fresh start. The demo keeps
+    settings changes only until the window closes, so trying it never changes the saved ones.
+    notify: the notifications switch from config.toml (before --no-notify). locked: settings the
+    command line fixed for this run, which the window can't change but doesn't forget."""
+    import importlib.util
+    if importlib.util.find_spec("webview") is None:
+        sys.exit("terminall: --app needs pywebview. Install it with: pip install 'terminall[app]'")
+    from .desktop.settings import SETTINGS_PATH, config_values
+    from .desktop.window import run
+    base = config_values()
+    base["notifications"]["enabled"] = notify
+    return run(store, gateway, interval=interval, warnings=warnings, settings_path=None if demo else SETTINGS_PATH,
+               config_base=base, locked=locked)
 
 
 def restart_argv() -> list[str]:

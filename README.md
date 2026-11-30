@@ -41,6 +41,30 @@ cd terminall
 
 Add `alias terminall='/path/to/terminall/terminall'` to `~/.zshrc` to start a clone from anywhere.
 
+### Desktop window (preview)
+
+terminALL is getting its own window, so it no longer needs to run inside a terminal. It shows the same panels and uses the same two-step sending:
+
+```sh
+./terminall --app            # from a clone (pywebview is installed with the other requirements)
+terminall --app              # with pipx: pipx install 'terminall[app] @ git+https://github.com/onderakbulutV/terminall.git'
+./terminall --app --demo     # try it on made-up sessions
+```
+
+`y` opens the selected session's replies, with Markdown formatting, and `d` opens the git changes. Text in the window can be selected and copied with ⌘C.
+
+Open **Settings** with ⌘, (or the ⚙ button) to:
+
+- **Layout:** edit the panels right on the dashboard. Drop a panel on the middle of another to swap them, or on one of its edges to split its space; a preview shows the result before you let go. Drag a corner to resize, hide panels and add them back (into free space, or by splitting the largest panel), or reset to the default
+- **Columns:** turn table columns off
+- **Appearance:** pick a theme (dark, dimmed or light), an accent colour, the text size and the data font
+- **Notifications:** choose which events notify you, the shortest turn that counts as "finished" and the sound (pick one to hear it), and send a test notification
+- **Alerts:** when a session counts as stuck, the context usage that turns yellow and red, and the context window size
+
+These are saved to `~/.config/terminall/desktop.json`. A broken or hand-edited file can't break the window: anything invalid falls back to the default. With `--demo`, changes last only until the window closes.
+
+Notifications and Alerts start from your [config file](#settings). Only the values you change in the window are saved, and they apply to the window only; the terminal dashboard keeps reading `config.toml`. Setting a value back, or clicking "Use config.toml's values", forgets the change, so later edits to `config.toml` reach it again. `--no-notify` turns notifications off for that run, whatever the window says.
+
 ### Open it like an app
 
 To start terminALL from the Dock, Launchpad or the Desktop instead of typing a command, build a small launcher app.
@@ -255,6 +279,8 @@ src/terminall/
   tui/panels/                 one widget per panel: header, sessions, details, feed, files, commits
   tui/command_bar.py          message and command fields
   tui/screens/                replies view and git diff views
+  viewmodel.py                the desktop window's data as plain JSON (no UI code)
+  desktop/                    the desktop window: bridge.py (calls from the page), settings.py (layout, look), window.py, web/
 scripts/                      make_app.py (the launcher app), screenshot.py (the README screenshot)
 tests/                        pytest suite with synthetic transcripts and a fake gateway
 ```

@@ -1,0 +1,90 @@
+"""The desktop app's native window: a WebKit view on the page in `web/`, with the bridge behind it.
+
+Data is refreshed on a background thread, as in the terminal interface; the page asks the bridge
+for the current state about once a second and draws it."""
+from __future__ import annotations
+
+import os
+import threading
+import time
+from importlib import resources
+
+from ..notifications import Notifier
+from ..store import Store
+from ..system.terminal_app import TerminalGateway
+from .bridge import Bridge
+
+WINDOW_SIZE = (1440, 900)
+MIN_SIZE = (900, 560)
+
+
+def name_app(title: str = "terminALL") -> None:
+    """Shows `title` instead of "Python" in the menu bar and the app menu. pywebview reads the name
+    from the main bundle's info dictionary, so this must run before the window is created."""
+    try:
+        import AppKit
+    except ImportError:
+        return
+    bundle = AppKit.NSBundle.mainBundle()
+    for info in (bundle.localizedInfoDictionary(), bundle.infoDictionary()):
+        if info is not None:
+            info["CFBundleName"] = title
+
+
+def app_icon() -> str | None:
+    """The icon terminALL.app passes in TERMINALL_APP_ICON (scripts/make_app.py), shown in the Dock."""
+    path = os.environ.get("TERMINALL_APP_ICON", "")
+    return path if path.endswith(".icns") and os.path.isfile(path) else None
+
+
+def page_path() -> str:
+    """The page's entry file, wherever the package is installed."""
+    return str(resources.files("terminall.desktop") / "web" / "index.html")
+
+
+def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings: list[str] | None = None,
+        settings_path: str | None = None, config_base: dict | None = None,
+        locked: dict | None = None) -> bool:
+    """Opens the window and blocks until it is closed. Returns True when /restart asked for a fresh start.
+    settings_path: where the layout is saved; None keeps changes only until the window closes."""
+    import webview          # imported here so the rest of terminALL works without pywebview installed
+
+    restart = threading.Event()
+    stop = threading.Event()
+    window = None
+
+    def on_restart():
+        restart.set()
+        if window is not None:
+            window.destroy()
+
+    bridge = Bridge(store, gateway, on_restart=on_restart, settings_path=settings_path,
+                    config_base=config_base, locked=locked)
+    for w in warnings or []:
+        bridge._notice_text(w, title="Config file", severity="warning", timeout=12)
+
+    notifier = Notifier(gateway)
+
+    def refresh_loop():
+        while not stop.is_set():
+            started = time.time()
+            try:
+                store.refresh()
+                with store.lock:
+                    notices = notifier.check(store.sessions, time.time())
+                if notices:
+                    threading.Thread(target=notifier.send, args=(notices,), daemon=True).start()
+            except Exception as e:          # keep refreshing: one bad read must not freeze the window
+                bridge._notice_text(f"Refresh failed: {e}", severity="error", timeout=6)
+            stop.wait(max(0.05, interval - (time.time() - started)))
+
+    name_app()
+    window = webview.create_window("terminALL", url=page_path(), js_api=bridge, width=WINDOW_SIZE[0],
+                                   height=WINDOW_SIZE[1], min_size=MIN_SIZE, background_color=bridge._background(),
+                                   text_select=True)
+    threading.Thread(target=refresh_loop, daemon=True).start()
+    try:
+        webview.start(http_server=True, private_mode=True, icon=app_icon())
+    finally:
+        stop.set()
+    return restart.is_set()

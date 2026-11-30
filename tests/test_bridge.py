@@ -1,0 +1,197 @@
+"""The desktop page's calls into Python, with a fake gateway: nothing reaches a real terminal."""
+import json
+import time
+
+from terminall.changes import NO_DIFF, ChangedFile
+from terminall.desktop import bridge as bridge_module
+from terminall.desktop.bridge import Bridge
+from terminall.store import Store
+
+from conftest import FakeGateway
+
+
+def wait_until(condition, timeout=5.0):
+    """Sends finish on a background thread: poll instead of sleeping blindly."""
+    for _ in range(int(timeout / 0.02)):
+        if condition():
+            return
+        time.sleep(0.02)
+    assert condition()
+
+
+def bridge_for(world, gw=None, **kw):
+    gw = gw or FakeGateway()
+    store = Store(gw, claude_dir=world, own_tty="ttys009")
+    store.refresh()
+    return Bridge(store, gw, **kw), gw
+
+
+def test_only_the_page_calls_are_public():
+    # pywebview hands every public attribute to the page; the store and gateway must stay out of reach
+    assert sorted(n for n in dir(Bridge) if not n.startswith("_")) == [
+        "cancel", "change", "changes", "command", "complete", "play_sound", "replies", "save_settings", "send",
+        "settings", "state", "test_notification"]
+
+
+def test_terminal_command_runs_on_the_second_enter_and_esc_cancels(world):
+    bridge, gw = bridge_for(world)
+    assert bridge.send("term:ttys005", "ls") == {"clear": True}
+    assert gw.calls == []
+    assert bridge.state({"selected": "term:ttys005"})["fields"]["messagePending"]
+    bridge.send("term:ttys005", "")
+    wait_until(lambda: gw.calls == [("type", "ttys005", "ls")])
+
+    bridge.send("term:ttys005", "pwd")
+    bridge.cancel()
+    assert not bridge.state({"selected": "term:ttys005"})["fields"]["messagePending"]
+    assert gw.calls == [("type", "ttys005", "ls")]
+
+
+def test_notices_are_handed_over_once(world):
+    bridge, _ = bridge_for(world)
+    bridge.command("s-1", "/help")
+    first = bridge.state({"selected": "s-1"})["notices"]
+    assert first and "Commands" in first[0]["message"]
+    assert bridge.state({"selected": "s-1"})["notices"] == []
+
+
+def test_commands_act_on_the_row_the_page_names(world):
+    bridge, gw = bridge_for(world)
+    bridge.command("term:ttys005", "/focus")
+    wait_until(lambda: gw.calls == [("focus", "ttys005")])
+
+
+def test_restart_asks_the_window_to_restart(world):
+    asked = []
+    bridge, gw = bridge_for(world, on_restart=lambda: asked.append(True))
+    bridge.command("s-1", "/restart")
+    assert asked == [True] and gw.calls == []
+
+
+def test_values_from_the_page_are_not_trusted(world):
+    bridge, gw = bridge_for(world)
+    assert bridge.send(None, 42) == {"clear": False}            # no row, not a string: nothing happens
+    bridge.command({"x": 1}, ["/close"])
+    state = bridge.state({"selected": ["s-1"], "filesAll": "yes"})
+    assert state["selected"] in {"s-1", "term:ttys005"} and gw.calls == []
+
+
+def test_tab_completion_lists_commands(world):
+    bridge, _ = bridge_for(world)
+    values = [c["value"] for c in bridge.complete("s-1", "/cr")]
+    assert values == ["/create terminal-session", "/create claude-session"]     # in COMMANDS order
+
+
+def test_replies_of_a_terminal_explain_where_its_screen_is(world):
+    bridge, _ = bridge_for(world)
+    assert "Details panel" in bridge.replies("term:ttys005")["error"]
+    assert bridge.replies("s-1")["title"] == "Replies · demo"
+
+
+def test_changed_files_are_opened_by_key_never_by_path(world, tmp_path, monkeypatch):
+    note = tmp_path / "note.txt"
+    note.write_text("hello\n")
+    files = [ChangedFile(root=None, rel=str(note), abs=str(note), badge="·", kind=NO_DIFF)]
+    monkeypatch.setattr(bridge_module, "scope_for", lambda store, key, all_repos: ("demo", set(), []))
+    monkeypatch.setattr(bridge_module, "collect_changes", lambda store, roots, edits: list(files))
+    bridge, _ = bridge_for(world)
+
+    first = bridge.changes("s-1", False)
+    key = first["groups"][0]["folders"][0]["files"][0]["id"]
+    assert bridge.change(key)["lines"] == [["src", None, 1, "hello"]]
+    assert "error" in bridge.change(str(note))                     # a path from the page opens nothing
+    assert "error" in bridge.change({"key": key})
+
+    bridge.changes("s-1", True)
+    assert "error" in bridge.change(key)                            # keys of an older list stop working
+
+
+def test_settings_are_saved_cleaned_and_loaded_back(world, tmp_path):
+    path = tmp_path / "config" / "desktop.json"
+    bridge, _ = bridge_for(world, settings_path=str(path))
+    first = bridge.settings()
+    assert first["settings"]["layout"] == first["defaults"]["layout"] and not path.exists()
+
+    layout = [{"id": "feed", "x": 0, "y": 0, "w": 12, "h": 6}, {"id": "sessions", "x": 0, "y": 6, "w": 12, "h": 6}]
+    saved = bridge.save_settings({"layout": layout, "hidden_columns": {"sessions": ["model", "tty"]}, "extra": 1})
+    assert saved["settings"]["layout"] == layout and "extra" not in saved["settings"]
+    assert json.loads(path.read_text())["hidden_columns"]["sessions"] == ["tty", "model"]    # in table order
+
+    again, _ = bridge_for(world, settings_path=str(path))
+    assert again.settings()["settings"]["layout"] == layout
+
+
+def test_without_a_path_settings_last_only_while_the_window_is_open(world):
+    bridge, _ = bridge_for(world)
+    bridge.save_settings({"layout": []})
+    assert bridge.settings()["settings"]["layout"] == [] and bridge.settings()["savedTo"] == ""
+
+
+def test_notification_settings_change_config_on_top_of_config_toml(world, tmp_path, monkeypatch):
+    from terminall import config
+    from terminall.desktop import settings
+    base = settings.config_values()
+    for attr in ("NOTIFY", "NOTIFY_SOUND", "STUCK_MINUTES", "CONTEXT_WARN_PERCENT"):
+        monkeypatch.setattr(config, attr, getattr(config, attr))          # put the globals back afterwards
+    path = tmp_path / "desktop.json"
+    b, _ = bridge_for(world, settings_path=str(path), config_base=base)
+    current = b.settings()
+    assert [r["key"] for r in current["options"]["alerts"]][0] == "stuck_minutes"
+    overrides = {"notifications": {"sound": "Ping", "enabled": base["notifications"]["enabled"]},
+                 "alerts": {"stuck_minutes": 3}}
+    saved = b.save_settings({**current["settings"], "overrides": overrides})
+    # a value equal to config.toml's isn't kept, so a later edit of config.toml still reaches it
+    assert saved["settings"]["overrides"] == {"notifications": {"sound": "Ping"}, "alerts": {"stuck_minutes": 3}}
+    assert config.NOTIFY_SOUND == "Ping" and config.STUCK_MINUTES == 3
+    assert json.loads(path.read_text())["overrides"]["alerts"] == {"stuck_minutes": 3}
+    b.save_settings({**saved["settings"], "overrides": {"notifications": {}, "alerts": {}}})
+    assert config.NOTIFY_SOUND == base["notifications"]["sound"] and config.STUCK_MINUTES == base["alerts"]["stuck_minutes"]
+
+
+def test_no_notify_on_the_command_line_wins_over_the_window_but_keeps_its_setting(world, tmp_path, monkeypatch):
+    from terminall import config
+    from terminall.desktop import settings
+    monkeypatch.setattr(config, "NOTIFY", config.NOTIFY)
+    monkeypatch.setattr(config, "STUCK_MINUTES", config.STUCK_MINUTES)
+    base = settings.config_values()
+    base["notifications"]["enabled"] = True                            # config.toml: on
+    path = tmp_path / "desktop.json"
+    path.write_text(json.dumps({"overrides": {"notifications": {"enabled": False}}}))   # turned off in the window
+    locked = {"notifications.enabled": False}                          # and --no-notify on this run
+    b, _ = bridge_for(world, settings_path=str(path), config_base=base, locked=locked)
+    assert config.NOTIFY is False
+    row = next(r for r in b.settings()["options"]["notifications"] if r["key"] == "enabled")
+    assert row["locked"] and row["lockedValue"] is False
+    # saving something else during this run must not lose the window's own "off"
+    b.save_settings({**b.settings()["settings"], "overrides": {**b.settings()["settings"]["overrides"],
+                                                                "alerts": {"stuck_minutes": 4}}})
+    assert json.loads(path.read_text())["overrides"]["notifications"] == {"enabled": False}
+    # an "on" saved in the window doesn't beat --no-notify either
+    path.write_text(json.dumps({"overrides": {"notifications": {"enabled": True}}}))
+    bridge_for(world, settings_path=str(path), config_base=base, locked=locked)
+    assert config.NOTIFY is False
+
+
+def test_without_a_config_base_the_window_leaves_config_alone(world, tmp_path):
+    from terminall import config
+    path = tmp_path / "desktop.json"
+    path.write_text(json.dumps({"overrides": {"alerts": {"stuck_minutes": 1}}}))
+    before = config.STUCK_MINUTES
+    b, _ = bridge_for(world, settings_path=str(path))
+    assert config.STUCK_MINUTES == before and b.settings()["options"] == {}
+
+
+def test_only_system_sounds_are_played(world, monkeypatch):
+    from terminall.desktop import settings
+    played = []
+    monkeypatch.setattr(settings, "sounds", lambda: ["Glass"])
+    monkeypatch.setattr(bridge_module.subprocess, "Popen", lambda cmd, **kw: played.append(cmd))
+    b, _ = bridge_for(world)
+    assert b.play_sound("Glass") and not b.play_sound("../../tmp/x") and not b.play_sound(["Glass"])
+    assert played == [["/usr/bin/afplay", "/System/Library/Sounds/Glass.aiff"]]
+
+
+def test_a_test_notification_goes_through_the_gateway(world):
+    b, gw = bridge_for(world)
+    assert b.test_notification() == {"sent": True, "reason": ""}
+    assert gw.notifications[-1][0] == "terminALL · Test notification"

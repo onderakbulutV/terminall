@@ -1,0 +1,1392 @@
+// terminALL desktop page. Python builds the data (viewmodel.py); this file only draws it and passes
+// the user's input back through the bridge (bridge.py). Text from sessions and terminals is untrusted:
+// it is only ever inserted with textContent, never as HTML.
+
+import { add, move, overlaps, split, swap } from "./layout.js";
+
+const POLL_MS = 1000;
+
+const view = { selected: null, includeClosed: false, filesAll: true, feedAll: true };
+let state = null;
+let api = null;
+// The window's settings (settings.py): panel layout on a grid of cells, hidden table columns.
+// `config` also carries the defaults and grid limits the layout editor works within.
+let config = null;
+
+// ------------------------------------------------------------------ drawing helpers
+const COLOR_RE = /^#[0-9a-f]{3,8}$/i;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/** Session colours are made for dark backgrounds: on the light theme they are darkened to stay readable. */
+function tint(color) {
+  if (document.documentElement.dataset.theme !== "light" || !/^#[0-9a-f]{6}$/i.test(color)) return color;
+  const n = parseInt(color.slice(1), 16);
+  return "#" + [16, 8, 0].map((s) => Math.round(((n >> s) & 255) * 0.62).toString(16).padStart(2, "0")).join("");
+}
+
+/** Spans are [text, "tone tone", colour?] from viewmodel.py. */
+function spans(target, list) {
+  target.replaceChildren();
+  for (const [text, classes, color] of list || []) {
+    const node = el("span", classes ? classes.split(" ").map((c) => "t-" + c).join(" ") : "", text);
+    if (color && COLOR_RE.test(color)) node.style.color = tint(color);
+    target.append(node);
+  }
+  return target;
+}
+
+/** Activity bars: heights are 0–1, drawn in the row's colour; empty buckets show as a faint dot. */
+function sparkline(target, { bars, color }) {
+  const box = el("span", "spark");
+  bars.forEach((v, i) => {
+    const bar = el("span", v ? "bar" + (i >= bars.length - 2 ? " recent" : "") : "bar zero");
+    bar.style.height = v ? Math.max(15, Math.round(v * 100)) + "%" : "";
+    if (v && COLOR_RE.test(color)) bar.style.background = tint(color);
+    box.append(bar);
+  });
+  target.replaceChildren(box);
+}
+
+// ------------------------------------------------------------------ panels
+const PANELS = {
+  sessions: {
+    title: "Sessions", sub: "↑/↓ select · Enter: write · a: closed",
+    table: { id: "sessions-table", flex: "doing", drop: ["model", "up", "spark", "out", "kind", "cost", "last"], selectable: true },
+    data: (s) => s.sessions,
+  },
+  details: { title: "Details", sub: "y: replies", text: true, data: (s) => s.details },
+  files: {
+    title: "Recently edited files", sub: "t: all/selected · d: git diff",
+    table: { id: "files-table", flex: "d", drop: ["s", "op"] }, data: (s) => s.files,
+  },
+  feed: { title: "Live feed", sub: "f: all/selected · ✎ edit ◉ read ⌘ cmd ⤷ agent ✉ message ⎇ commit", feed: true, data: (s) => s.feed },
+  commits: {
+    title: "Recent commits", table: { id: "commits-table", flex: "m", drop: ["s", "r"] }, data: (s) => s.commits,
+  },
+};
+
+const panelNodes = {};
+const resized = new ResizeObserver((entries) => {
+  for (const entry of entries) {
+    const id = entry.target.dataset.panel;
+    if (panelNodes[id] && panelNodes[id].table) fitColumns(panelNodes[id], PANELS[id].table);
+  }
+});
+
+const gridArea = (p) => `${p.y + 1} / ${p.x + 1} / span ${p.h} / span ${p.w}`;
+
+/** Builds the panels of a layout ([{id, x, y, w, h}] in grid cells). Safe to call again: the old
+ *  panels are dropped and the next draw fills the new ones. */
+function buildLayout(layout) {
+  const root = document.getElementById("layout");
+  resized.disconnect();
+  for (const id of Object.keys(panelNodes)) delete panelNodes[id];
+  root.replaceChildren();
+  root.style.gridTemplateColumns = `repeat(${config.grid.columns}, minmax(0, 1fr))`;
+  root.style.gridTemplateRows = `repeat(${config.grid.rows}, minmax(0, 1fr))`;
+  for (const p of layout) {
+    const def = PANELS[p.id];
+    if (!def) continue;
+    const panel = el("section", "panel");
+    panel.id = "panel-" + p.id;
+    panel.dataset.panel = p.id;
+    panel.style.gridArea = gridArea(p);
+    const head = el("div", "panel-head");
+    const title = el("span", "title", def.title);
+    head.append(title, el("span", "sub", def.sub || ""));
+    const body = el("div", "panel-body" + (def.text ? " text" : ""));
+    body.dataset.panel = p.id;
+    panel.append(head, body);
+    root.append(panel);
+    panelNodes[p.id] = { panel, title, body, table: null };
+    if (def.table) resized.observe(body);
+  }
+  if (!layout.length) {
+    const empty = el("div", "layout-empty", "Every panel is hidden. Open Settings (⌘, or the ⚙ button) to edit the layout or reset it.");
+    root.append(empty);
+  }
+}
+
+// Keyed table: rows are moved and cells updated in place, so scrolling and text selection survive refreshes.
+function drawTable(node, def, data) {
+  if (!node.table) {
+    const table = el("table");
+    table.id = def.id;
+    const head = el("tr");
+    for (const [col, label, align] of data.columns) {
+      const th = el("th", align === "right" ? "right" : "", label);
+      th.dataset.col = col;
+      head.append(th);
+    }
+    const thead = el("thead");
+    thead.append(head);
+    table.append(thead, el("tbody"));
+    node.body.replaceChildren(table);
+    node.table = { table, tbody: table.tBodies[0], rows: new Map(), cells: new Map(), empty: null };
+  }
+  const t = node.table;
+  const seen = new Set();
+  let previous = null;
+  for (const row of data.rows) {
+    seen.add(row.key);
+    let tr = t.rows.get(row.key);
+    if (!tr) {
+      tr = el("tr");
+      tr.dataset.key = row.key;
+      for (const [col, , align] of data.columns) {
+        const td = el("td", [align === "right" ? "right" : "", col === def.flex ? "flex" : "", col === "dot" ? "dot-cell" : ""].join(" ").trim());
+        td.dataset.col = col;
+        tr.append(td);
+      }
+      if (def.selectable) tr.addEventListener("click", () => select(row.key));
+      t.rows.set(row.key, tr);
+    }
+    tr.classList.toggle("busy", !!row.busy);
+    if (def.selectable) tr.classList.toggle("selected", row.key === view.selected);
+    for (const td of tr.children) {
+      const value = row.cells[td.dataset.col];
+      const json = JSON.stringify(value);
+      const id = row.key + "\u0000" + td.dataset.col;
+      if (t.cells.get(id) !== json) {
+        t.cells.set(id, json);
+        if (value && value.bars) sparkline(td, value);
+        else spans(td, value);
+        if (td.classList.contains("flex")) td.title = td.textContent;
+      }
+    }
+    const expected = previous ? previous.nextSibling : t.tbody.firstChild;
+    if (tr !== expected) t.tbody.insertBefore(tr, expected);
+    previous = tr;
+  }
+  for (const [key, tr] of t.rows) {
+    if (!seen.has(key)) {
+      tr.remove();
+      t.rows.delete(key);
+      for (const id of [...t.cells.keys()]) if (id.startsWith(key + "\u0000")) t.cells.delete(id);
+    }
+  }
+  if (data.empty) {
+    if (!t.empty) { t.empty = el("div", "empty"); node.body.append(t.empty); }
+    t.empty.textContent = data.empty;
+  } else if (t.empty) { t.empty.remove(); t.empty = null; }
+  fitColumns(node, def);
+}
+
+/** Hides the columns turned off in Settings, then the least useful ones, in `drop` order, while the
+ *  table is wider than its panel. */
+function fitColumns(node, def) {
+  const { table } = node.table;
+  const off = new Set(config.settings.hidden_columns[node.panel.dataset.panel] || []);
+  const setHidden = (col, hidden) => {
+    for (const cell of table.querySelectorAll(`[data-col="${col}"]`)) cell.classList.toggle("hidden", hidden);
+  };
+  for (const th of table.tHead.rows[0].cells) setHidden(th.dataset.col, off.has(th.dataset.col));
+  for (const col of def.drop || []) {
+    if (off.has(col)) continue;
+    if (table.scrollWidth <= node.body.clientWidth + 1) break;
+    setHidden(col, true);
+  }
+}
+
+function drawText(node, data) {
+  const box = el("div");
+  for (const line of data.lines) {
+    const div = el("div");
+    if (line.length) spans(div, line);
+    else div.textContent = " ";
+    box.append(div);
+  }
+  node.body.replaceChildren(box);
+}
+
+function drawFeed(node, data) {
+  const box = el("div");
+  const now = Date.now();
+  for (const item of data.lines) {
+    const line = el("div", "feed-line" + (item.fresh ? " fresh" : "") + (item.running ? " running" : ""));
+    const mark = el("span", "mark");
+    if (item.mark && COLOR_RE.test(item.mark)) mark.style.background = tint(item.mark);
+    line.append(mark, el("span", "time", item.time), spans(el("span", "who"), item.who),
+                spans(el("span", "what"), item.what), spans(el("span", "status"), item.status));
+    box.append(line);
+  }
+  if (data.empty) box.append(el("div", "empty", data.empty));
+  // keep fresh-line animations running across redraws: only replace when the lines change
+  const signature = JSON.stringify(data.lines.map((l) => [l.key, l.status, l.mark]));
+  if (node.signature !== signature || now - (node.drawn || 0) > 30000) {
+    node.signature = signature;
+    node.drawn = now;
+    node.body.replaceChildren(box);
+  }
+}
+
+function draw(s) {
+  state = s;
+  view.selected = s.selected;
+  spans(document.getElementById("bar-counts"), s.header.counts);
+  spans(document.getElementById("bar-window"), s.header.window);
+  spans(document.getElementById("bar-today"), s.header.today);
+  document.getElementById("bar-clock").textContent = new Date().toLocaleTimeString([], { hour12: false });
+  const note = document.getElementById("bar-note");
+  note.textContent = s.header.warning ? "⚠ " + s.header.warning : s.header.note;
+  note.classList.toggle("warning", !!s.header.warning);
+
+  for (const [id, node] of Object.entries(panelNodes)) {
+    const def = PANELS[id];
+    const data = def.data(s);
+    node.title.textContent = data.title || def.title;
+    if (def.table) drawTable(node, def.table, data);
+    else if (def.feed) drawFeed(node, data);
+    else drawText(node, data);
+  }
+  drawFields(s.fields);
+  for (const n of s.notices) toast(n);
+  s.notices = [];            // a redraw of this state (after a layout change) must not show them again
+}
+
+// ------------------------------------------------------------------ input fields
+const message = () => document.getElementById("message");
+const command = () => document.getElementById("command");
+
+function drawFields(fields) {
+  const m = document.getElementById("message-field");
+  m.querySelector(".field-title").textContent = fields.message;
+  m.classList.toggle("pending", fields.messagePending);
+  const c = document.getElementById("command-field");
+  c.querySelector(".field-title").textContent = fields.command;
+  c.classList.toggle("pending", fields.commandPending);
+}
+
+async function sendMessage() {
+  const field = message();
+  const result = await api.send(view.selected, field.value);
+  if (result && result.clear) field.value = "";
+  refresh();
+}
+
+async function runCommand() {
+  const field = command();
+  if (menu.open) { menu.pick(); return; }
+  const text = field.value;
+  field.value = "";
+  await api.command(view.selected, text);
+  refresh();
+}
+
+// Tab completion list for the command field
+const menu = {
+  open: false, items: [], active: 0,
+  show(items) {
+    this.items = items; this.active = 0; this.open = true;
+    const box = document.getElementById("menu");
+    box.querySelector(".menu-title").textContent = `${items.length} matches · ↑/↓ · Enter: pick · Esc: close`;
+    const list = box.querySelector(".menu-list");
+    list.replaceChildren(...items.map((item, i) => {
+      const li = el("li", "", item.label);
+      li.addEventListener("mousedown", (e) => { e.preventDefault(); this.active = i; this.pick(); });
+      return li;
+    }));
+    box.hidden = false;
+    this.highlight();
+  },
+  move(step) { if (!this.open) return; this.active = (this.active + step + this.items.length) % this.items.length; this.highlight(); },
+  highlight() {
+    const lis = document.querySelectorAll("#menu li");
+    lis.forEach((li, i) => li.classList.toggle("active", i === this.active));
+    if (lis[this.active]) lis[this.active].scrollIntoView({ block: "nearest" });
+  },
+  pick() { const item = this.items[this.active]; this.close(); if (item) fill(item.value); },
+  close() { const was = this.open; this.open = false; document.getElementById("menu").hidden = true; return was; },
+};
+
+function fill(text) { const f = command(); f.value = text; f.setSelectionRange(text.length, text.length); }
+
+async function completeCommand() {
+  if (menu.open) { menu.move(1); return; }
+  const items = await api.complete(view.selected, command().value);
+  if (!items.length) return;
+  if (items.length === 1) { fill(items[0].value); return; }
+  const prefix = commonPrefix(items.map((i) => i.value));
+  if (prefix.length > command().value.length) fill(prefix);
+  menu.show(items);
+}
+
+function commonPrefix(list) {
+  let p = list[0] || "";
+  for (const s of list) while (!s.startsWith(p)) p = p.slice(0, -1);
+  return p;
+}
+
+// ------------------------------------------------------------------ notices
+function toast(n) {
+  if (n.restore && !message().value) message().value = n.restore;
+  if (!n.message) return;
+  const box = el("div", "toast " + (n.severity || ""));
+  if (n.title) box.append(el("div", "toast-title", n.title));
+  box.append(el("div", "", n.message));
+  document.getElementById("toasts").append(box);
+  setTimeout(() => box.remove(), Math.max(1.5, n.timeout || 4) * 1000);
+}
+
+function notify(message, severity = "information", timeout = 3) { toast({ message, severity, timeout }); }
+
+// ------------------------------------------------------------------ Markdown, as DOM nodes
+// A small subset (headings, lists, quotes, code blocks, tables, rules, **bold**, *italic*, `code`,
+// links) built with textContent only, so a reply can't inject markup. Links are shown, never followed.
+
+// No lookbehind: older WebKit can't parse it, and a parse error would blank the whole page. No
+// __bold__ either: it would match across names like __init__.
+const INLINE_RE = /(`+)([^`]+?)\1|\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)[^)]*\)|(^|[^\w*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?!\w)/g;
+const ITEM_RE = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+
+function inline(node, text) {
+  let last = 0;
+  for (const m of text.matchAll(INLINE_RE)) {
+    const start = m.index + (m[6] || "").length;      // *italic* matches the character before it too
+    if (start > last) node.append(text.slice(last, start));
+    if (m[1]) node.append(el("code", "md-inline", m[2]));
+    else if (m[3] !== undefined) node.append(inline(el("strong"), m[3]));
+    else if (m[4] !== undefined) { const link = el("span", "md-link", m[4]); link.title = m[5]; node.append(link); }
+    else node.append(inline(el("em"), m[7]));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) node.append(text.slice(last));
+  return node;
+}
+
+function markdown(target, source) {
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  let para = [];
+  const flush = () => { if (para.length) { target.append(inline(el("p"), para.join(" "))); para = []; } };
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const fence = line.match(/^\s*(```|~~~)/);
+    if (fence) {
+      flush();
+      const code = [];
+      for (i++; i < lines.length && !lines[i].trim().startsWith(fence[1]); i++) code.push(lines[i]);
+      target.append(el("pre", "md-code", code.join("\n")));
+      i++;
+      continue;
+    }
+    if (!line.trim()) { flush(); i++; continue; }
+    const heading = line.match(/^\s*(#{1,6})\s+(.*)$/);
+    if (heading) {
+      flush();
+      target.append(inline(el("div", "md-h md-h" + Math.min(3, heading[1].length)), heading[2]));
+      i++;
+      continue;
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); target.append(el("hr")); i++; continue; }
+    if (/^\s*>/.test(line)) {
+      flush();
+      const quote = [];
+      for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*>\s?/, ""));
+      const box = el("blockquote");
+      markdown(box, quote.join("\n"));
+      target.append(box);
+      continue;
+    }
+    if (/^\s*\|/.test(line) && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || "")) {
+      flush();
+      const cells = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+      const table = el("table", "md-table");
+      const head = el("tr");
+      for (const c of cells(line)) head.append(inline(el("th"), c));
+      table.append(head);
+      for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) {
+        const tr = el("tr");
+        for (const c of cells(lines[i])) tr.append(inline(el("td"), c));
+        table.append(tr);
+      }
+      target.append(table);
+      continue;
+    }
+    const item = line.match(ITEM_RE);
+    if (item) {
+      flush();
+      const ordered = /\d/.test(item[2]);
+      const list = el(ordered ? "ol" : "ul", "md-list");
+      if (ordered) list.start = parseInt(item[2], 10);
+      for (; i < lines.length; i++) {
+        const m = lines[i].match(ITEM_RE);
+        if (m) {
+          const li = inline(el("li"), m[3]);
+          if (m[1].length >= 2) li.style.marginLeft = Math.min(4, Math.floor(m[1].length / 2)) * 1.4 + "em";
+          if (/\d/.test(m[2]) !== ordered) li.style.listStyleType = ordered ? "disc" : "decimal";
+          list.append(li);
+        } else if (/^\s{2,}\S/.test(lines[i]) && list.lastChild) {
+          list.lastChild.append(" ");
+          inline(list.lastChild, lines[i].trim());
+        } else break;
+      }
+      target.append(list);
+      continue;
+    }
+    para.push(line.trim());
+    i++;
+  }
+  flush();
+  return target;
+}
+
+// ------------------------------------------------------------------ replies and git changes views
+const sheet = { mode: null, key: null, signature: "", allRepos: false, files: [], active: -1, full: false, wanted: null, run: 0 };
+const sheetBody = () => document.getElementById("sheet-body");
+
+function setSheetTitle(title, sub) {
+  document.getElementById("sheet-title").textContent = title;
+  document.getElementById("sheet-sub").textContent = sub;
+}
+
+function openSheet(mode) {
+  menu.close();
+  sheet.mode = mode;
+  sheet.key = view.selected;
+  sheet.signature = "";
+  sheet.full = false;
+  sheet.files = [];
+  setSheetTitle("Loading…", "");
+  sheetBody().replaceChildren(el("div", "empty", "Loading…"));
+  document.getElementById("overlay").hidden = false;
+  if (document.activeElement) document.activeElement.blur();
+  sheetBody().focus();
+}
+
+function closeSheet() {
+  sheet.mode = null;
+  sheet.files = [];
+  sheet.wanted = null;
+  document.getElementById("overlay").hidden = true;
+  sheetBody().replaceChildren();
+}
+
+async function showReplies() {
+  const data = await api.replies(view.selected);
+  if (data.error) { notify(data.error, "information", 4); return; }
+  openSheet("replies");
+  drawReplies(data, true);
+}
+
+/** Called on every refresh while the replies view is open: redraws only when a message changed. */
+async function reloadReplies() {
+  const key = sheet.key;
+  const data = await api.replies(key);
+  if (sheet.mode !== "replies" || sheet.key !== key) return;
+  if (data.error) closeSheet();
+  else drawReplies(data, false);
+}
+
+function drawReplies(data, toEnd) {
+  const signature = JSON.stringify(data);
+  if (signature === sheet.signature) return;
+  sheet.signature = signature;
+  const body = sheetBody();
+  const atEnd = toEnd || body.scrollTop >= body.scrollHeight - body.clientHeight - 24;
+  setSheetTitle(data.title, data.sub + " · Esc/y: close");
+  const box = el("div", "replies");
+  for (const turn of data.turns) {
+    const you = turn.role === "you";
+    const item = el("article", "turn " + (you ? "you" : "claude"));
+    item.append(el("div", "turn-head", (you ? "You" : "◆ Claude") + " · " + turn.time));
+    const text = el("div", "turn-text");
+    if (you) text.textContent = turn.text;
+    else markdown(text, turn.text);
+    item.append(text);
+    box.append(item);
+  }
+  if (data.working) box.append(el("div", "turn-working", "… Claude is working — the reply will appear here as it arrives"));
+  else if (!data.turns.length) box.append(el("div", "empty", "No replies in this session yet"));
+  body.replaceChildren(box);
+  if (atEnd) body.scrollTop = body.scrollHeight;
+}
+
+async function showChanges() {
+  openSheet("changes");
+  await loadChanges();
+}
+
+async function loadChanges() {
+  const run = ++sheet.run;                          // a quick second t: only the newest list is drawn
+  sheet.files = [];
+  sheet.active = -1;
+  setSheetTitle("Git changes · loading…", "");
+  const data = await api.changes(sheet.key, sheet.allRepos);
+  if (sheet.mode !== "changes" || run !== sheet.run) return;
+  sheet.title = data.title;
+  const list = el("div", "change-list");
+  for (const group of data.groups) {
+    list.append(spans(el("div", "change-repo"), group.label));
+    for (const folder of group.folders) {
+      list.append(el("div", "change-folder", folder.name));
+      for (const file of folder.files) {
+        const index = sheet.files.length;
+        const row = spans(el("div", "change-file"), file.label);
+        row.addEventListener("click", () => pickChange(index));
+        row.addEventListener("dblclick", () => { if (!sheet.full) toggleFull(); });
+        sheet.files.push({ id: file.id, row });
+        list.append(row);
+      }
+    }
+  }
+  if (data.empty) list.append(el("div", "empty", data.empty));
+  const pane = el("div", "change-view");
+  pane.tabIndex = -1;
+  const layout = el("div", "changes" + (sheet.full ? " full" : ""));
+  layout.append(list, pane);
+  sheetBody().replaceChildren(layout);
+  drawChangesTitle();
+  if (sheet.files.length) pickChange(0);
+  pane.focus();
+}
+
+function drawChangesTitle(fileTitle) {
+  if (sheet.full) setSheetTitle(fileTitle || sheet.fileTitle || "", "↑/↓ scroll · Enter/y/Esc: back to the list");
+  else setSheetTitle(sheet.title || "", `↑/↓ file · Enter/y: full width · t: ${sheet.allRepos ? "selected only" : "all repos"} · Esc/d: close`);
+}
+
+async function pickChange(index) {
+  if (index < 0 || index >= sheet.files.length) return;
+  sheet.active = index;
+  sheet.files.forEach((f, i) => f.row.classList.toggle("active", i === index));
+  sheet.files[index].row.scrollIntoView({ block: "nearest" });
+  const id = sheet.files[index].id;
+  sheet.wanted = id;
+  const data = await api.change(id);
+  const pane = document.querySelector(".change-view");
+  if (sheet.wanted !== id || !pane) return;
+  drawChange(pane, data);
+}
+
+const DIFF_KINDS = new Set(["file", "meta", "path", "hunk", "add", "del", "note", "ctx", "plain", "src"]);
+
+function drawChange(pane, data) {
+  if (data.error) { pane.replaceChildren(el("div", "empty", data.error)); return; }
+  sheet.fileTitle = data.title;
+  const head = el("div", "change-head");
+  for (const line of data.header) head.append(spans(el("div"), line));
+  const parts = [head];
+  if (data.note) parts.push(el("div", "change-note", data.note));
+  const code = el("div", "diff");
+  const rows = document.createDocumentFragment();
+  for (const [kind, old, now, text] of data.lines) {
+    const row = el("div", "dl k-" + (DIFF_KINDS.has(kind) ? kind : "plain"));
+    row.append(el("span", "ln", old == null ? "" : String(old)), el("span", "ln", now == null ? "" : String(now)),
+               el("span", "tx", text || " "));
+    rows.append(row);
+  }
+  code.append(rows);
+  parts.push(code);
+  if (data.more) parts.push(el("div", "change-more", `… ${data.more} more lines`));
+  pane.replaceChildren(...parts);
+  pane.scrollTop = 0;
+  if (sheet.full) drawChangesTitle(data.title);
+}
+
+function toggleFull() {
+  if (sheet.active < 0) return;
+  sheet.full = !sheet.full;
+  document.querySelector(".changes").classList.toggle("full", sheet.full);
+  drawChangesTitle();
+  document.querySelector(".change-view").focus();
+}
+
+/** Keys while a view is open. Returns true when the key was used. */
+function sheetKey(key) {
+  if (sheet.mode === "settings") {                 // form controls keep their keys
+    if (key === "Escape") { closeSheet(); return true; }
+    return false;
+  }
+  if (key === "Tab") return true;                  // focus stays inside the view, not on the fields behind it
+  if (sheet.mode === "replies") {
+    if (key === "Escape" || key === "y") { closeSheet(); return true; }
+    return false;                                  // arrows and page keys scroll the view
+  }
+  if (key === "Escape") { if (sheet.full) toggleFull(); else closeSheet(); return true; }
+  if (key === "Enter" || key === "y") { toggleFull(); return true; }
+  if (key === "d") { closeSheet(); return true; }
+  if (sheet.full) return false;
+  if (key === "t") { sheet.allRepos = !sheet.allRepos; loadChanges(); return true; }
+  if (key === "ArrowDown") { pickChange(sheet.active + 1); return true; }
+  if (key === "ArrowUp") { pickChange(sheet.active - 1); return true; }
+  return false;
+}
+
+// ------------------------------------------------------------------ settings
+let settingsTab = "layout";
+const TABLE_TITLES = [["sessions", "Sessions"], ["files", "Recently edited files"], ["commits", "Recent commits"]];
+
+function button(label, onClick, className = "") {
+  const b = el("button", "btn " + className, label);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+/** Saves settings through Python, which drops anything invalid; the page then uses what was kept. */
+async function saveSettings(next) {
+  const result = await api.save_settings(next);
+  if (result.error) { notify(result.error, "error", 8); return false; }
+  config.settings = result.settings;
+  for (const p of result.problems || []) notify(p, "warning", 6);
+  return true;
+}
+
+function applyLayout() {
+  buildLayout(config.settings.layout);
+  if (state) draw(state);
+}
+
+function openSettings() {
+  if (editor.on) return;
+  openSheet("settings");
+  drawSettings();
+}
+
+function drawSettings() {
+  setSheetTitle("Settings", "Esc: close");
+  const tabs = el("div", "tabs");
+  const names = [["layout", "Layout"], ["columns", "Columns"], ["appearance", "Appearance"]];
+  if (config.options.notifications) names.push(["notifications", "Notifications"], ["alerts", "Alerts"]);
+  for (const [id, label] of names) {
+    tabs.append(button(label, () => { settingsTab = id; drawSettings(); }, "tab" + (id === settingsTab ? " active" : "")));
+  }
+  const page = el("div", "settings-page");
+  if (settingsTab === "columns") columnSettings(page);
+  else if (settingsTab === "appearance") appearanceSettings(page);
+  else if (config.options[settingsTab]) overrideSettings(page, settingsTab);
+  else layoutSettings(page);
+  const box = el("div", "settings");
+  box.append(tabs, page, el("div", "settings-foot",
+    config.savedTo ? "Saved to " + config.savedTo : "Demo: changes last until the window closes"));
+  sheetBody().replaceChildren(box);
+}
+
+function layoutPreview(layout) {
+  const box = el("div", "layout-preview");
+  box.style.gridTemplateColumns = `repeat(${config.grid.columns}, 1fr)`;
+  box.style.gridTemplateRows = `repeat(${config.grid.rows}, 1fr)`;
+  for (const p of layout) {
+    const cell = el("div", "preview-panel", PANELS[p.id].title);
+    cell.style.gridArea = gridArea(p);
+    box.append(cell);
+  }
+  return box;
+}
+
+function layoutSettings(page) {
+  const { columns, rows } = config.grid;
+  page.append(el("p", "", `The dashboard is a grid of ${columns} × ${rows} cells. Edit the layout to move, resize, hide or add panels right on it.`));
+  page.append(layoutPreview(config.settings.layout));
+  const hidden = Object.keys(PANELS).filter((id) => !config.settings.layout.some((p) => p.id === id));
+  if (hidden.length) page.append(el("p", "muted", "Hidden: " + hidden.map((id) => PANELS[id].title).join(", ")));
+  const actions = el("div", "settings-actions");
+  actions.append(
+    button("Edit layout", editLayout, "primary"),
+    button("Reset to default", async () => {
+      if (await saveSettings({ ...config.settings, layout: config.defaults.layout })) {
+        applyLayout();
+        drawSettings();
+        notify("Layout reset to the default", "information", 3);
+      }
+    }),
+  );
+  page.append(actions);
+}
+
+function columnSettings(page) {
+  page.append(el("p", "", "Columns turned off here stay hidden. When a panel is too narrow, the least useful of the others are hidden too."));
+  for (const [table, title] of TABLE_TITLES) {
+    const group = el("fieldset", "columns");
+    group.append(el("legend", "", title));
+    const off = new Set(config.settings.hidden_columns[table]);
+    for (const [col, label] of config.columns[table]) {
+      const item = el("label", "check");
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = !off.has(col);
+      box.addEventListener("change", () => toggleColumn(table, col, box.checked));
+      item.append(box, label || "Status dot");
+      group.append(item);
+    }
+    page.append(group);
+  }
+}
+
+async function toggleColumn(table, col, shown) {
+  const hidden = new Set(config.settings.hidden_columns[table]);
+  if (shown) hidden.delete(col);
+  else hidden.add(col);
+  const next = { ...config.settings, hidden_columns: { ...config.settings.hidden_columns, [table]: [...hidden] } };
+  if (await saveSettings(next)) {
+    for (const [id, node] of Object.entries(panelNodes)) if (node.table) fitColumns(node, PANELS[id].table);
+  }
+  drawSettings();          // shows what was kept: a table can't hide every column
+}
+
+const ACCENTS = ["#d2a8ff", "#79c0ff", "#56d4dd", "#7ee787", "#e3b341", "#ffa657", "#ff7b72", "#f778ba"];
+const FONT_STACKS = {
+  "SF Mono": 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace',
+  Menlo: "Menlo, ui-monospace, monospace",
+  Monaco: "Monaco, ui-monospace, monospace",
+  "Courier New": '"Courier New", Courier, ui-monospace, monospace',
+};
+
+/** Theme, accent colour, text size and data font. Values were checked in Python; they are checked
+ *  again here before they reach CSS. */
+function applyAppearance(a) {
+  const root = document.documentElement;
+  root.dataset.theme = config.themes.includes(a.theme) ? a.theme : "dark";
+  for (const name of ["--accent", "--title"]) root.style.removeProperty(name);
+  if (/^#[0-9a-f]{6}$/i.test(a.accent)) {
+    for (const name of ["--accent", "--title"]) root.style.setProperty(name, tint(a.accent));
+  }
+  const [lo, hi] = config.fontSizes;
+  root.style.setProperty("--font-size", clamp(Number(a.font_size) || 12.5, lo, hi) + "px");
+  root.style.setProperty("--font-data", FONT_STACKS[a.data_font] || FONT_STACKS["SF Mono"]);
+}
+
+async function setAppearance(change) {
+  const appearance = { ...config.settings.appearance, ...change };
+  if (await saveSettings({ ...config.settings, appearance })) {
+    applyAppearance(config.settings.appearance);
+    applyLayout();             // redraw: colours and sizes are set on the cells
+  }
+  drawSettings();
+}
+
+function setting(name, ...controls) {
+  const row = el("div", "setting");
+  row.append(el("span", "setting-name", name), ...controls);
+  return row;
+}
+
+function appearanceSettings(page) {
+  const a = config.settings.appearance;
+  const themes = el("span", "segmented");
+  for (const t of config.themes) {
+    themes.append(button(t[0].toUpperCase() + t.slice(1), () => setAppearance({ theme: t }), a.theme === t ? "active" : ""));
+  }
+  const swatches = el("span", "swatches");
+  const plain = button("A", () => setAppearance({ accent: "" }), "swatch theme-default" + (a.accent ? "" : " active"));
+  plain.title = "The theme's own colour";
+  swatches.append(plain);
+  for (const c of ACCENTS) {
+    const sw = button("", () => setAppearance({ accent: c }), "swatch" + (a.accent === c ? " active" : ""));
+    sw.style.background = tint(c);
+    sw.title = c;
+    swatches.append(sw);
+  }
+  const hex = el("input", "hex");
+  hex.type = "text";
+  hex.spellcheck = false;
+  hex.placeholder = "#rrggbb";
+  hex.value = a.accent;
+  hex.addEventListener("change", () => {
+    const v = hex.value.trim();
+    if (v === "" || /^#[0-9a-f]{6}$/i.test(v)) setAppearance({ accent: v.toLowerCase() });
+    else notify("Use a colour like #d2a8ff", "warning", 3);
+  });
+  swatches.append(hex);
+
+  const size = el("input");
+  size.type = "range";
+  [size.min, size.max] = config.fontSizes.map(String);
+  size.step = "0.5";
+  size.value = String(a.font_size);
+  const sizeLabel = el("span", "muted", a.font_size + " px");
+  size.addEventListener("input", () => {
+    sizeLabel.textContent = size.value + " px";
+    document.documentElement.style.setProperty("--font-size", size.value + "px");     // preview while dragging
+  });
+  size.addEventListener("change", () => setAppearance({ font_size: Number(size.value) }));
+
+  const font = el("select");
+  for (const name of config.dataFonts) {
+    const option = el("option", "", name);
+    option.value = name;
+    option.selected = name === a.data_font;
+    font.append(option);
+  }
+  font.addEventListener("change", () => setAppearance({ data_font: font.value }));
+
+  page.append(
+    setting("Theme", themes),
+    setting("Accent", swatches),
+    setting("Text size", size, sizeLabel),
+    setting("Data font", font),
+    el("div", "settings-actions"),
+  );
+  page.lastChild.append(button("Reset appearance", () => setAppearance(config.defaults.appearance)));
+}
+
+// ------------------------------------------------------------------ notifications and alerts
+// The values start as config.toml's; a change made here is saved for the window only (the terminal
+// dashboard keeps reading config.toml), and setting it back to config.toml's value forgets it.
+const OVERRIDE_INTRO = {
+  notifications: "macOS notifications when a session needs you. Nothing leaves your Mac.",
+  alerts: "When the sessions table warns about a session.",
+};
+
+function overrideValue(section, row) {
+  const own = config.settings.overrides[section] || {};
+  return Object.hasOwn(own, row.key) ? own[row.key] : row.base;
+}
+
+async function setOverride(section, key, value) {
+  const overrides = { ...config.settings.overrides, [section]: { ...config.settings.overrides[section], [key]: value } };
+  await saveSettings({ ...config.settings, overrides });
+  if (state) draw(state);          // context colours and stuck warnings use the new values right away
+  drawSettings();
+}
+
+function shown(row, value) {
+  if (row.kind === "bool") return value ? "on" : "off";
+  if (row.kind === "sound") return value || "silent";
+  return row.key === "context_window" && !value ? "0 (guess)" : `${value}${row.unit ? " " + row.unit : ""}`;
+}
+
+function overrideControl(section, row, value, disabled) {
+  if (row.kind === "bool") {
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = Boolean(value);
+    box.disabled = disabled;
+    box.addEventListener("change", () => setOverride(section, row.key, box.checked));
+    return [box];
+  }
+  if (row.kind === "sound") {
+    const pick = el("select");
+    const names = ["", ...config.sounds];
+    if (!names.includes(value)) names.push(value);              // a sound set in config.toml stays selectable
+    for (const name of names) {
+      const option = el("option", "", name || "None (silent)");
+      option.value = name;
+      option.selected = name === value;
+      pick.append(option);
+    }
+    pick.disabled = disabled;
+    pick.addEventListener("change", () => {
+      if (pick.value) api.play_sound(pick.value);
+      setOverride(section, row.key, pick.value);
+    });
+    const play = button("▶", () => value && api.play_sound(value), "icon-button");
+    play.title = "Play";
+    play.disabled = disabled || !config.sounds.includes(value);
+    return [pick, play];
+  }
+  const input = el("input", "number");
+  input.type = "number";
+  input.min = String(row.min);
+  input.max = String(row.max);
+  input.step = "1";
+  input.value = String(value);
+  input.disabled = disabled;
+  input.addEventListener("change", () => {
+    const v = Number(input.value);
+    if (input.value.trim() !== "" && Number.isFinite(v) && v >= row.min && v <= row.max) setOverride(section, row.key, v);
+    else {
+      notify(`${row.label}: use a number from ${row.min} to ${row.max}`, "warning", 4);
+      input.value = String(value);
+    }
+  });
+  return row.unit ? [input, el("span", "muted", row.unit)] : [input];
+}
+
+function overrideSettings(page, section) {
+  page.append(el("p", "", OVERRIDE_INTRO[section]));
+  const enabled = config.options.notifications.find((r) => r.key === "enabled");
+  const notifyOff = !(enabled.locked ? enabled.lockedValue : overrideValue("notifications", enabled));
+  for (const row of config.options[section]) {
+    const value = row.locked ? row.lockedValue : overrideValue(section, row);
+    const disabled = row.locked || (section === "notifications" && row.key !== "enabled" && notifyOff);
+    const line = setting(row.label, ...overrideControl(section, row, value, disabled));
+    line.append(el("span", "setting-help", row.help));
+    const changed = Object.hasOwn(config.settings.overrides[section] || {}, row.key);
+    if (row.locked) line.append(el("span", "muted", "off for this run (--no-notify)"));
+    else if (changed) {
+      const back = button("↺ " + shown(row, row.base), () => setOverride(section, row.key, row.base), "link-button");
+      back.title = "Back to config.toml's value";
+      line.append(back);
+    }
+    page.append(line);
+  }
+  const actions = el("div", "settings-actions");
+  if (section === "notifications") {
+    actions.append(button("Send a test notification", async () => {
+      const r = await api.test_notification();
+      notify(r.sent ? "Sent — it should appear in the corner of the screen" : "Not sent: " + (r.reason || "unknown reason"),
+        r.sent ? "information" : "warning", 5);
+    }));
+  }
+  if (Object.keys(config.settings.overrides[section] || {}).length) {
+    actions.append(button("Use config.toml's values", async () => {
+      await saveSettings({ ...config.settings, overrides: { ...config.settings.overrides, [section]: {} } });
+      if (state) draw(state);
+      drawSettings();
+    }));
+  }
+  page.append(actions);
+  page.append(el("p", "muted", "Changes here apply to this window. The terminal dashboard reads config.toml."));
+}
+
+// ------------------------------------------------------------------ layout editor
+// Edits a copy of the layout right on the dashboard; nothing is saved until Save (or Enter).
+const editor = { on: false, layout: [], selected: null, drag: null };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function editLayout() {
+  closeSheet();
+  editor.on = true;
+  editor.layout = config.settings.layout.map((p) => ({ ...p }));
+  editor.selected = editor.layout.length ? editor.layout[0].id : null;
+  document.body.classList.add("editing");
+  document.getElementById("edit-bar").hidden = false;
+  drawEditor();
+}
+
+function drawEditor() {
+  buildLayout(editor.layout);
+  if (state) draw(state);
+  const root = document.getElementById("layout");
+  const cells = document.createDocumentFragment();
+  for (let y = 0; y < config.grid.rows; y++) {
+    for (let x = 0; x < config.grid.columns; x++) {
+      const cell = el("div", "grid-cell");
+      cell.style.gridArea = gridArea({ x, y, w: 1, h: 1 });
+      cells.append(cell);
+    }
+  }
+  root.prepend(cells);
+  for (const p of editor.layout) {
+    const node = panelNodes[p.id];
+    const frame = el("div", "edit-frame");
+    const hide = el("button", "edit-hide", "✕");
+    hide.type = "button";
+    hide.title = "Hide this panel";
+    hide.addEventListener("pointerdown", (e) => e.stopPropagation());
+    hide.addEventListener("click", () => hidePanel(p.id));
+    const handle = el("div", "edit-resize");
+    handle.title = "Drag to resize";
+    frame.append(el("div", "edit-label"), hide, handle);
+    frame.addEventListener("pointerdown", (e) => startDrag(e, p.id, e.target === handle ? "resize" : "move"));
+    node.panel.append(frame);
+    node.label = frame.firstChild;
+  }
+  drawEditBar();
+  markEdited();
+}
+
+function markEdited() {
+  for (const p of editor.layout) {
+    const node = panelNodes[p.id];
+    node.panel.classList.toggle("edit-selected", p.id === editor.selected);
+    node.label.textContent = `${PANELS[p.id].title}  ·  ${p.w} × ${p.h}`;
+  }
+}
+
+function drawEditBar() {
+  const bar = document.getElementById("edit-bar");
+  const hidden = Object.keys(PANELS).filter((id) => !editor.layout.some((p) => p.id === id));
+  const add = el("span", "edit-add");
+  if (hidden.length) {
+    add.append(el("span", "muted", "Add: "));
+    for (const id of hidden) add.append(button("+ " + PANELS[id].title, () => addPanel(id), "small"));
+  }
+  bar.replaceChildren(
+    el("span", "edit-help", "Editing the layout · drop a panel on another to swap them (middle) or split its space (an edge) · drag a corner to resize · arrows move, Shift+arrows resize"),
+    add,
+    el("span", "spacer"),
+    button("Reset to default", () => relayout(config.defaults.layout.map((p) => ({ ...p })))),
+    button("Cancel", cancelEdit),
+    button("Save", saveEdit, "primary"),
+  );
+}
+
+function cellSize() {
+  const root = document.getElementById("layout");
+  const box = root.getBoundingClientRect();
+  const css = getComputedStyle(root);
+  const gap = parseFloat(css.columnGap) || 0;
+  return {
+    w: (box.width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + gap) / config.grid.columns,
+    h: (box.height - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) + gap) / config.grid.rows,
+  };
+}
+
+function startDrag(e, id, kind) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  editor.selected = id;
+  markEdited();
+  const start = { ...editor.layout.find((p) => p.id === id) };
+  editor.drag = { id, kind, x0: e.clientX, y0: e.clientY, start, cell: cellSize(), proposal: null };
+  document.body.classList.add(kind === "move" ? "dragging" : "resizing");
+  if (kind === "move") panelNodes[id].panel.classList.add("drag-source");
+}
+
+// Listening on the document keeps a drag going when the pointer leaves the panel
+document.addEventListener("pointermove", (e) => {
+  const d = editor.drag;
+  if (!d) return;
+  if (e.buttons === 0) { endDrag(false); return; }  // the button was released outside the window
+  if (d.kind === "move") {
+    moveTag(e, d);
+    d.proposal = propose(e, d);
+    showPreview(d.proposal);
+    return;
+  }
+  const dw = Math.round((e.clientX - d.x0) / d.cell.w);
+  const dh = Math.round((e.clientY - d.y0) / d.cell.h);
+  place(d.id, { ...d.start, w: d.start.w + dw, h: d.start.h + dh }, "resize");
+});
+
+const SIDES = { top: "Above", bottom: "Below", left: "Left of", right: "Right of" };
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Which part of a panel the pointer is over: its middle (swap) or the nearest edge (split). The
+ *  current choice is kept a little past the line, so the preview doesn't flicker on it. */
+function zoneAt(rx, ry, current) {
+  const inner = current === "center" ? [0.25, 0.75] : current ? [0.35, 0.65] : [0.3, 0.7];
+  if (rx > inner[0] && rx < inner[1] && ry > inner[0] && ry < inner[1]) return "center";
+  return [["top", ry], ["bottom", 1 - ry], ["left", rx], ["right", 1 - rx]].sort((a, b) => a[1] - b[1])[0][0];
+}
+
+/** What dropping here would do. Over another panel: its middle swaps the two, an edge splits its
+ *  space. Over empty cells or its own spot: a plain move. */
+function propose(e, d) {
+  const grid = config.grid;
+  for (const p of editor.layout) {
+    if (p.id === d.id) continue;
+    const r = panelNodes[p.id].panel.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue;
+    const previous = d.proposal && d.proposal.target === p.id ? d.proposal.zone : null;
+    const zone = zoneAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, previous);
+    const title = PANELS[p.id].title;
+    if (zone === "center") return { layout: swap(editor.layout, d.id, p.id), text: "Swap with " + title, target: p.id, zone };
+    const next = split(editor.layout, d.id, p.id, zone, grid);
+    if (next) return { layout: next, text: `${SIDES[zone]} ${title}`, target: p.id, zone };
+    return { layout: swap(editor.layout, d.id, p.id), text: `Swap with ${title} (too small to split)`, target: p.id, zone };
+  }
+  const s = d.start;
+  const x = clamp(s.x + Math.round((e.clientX - d.x0) / d.cell.w), 0, grid.columns - s.w);
+  const y = clamp(s.y + Math.round((e.clientY - d.y0) / d.cell.h), 0, grid.rows - s.h);
+  if (x === s.x && y === s.y) return null;
+  const next = move(editor.layout, d.id, x, y, grid);
+  if (next) return { layout: next, text: "Move here" };
+  return { layout: null, blocked: { x, y, w: s.w, h: s.h }, text: "No room here: drop it on a panel to swap or split" };
+}
+
+/** Pixel box of a grid rectangle inside the layout (the ghost layer is positioned over it). */
+function boxOf(p) {
+  const css = getComputedStyle(document.getElementById("layout"));
+  const gap = parseFloat(css.columnGap) || 0;
+  const cell = cellSize();
+  return { left: parseFloat(css.paddingLeft) + p.x * cell.w, top: parseFloat(css.paddingTop) + p.y * cell.h,
+           width: p.w * cell.w - gap, height: p.h * cell.h - gap };
+}
+
+function setBox(node, box) {
+  for (const k of ["left", "top", "width", "height"]) node.style[k] = box[k] + "px";
+}
+
+// Ghosts outline where panels would end up. They are kept while the pointer moves, so a change of
+// plan slides them (CSS transitions) instead of redrawing them in a new spot.
+const ghosts = new Map();
+
+function ghostLayer() {
+  const root = document.getElementById("layout");
+  let layer = root.querySelector(".ghost-layer");
+  if (!layer) {
+    layer = el("div", "ghost-layer");
+    root.append(layer);
+    ghosts.clear();
+  }
+  return layer;
+}
+
+/** Outlines where each panel would end up; the dragged one carries what the drop will do. */
+function showPreview(proposal) {
+  const d = editor.drag;
+  const signature = proposal ? JSON.stringify([proposal.layout, proposal.blocked, proposal.text]) : "";
+  if (d && d.shown === signature) return;
+  if (d) d.shown = signature;
+  const layer = ghostLayer();
+  const wanted = new Map();              // ghost key -> {box, from, title, action, kind}
+  if (proposal && !proposal.layout) {
+    wanted.set("blocked", { box: boxOf(proposal.blocked), title: proposal.text, kind: "blocked" });
+  } else if (proposal) {
+    for (const p of proposal.layout) {
+      const before = editor.layout.find((q) => q.id === p.id);
+      const dragged = d && p.id === d.id;
+      if (!dragged && before && gridArea(before) === gridArea(p)) continue;
+      wanted.set(p.id, { box: boxOf(p), from: before && boxOf(before), title: PANELS[p.id].title,
+                         action: dragged ? proposal.text : "", kind: dragged ? "dragged" : "" });
+    }
+  }
+  for (const [key, ghost] of ghosts) {
+    if (wanted.has(key)) continue;
+    ghosts.delete(key);
+    ghost.classList.add("leaving");      // fades out, then goes
+    setTimeout(() => ghost.remove(), calm() ? 0 : 180);
+  }
+  for (const [key, want] of wanted) {
+    let ghost = ghosts.get(key);
+    if (!ghost) {
+      ghost = el("div", "ghost entering");
+      ghost.append(el("div", "ghost-title"), el("div", "ghost-action"));
+      setBox(ghost, want.from || want.box);  // starts where the panel is now, then slides to where it would go
+      layer.append(ghost);
+      ghosts.set(key, ghost);
+      ghost.getBoundingClientRect();         // commit the start box so the change below is animated
+    }
+    ghost.className = "ghost" + (want.kind ? " " + want.kind : "");
+    ghost.firstChild.textContent = want.title;
+    ghost.lastChild.textContent = want.action || "";
+    setBox(ghost, want.box);
+  }
+}
+
+/** A small tag with the panel's name that follows the pointer while it is dragged. */
+function moveTag(e, d) {
+  if (!d.tag) {
+    d.tag = el("div", "drag-tag", PANELS[d.id].title);
+    document.body.append(d.tag);
+  }
+  d.tag.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 14}px)`;
+}
+
+/** Changes the layout and lets each panel glide from where it was to its new place. */
+function relayout(next) {
+  const before = new Map(Object.entries(panelNodes).map(([id, node]) => [id, node.panel.getBoundingClientRect()]));
+  editor.layout = next;
+  drawEditor();
+  if (calm()) return;
+  for (const [id, node] of Object.entries(panelNodes)) {
+    const a = before.get(id);
+    const b = node.panel.getBoundingClientRect();
+    let glide = null;
+    if (!a) {
+      glide = node.panel.animate([{ opacity: 0, transform: "scale(0.97)" }, { opacity: 1, transform: "none" }],
+                                 { duration: 220, easing: "ease-out" });
+    } else if (a.left !== b.left || a.top !== b.top || a.width !== b.width || a.height !== b.height) {
+      glide = node.panel.animate([
+        { transformOrigin: "top left", transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})` },
+        { transformOrigin: "top left", transform: "none" },
+      ], { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    }
+    // macOS pauses drawing in a hidden window: don't leave a panel waiting at its old spot until then
+    if (glide) setTimeout(() => glide.finish(), 400);
+  }
+}
+
+/** Ends a drag; a move is applied when it was released over a spot that works. */
+function endDrag(apply = true) {
+  const d = editor.drag;
+  if (!d) return;
+  editor.drag = null;
+  document.body.classList.remove("dragging", "resizing");
+  for (const node of Object.values(panelNodes)) node.panel.classList.remove("blocked", "drag-source");
+  if (d.tag) d.tag.remove();
+  showPreview(null);
+  if (apply && d.kind === "move" && d.proposal && d.proposal.layout) relayout(d.proposal.layout);
+}
+document.addEventListener("pointerup", () => endDrag(true));
+document.addEventListener("pointercancel", () => endDrag(false));
+
+/** Moves or resizes a panel inside the grid; a spot taken by another panel is refused. */
+function place(id, next, kind) {
+  const { columns, rows, minWidth, minHeight } = config.grid;
+  if (kind === "move") {
+    next.x = clamp(next.x, 0, columns - next.w);
+    next.y = clamp(next.y, 0, rows - next.h);
+  } else {
+    next.w = clamp(next.w, minWidth, columns - next.x);
+    next.h = clamp(next.h, minHeight, rows - next.y);
+  }
+  const blocked = editor.layout.some((p) => p.id !== id && overlaps(p, next));
+  panelNodes[id].panel.classList.toggle("blocked", blocked);
+  if (blocked) return false;
+  Object.assign(editor.layout.find((p) => p.id === id), next);
+  panelNodes[id].panel.style.gridArea = gridArea(next);
+  markEdited();
+  return true;
+}
+
+function hidePanel(id) {
+  const next = editor.layout.filter((p) => p.id !== id);
+  if (editor.selected === id) editor.selected = next.length ? next[0].id : null;
+  relayout(next);
+}
+
+/** Puts a hidden panel back: in free space, or in half of the largest panel when there is none. */
+function addPanel(id) {
+  const next = add(editor.layout, id, config.grid);
+  if (!next) { notify("There's no room for it: make a panel bigger first so it can be split", "warning", 5); return; }
+  editor.selected = id;
+  relayout(next);
+}
+
+async function saveEdit() {
+  if (await saveSettings({ ...config.settings, layout: editor.layout })) {
+    endEdit();
+    notify("Layout saved", "information", 2);
+  }
+}
+
+function cancelEdit() { endEdit(); }
+
+function endEdit() {
+  editor.on = false;
+  editor.drag = null;
+  document.body.classList.remove("editing", "dragging", "resizing");
+  document.getElementById("edit-bar").hidden = true;
+  applyLayout();
+}
+
+/** Keys while the layout is being edited. Returns true when the key was used. */
+function editKey(e) {
+  const k = e.key;
+  if (k === "Escape") { cancelEdit(); return true; }
+  if (k === "Enter") { saveEdit(); return true; }
+  if (k === "Tab" && editor.layout.length) {
+    const i = editor.layout.findIndex((p) => p.id === editor.selected);
+    editor.selected = editor.layout[(i + (e.shiftKey ? -1 : 1) + editor.layout.length) % editor.layout.length].id;
+    markEdited();
+    return true;
+  }
+  const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+  const p = editor.layout.find((q) => q.id === editor.selected);
+  if (arrow && p) {
+    const [dx, dy] = arrow;
+    if (e.shiftKey) place(p.id, { ...p, w: p.w + dx, h: p.h + dy }, "resize");
+    else place(p.id, { ...p, x: p.x + dx, y: p.y + dy }, "move");
+    return true;
+  }
+  if ((k === "Backspace" || k === "Delete") && p) { hidePanel(p.id); return true; }
+  return false;
+}
+
+// ------------------------------------------------------------------ selection and keys
+function select(key) {
+  view.selected = key;
+  if (state) {
+    for (const tr of document.querySelectorAll("#sessions-table tbody tr")) tr.classList.toggle("selected", tr.dataset.key === key);
+    const row = document.querySelector(`#sessions-table tr.selected`);
+    if (row) row.scrollIntoView({ block: "nearest" });
+  }
+  refresh();
+}
+
+function moveSelection(step) {
+  if (!state) return;
+  const keys = state.sessions.rows.map((r) => r.key);
+  if (!keys.length) return;
+  const i = keys.indexOf(view.selected);
+  select(keys[Math.min(keys.length - 1, Math.max(0, (i < 0 ? 0 : i + step)))]);
+}
+
+const KEYS = [
+  ["i", "Write"], ["y", "Replies"], ["d", "Git diff"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"],
+  ["a", "Closed"], ["/", "Command"], [",", "Settings"], ["Esc", "Back"],
+];
+
+function drawKeys() {
+  const nav = document.getElementById("keys");
+  nav.replaceChildren(...KEYS.map(([k, label]) => { const span = el("span"); span.append(el("kbd", "", k), label); return span; }));
+}
+
+document.addEventListener("keydown", async (e) => {
+  if (e.metaKey && e.key === ",") { e.preventDefault(); openSettings(); return; }     // the macOS Settings key
+  if (e.metaKey || e.ctrlKey || e.altKey) return;          // ⌘C, ⌘V, ⌘Q… stay with macOS
+  if (editor.on) {
+    if (editKey(e)) e.preventDefault();
+    return;
+  }
+  if (sheet.mode) {                                         // a view is open: the dashboard's keys wait
+    if (sheetKey(e.key)) e.preventDefault();
+    return;
+  }
+  const target = e.target;
+  if (target === message()) {
+    if (e.key === "Enter") { e.preventDefault(); sendMessage(); }
+    else if (e.key === "Escape") { e.preventDefault(); back(); }
+    return;
+  }
+  if (target === command()) {
+    if (e.key === "Enter") { e.preventDefault(); runCommand(); }
+    else if (e.key === "Tab") { e.preventDefault(); completeCommand(); }
+    else if (e.key === "ArrowDown" && menu.open) { e.preventDefault(); menu.move(1); }
+    else if (e.key === "ArrowUp" && menu.open) { e.preventDefault(); menu.move(-1); }
+    else if (e.key === "Escape") { e.preventDefault(); back(); }
+    return;
+  }
+  const actions = {
+    ArrowDown: () => moveSelection(1), ArrowUp: () => moveSelection(-1),
+    Enter: () => message().focus(), i: () => message().focus(),
+    "/": () => { const f = command(); f.focus(); if (!f.value) fill("/"); },
+    t: () => { view.filesAll = !view.filesAll; notify("Recently edited files: " + (view.filesAll ? "all" : "selected session only"), "information", 2); refresh(); },
+    f: () => { view.feedAll = !view.feedAll; notify("Live feed: " + (view.feedAll ? "all" : "selected session only"), "information", 2); refresh(); },
+    a: () => { view.includeClosed = !view.includeClosed; refresh(); },
+    y: () => showReplies(),
+    ",": () => openSettings(),
+    d: () => showChanges(),
+    Escape: () => back(),
+  };
+  const action = actions[e.key];
+  if (action) { e.preventDefault(); action(); }
+});
+
+async function back() {
+  if (menu.close()) return;
+  await api.cancel();
+  document.activeElement && document.activeElement.blur();
+  refresh();
+}
+
+// Links inside the page must never navigate the window away from the dashboard
+document.addEventListener("click", (e) => { if (e.target.closest("a")) e.preventDefault(); });
+document.getElementById("open-settings").addEventListener("click", () => openSettings());
+// A click on the shade around an open view closes it
+document.getElementById("overlay").addEventListener("click", (e) => { if (e.target.id === "overlay") closeSheet(); });
+
+// ------------------------------------------------------------------ refresh loop
+let inFlight = null;
+let again = false;     // something changed while a request was out: ask again as soon as it returns
+let timer = null;
+
+function refresh() {
+  if (!api) return;
+  if (inFlight) { again = true; return; }
+  clearTimeout(timer);
+  inFlight = api.state({ ...view })
+    .then((s) => { draw(s); if (sheet.mode === "replies") return reloadReplies(); })
+    .catch((err) => { window.__lastError = String((err && err.stack) || err); console.error(err); })
+    .finally(() => {
+      inFlight = null;
+      timer = setTimeout(refresh, again ? 0 : POLL_MS);
+      again = false;
+    });
+}
+
+async function start() {
+  api = window.pywebview.api;
+  config = await api.settings();            // before the first build, so the saved layout shows at once
+  applyAppearance(config.settings.appearance);
+  buildLayout(config.settings.layout);
+  drawKeys();
+  refresh();
+}
+
+// pywebview adds its api object before the methods on it; "pywebviewready" fires once they are there
+let started = false;
+function startOnce() { if (!started && window.pywebview?.api?.state) { started = true; start(); } }
+window.addEventListener("pywebviewready", startOnce);
+startOnce();

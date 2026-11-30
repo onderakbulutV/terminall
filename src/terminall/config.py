@@ -65,6 +65,7 @@ def _number(lo: float, hi: float):
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
             raise ValueError(f"expected a number from {lo:g} to {hi:g}")
         return v
+    check.bounds = (lo, hi)          # read by the window's Settings, so its fields use the same limits
     return check
 
 

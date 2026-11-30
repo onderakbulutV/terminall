@@ -49,7 +49,7 @@ class DemoGateway(TerminalGateway):
         return REFUSED
 
     def notify(self, title, message, sound="", tty=None, group=""):
-        return REFUSED
+        return False, "the demo doesn't send notifications"
 
     def tty_commands(self, tty):
         return []
@@ -182,8 +182,11 @@ def _mobile_session(now: float, cwd: str) -> _Transcript:
     t.tool(now - 6180, "Edit", dict(file_path=f("app", "screens", "OrderList.tsx")), 33_000)
     t.tool(now - 6100, "Write", dict(file_path=f("app", "screens", "__tests__", "OrderList.test.tsx")), 38_000)
     t.tool(now - 6020, "Bash", dict(command="npm test", description="Run the app's unit tests"), 40_000, took=25)
-    t.reply(now - 5700, "Fixed: `OrderList` read `orders[0]` before checking the list was empty. It now shows the "
-                        "empty state, and a test covers it.", 41_000)
+    t.reply(now - 5700, "Fixed: `OrderList` read `orders[0]` before checking the list was empty.\n\n"
+                        "**What changed**\n"
+                        "- The screen shows the empty state when a customer has no orders\n"
+                        "- A new test covers the empty list\n\n"
+                        "```tsx\nif (orders.length === 0) return <EmptyOrders />;\n```", 41_000)
     return t
 
 
