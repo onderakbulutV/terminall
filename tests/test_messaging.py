@@ -41,6 +41,27 @@ def test_input_line_check(screen, ok, reason):
     assert input_line_has(screen, "fix the login bug") == (ok, reason)
 
 
+@pytest.mark.parametrize("line", ["[Pasted text #1 +1 lines]", "[Pasted text #3]", "earlier words [Pasted text #2 +12 lines]"])
+def test_a_long_text_shown_as_a_paste_pill_counts_as_waiting(line):
+    # Claude Code shows a paste over 800 characters as a pill, never the text itself
+    assert input_line_has(INPUT_BOX.format(line), "word " * 300) == (True, "")
+
+
+def test_a_paste_pill_in_a_menu_is_not_the_input_line():
+    screen = "─────\n❯ [Pasted text #1]\n─────\nPick one\n❯ 1. Yes\n  2. No"
+    assert input_line_has(screen, "word " * 300) == (False, "a menu/prompt is open on screen")
+
+
+def test_a_long_message_is_typed_then_submitted(store):
+    text = "word " * 300
+    gw = FakeGateway(screen=INPUT_BOX.format("[Pasted text #1 +1 lines]"))
+    m = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP)
+    s = claude_session()
+    assert m.submit(s, text).work().message.startswith("→ demo: typed")
+    assert m.submit(s, "").work().message == "↵ demo: submitted"
+    assert gw.calls[-1] == ("type", "ttys001", "")
+
+
 # ---------------------------------------------------------------- Claude: two steps
 def test_claude_message_is_typed_then_submitted(store):
     gw, clock = FakeGateway(screen=INPUT_BOX.format("hello")), Clock()

@@ -22,6 +22,9 @@ from .system.terminal_app import TerminalGateway
 
 PROMPT_CONFIRM_WINDOW = 8   # seconds within which a repeated Enter confirms sending to a session showing a prompt
 SETTLE_READS = (0.4, 0.5, 0.6)  # after typing: pauses before each screen read that checks where the text went
+# Claude shows a long paste (over 800 characters, or a few lines in a short window) as this pill
+# instead of the text itself, so the text can't be found on screen
+PASTE_PILL = re.compile(r"\[Pasted text #\d+(?: \+\d+ lines?)?\]")
 
 
 @dataclass
@@ -53,7 +56,7 @@ def input_line_has(screen: str, text: str) -> tuple[bool, str]:
     """Is `text` waiting on the last '❯' line (Claude's input line) of the screen? -> (yes, reason if not).
 
     With a menu or permission prompt open, the last '❯' line is an option ("❯ 1. ..."); once the
-    text has been submitted, the input line is empty."""
+    text has been submitted, the input line is empty. A long text shows up as a paste pill."""
     lines = [ln for ln in screen.splitlines()[-80:] if ln.strip()]
     idx = max((i for i, ln in enumerate(lines) if ln.lstrip().startswith("❯")), default=-1)
     if idx < 0:
@@ -66,6 +69,8 @@ def input_line_has(screen: str, text: str) -> tuple[bool, str]:
     on_screen = "".join("".join(tail).split()).lstrip("❯")
     want = "".join(text.split())[:40]
     if want and want in on_screen:
+        return True, ""
+    if want and PASTE_PILL.search(" ".join(" ".join(tail).split())):
         return True, ""
     if re.match(r"^\s*❯\s*\d+\.", lines[idx]):
         return False, "a menu/prompt is open on screen"
