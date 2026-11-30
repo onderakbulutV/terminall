@@ -11,7 +11,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Footer, Static, Tree
 
-from ...changes import COMMITTED, NO_DIFF, ChangedFile, collect_changes, scope_for
+from ...changes import COMMITTED, NO_DIFF, ChangedFile, collect_changes, grouped, scope_for
 from ...formatting import short_path
 from ..render import diff_to_text, file_preview
 from ..theme import STATUS_BADGE
@@ -159,23 +159,14 @@ class DiffScreen(ModalScreen):
     def _fill(self, label: str, files: list[ChangedFile]):
         tree = self.query_one("#dtree", Tree)
         tree.clear()
-        groups: dict[str, list[ChangedFile]] = {}
-        for f in files:
-            groups.setdefault(f.root or "", []).append(f)
-
-        def order(root: str):   # repos with uncommitted changes first, files outside git last
-            return root == "", -sum(1 for f in groups[root] if f.uncommitted), root
-
         first = None
-        for root in sorted(groups, key=order):
-            repo_node = tree.root.add(repo_label(root, groups[root]), expand=True)
-            folders = {}
-            for f in sorted(groups[root], key=lambda x: (os.path.dirname(x.rel), os.path.basename(x.rel))):
-                folder = os.path.dirname(f.rel) if root else short_path(os.path.dirname(f.rel))
-                if folder not in folders:
-                    folders[folder] = repo_node.add(Text(f"{folder or '.'}/", style="#8b949e"), expand=True)
-                leaf = folders[folder].add_leaf(file_label(f), data=f)
-                first = first or leaf
+        for root, folders in grouped(files):
+            repo_node = tree.root.add(repo_label(root, [f for _, fs in folders for f in fs]), expand=True)
+            for folder, folder_files in folders:
+                folder_node = repo_node.add(Text(f"{folder or '.'}/", style="#8b949e"), expand=True)
+                for f in folder_files:
+                    leaf = folder_node.add_leaf(file_label(f), data=f)
+                    first = first or leaf
         if not files:
             tree.root.add_leaf(Text("No changed files in this scope  (t: all repos)", style="#6e7681"))
         uncommitted = sum(1 for f in files if f.uncommitted)

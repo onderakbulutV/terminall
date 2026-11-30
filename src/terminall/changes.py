@@ -3,10 +3,12 @@ the files its session edited recently (committed ones show their last commit's c
 from __future__ import annotations
 
 import os
+import re
 import time
 from dataclasses import dataclass
 
 from . import config, git
+from .formatting import short_path
 from .store import Store
 
 # Change kinds that decide how a file's diff is produced (see git.file_diff)
@@ -101,3 +103,83 @@ def collect_changes(store: Store, roots: set[str], edits: list[tuple]) -> list[C
             if it.rel in ignored:
                 it.badge, it.kind = "⊘", NO_DIFF
     return items
+
+
+def grouped(files: list[ChangedFile]) -> list[tuple[str, list[tuple[str, list[ChangedFile]]]]]:
+    """[(repo root, [(folder, files)])] in display order: repos with uncommitted changes first, files
+    outside git (root "") last, folders and files by name."""
+    groups: dict[str, list[ChangedFile]] = {}
+    for f in files:
+        groups.setdefault(f.root or "", []).append(f)
+
+    def order(root: str):
+        return root == "", -sum(1 for f in groups[root] if f.uncommitted), root
+
+    out = []
+    for root in sorted(groups, key=order):
+        folders: dict[str, list[ChangedFile]] = {}
+        for f in sorted(groups[root], key=lambda x: (os.path.dirname(x.rel), os.path.basename(x.rel))):
+            folder = os.path.dirname(f.rel) if root else short_path(os.path.dirname(f.rel))
+            folders.setdefault(folder, []).append(f)
+        out.append((root, list(folders.items())))
+    return out
+
+
+# ---- diff and file text, as plain line records both interfaces draw from
+
+# Kinds of diff line: file (diff --git / commit), meta (index, mode…), path (+++/---), hunk (@@),
+# add, del, note ("\ No newline…"), ctx (unchanged line inside a hunk), plain (anything else)
+_HUNK_RE = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+_META = ("index ", "new file", "deleted file", "similarity", "rename", "old mode", "new mode", "Binary")
+
+
+def diff_lines(raw: str, max_lines: int = 4000) -> tuple[list[tuple[str, int | None, int | None, str]], int]:
+    """(kind, old line number, new line number, text) per line of a unified diff, and how many lines
+    were cut off after max_lines."""
+    lines = raw.splitlines()
+    out = []
+    o = n = 0
+    in_hunk = False
+    for ln in lines[:max_lines]:
+        old = new = None
+        if ln.startswith(("diff --git", "commit ")):
+            in_hunk, kind = False, "file"
+        elif not in_hunk and (ln.startswith(_META) or ln.startswith("    ")):
+            kind = "meta"
+        elif ln.startswith(("+++", "---")):
+            kind = "path"
+        elif ln.startswith("@@"):
+            m = _HUNK_RE.match(ln)
+            if m:
+                o, n = int(m.group(1)), int(m.group(2))
+            in_hunk, kind = True, "hunk"
+        elif in_hunk and ln.startswith("+"):
+            kind, new = "add", n
+            n += 1
+        elif in_hunk and ln.startswith("-"):
+            kind, old = "del", o
+            o += 1
+        elif in_hunk and ln.startswith("\\"):
+            kind = "note"
+        elif in_hunk:
+            kind, old, new = "ctx", o, n
+            o += 1
+            n += 1
+        else:
+            kind = "plain"
+        out.append((kind, old, new, ln))
+    return out, max(0, len(lines) - max_lines)
+
+
+def file_lines(path: str, max_lines: int = 400) -> tuple[list[str], int, str]:
+    """A file's lines for files without a diff: (lines, lines cut off, problem). The problem is set,
+    and the lines empty, when the file can't be read or is binary."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(400_000)
+    except OSError as e:
+        return [], 0, f"could not read: {e.strerror or e}"
+    if b"\0" in data[:4000]:
+        return [], 0, "binary file — contents not shown"
+    lines = data.decode("utf-8", "replace").splitlines()
+    return lines[:max_lines], max(0, len(lines) - max_lines), ""

@@ -1,33 +1,13 @@
 """Headless tests of the dashboard wiring, with synthetic sessions/terminals and a fake gateway."""
 import asyncio
-import json
-import time
 
-import pytest
 from textual.widgets import Input
 
 from terminall import store as store_module
 from terminall.tui.app import TerminallApp
 from terminall.tui.screens.diff import DiffScreen
 
-from conftest import FakeGateway
-
-TERMINAL = dict(tty="ttys005", idle=True, cmd="", label="api", title="", window="", cwd="/tmp", screen=[],
-                known=True, last="", last_cmd="", run_sec=0, open_sec=60, fg_pid=None, shell_pid=1)
-
-
-@pytest.fixture
-def world(tmp_path, monkeypatch):
-    """One live Claude session (ttys001) and one plain terminal (ttys005), all synthetic."""
-    sessions = tmp_path / "sessions"
-    sessions.mkdir()
-    (tmp_path / "projects").mkdir()
-    (sessions / "4242.json").write_text(json.dumps(dict(
-        pid=4242, sessionId="s-1", cwd="/tmp", name="demo", status="idle",
-        startedAt=int((time.time() - 60) * 1000), statusUpdatedAt=int(time.time() * 1000))))
-    monkeypatch.setattr(store_module, "ps_info", lambda pids: {4242: ("ttys001", "claude")})
-    monkeypatch.setattr(store_module, "scan_terminals", lambda gateway, exclude_tty=None: [dict(TERMINAL)])
-    return str(tmp_path)
+from conftest import TERMINAL, FakeGateway
 
 
 def run(app, scenario):

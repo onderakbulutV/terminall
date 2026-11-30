@@ -10,8 +10,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Footer, Markdown
 
 from ...claude.session import WORKING
-
-MAX_MESSAGES = 12
+from ...config import REPLIES_SHOWN
 
 
 def replies_markdown(turns: list, status: str) -> str:
@@ -54,7 +53,7 @@ class ReplyScreen(ModalScreen):
         store = self.app.store
         with store.lock:
             s = store.find_session(self.sid)
-            turns = [list(t) for t in (s.main.turns if s and s.main else [])][-MAX_MESSAGES:]
+            turns = [list(t) for t in (s.main.turns if s and s.main else [])][-REPLIES_SHOWN:]
             name = s.name if s else "?"
             status = s.activity()[0] if s else ""
         signature = (len(turns), turns[-1][0] if turns else 0, len(turns[-1][2]) if turns else 0, status)

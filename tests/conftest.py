@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import time
 from datetime import datetime, timezone
 
 import pytest
 
+from terminall import store as store_module
 from terminall.store import Store
 from terminall.system.terminal_app import TerminalGateway
 
@@ -92,3 +95,38 @@ def store(tmp_path, gateway):
     (tmp_path / "sessions").mkdir()
     (tmp_path / "projects").mkdir()
     return Store(gateway, claude_dir=str(tmp_path), own_tty="ttys009")
+
+
+TERMINAL = dict(tty="ttys005", idle=True, cmd="", label="api", title="", window="", cwd="/tmp", screen=[],
+                known=True, last="", last_cmd="", run_sec=0, open_sec=60, fg_pid=None, shell_pid=1)
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """One live Claude session (ttys001) and one plain terminal (ttys005), all synthetic."""
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    (tmp_path / "projects").mkdir()
+    (sessions / "4242.json").write_text(json.dumps(dict(
+        pid=4242, sessionId="s-1", cwd="/tmp", name="demo", status="idle",
+        startedAt=int((time.time() - 60) * 1000), statusUpdatedAt=int(time.time() * 1000))))
+    monkeypatch.setattr(store_module, "ps_info", lambda pids: {4242: ("ttys001", "claude")})
+    monkeypatch.setattr(store_module, "scan_terminals", lambda gateway, exclude_tty=None: [dict(TERMINAL)])
+    return str(tmp_path)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A git repo with one modified file (app.py), one untracked file (new.py) and an ignored name."""
+    def run(*args):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+    run("init", "-q")
+    run("config", "user.email", "test@example.com")
+    run("config", "user.name", "Test")
+    (tmp_path / "app.py").write_text("a = 1\nb = 2\n")
+    (tmp_path / ".gitignore").write_text("secret.txt\n")
+    run("add", "-A")
+    run("commit", "-q", "-m", "init")
+    (tmp_path / "app.py").write_text("a = 1\nb = 3\n")
+    (tmp_path / "new.py").write_text("x\ny\n")
+    return tmp_path

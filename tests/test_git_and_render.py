@@ -1,26 +1,6 @@
-import subprocess
-
-import pytest
-
 from terminall import git
-from terminall.changes import badge_for
+from terminall.changes import badge_for, diff_lines, file_lines
 from terminall.tui.render import diff_to_text
-
-
-@pytest.fixture
-def repo(tmp_path):
-    def run(*args):
-        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
-    run("init", "-q")
-    run("config", "user.email", "test@example.com")
-    run("config", "user.name", "Test")
-    (tmp_path / "app.py").write_text("a = 1\nb = 2\n")
-    (tmp_path / ".gitignore").write_text("secret.txt\n")
-    run("add", "-A")
-    run("commit", "-q", "-m", "init")
-    (tmp_path / "app.py").write_text("a = 1\nb = 3\n")
-    (tmp_path / "new.py").write_text("x\ny\n")
-    return tmp_path
 
 
 def test_status_entries_and_counts(repo):
@@ -47,3 +27,19 @@ def test_diff_rendering_numbers_old_and_new_lines():
     assert lines[2].startswith("    1     1 │  keep")
     assert lines[3].startswith("    2       │ -old")
     assert lines[4].startswith("          2 │ +new")
+
+
+def test_diff_lines_are_plain_records_with_line_numbers():
+    raw = "diff --git a/x b/x\nindex 1..2\n--- a/x\n+++ b/x\n@@ -3,2 +3,2 @@\n keep\n-old\n+new\n\\ No newline at end of file\n"
+    lines, more = diff_lines(raw)
+    assert [k for k, *_ in lines] == ["file", "meta", "path", "path", "hunk", "ctx", "del", "add", "note"]
+    assert lines[5][1:3] == (3, 3) and lines[6][1:3] == (4, None) and lines[7][1:3] == (None, 4)
+    assert more == 0 and diff_lines(raw, max_lines=2)[1] == len(raw.splitlines()) - 2
+
+
+def test_file_lines_refuse_binary_and_missing_files(tmp_path):
+    (tmp_path / "a.txt").write_text("one\ntwo\nthree\n")
+    (tmp_path / "b.bin").write_bytes(b"\x00\x01")
+    assert file_lines(str(tmp_path / "a.txt"), max_lines=2) == (["one", "two"], 1, "")
+    assert file_lines(str(tmp_path / "b.bin"))[2].startswith("binary")
+    assert file_lines(str(tmp_path / "missing"))[2].startswith("could not read")
