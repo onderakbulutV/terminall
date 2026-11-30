@@ -1,13 +1,19 @@
-"""Builds terminALL.app: a double-clickable macOS app that opens the dashboard in Terminal.
+"""Builds terminALL.app: a double-clickable macOS app that opens the dashboard.
 
     python3 scripts/make_app.py                      # ~/Applications/terminALL.app, using this clone's launcher
     python3 scripts/make_app.py --command terminall  # for a pipx install (terminall on PATH)
     python3 scripts/make_app.py --desktop            # also put a shortcut on the Desktop
+    python3 scripts/make_app.py --terminal           # open the terminal dashboard instead of the window
 
-Clicking the app brings an open dashboard to the front instead of starting a second one; otherwise it
-opens a Terminal window, fills the screen with it and starts terminALL there. The icon is drawn by
-this script, so the repository holds no binary files. Only the standard library and macOS tools
-(sips, iconutil) are used."""
+By default the app opens the dashboard in its own window (terminall --app). With --terminal it opens
+a Terminal window instead, fills the screen with it and starts terminALL there. Either way, opening
+the app while the dashboard runs brings it to the front instead of starting a second one.
+
+The app is a compiled AppleScript (osacompile), signed ad hoc. macOS asks once whether it may read
+the folders your clone and repositories are in (Desktop, Documents…) and control Terminal; a plain
+script app would be refused without being asked. The command it runs is kept in a text file inside
+the app, never pasted into the script. The icon is drawn by this script, so the repository holds no
+binary files. Only the standard library and macOS tools (osacompile, codesign, sips, iconutil) are used."""
 from __future__ import annotations
 
 import argparse
@@ -23,26 +29,51 @@ import tempfile
 import zlib
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TITLE = "terminALL"          # the window title the dashboard sets while it runs (cli.APP_TITLE)
+TITLE = "terminALL"          # the tab title the terminal dashboard sets while it runs (cli.APP_TITLE)
+BUNDLE_ID = "io.github.terminall.launcher"
 
-# The app's executable: finds a running dashboard by its title, or starts one. The command to run is
-# passed as an argument, never pasted into the script text.
-LAUNCHER = """#!/bin/zsh
-# terminALL.app — opens the terminALL dashboard in Terminal, or brings it to the front if it's open.
-LOG="$HOME/Library/Logs/terminALL.log"
-exec /usr/bin/osascript - {command} 2>>"$LOG" <<'APPLESCRIPT'
-on run argv
+# What the app does when opened. Contents/Resources holds `command` (what starts terminALL) and
+# `mode` ("window" or "terminal").
+LAUNCHER = r"""use AppleScript version "2.4"
+use framework "AppKit"
+use scripting additions
+
+on run
     try
-        openDashboard(item 1 of argv)
+        set res to POSIX path of (path to me) & "Contents/Resources/"
+        set launchCommand to do shell script "/bin/cat " & quoted form of (res & "command")
+        if (do shell script "/bin/cat " & quoted form of (res & "mode")) is "window" then
+            openWindow(launchCommand, res & "@TITLE@.icns")
+        else
+            openInTerminal(launchCommand)
+        end if
     on error errorText number errorNumber
+        if errorNumber is -128 then return
         set advice to ""
         if errorNumber is -1743 then set advice to return & return & "Allow terminALL to control Terminal in System Settings › Privacy & Security › Automation, then open it again."
         display alert "terminALL couldn't open its dashboard" message errorText & " (" & errorNumber & ")" & advice as critical
-        error errorText number errorNumber
     end try
 end run
 
-on openDashboard(launchCommand)
+-- The window: bring a running one to the front, or start `<command> --app` in the background
+on openWindow(launchCommand, iconPath)
+    -- dashboards started with --app, leaving out demos
+    set pids to do shell script "for p in $(/usr/bin/pgrep -f -- " & quoted form of "terminall( .*)? --app" & "); do /bin/ps -o args= -p $p | /usr/bin/grep -q -- --demo || echo $p; done"
+    repeat with p in paragraphs of pids
+        set dashboardApp to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:((p as text) as integer)
+        if dashboardApp is not missing value then
+            dashboardApp's activateWithOptions:3
+            return
+        end if
+    end repeat
+    -- if it stops with an error (not installed, folder access refused…), say so instead of vanishing
+    set failAlert to "/usr/bin/osascript -e " & quoted form of "display alert \"terminALL's window stopped with an error\" message \"Details are in ~/Library/Logs/terminALL.log. If macOS asked for access to a folder and it was refused, allow terminALL in System Settings › Privacy & Security › Files and Folders.\" as critical"
+    -- apps opened from Finder don't get the shell's PATH: add the usual install folders
+    do shell script "export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" TERMINALL_APP_ICON=" & quoted form of iconPath & "; cd ~; (" & launchCommand & " --app >> \"$HOME/Library/Logs/terminALL.log\" 2>&1 < /dev/null || " & failAlert & ") > /dev/null 2>&1 &"
+end openWindow
+
+-- The terminal dashboard: select its tab if it runs, or start it in a Terminal window
+on openInTerminal(launchCommand)
     set terminalWasRunning to application "Terminal" is running
     tell application "Terminal"
         if terminalWasRunning then
@@ -50,7 +81,7 @@ on openDashboard(launchCommand)
                 try
                     repeat with ti from 1 to count of tabs of w
                         set t to tab ti of w
-                        if custom title of t is "{title}" and busy of t and (processes of t) contains "Python" then
+                        if custom title of t is "@TITLE@" and busy of t and (processes of t) contains "Python" then
                             set selected of t to true
                             set index of w to 1
                             activate
@@ -76,9 +107,18 @@ on openDashboard(launchCommand)
             set zoomed of front window to true
         end try
     end tell
-end openDashboard
-APPLESCRIPT
+end openInTerminal
 """
+
+# Why the app asks for each permission (shown in the macOS prompt)
+USAGE = {
+    "NSAppleEventsUsageDescription": "terminALL reads your Terminal tabs' titles and sends the messages you type to them.",
+    "NSDesktopFolderUsageDescription": "terminALL reads the projects and git repositories your sessions work in.",
+    "NSDocumentsFolderUsageDescription": "terminALL reads the projects and git repositories your sessions work in.",
+    "NSDownloadsFolderUsageDescription": "terminALL reads the projects and git repositories your sessions work in.",
+    "NSRemovableVolumesUsageDescription": "terminALL reads the projects and git repositories your sessions work in.",
+    "NSNetworkVolumesUsageDescription": "terminALL reads the projects and git repositories your sessions work in.",
+}
 
 
 # ---------------------------------------------------------------------------- the icon
@@ -163,28 +203,37 @@ def build_icns(dest: str) -> bool:
 
 
 # ---------------------------------------------------------------------------- the bundle
-def build_app(dest_dir: str, command: str) -> str:
+def build_app(dest_dir: str, command: str, terminal: bool = False) -> str:
+    """Compiles the launcher into `<dest_dir>/terminALL.app` (replacing an older one) and returns its path."""
     app = os.path.join(dest_dir, f"{TITLE}.app")
-    if os.path.exists(app):
-        shutil.rmtree(app)
-    macos, resources = os.path.join(app, "Contents", "MacOS"), os.path.join(app, "Contents", "Resources")
-    os.makedirs(macos)
-    os.makedirs(resources)
-    exe = os.path.join(macos, TITLE)
-    with open(exe, "w") as fh:
-        fh.write(LAUNCHER.format(command=shlex.quote(command), title=TITLE))
-    os.chmod(exe, 0o755)
-    has_icon = build_icns(os.path.join(resources, f"{TITLE}.icns"))
-    info = {
-        "CFBundleName": TITLE, "CFBundleDisplayName": TITLE, "CFBundleExecutable": TITLE,
-        "CFBundleIdentifier": "io.github.terminall.launcher", "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "1.0", "CFBundleVersion": "1", "LSMinimumSystemVersion": "11.0",
-        "NSAppleEventsUsageDescription": "terminALL opens its dashboard in a Terminal window.",
-    }
-    if has_icon:
-        info["CFBundleIconFile"] = TITLE
-    with open(os.path.join(app, "Contents", "Info.plist"), "wb") as fh:
-        plistlib.dump(info, fh)
+    with tempfile.TemporaryDirectory() as tmp:
+        built = os.path.join(tmp, f"{TITLE}.app")
+        subprocess.run(["osacompile", "-o", built, "-e", LAUNCHER.replace("@TITLE@", TITLE)],
+                       check=True, capture_output=True)
+        resources = os.path.join(built, "Contents", "Resources")
+        for name, text in (("command", command), ("mode", "terminal" if terminal else "window")):
+            with open(os.path.join(resources, name), "w") as fh:
+                fh.write(text)
+        info_path = os.path.join(built, "Contents", "Info.plist")
+        with open(info_path, "rb") as fh:
+            info = plistlib.load(fh)
+        # osacompile asks for every permission an AppleScript might use; keep only ours
+        info = {k: v for k, v in info.items() if not (k.startswith("NS") and k.endswith("UsageDescription"))}
+        info.update(USAGE, CFBundleName=TITLE, CFBundleDisplayName=TITLE, CFBundleIdentifier=BUNDLE_ID,
+                    CFBundleShortVersionString="1.0", CFBundleVersion="1")
+        if build_icns(os.path.join(resources, f"{TITLE}.icns")):
+            info["CFBundleIconFile"] = TITLE
+            info.pop("CFBundleIconName", None)        # the applet's own icon would win over ours
+            for leftover in ("applet.icns", "Assets.car"):
+                if os.path.exists(os.path.join(resources, leftover)):
+                    os.remove(os.path.join(resources, leftover))
+        with open(info_path, "wb") as fh:
+            plistlib.dump(info, fh)
+        # changing the bundle breaks osacompile's signature: sign again (ad hoc, no certificate needed)
+        subprocess.run(["codesign", "--force", "--sign", "-", built], check=True, capture_output=True)
+        if os.path.exists(app):
+            shutil.rmtree(app)
+        shutil.move(built, app)
     subprocess.run(["touch", app])          # make Finder notice the new icon
     return app
 
@@ -194,13 +243,15 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--dest", default=os.path.expanduser("~/Applications"), help="folder for the app (default ~/Applications)")
     ap.add_argument("--command", help="command that starts terminALL (default: this clone's ./terminall launcher)")
     ap.add_argument("--desktop", action="store_true", help="also put a shortcut to the app on the Desktop")
+    ap.add_argument("--terminal", action="store_true",
+                    help="open the dashboard in Terminal instead of its own window")
     a = ap.parse_args(argv)
-    if sys.platform != "darwin":
+    if sys.platform != "darwin" or not shutil.which("osacompile"):
         ap.error("terminALL.app is for macOS")
     command = a.command or shlex.quote(os.path.join(REPO, "terminall"))
     os.makedirs(a.dest, exist_ok=True)
-    app = build_app(a.dest, command)
-    print(f"built {app}\n  runs: {command}")
+    app = build_app(a.dest, command, terminal=a.terminal)
+    print(f"built {app}\n  runs: {command}{'' if a.terminal else ' --app'}")
     if a.desktop:
         link = os.path.join(os.path.expanduser("~/Desktop"), f"{TITLE}.app")
         if os.path.lexists(link):

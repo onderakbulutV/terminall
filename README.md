@@ -81,7 +81,11 @@ With pipx (the app runs the `terminall` on your PATH):
 curl -fsSL https://raw.githubusercontent.com/onderakbulutV/terminall/main/scripts/make_app.py | python3 - --desktop --command terminall
 ```
 
-This creates `~/Applications/terminALL.app` and, with `--desktop`, a shortcut to it on the Desktop. Opening it brings a running dashboard to the front. If no dashboard is running, it opens a Terminal window, fills the screen with it and starts terminALL. The first time you open it, macOS asks whether terminALL may control Terminal: allow it. The app remembers where the clone is, so run the script again if you move the folder. To remove the app, delete `~/Applications/terminALL.app` and the Desktop shortcut.
+This creates `~/Applications/terminALL.app` and, with `--desktop`, a shortcut to it on the Desktop. Opening it starts the dashboard in its own window (`terminall --app`); opening it again while the window is open brings that window to the front. To open the terminal dashboard in a Terminal window instead, add `--terminal` when you build the app.
+
+The first time you open it, macOS asks whether terminALL may read the folder the clone or your repositories are in (Desktop, Documents…), and later whether it may control Terminal (to read tab titles and send your messages): allow both. macOS asks again after you rebuild the app. If the window doesn't appear, look in `~/Library/Logs/terminALL.log`, and check the app under System Settings › Privacy & Security › Files and Folders. The window needs pywebview: with pipx, install `'terminall[app]'`.
+
+The app remembers where the clone is, so run the script again if you move the folder. To remove the app, delete `~/Applications/terminALL.app` and the Desktop shortcut.
 
 Options:
 
