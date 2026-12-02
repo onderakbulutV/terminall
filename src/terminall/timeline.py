@@ -143,6 +143,19 @@ def parse_query(query: str) -> tuple[list[str], set[str]]:
 
 def build(store: Store, key: str | None, query: str = "", now: float | None = None, limit: int = LIMIT) -> dict:
     """The timeline of one row (`key`) or of everything (None). Call with the store lock held."""
+    return finish(collect(store, key, now), query, limit)
+
+
+def query(store: Store, key: str | None, text: str = "", limit: int = LIMIT) -> dict:
+    """build() for the window: the entries are collected under the store lock, and sorted, searched and
+    cut outside it, so a search doesn't hold up the refresh."""
+    with store.lock:
+        collected = collect(store, key)
+    return finish(collected, text, limit)
+
+
+def collect(store: Store, key: str | None, now: float | None = None) -> dict:
+    """Everything the timeline needs from the store, as plain values. Call with the store lock held."""
     now = time.time() if now is None else now
     since = now - store.recent_hours * config.HOUR
     sessions = store.all_sessions()
@@ -166,9 +179,6 @@ def build(store: Store, key: str | None, query: str = "", now: float | None = No
     for s in sessions:
         entries += session_entries(s, projects.get(s.sid, ""), since)
     entries += flow_entries(store, key, since, names)
-    entries.sort(key=lambda e: e.ts, reverse=True)
-    words, kinds = parse_query(query)
-    found = [e for e in entries if matches(e, words, kinds)] if (words or kinds) else entries
     missing = missing_history(store, sessions)
     if scope and scope.main and not any(e.key == scope.sid and e.kind not in ("status", "sent") for e in entries):
         notes.append(f"No recorded activity from {scope.name} in the last {store.recent_hours:g} h.")
@@ -187,16 +197,26 @@ def build(store: Store, key: str | None, query: str = "", now: float | None = No
     else:
         title = "Timeline · all sessions"
         meta = None
+    return {"title": title, "scope": "row" if key else "all", "meta": meta, "hours": store.recent_hours,
+            "entries": entries, "missing": missing, "notes": notes, "now": now}
+
+
+def finish(collected: dict, query: str = "", limit: int = LIMIT) -> dict:
+    """Sorts, searches and cuts what collect() gathered. Needs no lock."""
+    entries = sorted(collected["entries"], key=lambda e: e.ts, reverse=True)
+    words, kinds = parse_query(query)
+    found = [e for e in entries if matches(e, words, kinds)] if (words or kinds) else entries
+    now = collected["now"]
     return {
-        "title": title,
-        "scope": "row" if key else "all",
-        "meta": meta,
-        "hours": store.recent_hours,
+        "title": collected["title"],
+        "scope": collected["scope"],
+        "meta": collected["meta"],
+        "hours": collected["hours"],
         "total": len(entries),
         "matched": len(found),
         "entries": [_json(e, now) for e in found[:limit]],
-        "missing": missing,
-        "notes": notes,
+        "missing": collected["missing"],
+        "notes": collected["notes"],
     }
 
 

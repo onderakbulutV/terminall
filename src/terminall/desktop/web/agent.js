@@ -1,0 +1,492 @@
+// terminALL desktop page: General Agent Chat (g) and Settings › Agent. Cards, chains and their approvals; Python decides, this only draws and asks.
+// Text from sessions and terminals is untrusted: it is only ever inserted with textContent.
+
+import { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle } from "./app.js";
+import { showTimeline } from "./timeline.js";
+
+let agentTools = null;          // which of claude and codex are installed: asked once per opening of Settings
+const resetAgentTools = () => { agentTools = null; };
+
+// ------------------------------------------------------------------ general agent chat
+// One request becomes a task card per project. Cards are drafted, edited and approved here; only an
+// approved card is typed into its session, by the same two-step path as a message typed by hand.
+const agent = { data: null, signature: "", nodes: new Map(), sending: new Set() };
+const CARD_SECTIONS = [["goal", "Goal", false], ["changes", "Requested changes", true], ["constraints", "Constraints", true],
+                       ["acceptance", "Acceptance criteria", true]];
+
+async function showAgent() {
+  if (palette.open) closePalette();
+  openSheet("agent");
+  agent.signature = "";
+  agent.nodes.clear();
+  sheetBody().replaceChildren(el("div", "agent"));
+  await loadAgent(true);
+}
+
+async function loadAgent(first = false) {
+  const data = await api.agent_view();
+  if (sheet.mode !== "agent") return;
+  const signature = JSON.stringify(data);
+  if (signature === agent.signature) return;
+  agent.signature = signature;
+  agent.data = data;
+  drawAgent(first);
+}
+
+function drawAgent(first) {
+  const data = agent.data;
+  const box = sheetBody().querySelector(".agent");
+  setSheetTitle("General Agent Chat", data.enabled
+    ? `${data.providerLabel}${data.model ? " · " + data.model : ""}${data.demo ? " · demo" : ""} · ⌘Enter: draft · Esc: close`
+    : "off · Esc: close");
+  if (!data.enabled) {
+    const off = el("div", "agent-off");
+    off.append(el("p", "", "General Agent Chat turns one request into a separate coding prompt for each project, which you review, approve and send to a live Claude Code or Codex session."),
+      el("p", "muted", "It is off. Turn it on in Settings › Agent, where you also choose who drafts the prompts."),
+      button("Open Settings › Agent", () => { setSettingsTab("agent"); openSettings(); }, "primary"));
+    box.replaceChildren(off);
+    return;
+  }
+  if (!box.querySelector(".agent-compose")) {
+    const compose = el("div", "agent-compose");
+    const area = el("textarea", "agent-request");
+    area.rows = 3;
+    area.placeholder = data.demo
+      ? "Try a chain: In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends."
+      : "e.g. Add a command palette to terminall and improve draft search in paperbell";
+    area.spellcheck = true;
+    const draftButton = button("Draft tasks", () => draftAgent(), "primary");
+    draftButton.classList.add("agent-draft");
+    const sends = { anthropic: "the Anthropic API with your key", "claude-code": "Claude Code, with your plan",
+                    codex: "Codex, with your plan" }[data.provider];
+    const privacy = el("div", "agent-privacy", sends
+      ? `Sends your request, your instructions and the names of the open projects to ${sends}. Transcripts, terminal output and code aren't sent. Drafting types nothing anywhere.`
+      : "Drafted on this Mac by splitting the request by project name — nothing leaves it. Drafting types nothing anywhere.");
+    const row = el("div", "agent-row");
+    row.append(area, draftButton);
+    const count = el("div", "agent-count muted");
+    area.dataset.max = String(data.maxRequest || 4000);
+    const recount = () => {
+      const n = area.value.trim().length, max = Number(area.dataset.max);
+      count.textContent = `${n.toLocaleString()} / ${max.toLocaleString()}`;
+      count.classList.toggle("over", n > max);
+    };
+    area.addEventListener("input", recount);
+    recount();
+    compose.append(row, count, privacy, el("div", "agent-requests"), el("div", "agent-bulk"), el("div", "agent-cards"));
+    box.replaceChildren(compose);
+    if (first) area.focus();
+  }
+  box.querySelector(".agent-draft").disabled = data.drafting;
+  box.querySelector(".agent-draft").textContent = data.drafting ? "Drafting…" : "Draft tasks";
+  const requests = box.querySelector(".agent-requests");
+  requests.replaceChildren(...data.requests.slice(-3).reverse().filter((r) => r.error || r.questions.length).map((r) => {
+    const item = el("div", "agent-note" + (r.error ? " error" : ""));
+    item.append(el("span", "muted", r.time + " · " + r.text.slice(0, 80) + (r.text.length > 80 ? "…" : "") + " — "));
+    item.append(el("span", "", r.error || r.questions.join(" · ")));
+    return item;
+  }));
+  const bulk = box.querySelector(".agent-bulk");
+  bulk.replaceChildren();
+  if (data.ready > 1) {
+    bulk.append(button(`Approve and send all ${data.ready} ready cards`, async () => {
+      const shown = data.cards.filter((c) => c.approvable && c.state === "awaiting approval" && c.target)
+        .map((c) => [c.id, c.prompt, c.target.sid]);
+      const r = await api.agent_approve_ready(shown);
+      notify(`${r.approved} card(s) approved — sending one after another`, "information", 3);
+      loadAgent();
+    }));
+  }
+  const list = box.querySelector(".agent-cards");
+  const seen = new Set();
+  let previous = null;
+  for (const card of data.cards) {
+    if (card.chain) {                                 // the whole chain, for the approval on its first step
+      card.chainSteps = data.cards.filter((c) => c.chain === card.chain).sort((a, b) => a.step - b.step)
+        .map((c) => ({ id: c.id, step: c.step, project: c.project, agent: c.agent, target: c.target, state: c.state,
+                       sent: Boolean(c.sent) }));
+    }
+    seen.add(card.id);
+    let node = agent.nodes.get(card.id);
+    const look = JSON.stringify(card);
+    const editing = node && node.li.contains(document.activeElement);
+    if (!node || (node.look !== look && !editing)) {
+      const li = agentCard(card);
+      if (node) node.li.replaceWith(li);
+      node = { li, look };
+      agent.nodes.set(card.id, node);
+    }
+    const expected = previous ? previous.nextSibling : list.firstChild;
+    if (node.li !== expected) list.insertBefore(node.li, expected);
+    previous = node.li;
+  }
+  for (const [id, node] of agent.nodes) if (!seen.has(id)) { node.li.remove(); agent.nodes.delete(id); }
+  let empty = list.querySelector(".empty");
+  if (!data.cards.length) {
+    if (!empty) { empty = el("div", "empty"); list.append(empty); }
+    empty.textContent = "No task cards yet — write a request above.";
+  } else if (empty) empty.remove();
+}
+
+async function draftAgent() {
+  const area = sheetBody().querySelector(".agent-request");
+  const text = area.value.trim();
+  if (!text) { notify("Write a request first", "warning", 2); return; }
+  const max = Number(area.dataset.max) || 4000;
+  if (text.length > max) {
+    notify(`The request is ${text.length.toLocaleString()} characters; the limit is ${max.toLocaleString()}. Shorten it, or split it into two requests.`, "warning", 6);
+    return;
+  }
+  const r = await api.agent_draft(text);
+  if (r.error) { notify(r.error, "warning", 5); return; }
+  area.value = "";
+  loadAgent();
+}
+
+function agentCard(card) {
+  const box = el("article", "agent-card state-" + card.state.replace(/\s+/g, "-"));
+  const head = el("div", "agent-card-head");
+  head.append(el("span", "agent-project", card.project || "no project"), el("span", "muted", card.root || ""),
+    el("span", "agent-state", card.state));
+  if (card.target) head.append(el("span", "tl-provider p-" + card.target.provider.toLowerCase(), card.target.provider));
+  if (card.chain) head.prepend(el("span", "agent-step", `Step ${card.step} of ${card.steps}`));
+  box.append(head);
+  if (card.note) box.append(el("div", "agent-card-note", card.note));
+  // the chain's approval sits on its first step, and again on the first unsent step if an edit took it back
+  const firstUnsent = card.chain && (card.chainSteps || []).find((s) => !s.sent);
+  if (card.chain && (card.step === 1 || (!card.chainMode && firstUnsent && firstUnsent.id === card.id))) box.append(chainApproval(card));
+
+  // where it goes
+  const route = el("div", "agent-route");
+  if (card.projects.length) {
+    route.append(el("span", "muted", "Project "), choiceSelect(card.projects.map((p) => [p.root, p.label]), "", "Choose a project…",
+      card.editable, (v) => api.agent_project(card.id, v)));
+  }
+  if (card.choices.length || card.target) {
+    const options = card.choices.map((c) => [c.sid, c.label]);
+    if (card.target && !options.some(([sid]) => sid === card.target.sid)) options.unshift([card.target.sid, card.target.label]);
+    route.append(el("span", "muted", "Session "), choiceSelect(options, card.target ? card.target.sid : "", "Choose a session…",
+      card.editable, (v) => api.agent_target(card.id, v)));
+  }
+  if (route.childElementCount) box.append(route);
+
+  // what it says
+  for (const [key, label, list] of CARD_SECTIONS) {
+    const field = el("label", "agent-field");
+    field.append(el("span", "agent-label", label + (list ? " (one per line)" : "")));
+    const input = el(list ? "textarea" : "input", "agent-input");
+    input.dataset.key = key;
+    if (!list) input.type = "text";
+    input.value = list ? card[key].join("\n") : card[key];
+    if (list) input.rows = Math.max(2, card[key].length);
+    input.disabled = !card.editable;
+    input.addEventListener("change", async () => {
+      const value = list ? input.value.split("\n") : input.value;
+      const r = await api.agent_edit(card.id, { [key]: value });
+      if (r.error) notify(r.error, "warning", 4);
+      agent.signature = "";
+      loadAgent();
+    });
+    field.append(input);
+    box.append(field);
+  }
+  if (card.assumptions.length) {
+    const a = el("div", "agent-assumptions");
+    a.append(el("span", "agent-label", "Assumptions — check them before approving"));
+    const ul = el("ul");
+    for (const x of card.assumptions) ul.append(el("li", "", x));
+    a.append(ul);
+    box.append(a);
+  }
+  if (card.source) box.append(el("div", "agent-source muted", "From your request: “" + card.source + "”"));
+  if (card.input) {                                   // shown in full: approving it means having seen it
+    const answer = el("div", "agent-answer");
+    answer.append(el("div", "agent-label", `Answer of step ${card.step - 1}, from ${card.inputFrom}: attached in full`
+      + (card.inputCut ? ` (its first ${card.inputCut} characters didn't fit)` : "")), el("pre", "agent-prompt", card.input));
+    box.append(answer);
+  }
+  const done = !card.editable;                        // on its way or delivered: only what was sent matters
+  if (!done) {
+    box.append(el("div", "agent-label", "Exactly what will be typed (one line; Enter submits it after a check)"));
+    box.append(el("pre", "agent-prompt", card.prompt));
+  }
+  if (card.sent) {
+    box.append(el("div", "agent-label", done ? "Sent exactly this" : "Typed into the session earlier"));
+    box.append(el("pre", "agent-prompt" + (done ? "" : " earlier"), card.sent));
+  }
+
+  if (card.progress) {
+    const p = card.progress;
+    const prog = el("div", "agent-progress");
+    prog.append(el("span", "agent-label", "Task progress "),
+      el("span", "", `${p.status}${p.doing ? " · " + p.doing : ""} · ${p.replies} repl${p.replies === 1 ? "y" : "ies"} since it was sent`));
+    if (p.last) prog.append(el("div", "muted", "Latest: " + p.last));
+    box.append(prog);
+  }
+
+  const actions = el("div", "agent-actions");
+  if (card.approvable) {
+    actions.append(button(card.state === "awaiting approval" ? "Approve and send" : "Approve again and send",
+      (e) => approveCard(card, false, e.target), "primary"));
+  }
+  if (card.retry) actions.append(button("Retry (I checked the session)", (e) => approveCard(card, true, e.target)));
+  if (card.target) actions.append(button("Timeline", () => { const key = card.target.sid; closeSheet(); select(key); setTimeout(() => showTimeline(false), 300); }));
+  if (card.editable) actions.append(button("Remove", async () => { await api.agent_remove(card.id); loadAgent(); }));
+  box.append(actions);
+  if (card.log.length) {
+    const log = el("details", "agent-log");
+    log.append(el("summary", "muted", "History"));
+    for (const x of card.log) log.append(el("div", "muted", `${x.time} · ${x.state}${x.note ? " — " + x.note : ""}`));
+    box.append(log);
+  }
+  return box;
+}
+
+/** The chain's steps and where each goes, with its two approvals (on the first step's card). */
+function chainApproval(card) {
+  const box = el("div", "agent-chain");
+  const ol = el("ol", "agent-chain-steps");
+  const steps = card.chainSteps || [];
+  for (const s of steps) {
+    const li = el("li");
+    const before = steps.find((x) => x.step === s.step - 1);
+    const from = before && before.target ? before.target.label : `step ${s.step - 1}`;
+    li.append(el("span", "", `${s.project}: `), el("span", s.target ? "" : "warn", s.target ? s.target.label : "choose a session"),
+      el("span", "muted", s.step > 1 ? ` — receives the answer of ${from}` : ""));
+    ol.append(li);
+  }
+  box.append(el("div", "agent-label", "A chain: each step's answer is attached to the next step"), ol);
+  if (card.chainMode) {
+    box.append(el("div", "agent-chain-mode", card.chainMode === "auto"
+      ? "Approved to run automatically: each step is sent as soon as the one before it has answered."
+      : "Approved: each step's prompt is sent after you approve it."));
+    return box;
+  }
+  const approve = (mode) => async () => {
+    const r = await api.agent_approve_chain(card.chain, mode, card.chainRevision);
+    if (r.error) notify(r.error, "warning", 5);
+    else notify(mode === "auto" ? "Chain approved — step 1 is on its way" : "Chain approved — approve step 1 to send it", "information", 4);
+    agent.signature = "";
+    loadAgent();
+  };
+  const actions = el("div", "agent-actions");
+  actions.append(button("Approve chain", approve("steps"), "primary"),
+    button("Approve all and run automatically", approve("auto")));
+  const forwards = steps.filter((s) => s.step > 1).map((s) => {
+    const before = steps.find((x) => x.step === s.step - 1);
+    return `${before && before.target ? before.target.label : "step " + (s.step - 1)}'s answer goes to ${s.target ? s.target.label : "step " + s.step}`;
+  });
+  box.append(actions, el("div", "muted", "Approve chain: you approve each step's prompt before it is sent. Run automatically: "
+    + "every later step is sent without asking again — " + forwards.join("; ") + ". An answer that is too long and cut "
+    + "still waits for your approval, and every send checks its session first. Editing a step takes this approval back."));
+  return box;
+}
+
+/** Approves exactly what the card shows. An edit still in a field is saved first, and the new prompt
+ *  shown for review instead of being sent unseen. */
+async function approveCard(card, retry, buttonNode) {
+  const node = agent.nodes.get(card.id);
+  const dirty = {};
+  for (const [key, , list] of CARD_SECTIONS) {
+    const input = node && node.li.querySelector(`.agent-input[data-key="${key}"]`);
+    if (!input) continue;
+    const shown = list ? card[key].join("\n") : card[key];
+    if (input.value !== shown) dirty[key] = list ? input.value.split("\n") : input.value;
+  }
+  if (Object.keys(dirty).length) {
+    await api.agent_edit(card.id, dirty);
+    agent.signature = "";
+    await loadAgent();
+    notify("Your edit is saved — check the new prompt, then approve it", "information", 4);
+    return;
+  }
+  if (!card.target) { notify("Choose a session first", "warning", 3); return; }
+  if (buttonNode) buttonNode.disabled = true;
+  const r = await api.agent_approve(card.id, card.prompt, card.target.sid, retry);
+  if (r.error) notify(r.error, "warning", 5);
+  agent.signature = "";
+  loadAgent();
+}
+
+function choiceSelect(options, value, placeholder, enabled, onChange) {
+  const select = el("select", "agent-select");
+  if (!value) { const o = el("option", "", placeholder); o.value = ""; select.append(o); }
+  for (const [v, label] of options) { const o = el("option", "", label); o.value = v; o.selected = v === value; select.append(o); }
+  select.disabled = !enabled;
+  select.addEventListener("change", async () => {
+    if (!select.value) return;
+    const r = await onChange(select.value);
+    if (r && r.error) notify(r.error, "warning", 4);
+    agent.signature = "";
+    loadAgent();
+  });
+  return select;
+}
+
+function agentKey(e) {
+  if (e.key === "Escape") { closeSheet(); return true; }
+  return false;                                      // typing, Tab and the fields keep their keys
+}
+
+// Who drafts the prompts. The two plan-based ones run the official claude and codex commands the user is
+// already signed in to; the API one uses a key the user saves. None of them uses anyone else's account.
+const PROVIDER_CHOICES = [
+  ["claude-code", "Claude Code", "Your Claude plan, through the claude command you're signed in to. Each draft counts toward your plan's usage limits. No API key."],
+  ["codex", "Codex", "Your ChatGPT plan, through the codex command you're signed in to. Each draft counts toward your plan's usage limits. No API key."],
+  ["anthropic", "Claude API", "An Anthropic API key you add below. Each draft is billed to your Anthropic account."],
+  ["fake", "Built-in splitter", "Splits the request by the project names it mentions. No AI, and nothing leaves this Mac."],
+];
+let agentInstructionsDraft = null;      // unsaved text in the instructions field survives a redraw
+let agentRulesDraft = null;
+
+/** The line added to the end of every prompt that is sent (by default: how to write commits). */
+function rulesEditor(s, builtin, demo, save) {
+  const saved = s.rules ?? builtin.defaultRules;
+  const box = el("div", "group-wide");
+  const area = el("textarea", "agent-instructions");
+  area.maxLength = builtin.maxRules;
+  area.rows = 3;
+  area.disabled = demo;
+  area.placeholder = "Nothing is added";
+  area.setAttribute("aria-label", "Added to every prompt");
+  area.value = agentRulesDraft ?? saved;
+  const count = el("span", "pref-value");
+  const saveButton = button("Save", async () => {
+    agentRulesDraft = null;
+    await save({ rules: area.value });
+    notify("Saved: new cards end with it", "information", 3);
+  }, "small primary");
+  const back = button("Use the default", () => { area.value = builtin.defaultRules; update(); }, "link-button");
+  const update = () => {
+    const dirty = area.value !== saved;
+    agentRulesDraft = dirty ? area.value : null;
+    saveButton.disabled = !dirty;
+    back.hidden = area.value === builtin.defaultRules;
+    count.textContent = `${area.value.length} / ${builtin.maxRules}`;
+  };
+  area.addEventListener("input", update);
+  update();
+  const foot = el("div", "settings-actions");
+  foot.append(saveButton, back, count);
+  box.append(el("p", "pref-help", "Typed at the end of every card as \"Rules: …\", so each session reads it with its task. You see it in the card before you approve. Clear it to add nothing."), area, foot);
+  return box;
+}
+
+async function agentSettings(page) {
+  const s = config.settings.agent || { enabled: false, provider: "fake", model: "claude-opus-5-5", instructions: "" };
+  const save = (change) => saveSettings({ ...config.settings, agent: { ...s, ...change } }).then(drawSettings);
+  const demo = !config.savedTo;
+  const [tools, builtin] = await Promise.all([agentTools || api.agent_tools(), api.agent_instructions()]);
+  agentTools = tools;
+  if (demo) page.append(el("p", "settings-callout", "In the demo it is always on and drafts with the built-in splitter. Two demo sessions (Codex in acme-api, Claude in mobile-app) play along, so you can try a chain; nothing is sent to a real terminal."));
+
+  page.append(group("", field("Turn on", "Opens with g, or from the command palette.", toggle(demo || s.enabled, (on) => save({ enabled: on }), demo))));
+
+  const choices = el("div", "providers");
+  choices.setAttribute("role", "radiogroup");
+  choices.setAttribute("aria-label", "Drafted by");
+  for (const [id, title, about] of PROVIDER_CHOICES) {
+    const installed = (id === "claude-code" || id === "codex") && !tools.demo ? tools[id] : true;
+    const chosen = demo ? id === "fake" : s.provider === id;        // the demo always uses the splitter
+    const option = el("label", "provider" + (chosen ? " chosen" : "") + (installed ? "" : " missing"));
+    const radio = el("input");
+    radio.type = "radio";
+    radio.name = "agent-provider";
+    radio.checked = chosen;
+    radio.disabled = demo || !installed;
+    radio.addEventListener("change", () => save({ provider: id }));
+    const text = el("span", "provider-text");
+    const head = el("span", "provider-head");
+    head.append(el("span", "provider-name", title));
+    if ((id === "claude-code" || id === "codex") && !tools.demo) {
+      head.append(el("span", "pill" + (installed ? " ok" : " warn"), installed ? installed : "Not installed"));
+    }
+    text.append(head, el("span", "provider-about", about));
+    if (!installed && !demo) {
+      text.append(el("span", "provider-about", `Install it, sign in once by running ${id === "codex" ? "codex" : "claude"} in a terminal, then open Settings again.`));
+    }
+    option.append(radio, text);
+    choices.append(option);
+  }
+  const wide = el("div", "group-wide bare");          // the choices are boxes of their own
+  wide.append(choices);
+  page.append(group("Drafted by", wide));
+
+  if (s.provider === "anthropic" && !demo) {
+    const model = el("select");
+    model.setAttribute("aria-label", "Model");
+    for (const m of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]) {
+      const o = el("option", "", m); o.value = m; o.selected = m === s.model; model.append(o);
+    }
+    model.addEventListener("change", () => save({ model: model.value }));
+    const status = await api.agent_key_status();
+    const keyRow = el("span", "agent-key");
+    if (!status.available) {
+      keyRow.append(el("span", "muted", "Keys can't be saved here."));
+    } else if (status.saved) {
+      keyRow.append(el("span", "pill ok", "Saved in your Keychain"), button("Remove", async () => { await api.agent_delete_key(); drawSettings(); }, "small"));
+    } else {
+      const input = el("input", "agent-key-input");
+      input.type = "password";
+      input.autocomplete = "off";
+      input.placeholder = "sk-ant-…";
+      input.setAttribute("aria-label", "Anthropic API key");
+      keyRow.append(input, button("Save in Keychain", async () => {
+        const r = await api.agent_save_key(input.value);
+        input.value = "";
+        if (r.error) notify(r.error, "warning", 5); else notify("Saved in your Keychain", "information", 3);
+        drawSettings();
+      }, "small"));
+    }
+    page.append(group("Claude API", field("Model", "", model),
+      field("API key", "Kept in the macOS Keychain. It isn't written to the settings file or shown again.", keyRow)));
+  }
+
+  const language = el("select");
+  language.setAttribute("aria-label", "Draft language");
+  language.disabled = demo;
+  for (const l of builtin.languages) {
+    const o = el("option", "", l === "same" ? "The request's own language" : l);
+    o.value = l; o.selected = l === builtin.language; language.append(o);
+  }
+  language.addEventListener("change", () => save({ language: language.value }));
+  page.append(group("Drafts", field("Language", "The language task cards are written in. The built-in splitter keeps your words as they are.", language)));
+
+  page.append(group("Added to every prompt", rulesEditor(s, builtin, demo, save)));
+
+  const area = el("textarea", "agent-instructions");
+  area.maxLength = builtin.max;
+  area.rows = 4;
+  area.spellcheck = false;
+  area.disabled = demo;
+  area.placeholder = "For example: Add or update tests for every change. Keep code comments in English.";
+  area.setAttribute("aria-label", "Your instructions");
+  area.value = agentInstructionsDraft ?? s.instructions ?? "";
+  const count = el("span", "pref-value");
+  const saveButton = button("Save instructions", async () => {
+    agentInstructionsDraft = null;
+    await save({ instructions: area.value });
+    notify("Instructions saved", "information", 3);
+  }, "small primary");
+  const update = () => {
+    const dirty = area.value !== (s.instructions || "");
+    agentInstructionsDraft = dirty ? area.value : null;
+    saveButton.disabled = !dirty;
+    count.textContent = `${area.value.length} / ${builtin.max}`;
+  };
+  area.addEventListener("input", update);
+  update();
+  const own = el("div", "group-wide");
+  const foot = el("div", "settings-actions");
+  foot.append(saveButton, count);
+  own.append(el("p", "pref-help", "Added after the built-in instructions in every draft, whoever drafts it. They shape the prompts; they aren't typed into your sessions on their own."), area, foot);
+  const shownBuiltin = el("details", "builtin");
+  shownBuiltin.append(el("summary", "", "Built-in instructions"), el("pre", "", builtin.builtin));
+  const builtinRow = el("div", "group-wide");
+  builtinRow.append(shownBuiltin);
+  page.append(group("Instructions", own, builtinRow));
+
+  page.append(el("p", "settings-note", "terminALL sends only your request, your instructions and the names of the open projects (Claude Code and Codex add their usual context of their own). Transcripts, terminal output and code aren't sent to whoever drafts; in a chain, a session's answer goes only to the next session. Nothing is typed into a session until you approve its card or its chain."));
+}
+
+export { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent };

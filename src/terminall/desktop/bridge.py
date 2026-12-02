@@ -113,8 +113,7 @@ class Bridge:
     def timeline(self, selected: str | None, query: str = "", everything: bool = False) -> dict:
         """The timeline of the selected row, or of every session with `everything`, filtered by `query`."""
         key = None if everything is True else (_text(selected) or None)
-        with self._store.lock:
-            return timeline.build(self._store, key, _text(query)[:200])
+        return timeline.query(self._store, key, _text(query)[:200])
 
     def complete(self, selected: str | None, text: str) -> list[dict]:
         """Tab in the command field: every line the text can be completed to."""

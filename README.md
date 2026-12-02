@@ -357,7 +357,8 @@ src/terminall/
   tui/screens/                replies, answer and git diff views
   viewmodel.py                the desktop window's data as plain JSON (no UI code)
   desktop/                    the desktop window: bridge.py (calls from the page), settings.py (layout, look), window.py, web/
-scripts/                      make_app.py (the launcher app), screenshot.py (the README screenshot)
+                              (app.js draws the dashboard; timeline.js and agent.js are the timeline and General Agent Chat)
+scripts/                      make_app.py (the launcher app), screenshot.py (the README screenshot), timeline_bench.py
 tests/                        pytest suite with synthetic transcripts and a fake gateway
 ```
 

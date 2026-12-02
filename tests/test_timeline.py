@@ -213,3 +213,28 @@ def test_search_stays_fast_with_twenty_long_sessions(tmp_path):
     assert errors["matched"] == 20 * 4 and words["matched"] > 0
     assert len(items) == 20 + 1                                    # each session, and their one folder
     assert took < 0.5, f"a timeline search took {took * 1000:.0f} ms"
+
+
+def test_a_search_sorts_and_filters_outside_the_store_lock(monkeypatch):
+    """timeline.query() holds the lock only while it collects entries, and finds what build() finds."""
+    import threading
+    from terminall.demo import build_demo, remove_demo_files
+    store, _ = build_demo()
+    try:
+        store.refresh()
+        free = []
+        real = timeline.finish
+
+        def finish(*a, **k):
+            t = threading.Thread(target=lambda: free.append(store.lock.acquire(timeout=1) and (store.lock.release() or True)))
+            t.start(); t.join()
+            return real(*a, **k)
+        monkeypatch.setattr(timeline, "finish", finish)
+        result = timeline.query(store, None, "is:error")
+        monkeypatch.setattr(timeline, "finish", real)
+        with store.lock:
+            expected = timeline.build(store, None, "is:error")
+        assert free == [True]
+        assert [e["id"] for e in result["entries"]] == [e["id"] for e in expected["entries"]] and result["matched"]
+    finally:
+        remove_demo_files()
