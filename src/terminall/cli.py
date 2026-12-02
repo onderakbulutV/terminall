@@ -24,6 +24,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--json", action="store_true", help="one-off JSON snapshot")
     ap.add_argument("--report", nargs="?", const="today", metavar="DATE",
                     help="print a Markdown report of a day's work (today, or YYYY-MM-DD) and exit")
+    ap.add_argument("--project", metavar="NAME",
+                    help="with --report: report one project (its name or folder), with its Claude Code and Codex "
+                         "sessions, failures, commits and open task cards")
     ap.add_argument("--all", action="store_true", help="--once/--json: include closed sessions")
     ap.add_argument("--hours", type=float, default=config.DEFAULT_HISTORY_HOURS,
                     help=f"hours of history to scan (default {config.DEFAULT_HISTORY_HOURS:g})")
@@ -46,11 +49,18 @@ def main(argv: list[str] | None = None) -> None:
 
     if a.demo and a.report:
         ap.error("--report reads your own sessions; it can't be combined with --demo")
+    if a.project and not a.report:
+        ap.error("--project goes with --report, e.g. --report today --project terminall")
     gateway = TerminalGateway()
     if a.report:
         from .report import print_report
         for w in warnings:
             print(f"terminall: {w}", file=sys.stderr)
+        if a.project:
+            from .desktop.settings import SETTINGS_PATH
+            from .report import print_project_report
+            sys.exit(print_project_report(gateway, a.report, a.project,
+                                          os.path.join(os.path.dirname(SETTINGS_PATH), "agent-inbox.json")))
         sys.exit(print_report(gateway, a.report))
     if a.demo:
         from .demo import build_demo, remove_files_on_terminate

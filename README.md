@@ -139,6 +139,7 @@ Options:
 |---|---|
 | `--once` / `--json` | Print a text or JSON snapshot and exit. `--all` includes closed sessions. |
 | `--report [DATE]` | Print a Markdown report of a day's work and exit: today, or a date like `2026-11-18`. |
+| `--project NAME` | With `--report`: report one project (its name, or its folder) across Claude Code and Codex. |
 | `--hours 24` | Hours of history to scan for closed sessions and edited files. |
 | `--interval 1.0` | Refresh interval in seconds. |
 | `--no-notify` | Don't send macOS notifications. |
@@ -289,6 +290,8 @@ Nothing is sent for what was already true when terminALL started, and `--once`, 
 - the day's commits in the repos those sessions worked in (`✦` marks Claude co-authored ones).
 
 It reads the same local files as the dashboard, so it doesn't include work from claude.ai or other machines. Save it with `./terminall --report > today.md`.
+
+`./terminall --report today --project terminall` reports one project instead: its Claude Code and Codex sessions (and sessions started in a folder above it that worked in it), what was asked, the failed tool calls, the files changed, the day's commits (each once) and the General Agent Chat cards still open for it right now (labelled as the current state, not that day's). Claude Code usage is shown with its API-equivalent $; Codex usage in tokens.
 
 ## Settings
 
