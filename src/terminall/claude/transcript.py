@@ -12,6 +12,8 @@ from .pricing import message_cost
 
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+DETAIL_CHARS = 2000     # a tool's full input, kept for the timeline
+OUTPUT_CHARS = 2000     # the end of a failed tool's output (successful output isn't kept)
 
 _ABS_PATH_RE = re.compile(r'"(/(?:Users|Volumes|opt|private)/[^"\n]+)"|\'(/(?:Users|Volumes|opt|private)/[^\'\n]+)\'|(/(?:Users|Volumes|opt|private)/[^\s"\';|&)]+)')
 
@@ -42,6 +44,32 @@ def tool_summary(name: str, inp: dict) -> str:
             return str(inp[k])
     return ""
 
+def tool_detail(name: str, inp: dict) -> str:
+    """A tool call's input in full, for the timeline: the command for Bash, else its fields."""
+    inp = inp or {}
+    if name == "Bash" and inp.get("command"):
+        text = "$ " + str(inp["command"]) + (f"\n# {inp['description']}" if inp.get("description") else "")
+    else:
+        text = "\n".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"
+                         for k, v in inp.items() if k not in ("old_string", "new_string", "content"))
+    return clip(text, DETAIL_CHARS)
+
+
+def clip(text: str, n: int, tail: bool = False) -> str:
+    """At most n characters: the start (or, with tail, the end) of the text, marked when cut."""
+    text = text or ""
+    if len(text) <= n:
+        return text
+    return "…" + text[-(n - 1):] if tail else text[: n - 1] + "…"
+
+
+def result_text(content) -> str:
+    """The text of a tool_result's content (a string, or a list of text blocks)."""
+    if isinstance(content, str):
+        return content
+    return "\n".join(b.get("text", "") for b in content or [] if isinstance(b, dict) and b.get("type") == "text")
+
+
 def context_tokens(usage: dict) -> int:
     """Tokens the model saw for a reply: the prompt side of its last main iteration. The top-level
     usage sums every iteration (and advisor calls), so it would overstate the context."""
@@ -71,6 +99,8 @@ class Event:
     kind: str = "tool"          # tool / prompt
     done: float = 0.0           # when the tool result arrived
     error: bool = False
+    detail: str = ""            # the full input (command, path, query) for the timeline
+    output: str = ""            # the end of the output, kept only when the tool failed
 
 @dataclass
 class Transcript:
@@ -193,7 +223,8 @@ class Transcript:
                     name = blk.get("name") or "?"
                     inp = blk.get("input") or {}
                     ev = Event(ts, name, one_line(tool_summary(name, inp), 120), is_agent,
-                               path=inp.get("file_path") or inp.get("notebook_path") or "")
+                               path=inp.get("file_path") or inp.get("notebook_path") or "",
+                               detail=tool_detail(name, inp))
                     self.events.append(ev)
                     self.pending[blk.get("id")] = ev
                     for dd in extract_dirs(inp):
@@ -225,6 +256,8 @@ class Transcript:
                         if ev:
                             ev.done = ts or time.time()
                             ev.error = bool(blk.get("is_error"))
+                            if ev.error:
+                                ev.output = clip(result_text(blk.get("content")), OUTPUT_CHARS, tail=True)
                 if not has_result:
                     prompt = " ".join(b.get("text", "") for b in content
                                       if isinstance(b, dict) and b.get("type") == "text")

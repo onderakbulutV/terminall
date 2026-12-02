@@ -20,7 +20,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from ..claude.transcript import Event, Transcript
+from ..claude.transcript import DETAIL_CHARS, OUTPUT_CHARS, Event, Transcript, clip
 from ..formatting import one_line, parse_ts, short_path
 
 # Lines that carry nothing the dashboard shows; skipped before parsing the JSON
@@ -189,8 +189,9 @@ class CodexTranscript(Transcript):
             self.turns.append([ts, "assistant", text])
 
     def _tool(self, ts: float, tool: str, text: str, is_agent: bool, path: str = "", done: float = 0.0,
-              error: bool = False) -> Event:
-        ev = Event(ts, tool, one_line(text, 120), is_agent, path=path, done=done, error=error)
+              error: bool = False, detail: str = "", output: str = "") -> Event:
+        ev = Event(ts, tool, one_line(text, 120), is_agent, path=path, done=done, error=error,
+                   detail=clip(detail or text, DETAIL_CHARS), output=clip(output, OUTPUT_CHARS, tail=True) if error else "")
         self.events.append(ev)
         self.last_kind = "tool"
         if path:
@@ -203,24 +204,29 @@ class CodexTranscript(Transcript):
         start = ts - took
         error = it.get("status") == "failed" or it.get("exit_code") not in (0, None)
         cwd = _path(it.get("cwd"))
+        command = it.get("command")
+        command_line = command[-1] if isinstance(command, list) and command else str(command or "")
+        output = ""
+        if error:
+            output = (it.get("aggregated_output") or "").rstrip()
+            output = (output + "\n" if output else "") + f"exit code {it.get('exit_code')}"
+        extra = dict(detail=f"$ {command_line}" + (f"\n# in {cwd}" if cwd else ""), output=output)
         parsed = [c for c in it.get("parsed_cmd") or [] if isinstance(c, dict)]
         kinds = {c.get("type") for c in parsed}
         if parsed and kinds <= {"read"}:
             for c in parsed:
                 path = c.get("path") or c.get("name") or ""
                 full = os.path.join(cwd, path) if cwd and path and not os.path.isabs(path) else path
-                self._tool(start, "Read", short_path(full), is_agent, path=full, done=ts, error=error)
+                self._tool(start, "Read", short_path(full), is_agent, path=full, done=ts, error=error, **extra)
             return
         if parsed and kinds <= {"search", "list_files"}:
             c = parsed[0]
             tool = "Grep" if c.get("type") == "search" else "Glob"
-            self._tool(start, tool, c.get("query") or c.get("path") or c.get("cmd") or "", is_agent, done=ts, error=error)
+            self._tool(start, tool, c.get("query") or c.get("path") or c.get("cmd") or "", is_agent, done=ts,
+                       error=error, **extra)
             return
-        cmd = parsed[0].get("cmd") if parsed else ""
-        if not cmd:
-            command = it.get("command")
-            cmd = command[-1] if isinstance(command, list) and command else str(command or "")
-        self._tool(start, "Bash", cmd, is_agent, done=ts, error=error)
+        cmd = (parsed[0].get("cmd") if parsed else "") or command_line
+        self._tool(start, "Bash", cmd, is_agent, done=ts, error=error, **extra)
 
     def _file_changes(self, ts: float, changes: dict, is_agent: bool):
         for path, change in changes.items():
@@ -228,7 +234,9 @@ class CodexTranscript(Transcript):
             if isinstance(change, dict) and len(change) == 1 and kind is None:
                 kind = next(iter(change))                      # legacy: {"update": {...}} / {"add": {...}}
             tool = "Write" if kind == "add" else "Edit"
-            self._tool(ts, tool, short_path(path), is_agent, path=path, done=ts)
+            diff = (change or {}).get("unified_diff") if isinstance(change, dict) else ""
+            self._tool(ts, tool, short_path(path), is_agent, path=path, done=ts,
+                       detail=f"{kind or 'update'} {path}" + (f"\n{diff}" if diff else ""))
             self.edits.append((ts, path, tool))
 
     # ---- tool calls (pending until their output arrives)
