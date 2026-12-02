@@ -1339,52 +1339,119 @@ function agentKey(e) {
   return false;                                      // typing, Tab and the fields keep their keys
 }
 
+// Who drafts the prompts. The two plan-based ones run the official claude and codex commands the user is
+// already signed in to; the API one uses a key the user saves. None of them uses anyone else's account.
+const PROVIDER_CHOICES = [
+  ["claude-code", "Claude Code", "Your Claude plan, through the claude command you're signed in to. Each draft counts toward your plan's usage limits. No API key."],
+  ["codex", "Codex", "Your ChatGPT plan, through the codex command you're signed in to. Each draft counts toward your plan's usage limits. No API key."],
+  ["anthropic", "Claude API", "An Anthropic API key you add below. Each draft is billed to your Anthropic account."],
+  ["fake", "Built-in splitter", "Splits the request by the project names it mentions. No AI, and nothing leaves this Mac."],
+];
+let agentInstructionsDraft = null;      // unsaved text in the instructions field survives a redraw
+
 async function agentSettings(page) {
-  const s = config.settings.agent || { enabled: false, provider: "fake", model: "claude-opus-5-5" };
+  const s = config.settings.agent || { enabled: false, provider: "fake", model: "claude-opus-5-5", instructions: "" };
   const save = (change) => saveSettings({ ...config.settings, agent: { ...s, ...change } }).then(drawSettings);
-  page.append(el("p", "", "General Agent Chat drafts a separate coding prompt for each project in one request. You review and approve each one; only then is it typed into the chosen Claude Code or Codex session."));
-  if (!config.savedTo) {                              // the demo
-    page.append(el("p", "muted", "In the demo it is always on and drafts with the built-in splitter; it sends nothing anywhere."));
-    return;
+  const demo = !config.savedTo;
+  const [tools, builtin] = await Promise.all([agentTools || api.agent_tools(), api.agent_instructions()]);
+  agentTools = tools;
+  if (demo) page.append(el("p", "settings-callout", "In the demo it is always on and drafts with the built-in splitter. Nothing is sent anywhere."));
+
+  page.append(group("", field("Turn on", "Opens with g, or from the command palette.", toggle(demo || s.enabled, (on) => save({ enabled: on }), demo))));
+
+  const choices = el("div", "providers");
+  choices.setAttribute("role", "radiogroup");
+  choices.setAttribute("aria-label", "Drafted by");
+  for (const [id, title, about] of PROVIDER_CHOICES) {
+    const installed = (id === "claude-code" || id === "codex") && !tools.demo ? tools[id] : true;
+    const chosen = demo ? id === "fake" : s.provider === id;        // the demo always uses the splitter
+    const option = el("label", "provider" + (chosen ? " chosen" : "") + (installed ? "" : " missing"));
+    const radio = el("input");
+    radio.type = "radio";
+    radio.name = "agent-provider";
+    radio.checked = chosen;
+    radio.disabled = demo || !installed;
+    radio.addEventListener("change", () => save({ provider: id }));
+    const text = el("span", "provider-text");
+    const head = el("span", "provider-head");
+    head.append(el("span", "provider-name", title));
+    if ((id === "claude-code" || id === "codex") && !tools.demo) {
+      head.append(el("span", "pill" + (installed ? " ok" : " warn"), installed ? installed : "Not installed"));
+    }
+    text.append(head, el("span", "provider-about", about));
+    if (!installed && !demo) {
+      text.append(el("span", "provider-about", `Install it, sign in once by running ${id === "codex" ? "codex" : "claude"} in a terminal, then open Settings again.`));
+    }
+    option.append(radio, text);
+    choices.append(option);
   }
-  const on = el("input");
-  on.type = "checkbox";
-  on.checked = s.enabled;
-  on.addEventListener("change", () => save({ enabled: on.checked }));
-  page.append(setting("Enabled", on));
-  const provider = el("select");
-  for (const [v, label] of [["fake", "Built-in splitter (no AI, nothing leaves this Mac)"], ["anthropic", "Claude, with your Anthropic API key"]]) {
-    const o = el("option", "", label); o.value = v; o.selected = v === s.provider; provider.append(o);
+  const wide = el("div", "group-wide bare");          // the choices are boxes of their own
+  wide.append(choices);
+  page.append(group("Drafted by", wide));
+
+  if (s.provider === "anthropic" && !demo) {
+    const model = el("select");
+    model.setAttribute("aria-label", "Model");
+    for (const m of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]) {
+      const o = el("option", "", m); o.value = m; o.selected = m === s.model; model.append(o);
+    }
+    model.addEventListener("change", () => save({ model: model.value }));
+    const status = await api.agent_key_status();
+    const keyRow = el("span", "agent-key");
+    if (!status.available) {
+      keyRow.append(el("span", "muted", "Keys can't be saved here."));
+    } else if (status.saved) {
+      keyRow.append(el("span", "pill ok", "Saved in your Keychain"), button("Remove", async () => { await api.agent_delete_key(); drawSettings(); }, "small"));
+    } else {
+      const input = el("input", "agent-key-input");
+      input.type = "password";
+      input.autocomplete = "off";
+      input.placeholder = "sk-ant-…";
+      input.setAttribute("aria-label", "Anthropic API key");
+      keyRow.append(input, button("Save in Keychain", async () => {
+        const r = await api.agent_save_key(input.value);
+        input.value = "";
+        if (r.error) notify(r.error, "warning", 5); else notify("Saved in your Keychain", "information", 3);
+        drawSettings();
+      }, "small"));
+    }
+    page.append(group("Claude API", field("Model", "", model),
+      field("API key", "Kept in the macOS Keychain. It isn't written to the settings file or shown again.", keyRow)));
   }
-  provider.addEventListener("change", () => save({ provider: provider.value }));
-  page.append(setting("Drafted by", provider));
-  if (s.provider !== "anthropic") return;
-  const model = el("select");
-  for (const m of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]) {
-    const o = el("option", "", m); o.value = m; o.selected = m === s.model; model.append(o);
-  }
-  model.addEventListener("change", () => save({ model: model.value }));
-  page.append(setting("Model", model));
-  const status = await api.agent_key_status();
-  const keyRow = el("span", "agent-key");
-  if (!status.available) {
-    keyRow.append(el("span", "muted", "Keys can't be saved in the demo."));
-  } else if (status.saved) {
-    keyRow.append(el("span", "", "A key is saved in your Keychain. "), button("Remove it", async () => { await api.agent_delete_key(); drawSettings(); }, "small"));
-  } else {
-    const input = el("input", "agent-key-input");
-    input.type = "password";
-    input.autocomplete = "off";
-    input.placeholder = "sk-ant-…";
-    keyRow.append(input, button("Save in Keychain", async () => {
-      const r = await api.agent_save_key(input.value);
-      input.value = "";
-      if (r.error) notify(r.error, "warning", 5); else notify("Saved in your Keychain", "information", 3);
-      drawSettings();
-    }, "small"));
-  }
-  page.append(setting("API key", keyRow));
-  page.append(el("p", "muted", "Your key stays in the macOS Keychain: it isn't written to the settings file or shown again. Only your request and the names of the open projects are sent; transcripts, terminal output and code stay on this Mac. Requests are billed to your Anthropic account."));
+
+  const area = el("textarea", "agent-instructions");
+  area.maxLength = builtin.max;
+  area.rows = 4;
+  area.spellcheck = false;
+  area.disabled = demo;
+  area.placeholder = "For example: Add or update tests for every change. Keep code comments in English.";
+  area.setAttribute("aria-label", "Your instructions");
+  area.value = agentInstructionsDraft ?? s.instructions ?? "";
+  const count = el("span", "pref-value");
+  const saveButton = button("Save instructions", async () => {
+    agentInstructionsDraft = null;
+    await save({ instructions: area.value });
+    notify("Instructions saved", "information", 3);
+  }, "small primary");
+  const update = () => {
+    const dirty = area.value !== (s.instructions || "");
+    agentInstructionsDraft = dirty ? area.value : null;
+    saveButton.disabled = !dirty;
+    count.textContent = `${area.value.length} / ${builtin.max}`;
+  };
+  area.addEventListener("input", update);
+  update();
+  const own = el("div", "group-wide");
+  const foot = el("div", "settings-actions");
+  foot.append(saveButton, count);
+  own.append(el("p", "pref-help", "Added after the built-in instructions in every draft, whoever drafts it. They shape the prompts; they aren't typed into your sessions on their own."), area, foot);
+  const shownBuiltin = el("details", "builtin");
+  shownBuiltin.append(el("summary", "", "Built-in instructions"), el("pre", "", builtin.builtin));
+  const builtinRow = el("div", "group-wide");
+  builtinRow.append(shownBuiltin);
+  page.append(group("Instructions", own, builtinRow));
+
+  page.append(el("p", "settings-note", "terminALL sends only your request, your instructions and the names of the open projects (Claude Code and Codex add their usual context of their own). Transcripts, terminal output and code aren't sent. Nothing is typed into a session until you approve its card."));
 }
 
 // ------------------------------------------------------------------ library
@@ -1697,6 +1764,138 @@ async function drawCompare() {
 let settingsTab = "layout";
 const TABLE_TITLES = [["sessions", "Sessions"], ["files", "Recently edited files"], ["commits", "Recent commits"]];
 
+// Settings: a list of pages on the left (with a filter, as in Warp's and macOS's settings), the page on
+// the right. Every page is rows of "name and help | control", in groups.
+const SETTINGS_PAGES = [
+  ["Dashboard", [
+    ["layout", "Layout", "Which panels the dashboard shows and where they sit.", "panels grid move resize hide"],
+    ["columns", "Columns", "Which columns each table shows.", "table sessions files commits hide"],
+    ["appearance", "Appearance", "Theme, accent colour, text size and the font for data.", "theme dark light dimmed colour color accent font size"],
+  ]],
+  ["Attention", [
+    ["notifications", "Notifications", "macOS notifications when a session needs you. Nothing leaves your Mac.", "sound banner notify"],
+    ["alerts", "Alerts", "When the sessions table warns about a session.", "context stuck warning threshold"],
+  ]],
+  ["Agent", [
+    ["agent", "General Agent Chat", "Turns one request into a reviewed prompt for each project.", "ai claude codex subscription plan api key model instructions prompt provider"],
+  ]],
+];
+let settingsFilter = "";
+let agentTools = null;          // which of claude and codex are installed: asked once per opening
+
+function settingsInfo(id) {
+  for (const [, pages] of SETTINGS_PAGES) for (const p of pages) if (p[0] === id) return p;
+  return SETTINGS_PAGES[0][1][0];
+}
+
+function settingsMatches(page, words) {
+  const [id, title, about, keys] = page;
+  const rows = (config.options[id] || []).map((r) => r.label + " " + (r.help || "")).join(" ");
+  const text = `${title} ${about} ${keys} ${rows}`.toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+function openSettings() {
+  if (editor.on) return;
+  openSheet("settings");
+  agentTools = null;
+  settingsFilter = "";
+  drawSettings();
+}
+
+function drawSettings() {
+  setSheetTitle("Settings", "Esc: close");
+  let box = sheetBody().querySelector(".settings");
+  if (!box) {                                   // built once, so typing in the filter isn't disturbed
+    box = el("div", "settings");
+    const nav = el("nav", "settings-nav");
+    const search = el("input", "settings-search");
+    search.type = "search";
+    search.placeholder = "Find a setting";
+    search.spellcheck = false;
+    search.addEventListener("input", () => { settingsFilter = search.value; drawSettingsNav(); });
+    search.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      const first = box.querySelector(".settings-link:not([hidden])");
+      if (first) first.click();
+    });
+    nav.append(search, el("div", "settings-links"), el("div", "settings-foot"));
+    box.append(nav, el("section", "settings-main"));
+    sheetBody().replaceChildren(box);
+  }
+  if (!config.options.notifications && (settingsTab === "notifications" || settingsTab === "alerts")) settingsTab = "layout";
+  drawSettingsNav();
+  box.querySelector(".settings-foot").textContent = config.savedTo
+    ? "Saved to " + config.savedTo.replace(/^\/Users\/[^/]+/, "~") : "Demo: changes last until the window closes";
+  const main = box.querySelector(".settings-main");
+  const keep = main.dataset.tab === settingsTab ? main.scrollTop : 0;
+  const [id, title, about] = settingsInfo(settingsTab);
+  const page = el("div", "settings-page");
+  page.append(el("h2", "settings-title", title), el("p", "settings-about", about));
+  let ready = null;
+  if (id === "agent") ready = agentSettings(page);       // fills in after asking Python: scroll back after it
+  else if (id === "columns") columnSettings(page);
+  else if (id === "appearance") appearanceSettings(page);
+  else if (config.options[id]) overrideSettings(page, id);
+  else layoutSettings(page);
+  main.replaceChildren(page);
+  main.dataset.tab = id;
+  main.scrollTop = keep;
+  if (ready) ready.then(() => { if (main.dataset.tab === id) main.scrollTop = keep; });
+}
+
+function drawSettingsNav() {
+  const links = sheetBody().querySelector(".settings-links");
+  if (!links) return;
+  const words = settingsFilter.toLowerCase().split(/\s+/).filter(Boolean);
+  links.replaceChildren();
+  let any = false;
+  for (const [groupName, pages] of SETTINGS_PAGES) {
+    const shown = pages.filter((p) => (config.options[p[0]] || !["notifications", "alerts"].includes(p[0])) && settingsMatches(p, words));
+    if (!shown.length) continue;
+    any = true;
+    links.append(el("div", "settings-group-name", groupName));
+    for (const [id, title] of shown) {
+      const link = button(title, () => { settingsTab = id; drawSettings(); }, "settings-link" + (id === settingsTab ? " active" : ""));
+      if (id === settingsTab) link.setAttribute("aria-current", "page");
+      links.append(link);
+    }
+  }
+  if (!any) links.append(el("div", "settings-none", "Nothing matches"));
+}
+
+/** A settings row: the name (and a line of help) on the left, the controls on the right. */
+function field(name, help, ...controls) {
+  const row = el("div", "pref");
+  const label = el("div", "pref-label");
+  label.append(el("span", "pref-name", name));
+  if (help) label.append(el("span", "pref-help", help));
+  const control = el("div", "pref-control");
+  control.append(...controls);
+  row.append(label, control);
+  return row;
+}
+
+function group(title, ...rows) {
+  const box = el("div", "settings-group");
+  if (title) box.append(el("h3", "group-title", title));
+  const body = el("div", "group-body" + (rows.length === 1 && rows[0].classList.contains("bare") ? " plain" : ""));
+  body.append(...rows);
+  box.append(body);
+  return box;
+}
+
+/** An on/off switch (a checkbox underneath, so it works with the keyboard and screen readers). */
+function toggle(on, onChange, disabled = false) {
+  const box = el("input", "switch");
+  box.type = "checkbox";
+  box.setAttribute("role", "switch");
+  box.checked = Boolean(on);
+  box.disabled = disabled;
+  box.addEventListener("change", () => onChange(box.checked));
+  return box;
+}
+
 function button(label, onClick, className = "") {
   const b = el("button", "btn " + className, label);
   b.type = "button";
@@ -1718,33 +1917,6 @@ function applyLayout() {
   if (state) draw(state);
 }
 
-function openSettings() {
-  if (editor.on) return;
-  openSheet("settings");
-  drawSettings();
-}
-
-function drawSettings() {
-  setSheetTitle("Settings", "Esc: close");
-  const tabs = el("div", "tabs");
-  const names = [["layout", "Layout"], ["columns", "Columns"], ["appearance", "Appearance"]];
-  if (config.options.notifications) names.push(["notifications", "Notifications"], ["alerts", "Alerts"]);
-  names.push(["agent", "Agent"]);
-  for (const [id, label] of names) {
-    tabs.append(button(label, () => { settingsTab = id; drawSettings(); }, "tab" + (id === settingsTab ? " active" : "")));
-  }
-  const page = el("div", "settings-page");
-  if (settingsTab === "agent") agentSettings(page);
-  else if (settingsTab === "columns") columnSettings(page);
-  else if (settingsTab === "appearance") appearanceSettings(page);
-  else if (config.options[settingsTab]) overrideSettings(page, settingsTab);
-  else layoutSettings(page);
-  const box = el("div", "settings");
-  box.append(tabs, page, el("div", "settings-foot",
-    config.savedTo ? "Saved to " + config.savedTo : "Demo: changes last until the window closes"));
-  sheetBody().replaceChildren(box);
-}
-
 function layoutPreview(layout) {
   const box = el("div", "layout-preview");
   box.style.gridTemplateColumns = `repeat(${config.grid.columns}, 1fr)`;
@@ -1759,10 +1931,7 @@ function layoutPreview(layout) {
 
 function layoutSettings(page) {
   const { columns, rows } = config.grid;
-  page.append(el("p", "", `The dashboard is a grid of ${columns} × ${rows} cells. Edit the layout to move, resize, hide or add panels right on it.`));
-  page.append(layoutPreview(config.settings.layout));
   const hidden = Object.keys(PANELS).filter((id) => !config.settings.layout.some((p) => p.id === id));
-  if (hidden.length) page.append(el("p", "muted", "Hidden: " + hidden.map((id) => PANELS[id].title).join(", ")));
   const actions = el("div", "settings-actions");
   actions.append(
     button("Edit layout", editLayout, "primary"),
@@ -1774,26 +1943,31 @@ function layoutSettings(page) {
       }
     }),
   );
-  page.append(actions);
+  const preview = el("div", "group-wide");
+  preview.append(layoutPreview(config.settings.layout), actions);
+  page.append(group("", preview,
+    field("Grid", `${columns} columns by ${rows} rows. Edit the layout to move, resize, hide or add panels right on the dashboard.`),
+    field("Hidden panels", "", el("span", hidden.length ? "" : "muted", hidden.length ? hidden.map((id) => PANELS[id].title).join(", ") : "None"))));
 }
 
 function columnSettings(page) {
-  page.append(el("p", "", "Columns turned off here stay hidden. When a panel is too narrow, the least useful of the others are hidden too."));
   for (const [table, title] of TABLE_TITLES) {
-    const group = el("fieldset", "columns");
-    group.append(el("legend", "", title));
     const off = new Set(config.settings.hidden_columns[table]);
+    const chips = el("div", "chips");
     for (const [col, label] of config.columns[table]) {
-      const item = el("label", "check");
+      const chip = el("label", "chip");
       const box = el("input");
       box.type = "checkbox";
       box.checked = !off.has(col);
       box.addEventListener("change", () => toggleColumn(table, col, box.checked));
-      item.append(box, label || "Status dot");
-      group.append(item);
+      chip.append(box, el("span", "", label || "Status dot"));
+      chips.append(chip);
     }
-    page.append(group);
+    const wide = el("div", "group-wide");
+    wide.append(chips);
+    page.append(group(title, wide));
   }
+  page.append(el("p", "settings-note", "When a panel is too narrow, the least useful of the shown columns are hidden too."));
 }
 
 async function toggleColumn(table, col, shown) {
@@ -1848,7 +2022,9 @@ function appearanceSettings(page) {
   const a = config.settings.appearance;
   const themes = el("span", "segmented");
   for (const t of config.themes) {
-    themes.append(button(t[0].toUpperCase() + t.slice(1), () => setAppearance({ theme: t }), a.theme === t ? "active" : ""));
+    const b = button(t[0].toUpperCase() + t.slice(1), () => setAppearance({ theme: t }), a.theme === t ? "active" : "");
+    b.setAttribute("aria-pressed", String(a.theme === t));
+    themes.append(b);
   }
   const swatches = el("span", "swatches");
   const plain = button("A", () => setAppearance({ accent: "" }), "swatch theme-default" + (a.accent ? "" : " active"));
@@ -1858,6 +2034,7 @@ function appearanceSettings(page) {
     const sw = button("", () => setAppearance({ accent: c }), "swatch" + (a.accent === c ? " active" : ""));
     sw.style.background = tint(c);
     sw.title = c;
+    sw.setAttribute("aria-label", "Accent " + c);
     swatches.append(sw);
   }
   const hex = el("input", "hex");
@@ -1865,6 +2042,7 @@ function appearanceSettings(page) {
   hex.spellcheck = false;
   hex.placeholder = "#rrggbb";
   hex.value = a.accent;
+  hex.setAttribute("aria-label", "Accent colour");
   hex.addEventListener("change", () => {
     const v = hex.value.trim();
     if (v === "" || /^#[0-9a-f]{6}$/i.test(v)) setAppearance({ accent: v.toLowerCase() });
@@ -1877,7 +2055,8 @@ function appearanceSettings(page) {
   [size.min, size.max] = config.fontSizes.map(String);
   size.step = "0.5";
   size.value = String(a.font_size);
-  const sizeLabel = el("span", "muted", a.font_size + " px");
+  size.setAttribute("aria-label", "Text size");
+  const sizeLabel = el("span", "pref-value", a.font_size + " px");
   size.addEventListener("input", () => {
     sizeLabel.textContent = size.value + " px";
     document.documentElement.style.setProperty("--font-size", size.value + "px");     // preview while dragging
@@ -1885,6 +2064,7 @@ function appearanceSettings(page) {
   size.addEventListener("change", () => setAppearance({ font_size: Number(size.value) }));
 
   const font = el("select");
+  font.setAttribute("aria-label", "Data font");
   for (const name of config.dataFonts) {
     const option = el("option", "", name);
     option.value = name;
@@ -1892,12 +2072,14 @@ function appearanceSettings(page) {
     font.append(option);
   }
   font.addEventListener("change", () => setAppearance({ data_font: font.value }));
+  const sample = el("span", "font-sample", "claude-opus  42.1k  $3.18");
 
   page.append(
-    setting("Theme", themes),
-    setting("Accent", swatches),
-    setting("Text size", size, sizeLabel),
-    setting("Data font", font),
+    group("",
+      field("Theme", "", themes),
+      field("Accent", "Used for titles, focus and the selected row.", swatches),
+      field("Text size", "", size, sizeLabel),
+      field("Data font", "For tables, paths and code.", font, sample)),
     el("div", "settings-actions"),
   );
   page.lastChild.append(button("Reset appearance", () => setAppearance(config.defaults.appearance)));
@@ -1906,11 +2088,6 @@ function appearanceSettings(page) {
 // ------------------------------------------------------------------ notifications and alerts
 // The values start as config.toml's; a change made here is saved for the window only (the terminal
 // dashboard keeps reading config.toml), and setting it back to config.toml's value forgets it.
-const OVERRIDE_INTRO = {
-  notifications: "macOS notifications when a session needs you. Nothing leaves your Mac.",
-  alerts: "When the sessions table warns about a session.",
-};
-
 function overrideValue(section, row) {
   const own = config.settings.overrides[section] || {};
   return Object.hasOwn(own, row.key) ? own[row.key] : row.base;
@@ -1930,14 +2107,7 @@ function shown(row, value) {
 }
 
 function overrideControl(section, row, value, disabled) {
-  if (row.kind === "bool") {
-    const box = el("input");
-    box.type = "checkbox";
-    box.checked = Boolean(value);
-    box.disabled = disabled;
-    box.addEventListener("change", () => setOverride(section, row.key, box.checked));
-    return [box];
-  }
+  if (row.kind === "bool") return [toggle(value, (on) => setOverride(section, row.key, on), disabled)];
   if (row.kind === "sound") {
     const pick = el("select");
     const names = ["", ...config.sounds];
@@ -1977,23 +2147,25 @@ function overrideControl(section, row, value, disabled) {
 }
 
 function overrideSettings(page, section) {
-  page.append(el("p", "", OVERRIDE_INTRO[section]));
   const enabled = config.options.notifications.find((r) => r.key === "enabled");
   const notifyOff = !(enabled.locked ? enabled.lockedValue : overrideValue("notifications", enabled));
+  const rows = [];
   for (const row of config.options[section]) {
     const value = row.locked ? row.lockedValue : overrideValue(section, row);
     const disabled = row.locked || (section === "notifications" && row.key !== "enabled" && notifyOff);
-    const line = setting(row.label, ...overrideControl(section, row, value, disabled));
-    line.append(el("span", "setting-help", row.help));
+    const line = field(row.label, row.help, ...overrideControl(section, row, value, disabled));
+    const control = line.querySelector(".pref-control");
     const changed = Object.hasOwn(config.settings.overrides[section] || {}, row.key);
-    if (row.locked) line.append(el("span", "muted", "off for this run (--no-notify)"));
+    if (row.locked) control.append(el("span", "pref-value", "off for this run (--no-notify)"));
     else if (changed) {
       const back = button("↺ " + shown(row, row.base), () => setOverride(section, row.key, row.base), "link-button");
       back.title = "Back to config.toml's value";
-      line.append(back);
+      control.append(back);
     }
-    page.append(line);
+    if (disabled) line.classList.add("disabled");
+    rows.push(line);
   }
+  page.append(group("", ...rows));
   const actions = el("div", "settings-actions");
   if (section === "notifications") {
     actions.append(button("Send a test notification", async () => {
@@ -2010,7 +2182,7 @@ function overrideSettings(page, section) {
     }));
   }
   page.append(actions);
-  page.append(el("p", "muted", "Changes here apply to this window. The terminal dashboard reads config.toml."));
+  page.append(el("p", "settings-note", "Changes here apply to this window. The terminal dashboard reads config.toml."));
 }
 
 // ------------------------------------------------------------------ layout editor

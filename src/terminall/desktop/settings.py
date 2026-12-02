@@ -38,9 +38,10 @@ DATA_FONTS = ("SF Mono", "Menlo", "Monaco", "Courier New")
 FONT_SIZES = (11.0, 16.0)
 DEFAULT_APPEARANCE = {"theme": "dark", "accent": "", "font_size": 12.5, "data_font": "SF Mono"}
 # General Agent Chat: off until turned on; the API key itself is in the Keychain, never in this file
-AGENT_PROVIDERS = ("fake", "anthropic")
+AGENT_PROVIDERS = ("fake", "claude-code", "codex", "anthropic")
 AGENT_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
-DEFAULT_AGENT = {"enabled": False, "provider": "fake", "model": "claude-opus-5-5"}
+DEFAULT_AGENT = {"enabled": False, "provider": "fake", "model": "claude-opus-5-5", "instructions": ""}
+MAX_INSTRUCTIONS = 2000
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 # Tables whose columns can be hidden, with their column ids
@@ -120,6 +121,13 @@ def clean_agent(value) -> tuple[dict, list[str]]:
         out["model"] = value["model"]
     elif "model" in value:
         problems.append(f"agent.model: unknown model — using {DEFAULT_AGENT['model']}")
+    if isinstance(value.get("instructions"), str):
+        text = value["instructions"].replace("\r", "").strip()
+        out["instructions"] = text[:MAX_INSTRUCTIONS]
+        if len(text) > MAX_INSTRUCTIONS:
+            problems.append(f"agent.instructions: cut to {MAX_INSTRUCTIONS} characters")
+    elif "instructions" in value:
+        problems.append("agent.instructions: not text — left empty")
     return out, problems
 
 

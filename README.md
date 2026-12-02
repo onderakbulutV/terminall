@@ -89,8 +89,11 @@ Write one request that covers several projects — "Add a command palette to ter
 
 Turn it on in **Settings › Agent** and choose who drafts the prompts:
 
+- **Claude Code** or **Codex, with your own plan**: terminALL runs the official `claude` or `codex` command you are already signed in to, once per draft, so no API key is needed and each draft counts toward your plan's usage limits. Each run is non-interactive, saves no session and starts in an empty temporary folder; API keys set in your shell are removed for it, so it uses your plan. Claude Code runs with no tools, no MCP servers and no settings files, so it can't read or change anything. Codex runs in its read-only sandbox, so it can't change anything, and is told to answer without running commands. terminALL never reads either tool's sign-in, and a draft in progress doesn't show up as a session. Settings shows whether each command is installed.
 - **Built-in splitter** (default): splits the request by the project names it mentions. Nothing leaves your Mac.
 - **Claude, with your own Anthropic API key**: paste the key in Settings › Agent; it is kept in the macOS Keychain, never in the settings file, and never shown again. Only your request and the names of the open projects are sent; transcripts, terminal output and code stay on your Mac, and requests are billed to your account. Needs the SDK: `pip install 'terminall[agent]'` (from a clone: `.venv/bin/pip install 'anthropic>=2.0'`).
+
+Whoever drafts gets built-in instructions (one task per project mentioned, with its goal, changes, constraints and acceptance checks, and nothing the request didn't ask for). You can read them in Settings › Agent and add your own standing instructions there, such as "add tests for every change"; they are added to every draft. terminALL sends only your request, your instructions and the names of the open projects (Claude Code and Codex add their usual context of their own); transcripts, terminal output and code aren't sent.
 
 `--demo` turns it on with the built-in splitter, and sends nothing.
 

@@ -4,13 +4,19 @@ treated as untrusted text and checked (validate() below).
 
 - FakeProvider: splits the request by the project names it mentions. For tests and the demo, and
   usable without any account.
+- ClaudeCodeProvider, CodexProvider: the user's own Claude or ChatGPT plan, through the official
+  `claude` and `codex` command-line tools they are signed in to. No API key.
 - AnthropicProvider: Claude through the official SDK, with the API key the user saved in the
   window's Settings (kept in the macOS Keychain). It never falls back to other credentials on the
   machine: without a saved key it refuses."""
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 
 MAX_TASKS = 12
@@ -71,6 +77,17 @@ project the request mentions, write one task with:
 Keep each task to what the request asks for that project. Don't invent work the request doesn't ask
 for. If part of the request fits no project, add a question instead of a task."""
 
+
+
+def system_prompt(instructions: str = "") -> str:
+    """The built-in instructions, then the developer's own standing ones (Settings › Agent), if any."""
+    own = (instructions or "").strip()
+    if not own:
+        return SYSTEM
+    return (f"{SYSTEM}\n\nThe developer's standing instructions. Follow them when you write each task, "
+            f"unless the request says otherwise:\n{own}")
+
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -97,8 +114,9 @@ class AnthropicProvider:
     name = "anthropic"
     label = "Claude (your Anthropic API key)"
 
-    def __init__(self, api_key: str | None, model: str = DEFAULT_MODEL, client=None):
+    def __init__(self, api_key: str | None, model: str = DEFAULT_MODEL, client=None, instructions: str = ""):
         self.api_key, self.model, self._client = api_key, model or DEFAULT_MODEL, client
+        self.instructions = instructions
 
     def payload(self, request: str, project_names: list[str]) -> dict:
         """The whole request body: the system prompt, the user's request and the project names."""
@@ -106,7 +124,7 @@ class AnthropicProvider:
         return {
             "model": self.model,
             "max_tokens": 16000,
-            "system": SYSTEM,
+            "system": system_prompt(self.instructions),
             "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
             "messages": [{"role": "user", "content": f"Open projects: {listing}\n\nRequest:\n{request}"}],
         }
@@ -140,6 +158,158 @@ class AnthropicProvider:
             data = json.loads(text)
         except ValueError:
             raise ProviderError("The reply wasn't the expected JSON.") from None
+        return Plan(data.get("tasks") or [], data.get("questions") or [])
+
+
+# ---------------------------------------------------------------------------- your subscriptions
+# Claude Code and Codex drafting through their own command-line tools, signed in with the user's plan:
+# no API key (API credentials in the environment are removed, see cli_env). Each draft is one
+# non-interactive run, with no saved session, in an empty folder whose path holds no user name.
+# Claude Code runs with no tools, no MCP servers and no settings files, so it can't read or change
+# anything. Codex runs in its read-only sandbox: it can't change anything, and it is told to answer
+# without running commands. terminALL passes in only the request, the user's own instructions and
+# the project names; each tool adds its usual context of its own.
+CLI_TIMEOUT = 240
+CLI_DIRS = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
+
+
+def find_cli(name: str) -> str | None:
+    """The tool on PATH, or in the folders its installers use (a Finder-launched app has a short PATH)."""
+    found = shutil.which(name)
+    if found:
+        return found
+    for folder in CLI_DIRS:
+        path = os.path.join(os.path.expanduser(folder), name)
+        if os.access(path, os.X_OK):
+            return path
+    return None
+
+
+DRAFTS_DIR = os.path.join(tempfile.gettempdir(), "terminall-agent-drafts")
+# what the drafting commands may read from the environment to bill an API account instead of the plan,
+# or to reach another host: removed, so "your plan" stays true whatever the shell exported
+CLI_ENV_DROP = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
+                "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "OPENAI_API_KEY", "OPENAI_BASE_URL",
+                "CODEX_API_KEY")
+
+
+def work_dir() -> str:
+    os.makedirs(DRAFTS_DIR, exist_ok=True)
+    return DRAFTS_DIR
+
+
+def is_draft_dir(path: str | None) -> bool:
+    """Whether a session runs in the drafts folder: a draft in progress, not one of the user's sessions."""
+    if not path:
+        return False
+    return os.path.realpath(path) == os.path.realpath(DRAFTS_DIR)
+
+
+def cli_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k not in CLI_ENV_DROP}
+
+
+def _run(args: list[str], cwd: str, timeout: float) -> tuple[int, str, str]:
+    try:
+        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
+                           env=cli_env())
+    except subprocess.TimeoutExpired:
+        return 124, "", "timed out"
+    except OSError as e:
+        return 127, "", str(e)
+    return r.returncode, r.stdout, r.stderr
+
+
+def cli_version(name: str, run=_run) -> str | None:
+    path = find_cli(name)
+    if not path:
+        return None
+    code, out, _ = run([path, "--version"], work_dir(), 10)
+    if code != 0 or not out.strip():
+        return None
+    found = re.search(r"\d+\.\d+(?:\.\d+)?", out)
+    return "v" + found.group(0) if found else "installed"
+
+
+def _cli_problem(tool: str, code: int, text: str) -> str:
+    """A safe message for a failed run (never the tool's output: it may repeat the request)."""
+    low = (text or "").lower()
+    if code == 124:
+        return f"{tool} took longer than {CLI_TIMEOUT // 60} minutes — try again or split the request."
+    if "not logged in" in low or "please log in" in low or "login" in low and "expired" in low or "unauthorized" in low:
+        return f"{tool} isn't signed in. Run `{'claude' if tool == 'Claude Code' else 'codex login'}` in a terminal once."
+    if "usage limit" in low or "rate limit" in low or "limit reached" in low:
+        return f"Your {tool} plan's usage limit is reached — try again after it resets."
+    return f"{tool} couldn't draft this (exit code {code})."
+
+
+class ClaudeCodeProvider:
+    name = "claude-code"
+    label = "Claude Code (your subscription)"
+
+    def __init__(self, model: str = "", run=_run, instructions: str = ""):
+        self.model, self.run, self.instructions = model, run, instructions
+
+    def args(self, binary: str, request: str, project_names: list[str]) -> list[str]:
+        listing = json.dumps(sorted(project_names), ensure_ascii=False)
+        args = [binary, "-p", f"Open projects: {listing}\n\nRequest:\n{request}",
+                "--system-prompt", system_prompt(self.instructions), "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
+                "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+                "--disable-slash-commands"]
+        return args + (["--model", self.model] if self.model else [])
+
+    def plan(self, request: str, project_names: list[str]) -> Plan:
+        binary = find_cli("claude")
+        if not binary:
+            raise ProviderError("Claude Code isn't installed (no `claude` command found).")
+        code, out, err = self.run(self.args(binary, request, project_names), work_dir(), CLI_TIMEOUT)
+        try:
+            data = json.loads(out)
+        except ValueError:
+            data = None
+        if code != 0 or not isinstance(data, dict) or data.get("is_error") or data.get("subtype") != "success":
+            detail = (data.get("result") if isinstance(data, dict) else "") or err
+            raise ProviderError(_cli_problem("Claude Code", code, str(detail)))
+        result = data.get("structured_output")
+        if not isinstance(result, dict):
+            raise ProviderError("Claude Code didn't answer in the expected shape.")
+        return Plan(result.get("tasks") or [], result.get("questions") or [])
+
+
+class CodexProvider:
+    name = "codex"
+    label = "Codex (your subscription)"
+
+    def __init__(self, run=_run, instructions: str = ""):
+        self.run, self.instructions = run, instructions
+
+    def args(self, binary: str, folder: str, request: str, project_names: list[str]) -> list[str]:
+        listing = json.dumps(sorted(project_names), ensure_ascii=False)
+        prompt = (f"{system_prompt(self.instructions)}\n\nAnswer only with the JSON. Don't run commands or read files.\n\n"
+                  f"Open projects: {listing}\n\nRequest:\n{request}")
+        return [binary, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "-C", folder,
+                "--output-schema", os.path.join(folder, "schema.json"), "-o", os.path.join(folder, "answer.json"), prompt]
+
+    def plan(self, request: str, project_names: list[str]) -> Plan:
+        binary = find_cli("codex")
+        if not binary:
+            raise ProviderError("Codex isn't installed (no `codex` command found).")
+        folder = work_dir()
+        answer = os.path.join(folder, "answer.json")
+        with open(os.path.join(folder, "schema.json"), "w") as fh:
+            json.dump(SCHEMA, fh)
+        if os.path.exists(answer):
+            os.remove(answer)
+        code, _, err = self.run(self.args(binary, folder, request, project_names), folder, CLI_TIMEOUT)
+        if code != 0:
+            raise ProviderError(_cli_problem("Codex", code, err))
+        try:
+            with open(answer) as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            raise ProviderError("Codex didn't answer in the expected shape.") from None
+        if not isinstance(data, dict):
+            raise ProviderError("Codex didn't answer in the expected shape.")
         return Plan(data.get("tasks") or [], data.get("questions") or [])
 
 

@@ -20,7 +20,7 @@ from ..library import Library, render as render_entry
 from ..agent import drafts as agent_drafts
 from ..agent.chat import AgentChat
 from ..agent.keychain import Keychain
-from ..agent.providers import AnthropicProvider, FakeProvider
+from ..agent.providers import SYSTEM, AnthropicProvider, ClaudeCodeProvider, CodexProvider, FakeProvider, cli_version
 from ..answering import Answerer
 from ..changes import ChangedFile, collect_changes, scope_for
 from ..claude.session import RAW_WAITING
@@ -348,20 +348,37 @@ class Bridge:
 
     def _agent_provider(self):
         s = self._agent_settings()
-        if s["provider"] == "anthropic" and not self._agent_demo:
+        if self._agent_demo:
+            return FakeProvider()
+        own = s.get("instructions", "")
+        if s["provider"] == "anthropic":
             key = self._keychain.load() if self._keychain else None
-            return AnthropicProvider(key, s["model"])
+            return AnthropicProvider(key, s["model"], instructions=own)
+        if s["provider"] == "claude-code":
+            return ClaudeCodeProvider(instructions=own)
+        if s["provider"] == "codex":
+            return CodexProvider(instructions=own)
         return FakeProvider()
 
     def agent_view(self) -> dict:
         """The chat and its task cards. Reads no key: whether one is saved is asked separately."""
         s = self._agent_settings()
-        provider = AnthropicProvider if s["provider"] == "anthropic" else FakeProvider
+        provider = PROVIDERS.get(s["provider"], FakeProvider)
         out = {"enabled": s["enabled"], "provider": s["provider"], "providerLabel": provider.label,
                "model": s["model"] if s["provider"] == "anthropic" else "", "demo": self._agent_demo}
         if s["enabled"]:
             out.update(self._agent.view())
         return out
+
+    def agent_tools(self) -> dict:
+        """Whether Claude Code and Codex are installed here, and their versions (for Settings › Agent)."""
+        if self._agent_demo:
+            return {"claude-code": None, "codex": None, "demo": True}
+        return {"claude-code": cli_version("claude"), "codex": cli_version("codex"), "demo": False}
+
+    def agent_instructions(self) -> dict:
+        """The built-in drafting instructions (shown read-only in Settings › Agent)."""
+        return {"builtin": SYSTEM, "max": desktop_settings.MAX_INSTRUCTIONS}
 
     def agent_key_status(self) -> dict:
         """Whether an API key is saved (never the key itself)."""
@@ -578,6 +595,10 @@ class Bridge:
         else:
             out["message"] = f"Message → {s.name} ({s.tty}) · Enter: type into session · 2nd Enter: submit"
         return out
+
+
+PROVIDERS = {"fake": FakeProvider, "claude-code": ClaudeCodeProvider, "codex": CodexProvider,
+             "anthropic": AnthropicProvider}
 
 
 def json_copy(value):

@@ -13,6 +13,7 @@ import threading
 import time
 
 from . import config, git
+from .agent.providers import is_draft_dir
 from .claude.format_check import FormatWatch, format_issues
 from .claude.questions import Question, parse_question
 from .claude.session import RAW_BUSY, RAW_IDLE, RAW_WAITING, STATUS_ORDER, Session, find_transcript
@@ -174,7 +175,8 @@ class Store:
             except Exception:
                 continue            # usually caught mid-write; read again on the next refresh
             if isinstance(d, dict) and d.get("sessionId") and d.get("pid"):
-                live[d["sessionId"]] = d
+                if not is_draft_dir(d.get("cwd")):       # a General Agent Chat draft, not a session
+                    live[d["sessionId"]] = d
             else:
                 malformed += 1
         info = self._process_info([int(d["pid"]) for d in live.values()])

@@ -362,7 +362,8 @@ def test_the_key_goes_to_the_keychain_and_never_back_to_the_page(world, tmp_path
     kc = MemoryKeychain()
     bridge = Bridge(world.store, world.gateway, settings_path=str(tmp_path / "desktop.json"), keychain=kc)
     saved = bridge.save_settings({"agent": {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5"}})
-    assert saved["settings"]["agent"] == {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5"}
+    assert saved["settings"]["agent"] == {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5",
+                                       "instructions": ""}
     assert bridge.agent_save_key("sk-ant-api03-secretsecretsecret") == {"saved": True}
     assert bridge.agent_key_status() == {"saved": True, "available": True}
     for out in (bridge.agent_view(), bridge.settings(), bridge.state({})):
