@@ -83,6 +83,7 @@ on run argv
     set ttl to item 3 of argv
     set cmd to "cd " & quoted form of p
     if mode is "claude" then set cmd to cmd & " && claude"
+    if mode is "codex" then set cmd to cmd & " && codex"
     tell application "Terminal"
         set t to do script cmd
         if ttl is not "" then set custom title of t to ttl
@@ -241,7 +242,8 @@ class TerminalGateway:
         return tabs
 
     def open_window(self, path: str, mode: str = "terminal", title: str = "") -> tuple[bool, str]:
-        """Opens a new window in `path` (starts claude in it when mode == "claude"). Returns (ok, tty | error)."""
+        """Opens a new window in `path` (starts claude or codex in it when mode is "claude" or "codex").
+        Returns (ok, tty | error)."""
         ok, res = _osascript(CREATE_SCRIPT, path, mode, title)
         if not ok:
             return False, res

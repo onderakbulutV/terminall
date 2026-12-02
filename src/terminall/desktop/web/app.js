@@ -721,6 +721,10 @@ function sheetKey(key, e) {
   if (sheet.mode === "timeline") return timelineKey(e);
   if (sheet.mode === "agent") return agentKey(e);
   if (sheet.mode === "library") return libraryKey(e);
+  if (sheet.mode === "presets") {
+    if (e.key === "Escape") { closeSheet(); return true; }
+    return false;
+  }
   if (sheet.mode === "question") return answer.data ? questionKey(e) : key === "Escape" && (closeSheet(), true);
   if (sheet.mode === "settings") {                 // form controls keep their keys
     if (key === "Escape") { closeSheet(); return true; }
@@ -774,6 +778,7 @@ function paletteActions() {
     ["Timeline of the selected row", "prompts, replies, tool activity and errors", "l", () => showTimeline(false)],
     ["General Agent Chat", "one request → a reviewed prompt per project, sent to its session", "g", () => showAgent()],
     ["Library of prompts and commands", "fill in, preview, then send with the usual two Enters", "s", () => showLibrary()],
+    ["Project presets", "open a set of windows (and a layout) in one go", "p", () => showPresets()],
     ["Timeline of every session", "search the whole history window", "", () => showTimeline(true)],
     ["Failed tools in the timeline", "every session's recorded tool failures", "", () => showTimeline(true, "is:error")],
     ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
@@ -1530,6 +1535,80 @@ function libraryKey(e) {
   return false;
 }
 
+// ------------------------------------------------------------------ project presets
+const pre = { data: null, active: 0, results: {} };
+
+async function showPresets() {
+  if (palette.open) closePalette();
+  openSheet("presets");
+  pre.results = {};
+  await reloadPresets();
+}
+
+async function reloadPresets() {
+  pre.data = await api.presets_view();
+  pre.active = Math.min(pre.active, Math.max(0, pre.data.presets.length - 1));
+  drawPresets();
+}
+
+function drawPresets() {
+  setSheetTitle("Project presets", (pre.data.saved ? "" : "demo: changes last until the window closes · ") + "Esc: close");
+  const box = el("div", "library");
+  const left = el("div", "lib-list");
+  const name = el("input", "agent-input"); name.placeholder = "Name for what is open now";
+  const withLayout = el("input"); withLayout.type = "checkbox"; withLayout.checked = true;
+  const layoutLabel = el("label", "muted"); layoutLabel.append(withLayout, " with the current layout");
+  left.append(name, layoutLabel, button("Save what is open as a preset", async () => {
+    const r = await api.preset_from_current(name.value, withLayout.checked);
+    if (r.error) notify(r.error, "warning", 5);
+    await reloadPresets();
+  }, "small"));
+  const ul = el("ul");
+  pre.data.presets.forEach((p, i) => {
+    const li = el("li", "lib-item" + (i === pre.active ? " active" : ""), p.name);
+    li.addEventListener("click", () => { pre.active = i; drawPresets(); });
+    ul.append(li);
+  });
+  if (!pre.data.presets.length) ul.append(el("li", "empty", "No presets yet"));
+  left.append(ul);
+  const right = el("div", "lib-detail");
+  const p = pre.data.presets[pre.active];
+  if (p) {
+    right.append(el("h3", "", p.name));
+    const results = pre.results[p.id];
+    const rows = results || pre.data.plans[p.id] || [];
+    right.append(el("div", "agent-label", results ? "What happened"
+      : "What opening it would do (checked again when you open it: a window that closed since is opened anew)"));
+    const table = el("div", "preset-plan");
+    for (const r of rows) {
+      const line = el("div", "preset-row " + (r.result || r.action));
+      const status = r.result ? { reused: "reused", opened: "opened", failed: "failed", skipped: "skipped" }[r.result]
+                              : { reuse: "reuse", open: "open new", skip: "skip" }[r.action];
+      line.append(el("span", "preset-action", status), el("span", "tl-provider p-" + (r.kind === "terminal" ? "terminal" : r.kind), r.kindLabel),
+        el("span", "preset-folder", r.folder), el("span", "muted", (r.title ? r.title + " · " : "") + r.why));
+      table.append(line);
+    }
+    right.append(table);
+    const layout = el("input"); layout.type = "checkbox"; layout.checked = false; layout.disabled = !p.layout;
+    const layoutRow = el("label", "muted"); layoutRow.append(layout, p.layout ? " also switch to its layout" : " (no layout saved with it)");
+    const actions = el("div", "agent-actions");
+    actions.append(button("Open", async (ev) => {
+      ev.target.disabled = true;
+      const r = await api.preset_open(p.id, layout.checked);
+      if (r.error) { notify(r.error, "warning", 5); ev.target.disabled = false; return; }
+      pre.results[p.id] = r.results;
+      if (r.layout) { config = await api.settings(); applyLayout(); }
+      const opened = r.results.filter((x) => x.result === "opened").length;
+      const failed = r.results.filter((x) => x.result === "failed").length;
+      notify(`${p.name}: ${opened} opened, ${r.results.filter((x) => x.result === "reused").length} reused` + (failed ? `, ${failed} failed` : ""), failed ? "warning" : "information", 5);
+      drawPresets();
+    }, "primary"), button("Delete", async () => { await api.preset_delete(p.id); await reloadPresets(); }, "small"));
+    right.append(layoutRow, actions);
+  }
+  box.append(left, right);
+  sheetBody().replaceChildren(box);
+}
+
 // ------------------------------------------------------------------ settings
 let settingsTab = "layout";
 const TABLE_TITLES = [["sessions", "Sessions"], ["files", "Recently edited files"], ["commits", "Recent commits"]];
@@ -2208,7 +2287,7 @@ function moveSelection(step) {
 
 const KEYS = [
   ["⌘K", "Search"], ["i", "Write"], ["y", "Replies"], ["q", "Answer"], ["d", "Git diff"], ["l", "Timeline"],
-  ["n", "Needs attention"], ["g", "Agent"], ["s", "Library"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
+  ["n", "Needs attention"], ["g", "Agent"], ["s", "Library"], ["p", "Presets"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
   [",", "Settings"], ["Esc", "Back"],
 ];
 
@@ -2259,6 +2338,7 @@ document.addEventListener("keydown", async (e) => {
     l: () => showTimeline(false),
     g: () => showAgent(),
     s: () => showLibrary(),
+    p: () => showPresets(),
     y: () => showReplies(),
     q: () => showQuestion(),
     ",": () => openSettings(),

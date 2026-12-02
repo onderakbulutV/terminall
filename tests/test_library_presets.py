@@ -1,7 +1,11 @@
-"""The library of prompts and commands, with
+"""The library of prompts and commands and project presets, with
 synthetic stores and a fake gateway: nothing reaches a real terminal or the real config folder."""
 import json
 
+import pytest
+
+from terminall import presets as presets_module
+from terminall.desktop import settings as desktop_settings
 from terminall.desktop.bridge import Bridge
 from terminall.library import Library, params, render
 from terminall.store import Store
@@ -60,6 +64,89 @@ def test_staging_checks_the_row(world):
     assert gw.calls == []                                                      # staging types nothing
 
 
+# ---------------------------------------------------------------- presets
+@pytest.fixture
+def folders(tmp_path):
+    out = {}
+    for name in ("api", "web"):
+        (tmp_path / name).mkdir()
+        out[name] = str(tmp_path / name)
+    return out
+
+
+def preset_data(folders, layout=None):
+    return {"name": "Morning", "items": [
+        {"folder": "/tmp", "kind": "claude", "title": "reused"},
+        {"folder": folders["api"], "kind": "codex", "title": "api codex"},
+        {"folder": folders["web"], "kind": "terminal", "title": "web shell"},
+        {"folder": "/no/such/folder", "kind": "claude"},
+    ], "layout": layout}
+
+
+def test_a_preset_plan_reuses_opens_and_skips(world, folders):
+    gw = FakeGateway()
+    store = Store(gw, claude_dir=world, own_tty="ttys009")
+    store.refresh()
+    preset, why = presets_module.check(preset_data(folders))
+    with store.lock:
+        rows = presets_module.plan(store, preset)
+    assert [(r["action"], r.get("key")) for r in rows] == [("reuse", "s-1"), ("open", None), ("open", None),
+                                                            ("skip", None)]
+    results = presets_module.launch(gw, rows, preset)
+    assert [r["result"] for r in results] == ["reused", "opened", "opened", "skipped"]
+    assert gw.calls == [("open", folders["api"], "codex", "api codex"), ("open", folders["web"], "terminal", "web shell")]
+
+
+def test_one_failed_window_doesnt_stop_the_others(world, folders):
+    class Flaky(FakeGateway):
+        def open_window(self, path, mode="terminal", title=""):
+            self.calls.append(("open", path, mode, title))
+            return (False, "Terminal refused") if mode == "codex" else (True, "ttys050")
+
+    gw = Flaky()
+    store = Store(gw, claude_dir=world, own_tty="ttys009")
+    store.refresh()
+    bridge = Bridge(store, gw)
+    saved = bridge.preset_save(preset_data(folders))
+    out = bridge.preset_open(saved["id"])
+    assert [r["result"] for r in out["results"]] == ["reused", "failed", "opened", "skipped"]
+    assert "Terminal refused" in out["results"][1]["why"]
+    assert "Terminal refused" in bridge.state({})["notices"][0]["message"]
+
+
+def test_a_preset_can_bring_its_layout(world, folders, tmp_path):
+    gw = FakeGateway()
+    store = Store(gw, claude_dir=world, own_tty="ttys009")
+    store.refresh()
+    bridge = Bridge(store, gw, settings_path=str(tmp_path / "d.json"), presets_path=str(tmp_path / "presets.json"))
+    layout = [{"id": "sessions", "x": 0, "y": 0, "w": 12, "h": 6}, {"id": "feed", "x": 0, "y": 6, "w": 12, "h": 6}]
+    saved = bridge.preset_save(preset_data(folders, layout))
+    assert bridge.preset_open(saved["id"])["layout"] is None                     # not unless asked
+    out = bridge.preset_open(saved["id"], True)
+    assert out["layout"] == layout and bridge.settings()["settings"]["layout"] == layout
+    reloaded = presets_module.Presets(str(tmp_path / "presets.json"), desktop_settings.clean_layout)
+    assert reloaded.presets[0].layout == layout and reloaded.presets[0].name == "Morning"
+
+
+def test_a_preset_of_what_is_open(world, tmp_path):
+    gw = FakeGateway()
+    store = Store(gw, claude_dir=world, own_tty="ttys009")
+    store.refresh()
+    bridge = Bridge(store, gw, presets_path=str(tmp_path / "presets.json"))
+    saved = bridge.preset_from_current("Now", True)
+    view = bridge.presets_view()
+    preset = next(p for p in view["presets"] if p["id"] == saved["id"])
+    assert [(i["kind"], i["folder"]) for i in preset["items"]] == [("claude", "/tmp"), ("terminal", "/tmp")]
+    assert preset["layout"] and [r["action"] for r in view["plans"][saved["id"]]] == ["reuse", "reuse"]
+
+
+def test_bad_presets_are_refused(folders):
+    assert presets_module.check({"name": "x", "items": [{"folder": "relative/path", "kind": "claude"}]})[0] is None
+    assert presets_module.check({"name": "x", "items": [{"folder": "/tmp", "kind": "vim"}]})[0] is None
+    preset, _ = presets_module.check(dict(preset_data(folders), layout=[{"id": "nope"}]), desktop_settings.clean_layout)
+    assert preset.layout is None                                               # an invalid layout is dropped
+
+
 def test_the_preview_is_what_gets_staged(world):
     gw = FakeGateway()
     bridge = Bridge(Store(gw, claude_dir=world, own_tty="ttys009"), gw)
@@ -70,10 +157,13 @@ def test_the_preview_is_what_gets_staged(world):
     assert preview["missing"] == [] and preview["text"] == bridge.library_stage(entry["id"], values, "s-1")["text"]
 
 
-def test_a_flawed_library_doesnt_stop_the_window(world, tmp_path):
+def test_flawed_files_dont_stop_the_window(world, tmp_path):
     (tmp_path / "library.json").write_text(json.dumps({"entries": [{"name": "ok", "kind": "prompt", "text": "hi"},
                                                                    {"name": "bad", "kind": "shell", "text": "x"}]}))
+    (tmp_path / "presets.json").write_text(json.dumps({"presets": {}}))
     gw = FakeGateway()
-    bridge = Bridge(Store(gw, claude_dir=world, own_tty="ttys009"), gw, library_path=str(tmp_path / "library.json"))
-    assert [e["name"] for e in bridge.library_view()["entries"]] == ["ok"]
-    assert any("kind must be prompt or command" in n["message"] for n in bridge.state({})["notices"])
+    bridge = Bridge(Store(gw, claude_dir=world, own_tty="ttys009"), gw, library_path=str(tmp_path / "library.json"),
+                    presets_path=str(tmp_path / "presets.json"))
+    assert [e["name"] for e in bridge.library_view()["entries"]] == ["ok"] and bridge.presets_view()["presets"] == []
+    notices = [n["message"] for n in bridge.state({})["notices"]]
+    assert any("kind must be prompt or command" in n for n in notices) and any("no preset list" in n for n in notices)

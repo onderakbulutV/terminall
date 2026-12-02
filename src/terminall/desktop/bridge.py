@@ -15,7 +15,7 @@ import threading
 import time
 from typing import Callable
 
-from .. import config, timeline, viewmodel
+from .. import config, presets as presets_module, timeline, viewmodel
 from ..library import Library, render as render_entry
 from ..agent import drafts as agent_drafts
 from ..agent.chat import AgentChat
@@ -41,7 +41,7 @@ class Bridge:
     def __init__(self, store: Store, gateway: TerminalGateway, on_restart: Callable[[], None] | None = None,
                  settings_path: str | None = None, config_base: dict | None = None,
                  locked: dict | None = None, keychain: Keychain | None = None, agent_demo: bool = False,
-                 library_path: str | None = None):
+                 library_path: str | None = None, presets_path: str | None = None):
         """settings_path: where the window's settings are saved; None keeps changes until the window closes.
         config_base: the notification and alert settings from config.toml and the command line
         (settings.config_values()), which the window's own changes are applied on top of; None leaves
@@ -60,10 +60,11 @@ class Bridge:
         self._on_restart = on_restart
         self._lock = threading.Lock()
         self._notices: list[dict] = []
-        # the library is saved next to the window's settings; without a path (tests, the demo) it lasts
-        # until the window closes. Loaded after the notices exist: a bad file is one.
+        # the library and the presets are saved next to the window's settings; without a path (tests,
+        # the demo) they last until the window closes. Loaded after the notices exist: a bad file is one.
         self._library = Library(library_path)
-        for p in self._library.problems:
+        self._presets = presets_module.Presets(presets_path, desktop_settings.clean_layout)
+        for p in self._library.problems + self._presets.problems:
             self._notice_text(p, title="Library", severity="warning", timeout=10)
         self._select_tty: tuple[str, float] | None = None
         self._changed: dict[str, ChangedFile] = {}     # files of the last git changes list, by the key the page sends
@@ -264,6 +265,56 @@ class Bridge:
                              "it as a command)."}
         target = f"⌨ {terminal['label']}" if terminal else session.name
         return {"text": text, "target": target}
+
+    # ------------------------------------------------------------------ presets
+    def presets_view(self) -> dict:
+        with self._store.lock:
+            plans = {p.id: presets_module.plan(self._store, p) for p in self._presets.presets}
+        return {"presets": self._presets.view(), "plans": plans, "saved": bool(self._presets.path)}
+
+    def preset_save(self, data) -> dict:
+        preset, why = presets_module.check(data, desktop_settings.clean_layout)
+        if not preset:
+            return {"error": why}
+        why = self._presets.put(preset)
+        return {"id": preset.id, "error": why} if why else {"id": preset.id}
+
+    def preset_from_current(self, name: str, with_layout: bool = False) -> dict:
+        with self._lock:
+            layout = json_copy(self._settings["layout"]) if with_layout is True else None
+        with self._store.lock:
+            preset = presets_module.from_store(self._store, _text(name), layout)
+        if not preset.items:
+            return {"error": "Nothing is open to save."}
+        why = self._presets.put(preset)
+        return {"id": preset.id, "error": why} if why else {"id": preset.id}
+
+    def preset_delete(self, preset_id: str) -> dict:
+        why = self._presets.delete(_text(preset_id))
+        return {"error": why} if why else {"ok": True}
+
+    def preset_open(self, preset_id: str, apply_layout: bool = False) -> dict:
+        """Opens what the preset's plan says to open (the plan is made again now, so a window opened in
+        the meantime is reused). Returns a result per item; one failure doesn't stop the others."""
+        preset = self._presets.find(_text(preset_id))
+        if not preset:
+            return {"error": "No such preset."}
+        with self._store.lock:
+            rows = presets_module.plan(self._store, preset)
+        results = presets_module.launch(self._gateway, rows, preset)
+        self._store.request_terminal_rescan()
+        layout = None
+        if apply_layout is True and preset.layout:
+            with self._lock:
+                current = json_copy(self._settings)
+            current["layout"] = preset.layout
+            saved = self.save_settings(current)
+            layout = saved.get("settings", {}).get("layout")
+        for r in results:
+            if r["result"] == "failed":
+                self._notice_text(f"{preset.name}: {r['kindLabel']} in {short_path(r['folder'])} — {r['why']}",
+                                  title="Preset", severity="error", timeout=10)
+        return {"results": results, "layout": layout}
 
     # ------------------------------------------------------------------ General Agent Chat
     def _agent_settings(self) -> dict:
