@@ -37,6 +37,10 @@ THEMES = ("dark", "dimmed", "light")
 DATA_FONTS = ("SF Mono", "Menlo", "Monaco", "Courier New")
 FONT_SIZES = (11.0, 16.0)
 DEFAULT_APPEARANCE = {"theme": "dark", "accent": "", "font_size": 12.5, "data_font": "SF Mono"}
+# General Agent Chat: off until turned on; the API key itself is in the Keychain, never in this file
+AGENT_PROVIDERS = ("fake", "anthropic")
+AGENT_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
+DEFAULT_AGENT = {"enabled": False, "provider": "fake", "model": "claude-opus-5-5"}
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 # Tables whose columns can be hidden, with their column ids
@@ -75,7 +79,7 @@ _SOUND_RE = re.compile(r"^[\w .-]{0,64}$")
 def defaults() -> dict:
     return {"version": VERSION, "layout": [dict(p) for p in DEFAULT_LAYOUT],
             "hidden_columns": {table: [] for table in TABLE_COLUMNS}, "appearance": dict(DEFAULT_APPEARANCE),
-            "overrides": {section: {} for section in OVERRIDE_OPTIONS}}
+            "overrides": {section: {} for section in OVERRIDE_OPTIONS}, "agent": dict(DEFAULT_AGENT)}
 
 
 def clean(data) -> tuple[dict, list[str]]:
@@ -95,6 +99,27 @@ def clean(data) -> tuple[dict, list[str]]:
     if "overrides" in data:
         out["overrides"], dropped = clean_overrides(data["overrides"])
         problems += dropped
+    if "agent" in data:
+        out["agent"], dropped = clean_agent(data["agent"])
+        problems += dropped
+    return out, problems
+
+
+def clean_agent(value) -> tuple[dict, list[str]]:
+    out = dict(DEFAULT_AGENT)
+    if not isinstance(value, dict):
+        return out, ["agent is not an object — General Agent Chat stays off"]
+    problems = []
+    if isinstance(value.get("enabled"), bool):
+        out["enabled"] = value["enabled"]
+    if value.get("provider") in AGENT_PROVIDERS:
+        out["provider"] = value["provider"]
+    elif "provider" in value:
+        problems.append("agent.provider: unknown provider — using the built-in splitter")
+    if value.get("model") in AGENT_MODELS:
+        out["model"] = value["model"]
+    elif "model" in value:
+        problems.append(f"agent.model: unknown model — using {DEFAULT_AGENT['model']}")
     return out, problems
 
 

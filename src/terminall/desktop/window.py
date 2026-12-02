@@ -44,7 +44,7 @@ def page_path() -> str:
 
 def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings: list[str] | None = None,
         settings_path: str | None = None, config_base: dict | None = None,
-        locked: dict | None = None) -> bool:
+        locked: dict | None = None, demo: bool = False) -> bool:
     """Opens the window and blocks until it is closed. Returns True when /restart asked for a fresh start.
     settings_path: where the layout is saved; None keeps changes only until the window closes."""
     import webview          # imported here so the rest of terminALL works without pywebview installed
@@ -58,8 +58,9 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
         if window is not None:
             window.destroy()
 
+    from ..agent.keychain import Keychain
     bridge = Bridge(store, gateway, on_restart=on_restart, settings_path=settings_path,
-                    config_base=config_base, locked=locked)
+                    config_base=config_base, locked=locked, keychain=None if demo else Keychain(), agent_demo=demo)
     for w in warnings or []:
         bridge._notice_text(w, title="Config file", severity="warning", timeout=12)
 

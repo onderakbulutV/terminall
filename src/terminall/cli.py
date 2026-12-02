@@ -103,7 +103,7 @@ def run_window(store, gateway, interval: float, warnings: list[str], demo: bool 
     base = config_values()
     base["notifications"]["enabled"] = notify
     return run(store, gateway, interval=interval, warnings=warnings, settings_path=None if demo else SETTINGS_PATH,
-               config_base=base, locked=locked)
+               config_base=base, locked=locked, demo=demo)
 
 
 def restart_argv() -> list[str]:

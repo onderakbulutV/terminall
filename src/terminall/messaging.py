@@ -56,6 +56,30 @@ def clean_command(text: str) -> str:
     return "".join(ch for ch in text if ch.isprintable()).strip()
 
 
+CLAUDE_HINT = re.compile(r'^Try ["“].*["”]$')     # what an empty Claude Code input line suggests
+
+
+def read_input_line(screen: str) -> tuple[str, str]:
+    """(state, text) of the input line at the bottom of a Claude Code or Codex screen. state is
+    "none" (no input line), "menu" (the last ❯/› line is a menu option), "empty" (nothing typed, or
+    only the hint an empty box shows) or "text"; text is what is on it, spaces collapsed."""
+    lines = [ln for ln in screen.splitlines()[-80:] if ln.strip()]
+    idx = max((i for i, ln in enumerate(lines) if ln.lstrip().startswith(INPUT_MARKS)), default=-1)
+    if idx < 0:
+        return "none", ""
+    if re.match(r"^\s*[❯›]\s*\d+\.", lines[idx]):
+        return "menu", lines[idx].strip()
+    tail = []
+    for ln in lines[idx: idx + 8]:
+        if ln.strip().startswith(("⏵", "───")) or set(ln.strip()) <= set("─ ") or (tail and " · " in ln):
+            break
+        tail.append(ln)
+    text = " ".join(" ".join(tail).replace("\xa0", " ").split()).lstrip("".join(INPUT_MARKS)).strip()
+    if not text or text in EMPTY_HINTS or CLAUDE_HINT.match(text):
+        return "empty", ""
+    return "text", text
+
+
 def input_line_has(screen: str, text: str) -> tuple[bool, str]:
     """Is `text` waiting on the last '❯' line (Claude's input line) of the screen? -> (yes, reason if not).
 

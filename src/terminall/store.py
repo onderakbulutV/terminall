@@ -155,6 +155,10 @@ class Store:
     def request_question_rescan(self):
         self._last_questions = 0.0
 
+    def request_history_rescan(self):
+        """Look for new transcripts and rollouts on the next refresh (a session's first prompt creates one)."""
+        self._last_glob = self._last_codex_glob = 0.0
+
     def request_terminal_rescan(self):
         """Re-read terminals on the next refresh (after a command ran or a window opened)."""
         self._last_terms = 0.0

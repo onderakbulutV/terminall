@@ -29,6 +29,8 @@ def bridge_for(world, gw=None, **kw):
 def test_only_the_page_calls_are_public():
     # pywebview hands every public attribute to the page; the store and gateway must stay out of reach
     assert sorted(n for n in dir(Bridge) if not n.startswith("_")) == [
+        "agent_approve", "agent_approve_ready", "agent_delete_key", "agent_draft", "agent_edit", "agent_key_status",
+        "agent_project", "agent_remove", "agent_save_key", "agent_target", "agent_view",
         "answer", "cancel", "change", "changes", "command", "complete", "palette", "play_sound", "question",
         "replies", "save_settings", "send", "settings", "state", "test_notification", "timeline"]
 

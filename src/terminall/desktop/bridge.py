@@ -16,6 +16,10 @@ import time
 from typing import Callable
 
 from .. import config, timeline, viewmodel
+from ..agent import drafts as agent_drafts
+from ..agent.chat import AgentChat
+from ..agent.keychain import Keychain
+from ..agent.providers import AnthropicProvider, FakeProvider
 from ..answering import Answerer
 from ..changes import ChangedFile, collect_changes, scope_for
 from ..claude.session import RAW_WAITING
@@ -35,7 +39,7 @@ COMMAND_HINT = "Command  (/)  ·  Tab: complete"
 class Bridge:
     def __init__(self, store: Store, gateway: TerminalGateway, on_restart: Callable[[], None] | None = None,
                  settings_path: str | None = None, config_base: dict | None = None,
-                 locked: dict | None = None):
+                 locked: dict | None = None, keychain: Keychain | None = None, agent_demo: bool = False):
         """settings_path: where the window's settings are saved; None keeps changes until the window closes.
         config_base: the notification and alert settings from config.toml and the command line
         (settings.config_values()), which the window's own changes are applied on top of; None leaves
@@ -46,6 +50,11 @@ class Bridge:
         self._terminal = TerminalMessenger(store, gateway, own_tty=store.own_tty)
         self._commands = CommandRunner(store, gateway, own_tty=store.own_tty)
         self._answerer = Answerer(store, gateway)
+        # General Agent Chat. Without a keychain (tests, the demo) no key is ever read or saved; the demo
+        # always drafts with the built-in splitter.
+        self._keychain = keychain
+        self._agent_demo = agent_demo
+        self._agent = AgentChat(store, gateway, self._claude, self._agent_provider)
         self._on_restart = on_restart
         self._lock = threading.Lock()
         self._notices: list[dict] = []
@@ -205,6 +214,110 @@ class Bridge:
                 desktop_settings.apply_overrides(self._config_base, saved["overrides"], self._locked)
         return {"settings": json_copy(saved), "problems": problems}
 
+    # ------------------------------------------------------------------ General Agent Chat
+    def _agent_settings(self) -> dict:
+        with self._lock:
+            s = dict(self._settings.get("agent") or desktop_settings.DEFAULT_AGENT)
+        if self._agent_demo:
+            s.update(enabled=True, provider="fake")
+        return s
+
+    def _agent_provider(self):
+        s = self._agent_settings()
+        if s["provider"] == "anthropic" and not self._agent_demo:
+            key = self._keychain.load() if self._keychain else None
+            return AnthropicProvider(key, s["model"])
+        return FakeProvider()
+
+    def agent_view(self) -> dict:
+        """The chat and its task cards. Reads no key: whether one is saved is asked separately."""
+        s = self._agent_settings()
+        provider = AnthropicProvider if s["provider"] == "anthropic" else FakeProvider
+        out = {"enabled": s["enabled"], "provider": s["provider"], "providerLabel": provider.label,
+               "model": s["model"] if s["provider"] == "anthropic" else "", "demo": self._agent_demo}
+        if s["enabled"]:
+            out.update(self._agent.view())
+        return out
+
+    def agent_key_status(self) -> dict:
+        """Whether an API key is saved (never the key itself)."""
+        if self._agent_demo or not self._keychain:
+            return {"saved": False, "available": False}
+        return {"saved": self._keychain.has_key(), "available": True}
+
+    def agent_save_key(self, key: str) -> dict:
+        if self._agent_demo or not self._keychain:
+            return {"error": "Keys can't be saved here (demo)."}
+        ok, why = self._keychain.save(_text(key))
+        return {"saved": ok} if ok else {"error": why}
+
+    def agent_delete_key(self) -> dict:
+        if self._agent_demo or not self._keychain:
+            return {"saved": False}
+        self._keychain.delete()
+        return {"saved": self._keychain.has_key()}
+
+    def agent_draft(self, request: str) -> dict:
+        """Drafts task cards from a request, in the background (no terminal is touched)."""
+        if not self._agent_settings()["enabled"]:
+            return {"error": "General Agent Chat is off — turn it on in Settings › Agent."}
+        request = _text(request).strip()
+        if not request:
+            return {"error": "Write a request first."}
+        if self._agent.drafting:
+            return {"error": "Still drafting the previous request."}
+
+        def run():
+            result = self._agent.draft(request)
+            if result.get("error"):
+                self._notice_text(result["error"], title="Agent", severity="warning", timeout=8)
+            else:
+                n = result["cards"]
+                self._notice_text(f"{n} task card{'s' if n != 1 else ''} drafted — review them before sending."
+                                  + (f" {len(result['questions'])} question(s) need you." if result["questions"] else ""),
+                                  title="Agent", timeout=5)
+        threading.Thread(target=run, daemon=True).start()
+        return {"started": True}
+
+    def agent_edit(self, card_id: str, fields) -> dict:
+        return self._agent.edit(_text(card_id), fields if isinstance(fields, dict) else {})
+
+    def agent_project(self, card_id: str, root: str) -> dict:
+        return self._agent.choose_project(_text(card_id), _text(root))
+
+    def agent_target(self, card_id: str, sid: str) -> dict:
+        return self._agent.choose_target(_text(card_id), _text(sid))
+
+    def agent_remove(self, card_id: str) -> dict:
+        return self._agent.remove(_text(card_id))
+
+    def agent_approve(self, card_id: str, prompt: str, sid: str, retry: bool = False) -> dict:
+        """Approves one card for the prompt and session the page showed, then sends it in the background.
+        Refused when the card changed since (an edit that hadn't reached the page yet)."""
+        ok, why, card = self._agent.approve(_text(card_id), retry=retry is True, shown=(_text(prompt), _text(sid)))
+        if not ok:
+            return {"error": why}
+        self._agent_send([card])
+        return {"ok": True}
+
+    def agent_approve_ready(self, shown) -> dict:
+        """Approves the ready cards the page showed ([[card id, prompt, session id], …]), unchanged ones
+        only, and sends them one after another."""
+        rows = shown if isinstance(shown, list) else []
+        cards = self._agent.approve_ready({_text(r[0]): (_text(r[1]), _text(r[2])) for r in rows
+                                           if isinstance(r, list) and len(r) == 3})
+        if cards:
+            self._agent_send(cards)
+        return {"approved": len(cards)}
+
+    def _agent_send(self, cards: list) -> None:
+        def run():
+            for card in cards:
+                state = self._agent.send(card)
+                severity = "information" if state == agent_drafts.DELIVERED else "warning"
+                self._notice_text(f"[{card.project}] {state}: {card.note}", title="Agent", severity=severity, timeout=6)
+        threading.Thread(target=run, daemon=True).start()
+
     def play_sound(self, name: str) -> bool:
         """Plays one of the system's notification sounds (only those, by name) so it can be chosen by ear."""
         if _text(name) not in desktop_settings.sounds():
@@ -224,6 +337,10 @@ class Bridge:
     def send(self, selected: str | None, text: str) -> dict:
         """Enter in the message field. Returns whether the page should clear the field."""
         selected, text = _text(selected), clean_command(_text(text))
+        if self._agent.busy_with(selected):
+            self._notice(Outcome("An approved task card is being sent to this session — wait for it to finish.",
+                                 severity="warning"))
+            return {"clear": False}
         with self._store.lock:
             if is_terminal_key(selected):
                 step = self._terminal.submit(selected, self._store.find_terminal(selected), text)

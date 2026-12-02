@@ -71,6 +71,21 @@ These are saved to `~/.config/terminall/desktop.json`. A broken or hand-edited f
 
 Notifications and Alerts start from your [config file](#settings). Only the values you change in the window are saved, and they apply to the window only; the terminal dashboard keeps reading `config.toml`. Setting a value back, or clicking "Use config.toml's values", forgets the change, so later edits to `config.toml` reach it again. `--no-notify` turns notifications off for that run, whatever the window says.
 
+### General Agent Chat (in the window, off by default)
+
+Write one request that covers several projects — "Add a command palette to terminall and improve draft search in paperbell" — and terminALL drafts a separate coding prompt for each project, proposes the live Claude Code or Codex session to send it to, and waits for you:
+
+- **Review.** Each project gets a card with its folder, provider, target session and the exact outgoing prompt, in editable sections: Goal, Requested changes, Constraints and Acceptance criteria, with the drafter's assumptions listed. When the project or the session isn't clear (two sessions in one project, a name that matches no open project, nothing open there), the card asks you to choose or says what is needed.
+- **Approve.** Approving a card binds its exact text to its exact session; editing either takes the approval back. Approve one card and leave the others pending, or approve all ready cards at once. Drafting and editing never type anything anywhere.
+- **Send.** An approved card goes through the same two steps as a message typed by hand, one card at a time. Right before typing, and again before the Enter that submits it, terminALL checks that the session is still the approved one (process, window, provider, repository), that its agent owns the terminal, that no menu or permission question is open and that its input box is empty. If anything is off, the card is **blocked** and nothing is typed; it never reroutes a card or answers a session's question. If a session's input box shows any text — a draft, or one of the suggestions Claude Code sometimes shows after a turn — the card is blocked too, since the two can't be told apart on screen: clear it there and approve again. A card is **delivered** only once the session's own record shows exactly that prompt; otherwise it is **delivery uncertain**, and a retry needs your explicit go-ahead. Each card links to its session's timeline and shows the session's progress since it was sent.
+
+Turn it on in **Settings › Agent** and choose who drafts the prompts:
+
+- **Built-in splitter** (default): splits the request by the project names it mentions. Nothing leaves your Mac.
+- **Claude, with your own Anthropic API key**: paste the key in Settings › Agent; it is kept in the macOS Keychain, never in the settings file, and never shown again. Only your request and the names of the open projects are sent; transcripts, terminal output and code stay on your Mac, and requests are billed to your account. Needs the SDK: `pip install 'terminall[agent]'` (from a clone: `.venv/bin/pip install 'anthropic>=2.0'`).
+
+`--demo` turns it on with the built-in splitter, and sends nothing.
+
 ### Open it like an app
 
 To start terminALL from the Dock, Launchpad or the Desktop instead of typing a command, build a small launcher app.
@@ -307,6 +322,7 @@ src/terminall/
   filesystem.py               files changed on disk under a folder
   messaging.py                two-step sending to a Claude session or a terminal (no UI code)
   timeline.py                 the searchable session timeline (no UI code)
+  agent/                      General Agent Chat: cards and routing, providers, Keychain, dispatch (no UI code)
   answering.py                answers the question on a session's screen (no UI code); claude/questions.py reads it
   commands.py, completion.py  /create, /close, /interrupt, /focus, /help and Tab completion (no UI code)
   system/terminal_app.py      TerminalGateway: the only code that acts on Terminal.app

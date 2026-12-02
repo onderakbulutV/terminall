@@ -1,0 +1,235 @@
+"""Task cards: one per project, with the prompt that will be sent and the session it goes to. No UI
+code and no side effects: drafting, editing and routing never touch a terminal.
+
+A card is approved for an exact prompt and an exact session. Changing either (an edit, another
+target) takes the approval back; dispatch.py checks the binding again before anything is typed."""
+from __future__ import annotations
+
+import hashlib
+import itertools
+import os
+import time
+from dataclasses import dataclass, field
+
+from ..claude.session import AGENT_LABEL, Session
+from ..messaging import clean_command
+from ..store import Store
+
+# Card states, in the order a card usually moves through them
+NEEDS_INPUT = "needs input"          # no project or no session yet: the note says what is needed
+AWAITING = "awaiting approval"
+SENDING = "sending"                  # approved: being checked and typed
+STAGED = "staged"                    # typed into the session's input box, not submitted yet
+SUBMITTED = "submitted"              # Enter sent; waiting to see the prompt in the session's record
+DELIVERED = "delivered"              # the session recorded exactly this prompt
+UNCERTAIN = "delivery uncertain"     # it may or may not have arrived: review before a retry
+BLOCKED = "blocked"                  # nothing was sent, or the text is still in the box: the note says why
+FAILED = "failed"
+STATES = (NEEDS_INPUT, AWAITING, SENDING, STAGED, SUBMITTED, DELIVERED, UNCERTAIN, BLOCKED, FAILED)
+APPROVABLE = (AWAITING, BLOCKED, FAILED)          # UNCERTAIN only with an explicit retry
+IN_FLIGHT = (SENDING, STAGED, SUBMITTED)
+
+SECTIONS = ("goal", "changes", "constraints", "acceptance")
+SECTION_TITLES = {"goal": "Goal", "changes": "Requested changes", "constraints": "Constraints",
+                  "acceptance": "Acceptance criteria"}
+MAX_ITEM = 600        # characters per line item
+MAX_ITEMS = 12        # items per section
+MAX_PROMPT = 6000     # characters in the outgoing prompt
+
+_ids = itertools.count(1)
+
+
+@dataclass(frozen=True)
+class Target:
+    """A live session a card can go to, and what must still be true when it is sent."""
+    sid: str
+    name: str
+    agent: str            # claude / codex
+    pid: int | None
+    tty: str
+    root: str             # the repository (or folder) it works in
+    linked: bool = True   # its history is known, so delivery can be confirmed
+
+    @property
+    def label(self) -> str:
+        return f"{AGENT_LABEL.get(self.agent, self.agent)} · {self.name} ({self.tty})"
+
+
+@dataclass
+class Project:
+    name: str
+    root: str
+    sessions: list[Target] = field(default_factory=list)
+
+
+@dataclass
+class Card:
+    id: str
+    project: str                       # as the request named it; resolved to `root` by routing
+    goal: str
+    changes: list[str] = field(default_factory=list)
+    constraints: list[str] = field(default_factory=list)
+    acceptance: list[str] = field(default_factory=list)
+    assumptions: list[str] = field(default_factory=list)
+    source: str = ""                   # the part of the user's request it came from
+    root: str = ""
+    target: Target | None = None
+    choices: list[Target] = field(default_factory=list)    # sessions to pick from when there are several
+    projects: list[Project] = field(default_factory=list)  # projects to pick from when the name didn't match
+    state: str = NEEDS_INPUT
+    note: str = ""
+    approved: str = ""                 # binding() of what was approved
+    sent_text: str = ""                # exactly what was typed
+    sent_at: float = 0.0
+    log: list[tuple[float, str, str]] = field(default_factory=list)   # (time, state, note)
+
+    def prompt(self) -> str:
+        return render(self)
+
+    def binding(self) -> str:
+        t = self.target
+        who = f"{t.sid}|{t.pid}|{t.tty}|{t.agent}|{t.root}" if t else ""
+        return hashlib.sha256(f"{self.prompt()}\n{who}".encode()).hexdigest()
+
+    def set_state(self, state: str, note: str = "", now: float | None = None):
+        self.state, self.note = state, note
+        self.log.append((time.time() if now is None else now, state, note))
+        self.log = self.log[-30:]
+
+
+def new_card(project: str, goal: str, changes=(), constraints=(), acceptance=(), assumptions=(), source="") -> Card:
+    clip = lambda items: [one(x) for x in items if one(x)][:MAX_ITEMS]
+    return Card(id=f"card-{next(_ids)}", project=one(project)[:80], goal=one(goal), changes=clip(changes),
+                constraints=clip(constraints), acceptance=clip(acceptance), assumptions=clip(assumptions),
+                source=one(source))
+
+
+def one(text) -> str:
+    """One line of plain text: whatever could press keys is dropped (the prompt is typed into a terminal)."""
+    return clean_command(str(text or ""))[:MAX_ITEM]
+
+
+def render(card: Card) -> str:
+    """The exact text that is typed into the session. The send path takes one line, so the sections
+    follow each other on a single line, each list numbered."""
+    parts = [f"[{card.project or 'project'}]", f"Goal: {card.goal}"]
+    for key in ("changes", "constraints", "acceptance"):
+        items = getattr(card, key)
+        if items:
+            numbered = " ".join(f"({n}) {x}" for n, x in enumerate(items, 1))
+            parts.append(f"{SECTION_TITLES[key]}: {numbered}")
+    return clean_command(" ".join(parts))[:MAX_PROMPT]
+
+
+def edit(card: Card, fields: dict) -> list[str]:
+    """Applies edited sections (goal: text, the others: lists of lines). Returns what was rejected."""
+    problems = []
+    for key, value in fields.items():
+        if key == "goal" and isinstance(value, str):
+            card.goal = one(value)
+        elif key in SECTIONS and isinstance(value, list) and all(isinstance(x, str) for x in value):
+            card.__dict__[key] = [one(x) for x in value if one(x)][:MAX_ITEMS]
+        else:
+            problems.append(key)
+    unapprove(card)
+    return problems
+
+
+def unapprove(card: Card):
+    """An edit or a new target takes an approval back (a card that is already on its way is left alone)."""
+    if card.state not in IN_FLIGHT and card.state != DELIVERED:
+        card.approved = ""
+        check(card)
+
+
+def check(card: Card):
+    """Sets a card that isn't on its way to NEEDS_INPUT or AWAITING, with what is missing."""
+    if card.state in IN_FLIGHT or card.state == DELIVERED:
+        return
+    if not card.goal:
+        card.set_state(NEEDS_INPUT, "Write the goal.")
+    elif not card.root:
+        card.set_state(NEEDS_INPUT, f"Choose the project for “{card.project or card.source}”.")
+    elif not card.target:
+        card.set_state(NEEDS_INPUT, card.note if card.state == NEEDS_INPUT and card.note else "Choose a session.")
+    else:
+        if card.sent_text:
+            note = ("This card was typed into its session before. Check the session (/focus), then send it "
+                    "again with Retry.")
+        elif card.target.linked:
+            note = ""
+        elif card.target.agent == "codex":
+            note = ("This Codex window isn't linked to its history yet. terminALL looks for the prompt in its record "
+                    "after sending; if it can't link the window, delivery stays unconfirmed.")
+        else:
+            note = "This session has no transcript yet; terminALL looks for the prompt in it after sending."
+        card.set_state(AWAITING, note)
+
+
+# ---------------------------------------------------------------------------- routing
+def eligible(s: Session) -> bool:
+    """A session terminALL can send to: an open Claude Code or Codex session in a known terminal."""
+    return s.live and s.agent in ("claude", "codex") and s.tty not in ("", "-")
+
+
+def projects(store: Store) -> list[Project]:
+    """The repositories the open sessions and terminals work in, with the sessions that can take a task.
+    Call with the store lock held."""
+    roots: dict[str, Project] = {}
+
+    def project(folder: str) -> Project | None:
+        if not folder or not os.path.isdir(folder):        # a folder that no longer exists isn't a project
+            return None
+        root = store.git_root(folder) or folder.rstrip("/")
+        return roots.setdefault(root, Project(os.path.basename(root) or root, root))
+
+    for s in store.all_sessions():                  # closed ones too: their projects are known, just not sendable
+        p = project(s.cwd)
+        if p and eligible(s):
+            p.sessions.append(Target(s.sid, s.name, s.agent, s.pid, s.tty, p.root, linked=s.main is not None))
+    for t in store.terms:
+        project(t["cwd"])
+    for root in store.repo_candidates():
+        project(root)
+    return sorted(roots.values(), key=lambda p: p.name.casefold())
+
+
+def _key(name: str) -> str:
+    return "".join(ch for ch in name.casefold() if ch.isalnum())
+
+
+def route(card: Card, known: list[Project]):
+    """Finds the card's project and session. Several of either, or none, leave a choice to the user."""
+    matches = [p for p in known if _key(p.name) == _key(card.project)] if card.project else []
+    if len(matches) != 1:
+        card.root, card.target, card.choices = "", None, []
+        card.projects = list(matches or known)
+        what = "Several projects are" if matches else "No open project is"
+        card.set_state(NEEDS_INPUT, f"{what} called “{card.project or '?'}” — choose one.")
+        return
+    place(card, matches[0])
+
+
+def place(card: Card, p: Project):
+    card.project, card.root, card.projects = p.name, p.root, []
+    card.choices = list(p.sessions)
+    card.target = p.sessions[0] if len(p.sessions) == 1 else None
+    card.approved = ""
+    if not p.sessions:
+        card.set_state(NEEDS_INPUT, f"No Claude Code or Codex session is open in {p.name}. Open one "
+                                    f"(/create claude-session {p.root}, or start codex there), then choose it.")
+    elif card.target is None:
+        card.set_state(NEEDS_INPUT, f"{len(p.sessions)} sessions are open in {p.name} — choose one.")
+    else:
+        card.state = NEEDS_INPUT
+        check(card)
+
+
+def refresh_choices(card: Card, known: list[Project]):
+    """Updates a card's session list (a session opened or closed) without changing an approved target."""
+    p = next((x for x in known if x.root == card.root), None)
+    if not p:
+        return
+    card.choices = list(p.sessions)
+    if card.target is None and len(p.sessions) == 1 and card.state == NEEDS_INPUT:
+        place(card, p)

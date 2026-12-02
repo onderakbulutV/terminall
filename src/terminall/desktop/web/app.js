@@ -714,6 +714,7 @@ function toggleFull() {
 /** Keys while a view is open. Returns true when the key was used. */
 function sheetKey(key, e) {
   if (sheet.mode === "timeline") return timelineKey(e);
+  if (sheet.mode === "agent") return agentKey(e);
   if (sheet.mode === "question") return answer.data ? questionKey(e) : key === "Escape" && (closeSheet(), true);
   if (sheet.mode === "settings") {                 // form controls keep their keys
     if (key === "Escape") { closeSheet(); return true; }
@@ -765,6 +766,7 @@ function paletteActions() {
   return [
     ["Needs attention: " + (view.attention ? "show every row" : "only the rows that need you"), "waiting for an answer or possibly stuck", "n", toggleAttention],
     ["Timeline of the selected row", "prompts, replies, tool activity and errors", "l", () => showTimeline(false)],
+    ["General Agent Chat", "one request → a reviewed prompt per project, sent to its session", "g", () => showAgent()],
     ["Timeline of every session", "search the whole history window", "", () => showTimeline(true)],
     ["Failed tools in the timeline", "every session's recorded tool failures", "", () => showTimeline(true, "is:error")],
     ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
@@ -1076,6 +1078,302 @@ function timelineKey(e) {
   return false;                                      // everything else types into the search field
 }
 
+// ------------------------------------------------------------------ general agent chat
+// One request becomes a task card per project. Cards are drafted, edited and approved here; only an
+// approved card is typed into its session, by the same two-step path as a message typed by hand.
+const agent = { data: null, signature: "", nodes: new Map(), sending: new Set() };
+const CARD_SECTIONS = [["goal", "Goal", false], ["changes", "Requested changes", true], ["constraints", "Constraints", true],
+                       ["acceptance", "Acceptance criteria", true]];
+
+async function showAgent() {
+  if (palette.open) closePalette();
+  openSheet("agent");
+  agent.signature = "";
+  agent.nodes.clear();
+  sheetBody().replaceChildren(el("div", "agent"));
+  await loadAgent(true);
+}
+
+async function loadAgent(first = false) {
+  const data = await api.agent_view();
+  if (sheet.mode !== "agent") return;
+  const signature = JSON.stringify(data);
+  if (signature === agent.signature) return;
+  agent.signature = signature;
+  agent.data = data;
+  drawAgent(first);
+}
+
+function drawAgent(first) {
+  const data = agent.data;
+  const box = sheetBody().querySelector(".agent");
+  setSheetTitle("General Agent Chat", data.enabled
+    ? `${data.providerLabel}${data.model ? " · " + data.model : ""}${data.demo ? " · demo" : ""} · ⌘Enter: draft · Esc: close`
+    : "off · Esc: close");
+  if (!data.enabled) {
+    const off = el("div", "agent-off");
+    off.append(el("p", "", "General Agent Chat turns one request into a separate coding prompt for each project, which you review, approve and send to a live Claude Code or Codex session."),
+      el("p", "muted", "It is off. Turn it on in Settings › Agent, where you also choose who drafts the prompts."),
+      button("Open Settings › Agent", () => { settingsTab = "agent"; openSettings(); }, "primary"));
+    box.replaceChildren(off);
+    return;
+  }
+  if (!box.querySelector(".agent-compose")) {
+    const compose = el("div", "agent-compose");
+    const area = el("textarea", "agent-request");
+    area.rows = 3;
+    area.placeholder = "e.g. Add a command palette to terminall and improve draft search in paperbell";
+    area.spellcheck = true;
+    const draftButton = button("Draft tasks", () => draftAgent(), "primary");
+    draftButton.classList.add("agent-draft");
+    const privacy = el("div", "agent-privacy", data.provider === "anthropic"
+      ? "Sends your request and the names of the open projects to the Anthropic API with your key. Transcripts, terminal output and code stay on this Mac. Drafting types nothing anywhere."
+      : "Drafted on this Mac by splitting the request by project name — nothing leaves it. Drafting types nothing anywhere.");
+    const row = el("div", "agent-row");
+    row.append(area, draftButton);
+    compose.append(row, privacy, el("div", "agent-requests"), el("div", "agent-bulk"), el("div", "agent-cards"));
+    box.replaceChildren(compose);
+    if (first) area.focus();
+  }
+  box.querySelector(".agent-draft").disabled = data.drafting;
+  box.querySelector(".agent-draft").textContent = data.drafting ? "Drafting…" : "Draft tasks";
+  const requests = box.querySelector(".agent-requests");
+  requests.replaceChildren(...data.requests.slice(-3).reverse().filter((r) => r.error || r.questions.length).map((r) => {
+    const item = el("div", "agent-note" + (r.error ? " error" : ""));
+    item.append(el("span", "muted", r.time + " · " + r.text.slice(0, 80) + (r.text.length > 80 ? "…" : "") + " — "));
+    item.append(el("span", "", r.error || r.questions.join(" · ")));
+    return item;
+  }));
+  const bulk = box.querySelector(".agent-bulk");
+  bulk.replaceChildren();
+  if (data.ready > 1) {
+    bulk.append(button(`Approve and send all ${data.ready} ready cards`, async () => {
+      const shown = data.cards.filter((c) => c.approvable && c.state === "awaiting approval" && c.target)
+        .map((c) => [c.id, c.prompt, c.target.sid]);
+      const r = await api.agent_approve_ready(shown);
+      notify(`${r.approved} card(s) approved — sending one after another`, "information", 3);
+      loadAgent();
+    }));
+  }
+  const list = box.querySelector(".agent-cards");
+  const seen = new Set();
+  let previous = null;
+  for (const card of data.cards) {
+    seen.add(card.id);
+    let node = agent.nodes.get(card.id);
+    const look = JSON.stringify(card);
+    const editing = node && node.li.contains(document.activeElement);
+    if (!node || (node.look !== look && !editing)) {
+      const li = agentCard(card);
+      if (node) node.li.replaceWith(li);
+      node = { li, look };
+      agent.nodes.set(card.id, node);
+    }
+    const expected = previous ? previous.nextSibling : list.firstChild;
+    if (node.li !== expected) list.insertBefore(node.li, expected);
+    previous = node.li;
+  }
+  for (const [id, node] of agent.nodes) if (!seen.has(id)) { node.li.remove(); agent.nodes.delete(id); }
+  let empty = list.querySelector(".empty");
+  if (!data.cards.length) {
+    if (!empty) { empty = el("div", "empty"); list.append(empty); }
+    empty.textContent = "No task cards yet — write a request above.";
+  } else if (empty) empty.remove();
+}
+
+async function draftAgent() {
+  const area = sheetBody().querySelector(".agent-request");
+  const text = area.value.trim();
+  if (!text) { notify("Write a request first", "warning", 2); return; }
+  const r = await api.agent_draft(text);
+  if (r.error) { notify(r.error, "warning", 5); return; }
+  area.value = "";
+  loadAgent();
+}
+
+function agentCard(card) {
+  const box = el("article", "agent-card state-" + card.state.replace(/\s+/g, "-"));
+  const head = el("div", "agent-card-head");
+  head.append(el("span", "agent-project", card.project || "no project"), el("span", "muted", card.root || ""),
+    el("span", "agent-state", card.state));
+  if (card.target) head.append(el("span", "tl-provider p-" + card.target.provider.toLowerCase(), card.target.provider));
+  box.append(head);
+  if (card.note) box.append(el("div", "agent-card-note", card.note));
+
+  // where it goes
+  const route = el("div", "agent-route");
+  if (card.projects.length) {
+    route.append(el("span", "muted", "Project "), choiceSelect(card.projects.map((p) => [p.root, p.label]), "", "Choose a project…",
+      card.editable, (v) => api.agent_project(card.id, v)));
+  }
+  if (card.choices.length || card.target) {
+    const options = card.choices.map((c) => [c.sid, c.label]);
+    if (card.target && !options.some(([sid]) => sid === card.target.sid)) options.unshift([card.target.sid, card.target.label]);
+    route.append(el("span", "muted", "Session "), choiceSelect(options, card.target ? card.target.sid : "", "Choose a session…",
+      card.editable, (v) => api.agent_target(card.id, v)));
+  }
+  if (route.childElementCount) box.append(route);
+
+  // what it says
+  for (const [key, label, list] of CARD_SECTIONS) {
+    const field = el("label", "agent-field");
+    field.append(el("span", "agent-label", label + (list ? " (one per line)" : "")));
+    const input = el(list ? "textarea" : "input", "agent-input");
+    input.dataset.key = key;
+    if (!list) input.type = "text";
+    input.value = list ? card[key].join("\n") : card[key];
+    if (list) input.rows = Math.max(2, card[key].length);
+    input.disabled = !card.editable;
+    input.addEventListener("change", async () => {
+      const value = list ? input.value.split("\n") : input.value;
+      const r = await api.agent_edit(card.id, { [key]: value });
+      if (r.error) notify(r.error, "warning", 4);
+      agent.signature = "";
+      loadAgent();
+    });
+    field.append(input);
+    box.append(field);
+  }
+  if (card.assumptions.length) {
+    const a = el("div", "agent-assumptions");
+    a.append(el("span", "agent-label", "Assumptions — check them before approving"));
+    const ul = el("ul");
+    for (const x of card.assumptions) ul.append(el("li", "", x));
+    a.append(ul);
+    box.append(a);
+  }
+  if (card.source) box.append(el("div", "agent-source muted", "From your request: “" + card.source + "”"));
+  const done = !card.editable;                        // on its way or delivered: only what was sent matters
+  if (!done) {
+    box.append(el("div", "agent-label", "Exactly what will be typed (one line; Enter submits it after a check)"));
+    box.append(el("pre", "agent-prompt", card.prompt));
+  }
+  if (card.sent) {
+    box.append(el("div", "agent-label", done ? "Sent exactly this" : "Typed into the session earlier"));
+    box.append(el("pre", "agent-prompt" + (done ? "" : " earlier"), card.sent));
+  }
+
+  if (card.progress) {
+    const p = card.progress;
+    const prog = el("div", "agent-progress");
+    prog.append(el("span", "agent-label", "Task progress "),
+      el("span", "", `${p.status}${p.doing ? " · " + p.doing : ""} · ${p.replies} repl${p.replies === 1 ? "y" : "ies"} since it was sent`));
+    if (p.last) prog.append(el("div", "muted", "Latest: " + p.last));
+    box.append(prog);
+  }
+
+  const actions = el("div", "agent-actions");
+  if (card.approvable) {
+    actions.append(button(card.state === "awaiting approval" ? "Approve and send" : "Approve again and send",
+      (e) => approveCard(card, false, e.target), "primary"));
+  }
+  if (card.retry) actions.append(button("Retry (I checked the session)", (e) => approveCard(card, true, e.target)));
+  if (card.target) actions.append(button("Timeline", () => { const key = card.target.sid; closeSheet(); select(key); setTimeout(() => showTimeline(false), 300); }));
+  if (card.editable) actions.append(button("Remove", async () => { await api.agent_remove(card.id); loadAgent(); }));
+  box.append(actions);
+  if (card.log.length) {
+    const log = el("details", "agent-log");
+    log.append(el("summary", "muted", "History"));
+    for (const x of card.log) log.append(el("div", "muted", `${x.time} · ${x.state}${x.note ? " — " + x.note : ""}`));
+    box.append(log);
+  }
+  return box;
+}
+
+/** Approves exactly what the card shows. An edit still in a field is saved first, and the new prompt
+ *  shown for review instead of being sent unseen. */
+async function approveCard(card, retry, buttonNode) {
+  const node = agent.nodes.get(card.id);
+  const dirty = {};
+  for (const [key, , list] of CARD_SECTIONS) {
+    const input = node && node.li.querySelector(`.agent-input[data-key="${key}"]`);
+    if (!input) continue;
+    const shown = list ? card[key].join("\n") : card[key];
+    if (input.value !== shown) dirty[key] = list ? input.value.split("\n") : input.value;
+  }
+  if (Object.keys(dirty).length) {
+    await api.agent_edit(card.id, dirty);
+    agent.signature = "";
+    await loadAgent();
+    notify("Your edit is saved — check the new prompt, then approve it", "information", 4);
+    return;
+  }
+  if (!card.target) { notify("Choose a session first", "warning", 3); return; }
+  if (buttonNode) buttonNode.disabled = true;
+  const r = await api.agent_approve(card.id, card.prompt, card.target.sid, retry);
+  if (r.error) notify(r.error, "warning", 5);
+  agent.signature = "";
+  loadAgent();
+}
+
+function choiceSelect(options, value, placeholder, enabled, onChange) {
+  const select = el("select", "agent-select");
+  if (!value) { const o = el("option", "", placeholder); o.value = ""; select.append(o); }
+  for (const [v, label] of options) { const o = el("option", "", label); o.value = v; o.selected = v === value; select.append(o); }
+  select.disabled = !enabled;
+  select.addEventListener("change", async () => {
+    if (!select.value) return;
+    const r = await onChange(select.value);
+    if (r && r.error) notify(r.error, "warning", 4);
+    agent.signature = "";
+    loadAgent();
+  });
+  return select;
+}
+
+function agentKey(e) {
+  if (e.key === "Escape") { closeSheet(); return true; }
+  return false;                                      // typing, Tab and the fields keep their keys
+}
+
+async function agentSettings(page) {
+  const s = config.settings.agent || { enabled: false, provider: "fake", model: "claude-opus-5-5" };
+  const save = (change) => saveSettings({ ...config.settings, agent: { ...s, ...change } }).then(drawSettings);
+  page.append(el("p", "", "General Agent Chat drafts a separate coding prompt for each project in one request. You review and approve each one; only then is it typed into the chosen Claude Code or Codex session."));
+  if (!config.savedTo) {                              // the demo
+    page.append(el("p", "muted", "In the demo it is always on and drafts with the built-in splitter; it sends nothing anywhere."));
+    return;
+  }
+  const on = el("input");
+  on.type = "checkbox";
+  on.checked = s.enabled;
+  on.addEventListener("change", () => save({ enabled: on.checked }));
+  page.append(setting("Enabled", on));
+  const provider = el("select");
+  for (const [v, label] of [["fake", "Built-in splitter (no AI, nothing leaves this Mac)"], ["anthropic", "Claude, with your Anthropic API key"]]) {
+    const o = el("option", "", label); o.value = v; o.selected = v === s.provider; provider.append(o);
+  }
+  provider.addEventListener("change", () => save({ provider: provider.value }));
+  page.append(setting("Drafted by", provider));
+  if (s.provider !== "anthropic") return;
+  const model = el("select");
+  for (const m of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]) {
+    const o = el("option", "", m); o.value = m; o.selected = m === s.model; model.append(o);
+  }
+  model.addEventListener("change", () => save({ model: model.value }));
+  page.append(setting("Model", model));
+  const status = await api.agent_key_status();
+  const keyRow = el("span", "agent-key");
+  if (!status.available) {
+    keyRow.append(el("span", "muted", "Keys can't be saved in the demo."));
+  } else if (status.saved) {
+    keyRow.append(el("span", "", "A key is saved in your Keychain. "), button("Remove it", async () => { await api.agent_delete_key(); drawSettings(); }, "small"));
+  } else {
+    const input = el("input", "agent-key-input");
+    input.type = "password";
+    input.autocomplete = "off";
+    input.placeholder = "sk-ant-…";
+    keyRow.append(input, button("Save in Keychain", async () => {
+      const r = await api.agent_save_key(input.value);
+      input.value = "";
+      if (r.error) notify(r.error, "warning", 5); else notify("Saved in your Keychain", "information", 3);
+      drawSettings();
+    }, "small"));
+  }
+  page.append(setting("API key", keyRow));
+  page.append(el("p", "muted", "Your key stays in the macOS Keychain: it isn't written to the settings file or shown again. Only your request and the names of the open projects are sent; transcripts, terminal output and code stay on this Mac. Requests are billed to your Anthropic account."));
+}
+
 // ------------------------------------------------------------------ settings
 let settingsTab = "layout";
 const TABLE_TITLES = [["sessions", "Sessions"], ["files", "Recently edited files"], ["commits", "Recent commits"]];
@@ -1112,11 +1410,13 @@ function drawSettings() {
   const tabs = el("div", "tabs");
   const names = [["layout", "Layout"], ["columns", "Columns"], ["appearance", "Appearance"]];
   if (config.options.notifications) names.push(["notifications", "Notifications"], ["alerts", "Alerts"]);
+  names.push(["agent", "Agent"]);
   for (const [id, label] of names) {
     tabs.append(button(label, () => { settingsTab = id; drawSettings(); }, "tab" + (id === settingsTab ? " active" : "")));
   }
   const page = el("div", "settings-page");
-  if (settingsTab === "columns") columnSettings(page);
+  if (settingsTab === "agent") agentSettings(page);
+  else if (settingsTab === "columns") columnSettings(page);
   else if (settingsTab === "appearance") appearanceSettings(page);
   else if (config.options[settingsTab]) overrideSettings(page, settingsTab);
   else layoutSettings(page);
@@ -1752,7 +2052,7 @@ function moveSelection(step) {
 
 const KEYS = [
   ["⌘K", "Search"], ["i", "Write"], ["y", "Replies"], ["q", "Answer"], ["d", "Git diff"], ["l", "Timeline"],
-  ["n", "Needs attention"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
+  ["n", "Needs attention"], ["g", "Agent"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
   [",", "Settings"], ["Esc", "Back"],
 ];
 
@@ -1768,6 +2068,7 @@ document.addEventListener("keydown", async (e) => {
     return;
   }
   if (e.metaKey && e.key === ",") { e.preventDefault(); openSettings(); return; }     // the macOS Settings key
+  if (sheet.mode === "agent" && e.metaKey && e.key === "Enter") { e.preventDefault(); draftAgent(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;          // ⌘C, ⌘V, ⌘Q… stay with macOS
   if (editor.on) {
     if (editKey(e)) e.preventDefault();
@@ -1800,6 +2101,7 @@ document.addEventListener("keydown", async (e) => {
     a: () => toggleClosed(),
     n: () => toggleAttention(),
     l: () => showTimeline(false),
+    g: () => showAgent(),
     y: () => showReplies(),
     q: () => showQuestion(),
     ",": () => openSettings(),
@@ -1843,6 +2145,7 @@ function refresh() {
       if (sheet.mode === "replies") return reloadReplies();
       if (sheet.mode === "question") return reloadQuestion();
       if (sheet.mode === "timeline" && Date.now() - tl.loaded > TIMELINE_RELOAD_MS) return loadTimeline();
+      if (sheet.mode === "agent") return loadAgent();
     })
     .catch((err) => { window.__lastError = String((err && err.stack) || err); console.error(err); })
     .finally(() => {

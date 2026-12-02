@@ -1,0 +1,214 @@
+"""Sends an approved card to its session, with the same safeguards as a message typed by hand, and
+reports where it got to. No UI code.
+
+One card at a time (a lock), and never to a session where a hand-typed message is waiting. Right
+before the text is typed, and again before the Enter that submits it, the session must still be the
+approved one (pid, tty, provider, repository), its agent must own the terminal, no menu may be open
+and the input box must be empty. A card is "delivered" only once the session's own record shows a
+prompt equal to the card's text; anything less is "delivery uncertain", for the user to review
+before trying again."""
+from __future__ import annotations
+
+import threading
+import time
+from typing import Callable
+
+from ..claude.questions import parse_question
+from ..claude.session import INPUT, WORKING
+from ..messaging import ClaudeMessenger, input_line_has, read_input_line
+from ..store import Store
+from ..system.terminal_app import TerminalGateway
+from .drafts import (APPROVABLE, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, SENDING, STAGED, SUBMITTED, UNCERTAIN,
+                     Card)
+
+SETTLE_READS = (0.5, 0.7, 1.0)    # pauses before each screen read after typing
+CONFIRM_WAIT = 20.0               # seconds to wait for the session to record the prompt
+CONFIRM_STEP = 1.0
+
+
+def normalized(text: str) -> str:
+    return " ".join((text or "").split())
+
+
+class Dispatcher:
+    def __init__(self, store: Store, gateway: TerminalGateway, messenger: ClaudeMessenger,
+                 clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
+                 confirm_wait: float = CONFIRM_WAIT):
+        self.store, self.gateway, self.messenger = store, gateway, messenger
+        self.clock, self.sleep, self.confirm_wait = clock, sleep, confirm_wait
+        self.lock = threading.Lock()          # one dispatch at a time
+        self._state = threading.Lock()        # guards card states between the page's clicks and the worker
+        self.active: str | None = None        # the session being sent to right now
+
+    # ---- approval
+    def approve(self, card: Card, retry: bool = False, shown: tuple[str, str] | None = None) -> tuple[bool, str]:
+        """Binds the card's exact prompt to its exact session and marks it for sending. Call dispatch()
+        next (off the UI thread). A second click on a card on its way does nothing. shown: the prompt and
+        session id the user approved on the page; the approval is refused when either has changed since.
+        A card that was typed before needs retry=True, whatever happened to it since."""
+        with self._state:
+            if shown is not None and (shown[0] != card.prompt() or not card.target or shown[1] != card.target.sid):
+                return False, "The card changed since it was shown — check it, then approve again."
+            if card.sent_text and not retry and card.state not in IN_FLIGHT and card.state != DELIVERED:
+                return False, "This card was typed into its session before: check the session, then choose Retry."
+            if card.state in IN_FLIGHT:
+                return False, "This card is already on its way."
+            if card.state == DELIVERED:
+                return False, "This card was delivered."
+            if card.state == UNCERTAIN and not retry:
+                return False, "It may already have arrived: check the session, then choose Retry."
+            if card.state not in APPROVABLE and card.state != UNCERTAIN:
+                return False, card.note or "This card isn't ready."
+            if not card.target or not card.goal:
+                return False, "Choose a session first."
+            card.approved = card.binding()
+            card.set_state(SENDING, "Checking the session…", self.clock())
+            return True, ""
+
+    def busy_with(self, sid: str) -> bool:
+        return self.active == sid
+
+    # ---- sending
+    def dispatch(self, card: Card) -> str:
+        """Sends an approved card; returns its final state. Blocking: run it off the UI thread."""
+        with self.lock:
+            self.active = card.target.sid if card.target else None
+            try:
+                self._dispatch(card)
+            except Exception as e:                       # never leave a card stuck "sending"
+                self._set(card, FAILED, f"Unexpected error: {type(e).__name__}")
+            finally:
+                self.active = None
+        return card.state
+
+    def _set(self, card: Card, state: str, note: str):
+        with self._state:
+            card.set_state(state, note, self.clock())
+
+    def _identity_problem(self, card: Card) -> str:
+        """Is the approved session still the same one (open, same process, window, provider, repository)?"""
+        t = card.target
+        with self.store.lock:
+            s = self.store.find_session(t.sid)
+            if not s or not s.live:
+                return f"{t.name} has closed."
+            if (s.pid, s.tty, s.agent) != (t.pid, t.tty, t.agent):
+                return f"{t.name} is no longer the session this card was approved for."
+            if (self.store.git_root(s.cwd) or (s.cwd or "").rstrip("/")) != t.root:
+                return f"{t.name} now works in another folder."
+        return ""
+
+    def _session_problem(self, card: Card) -> str:
+        """Why the approved session can't take the text right now ("" when it can)."""
+        t = card.target
+        problem = self._identity_problem(card)
+        if problem:
+            return problem
+        with self.store.lock:
+            s = self.store.find_session(t.sid)
+            waiting = self.messenger.is_pending_for(t.sid)
+            if not s:
+                return f"{t.name} has closed."
+            if waiting:
+                return f"A message you typed is waiting in {t.name}'s input box — submit or cancel it first."
+            status, doing = s.activity()
+        if status == INPUT:
+            return f"{t.name} is asking something ({doing}) — answer it first (q, or /focus)."
+        if status == WORKING:
+            return f"{t.name} is working — approve again when it is idle."
+        if not self.gateway.agent_in_foreground(t.tty, t.agent):
+            return f"{t.agent} is not in the foreground of {t.tty}."
+        return ""
+
+    def _dispatch(self, card: Card):
+        t = card.target
+        if card.approved != card.binding():
+            return self._set(card, BLOCKED, "The prompt or the session changed after approval — approve it again.")
+        problem = self._session_problem(card)
+        if problem:
+            return self._set(card, BLOCKED, problem + " Nothing was sent.")
+        screen = self.gateway.read_screen(t.tty)
+        if parse_question(screen):
+            return self._set(card, BLOCKED, f"A menu is open in {t.name} — answer it first. Nothing was sent.")
+        state, shown = read_input_line(screen)
+        if state != "empty":
+            why = {"none": "terminALL can't find its input line",
+                   "menu": "a menu is open",
+                   "text": "its input box already shows text (a draft or a suggestion) — clear it there"}[state]
+            return self._set(card, BLOCKED, f"In {t.name}, {why}. Nothing was sent.")
+
+        text = card.prompt()
+        ok, msg = self.gateway.type_text(t.tty, text)
+        if not ok:
+            return self._set(card, FAILED, f"Couldn't type into {t.name}: {msg}")
+        card.sent_text, card.sent_at = text, self.clock()
+        self._set(card, STAGED, f"Typed into {t.name}'s input box.")
+        self.store.add_flow(self.clock(), t.sid, t.name, "dash", f"[{card.project}] {card.goal}"[:80])
+
+        submitted_at_once = False
+        for pause in SETTLE_READS:
+            self.sleep(pause)
+            screen = self.gateway.read_screen(t.tty)
+            if parse_question(screen):
+                return self._set(card, BLOCKED, f"A menu opened in {t.name} right after typing — nothing was "
+                                                "submitted; the text may still be in its input box.")
+            ready, why = input_line_has(screen, text)
+            if ready:
+                break
+            if why.startswith("input line is empty"):
+                submitted_at_once = True             # Claude runs a short message on the typed Enter
+                break
+        else:
+            return self._set(card, UNCERTAIN, f"Typed, but the text isn't on {t.name}'s input line — nothing "
+                                              "was submitted. Check the session before retrying.")
+        if not submitted_at_once:
+            self.store.refresh_sessions()
+            problem = self._identity_problem(card)
+            if not problem and not self.gateway.agent_in_foreground(t.tty, t.agent):
+                problem = f"{t.agent} left the foreground."
+            screen = self.gateway.read_screen(t.tty)
+            if not problem and parse_question(screen):
+                problem = "A menu opened."
+            if not problem and not input_line_has(screen, text)[0]:
+                problem = "The input line changed."
+            if problem:
+                return self._set(card, BLOCKED, f"{problem} Not submitted — the text is in {t.name}'s input box.")
+            ok, msg = self.gateway.type_text(t.tty, "")
+            if not ok:
+                return self._set(card, UNCERTAIN, f"Couldn't press Enter in {t.name} ({msg}); the text is in its "
+                                                  "input box.")
+        self._set(card, SUBMITTED, f"Submitted to {t.name}; waiting for it to record the prompt.")
+        self.store.add_flow(self.clock(), t.sid, t.name, "enter", "")
+        if self._wait_for_record(card):
+            return self._set(card, DELIVERED, f"{t.name} recorded the prompt.")
+        if not self._linked_now(t.sid):
+            return self._set(card, UNCERTAIN, f"Submitted, but terminALL can't see {t.name}'s history, so it can't "
+                                              "confirm the prompt arrived. Check it with /focus before retrying.")
+        self._set(card, UNCERTAIN, f"Submitted, but {t.name} hasn't recorded the prompt yet — check the session "
+                                   "before retrying.")
+
+    def _linked_now(self, sid: str) -> bool:
+        with self.store.lock:
+            s = self.store.find_session(sid)
+            return bool(s and s.main)
+
+    def recorded(self, card: Card) -> bool:
+        """Has the session recorded a prompt equal to what was sent, since it was sent?"""
+        want = normalized(card.sent_text)
+        with self.store.lock:
+            s = self.store.find_session(card.target.sid) if card.target else None
+            turns = list(s.main.turns) if s and s.main else []
+        return any(role == "user" and ts >= card.sent_at - 2 and normalized(text) == want for ts, role, text in turns)
+
+    def _wait_for_record(self, card: Card) -> bool:
+        waited = 0.0
+        while True:
+            self.store.request_history_rescan()      # a first prompt creates the transcript or rollout
+            self.store.request_terminal_rescan()     # and lets a Codex window be linked to it
+            self.store.refresh()
+            if self.recorded(card):
+                return True
+            if waited >= self.confirm_wait:
+                return False
+            self.sleep(CONFIRM_STEP)
+            waited += CONFIRM_STEP

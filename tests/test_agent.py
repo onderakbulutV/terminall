@@ -1,0 +1,456 @@
+"""General Agent Chat: drafting, routing, approval and dispatch, with a simulated Claude Code session
+in "terminall" and a simulated Codex session in "paperbell". Every keystroke is recorded; nothing
+reaches a real terminal."""
+import json
+import subprocess
+import time
+
+import pytest
+
+from terminall import store as store_module
+from terminall.agent import drafts
+from terminall.agent.chat import AgentChat
+from terminall.agent.drafts import AWAITING, BLOCKED, DELIVERED, FAILED, NEEDS_INPUT, UNCERTAIN
+from terminall.agent.keychain import Keychain, MemoryKeychain
+from terminall.agent.providers import AnthropicProvider, FakeProvider, Plan, ProviderError, validate
+from terminall.messaging import ClaudeMessenger
+from terminall.store import Store
+
+from conftest import FakeGateway, user
+from test_codex_rollout import line as rollout_line
+from test_questions import CODEX_APPROVAL
+
+REQUEST = "Add a command palette to Terminall and improve draft search in Paperbell."
+CLAUDE_SID = "11111111-1111-4111-8111-111111111111"
+CODEX_THREAD = "00000000-0000-7000-8000-0000000000c1"
+
+
+class Sessions(FakeGateway):
+    """Two simulated sessions: what is on their input line, and their record of submitted prompts."""
+
+    def __init__(self, world):
+        super().__init__()
+        self.world = world
+        self.input = {"ttys001": "", "ttys002": ""}
+        self.menu = {"ttys001": False, "ttys002": False}
+        self.front = {"ttys001": True, "ttys002": True}
+        self.on_type = None                          # a test hook, called before each keystroke lands
+
+    def type_text(self, tty, text):
+        if self.on_type:
+            self.on_type(tty, text)
+        self.calls.append(("type", tty, text))
+        if text:
+            self.input[tty] += text
+        else:                                        # Enter: the session records what was on its input line
+            self.world.record(tty, self.input[tty])
+            self.input[tty] = ""
+        return True, "ok"
+
+    def read_screen(self, tty):
+        if self.menu[tty]:
+            return CODEX_APPROVAL
+        if tty == "ttys001":
+            return f"⏺ Done.\n\n─────\n❯ {self.input[tty]}\n─────\n  ⏵⏵ auto mode on"
+        return f"• Done.\n\n› {self.input[tty] or 'Ask Codex to do anything'}\n\n  GPT high · /x · t\n"
+
+    def read_tabs(self, ttys):
+        return {t: ("", "", self.read_screen(t)) for t in ttys}
+
+    def agent_in_foreground(self, tty, agent):
+        return self.front[tty]
+
+    def claude_in_foreground(self, tty):
+        return self.front[tty]
+
+
+class World:
+    def __init__(self, tmp_path, monkeypatch):
+        self.tmp = tmp_path
+        self.roots = {}
+        for name in ("terminall", "paperbell"):
+            root = tmp_path / "code" / name
+            root.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            self.roots[name] = str(root)
+        claude = tmp_path / "claude"
+        (claude / "sessions").mkdir(parents=True)
+        proj = claude / "projects" / "-terminall"
+        proj.mkdir(parents=True)
+        self.claude_transcript = proj / f"{CLAUDE_SID}.jsonl"
+        self.claude_transcript.write_text(user(time.time() - 600, "Earlier work") + "\n")
+        self.session_file = claude / "sessions" / "4242.json"
+        self.set_claude_status("idle")
+        home = tmp_path / "codex"
+        folder = home / "sessions" / "2026" / "12" / "02"
+        folder.mkdir(parents=True)
+        self.rollout = folder / f"rollout-2026-12-02T10-00-00-{CODEX_THREAD}.jsonl"
+        self.rollout.write_text("\n".join([
+            rollout_line(0, "session_meta", {"id": CODEX_THREAD, "cwd": self.roots["paperbell"], "history_mode": "paginated"}),
+            rollout_line(1, "token_usage_record", {"response_id": "r0", "usage": {"output_tokens": 5, "total_tokens": 50}}),
+        ]) + "\n")
+        (home / "tui-thread-reference-capabilities").mkdir()
+        (home / "tui-thread-reference-capabilities" / CODEX_THREAD).touch()
+        self.codex_open = True
+        table = lambda: ({"ttys002": [dict(pid=5100, pgid=5100, tpgid=5100, sec=60, args="codex", name="codex")]}
+                         if self.codex_open else {})
+        monkeypatch.setattr(store_module, "tty_process_table", table)
+        monkeypatch.setattr(store_module, "working_dirs", lambda pids: {5100: self.roots["paperbell"]})
+        monkeypatch.setattr(store_module, "ps_info", lambda pids: {4242: ("ttys001", "claude")})
+        monkeypatch.setattr(store_module, "scan_terminals", lambda gateway, exclude_tty=None: [])
+        self.gateway = Sessions(self)
+        self.store = Store(self.gateway, claude_dir=str(claude), own_tty="ttys009", codex_home=str(home))
+        self.store.refresh()
+
+    def set_claude_status(self, status):
+        self.session_file.write_text(json.dumps(dict(
+            pid=4242, sessionId=CLAUDE_SID, cwd=self.roots["terminall"], name="terminall-7", status=status,
+            startedAt=int((time.time() - 900) * 1000), statusUpdatedAt=int(time.time() * 1000))))
+
+    def record(self, tty, text):
+        if tty == "ttys001":
+            with open(self.claude_transcript, "a") as fh:
+                fh.write(user(time.time(), text) + "\n")
+        else:
+            item = {"type": "item_completed", "item": {"type": "UserMessage", "content": [{"type": "text", "text": text}]}}
+            with open(self.rollout, "a") as fh:
+                fh.write(json.dumps({"timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
+                                     "type": "event_msg", "payload": item}) + "\n")
+
+    def chat(self, provider=None):
+        return AgentChat(self.store, self.gateway, ClaudeMessenger(self.store, self.gateway, sleep=lambda s: None),
+                         lambda: provider or FakeProvider(), sleep=lambda s: None, confirm_wait=2)
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    return World(tmp_path, monkeypatch)
+
+
+def cards_by_project(chat):
+    return {c.project: c for c in chat.cards}
+
+
+# ---------------------------------------------------------------- the acceptance scenario
+def test_two_projects_two_cards_sent_one_at_a_time(world):
+    chat = world.chat()
+    assert chat.draft(REQUEST) == {"cards": 2, "questions": []}
+    cards = cards_by_project(chat)
+    t, p = cards["terminall"], cards["paperbell"]
+    assert (t.target.agent, t.target.sid, p.target.agent, p.target.sid) == ("claude", CLAUDE_SID, "codex", "codex:5100")
+    assert "command palette" in t.prompt() and "draft search" not in t.prompt()
+    assert "draft search" in p.prompt() and "command palette" not in p.prompt()
+    assert t.state == p.state == AWAITING and world.gateway.calls == []        # nothing typed before approval
+
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == DELIVERED
+    assert [c for c in world.gateway.calls if c[1] == "ttys001"] == [("type", "ttys001", t.prompt()), ("type", "ttys001", "")]
+    assert not [c for c in world.gateway.calls if c[1] == "ttys002"] and p.state == AWAITING
+
+    ok, _, card = chat.approve(p.id)
+    assert ok and chat.send(card) == DELIVERED
+    assert [c for c in world.gateway.calls if c[1] == "ttys002"] == [("type", "ttys002", p.prompt()), ("type", "ttys002", "")]
+    view = {c["project"]: c for c in chat.view()["cards"]}
+    assert view["terminall"]["state"] == view["paperbell"]["state"] == DELIVERED
+    assert view["paperbell"]["target"]["sid"] == "codex:5100"                   # links to that session's timeline
+
+
+def test_a_codex_session_that_closed_or_shows_a_menu_blocks_its_card_only(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t, p = cards_by_project(chat)["terminall"], cards_by_project(chat)["paperbell"]
+    world.gateway.menu["ttys002"] = True                                       # Codex asks for approval
+    ok, _, card = chat.approve(p.id)
+    assert ok and chat.send(card) == BLOCKED and "menu" in p.note
+    world.gateway.menu["ttys002"] = False
+    world.codex_open = False                                                   # then its window closes
+    world.store.request_terminal_rescan()
+    world.store.refresh()
+    ok, _, card = chat.approve(p.id)
+    assert ok and chat.send(card) == BLOCKED and "closed" in p.note
+    assert not [c for c in world.gateway.calls if c[1] == "ttys002"]           # nothing typed into it
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == DELIVERED and p.state == BLOCKED          # the other card is unaffected
+
+
+def test_a_failure_leaves_the_other_card_alone(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t, p = cards_by_project(chat)["terminall"], cards_by_project(chat)["paperbell"]
+    world.gateway.type_text = lambda tty, text: (False, "osascript: Terminal got an error")
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == FAILED and "Terminal got an error" in t.note
+    assert p.state == AWAITING
+
+
+# ---------------------------------------------------------------- approval binding
+def test_editing_takes_the_approval_back_and_repeated_clicks_send_once(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    ok, _, card = chat.approve(t.id)
+    assert ok and not chat.approve(t.id)[0]                                    # a second click does nothing
+    assert chat.edit(t.id, {"goal": "x"})["error"]                             # on its way: can't edit
+    t.state = AWAITING                                                         # (as if never sent)
+    t.approved = t.binding()
+    chat.edit(t.id, {"goal": "Add a command palette (⌘K)"})
+    assert t.approved == "" and t.state == AWAITING
+    t.approved = "stale"
+    t.state = drafts.SENDING
+    assert chat.send(t) == BLOCKED and "changed after approval" in t.note and world.gateway.calls == []
+
+
+def test_the_exact_prompt_is_shown_and_typed(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    chat.edit(t.id, {"changes": ["Open it with ⌘K\nand Esc closes it", "  "], "constraints": ["Keep / working"]})
+    view = next(c for c in chat.view()["cards"] if c["id"] == t.id)
+    assert "\n" not in view["prompt"] and "(1) Open it with ⌘K and Esc closes it" in view["prompt"]
+    assert "Constraints: (1) Keep / working" in view["prompt"]
+    ok, _, card = chat.approve(t.id)
+    chat.send(card)
+    assert world.gateway.calls[0] == ("type", "ttys001", view["prompt"])
+
+
+# ---------------------------------------------------------------- safeguards before typing
+def test_a_busy_or_asking_claude_session_blocks(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    for status, words in (("busy", "is working"), ("waiting", "is asking")):
+        world.set_claude_status(status)
+        world.store.refresh()
+        t.state = AWAITING
+        ok, _, card = chat.approve(t.id)
+        assert ok and chat.send(card) == BLOCKED and words in t.note
+    assert world.gateway.calls == []
+
+
+def test_text_already_in_the_box_or_a_hand_typed_send_blocks(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    world.gateway.input["ttys001"] = "half-written draft"
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == BLOCKED and "already shows text" in t.note
+    world.gateway.input["ttys001"] = ""
+    chat.dispatcher.messenger.submit(world.store.find_session(CLAUDE_SID), "my own message").work()
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == BLOCKED and "A message you typed" in t.note
+    assert world.gateway.calls == [("type", "ttys001", "my own message")]
+
+
+def test_a_menu_that_opens_after_typing_stops_the_enter(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    p = cards_by_project(chat)["paperbell"]
+    world.gateway.on_type = lambda tty, text: world.gateway.menu.__setitem__(tty, bool(text))
+    ok, _, card = chat.approve(p.id)
+    assert ok and chat.send(card) == BLOCKED and "nothing was submitted" in p.note
+    assert world.gateway.calls == [("type", "ttys002", p.prompt())]           # no Enter
+
+
+def test_unconfirmed_delivery_is_uncertain_and_needs_an_explicit_retry(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    world.record = lambda tty, text: None                                    # the session never records it
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == UNCERTAIN
+    assert not chat.approve(t.id)[0]
+    assert chat.approve(t.id, retry=True)[0]
+
+
+def test_without_a_session_the_card_waits_and_says_what_is_needed(world):
+    world.codex_open = False
+    world.store.request_terminal_rescan()
+    world.store.refresh()
+    chat = world.chat()
+    chat.draft(REQUEST)
+    p = cards_by_project(chat)["paperbell"]
+    assert p.state == NEEDS_INPUT and "No Claude Code or Codex session is open in paperbell" in p.note
+    assert not chat.approve(p.id)[0]
+
+
+def test_an_unknown_project_asks(world):
+    chat = world.chat()
+    chat.draft("Fix the login bug in Nowhere")
+    card = chat.cards[0] if chat.cards else None
+    assert card is None or card.state == NEEDS_INPUT
+    q = chat.view()["requests"][-1]
+    assert card is not None or q["questions"]
+
+
+# ---------------------------------------------------------------- providers
+def test_the_anthropic_provider_sends_only_the_request_and_project_names(world):
+    sent = {}
+
+    class FakeClient:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                sent.update(kw)
+
+                class Block:
+                    type, text = "text", json.dumps({"tasks": [{
+                        "project": "terminall", "goal": "Add a palette", "changes": ["Palette"], "constraints": [],
+                        "acceptance": [], "assumptions": [], "source": "palette"}], "questions": []})
+
+                class Response:
+                    stop_reason, content = "end_turn", [Block()]
+                return Response()
+
+    chat = world.chat(AnthropicProvider("sk-ant-test", client=FakeClient()))
+    assert chat.draft(REQUEST) == {"cards": 1, "questions": []}
+    body = json.dumps(sent)
+    assert REQUEST in body and "terminall" in body and "paperbell" in body
+    assert str(world.tmp) not in body and "Earlier work" not in body          # no paths, no transcript text
+    assert sent["model"] == "claude-opus-5-5"
+
+
+def test_the_anthropic_provider_needs_a_saved_key():
+    with pytest.raises(ProviderError, match="No API key"):
+        AnthropicProvider(None).plan("x", [])
+
+
+def test_provider_output_is_untrusted():
+    plan = validate(Plan([{"project": "TERMINALL", "goal": "ok", "changes": ["a", 3], "constraints": "no"},
+                          {"project": "x", "goal": ""}, "junk"], ["q", 5]), ["terminall"])
+    assert plan.tasks == [{"project": "terminall", "goal": "ok", "changes": ["a"], "constraints": [], "acceptance": [],
+                           "assumptions": [], "source": ""}] and plan.questions == ["q"]
+    card = drafts.new_card("terminall", "Goal\x1b[201~ with keys", ["\x03stop"])
+    assert "\x1b" not in card.prompt() and "\x03" not in card.prompt()
+
+
+def test_fake_provider_splits_by_project():
+    plan = FakeProvider().plan(REQUEST + " Also add tests to Terminall; and fix typos.", ["terminall", "paperbell"])
+    by = {t["project"]: t for t in plan.tasks}
+    assert by["terminall"]["changes"] == ["Add a command palette to Terminall", "Add tests to Terminall", "Fix typos"]
+    assert by["paperbell"]["changes"] == ["Improve draft search in Paperbell"]
+
+
+# ---------------------------------------------------------------- keychain
+def test_keychain_uses_stdin_for_the_key():
+    calls = []
+    kc = Keychain(service="svc", account="acct", run=lambda args, stdin: (calls.append((args, stdin)) or (0, "")))
+    assert kc.save("sk-ant-api03-abcdefghijklmnop")[0]
+    args, stdin = calls[0]
+    assert args == ["-i"] and "sk-ant-api03-abcdefghijklmnop" in stdin
+    assert not any("sk-ant" in a for a in args)
+    assert not kc.save("not a key; rm -rf ~")[0] and len(calls) == 1
+
+
+def test_memory_keychain():
+    kc = MemoryKeychain()
+    assert kc.load() is None and kc.save("sk-ant-api03-abcdefghijklmnop")[0] and kc.has_key()
+    assert kc.delete() and not kc.has_key()
+
+
+# ---------------------------------------------------------------- the window's calls
+def test_a_default_bridge_has_the_chat_off_and_never_reads_a_key(world):
+    from terminall.desktop.bridge import Bridge
+    bridge = Bridge(world.store, world.gateway)
+    assert bridge.agent_view() == {"enabled": False, "provider": "fake", "providerLabel": FakeProvider.label,
+                                   "model": "", "demo": False}
+    assert bridge.agent_key_status() == {"saved": False, "available": False}
+    assert "off" in bridge.agent_draft(REQUEST)["error"] and world.gateway.calls == []
+
+
+def test_the_key_goes_to_the_keychain_and_never_back_to_the_page(world, tmp_path):
+    from terminall.desktop.bridge import Bridge
+    kc = MemoryKeychain()
+    bridge = Bridge(world.store, world.gateway, settings_path=str(tmp_path / "desktop.json"), keychain=kc)
+    saved = bridge.save_settings({"agent": {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5"}})
+    assert saved["settings"]["agent"] == {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5"}
+    assert bridge.agent_save_key("sk-ant-api03-secretsecretsecret") == {"saved": True}
+    assert bridge.agent_key_status() == {"saved": True, "available": True}
+    for out in (bridge.agent_view(), bridge.settings(), bridge.state({})):
+        assert "secretsecret" not in json.dumps(out)
+    assert "secretsecret" not in (tmp_path / "desktop.json").read_text()
+    assert bridge._agent_provider().api_key == "sk-ant-api03-secretsecretsecret"
+    assert bridge.agent_delete_key() == {"saved": False}
+
+
+def test_the_demo_drafts_with_the_built_in_splitter(world):
+    from terminall.desktop.bridge import Bridge
+    from test_bridge import wait_until
+    bridge = Bridge(world.store, world.gateway, agent_demo=True)
+    bridge.save_settings({"agent": {"enabled": False, "provider": "anthropic"}})      # the demo ignores this
+    assert bridge.agent_view()["enabled"] and bridge.agent_view()["provider"] == "fake"
+    assert bridge.agent_draft(REQUEST) == {"started": True}
+    wait_until(lambda: len(bridge.agent_view()["cards"]) == 2)
+
+
+def test_sending_through_the_window(world, tmp_path):
+    from terminall.desktop.bridge import Bridge
+    from test_bridge import wait_until
+    bridge = Bridge(world.store, world.gateway, settings_path=str(tmp_path / "d.json"), keychain=MemoryKeychain())
+    bridge.save_settings({"agent": {"enabled": True}})
+    bridge._agent.dispatcher.sleep = lambda s: None
+    bridge._agent.dispatcher.confirm_wait = 2
+    bridge.agent_draft(REQUEST)
+    wait_until(lambda: len(bridge.agent_view()["cards"]) == 2)
+    cards = {c["project"]: c for c in bridge.agent_view()["cards"]}
+    tcard = cards["terminall"]
+    assert "changed" in bridge.agent_approve(tcard["id"], tcard["prompt"] + " extra", tcard["target"]["sid"])["error"]
+    assert "changed" in bridge.agent_approve(tcard["id"], tcard["prompt"], "codex:5100")["error"]
+    assert bridge.agent_approve(tcard["id"], tcard["prompt"], tcard["target"]["sid"]) == {"ok": True}
+    wait_until(lambda: {c["project"]: c for c in bridge.agent_view()["cards"]}["terminall"]["state"] == DELIVERED)
+    assert {c["project"]: c for c in bridge.agent_view()["cards"]}["paperbell"]["state"] == AWAITING
+    sent = [c for c in world.gateway.calls if c[1] == "ttys001"]
+    assert sent == [("type", "ttys001", cards["terminall"]["prompt"]), ("type", "ttys001", "")]
+
+
+def test_a_hand_typed_send_waits_while_a_card_goes_out(world):
+    from terminall.desktop.bridge import Bridge
+    bridge = Bridge(world.store, world.gateway, agent_demo=True)
+    bridge._agent.dispatcher.active = CLAUDE_SID
+    assert bridge.send(CLAUDE_SID, "hello") == {"clear": False} and world.gateway.calls == []
+    assert "being sent to this session" in bridge.state({})["notices"][0]["message"]
+
+
+def test_a_typed_card_needs_an_explicit_retry_even_after_an_edit(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    world.record = lambda tty, text: None
+    ok, _, card = chat.approve(t.id)
+    assert chat.send(card) == UNCERTAIN and t.sent_text
+    chat.edit(t.id, {"goal": "Add a palette"})                                 # an edit…
+    assert t.state == AWAITING and "Retry" in t.note
+    assert not chat.approve(t.id)[0] and t not in chat.approve_ready()         # …doesn't skip the retry
+    view = next(c for c in chat.view()["cards"] if c["id"] == t.id)
+    assert view["retry"] and not view["approvable"] and view["prompt"] != view["sent"]
+    assert chat.approve(t.id, retry=True, shown=(t.prompt(), t.target.sid))[0]
+
+
+def test_approve_all_sends_only_the_unchanged_cards_the_page_showed(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t, p = cards_by_project(chat)["terminall"], cards_by_project(chat)["paperbell"]
+    shown = {t.id: (t.prompt(), t.target.sid), p.id: (p.prompt(), p.target.sid)}
+    chat.edit(p.id, {"goal": "Changed after the page drew it"})
+    approved = chat.approve_ready(shown)
+    assert approved == [t] and p.state == AWAITING
+
+
+def test_two_repositories_with_one_name_are_chosen_by_folder(world, tmp_path):
+    other = tmp_path / "elsewhere" / "terminall"
+    other.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    known = drafts.projects(world.store) + [drafts.Project("terminall", str(other))]
+    card = drafts.new_card("terminall", "Add a palette")
+    drafts.route(card, known)
+    assert card.state == NEEDS_INPUT and "Several projects" in card.note
+    assert sorted(p.root for p in card.projects) == sorted([world.roots["terminall"], str(other)])
+    chat = world.chat()
+    chat.cards.append(card)
+    assert chat.choose_project(card.id, world.roots["terminall"]) == {"ok": True}
+    assert card.root == world.roots["terminall"] and card.target.sid == CLAUDE_SID and card.state == AWAITING
+
+
+def test_a_folder_that_no_longer_exists_is_not_a_project(world):
+    import shutil
+    shutil.rmtree(world.roots["paperbell"])
+    assert "paperbell" not in [p.name for p in drafts.projects(world.store)]
