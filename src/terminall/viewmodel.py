@@ -96,10 +96,10 @@ def header(store: Store, now: float) -> dict:
     cd, od = store.window_totals(today_start())
     if start:
         end = store.usage_window[1]
-        window = [sp("5h window ", "muted"), sp(f"≈{_hm(start)}–{_hm(end)}", "text"), sp(" resets in ", "muted"),
+        window = [sp("5h ", "muted"), sp(f"≈{_hm(start)}–{_hm(end)}", "text"), sp(" · resets ", "muted"),
                   sp(fmt_dur(end - now), "accent b"), sp(f"  {fmt_tok(o5)} out", "blue b"), sp(f" ≈${c5:,.2f}", "warn")]
     else:
-        window = [sp("5h window ", "muted"), sp("not open — the next message starts one", "dim")]
+        window = [sp("5h window ", "muted"), sp("not open", "dim")]
     return {
         "counts": [sp(f"{len(live)} open", "text b"), sp(" · ", "faint"),
                    sp(f"{working} working", "ok b" if working else "muted")],
@@ -108,8 +108,8 @@ def header(store: Store, now: float) -> dict:
         "codex": ([sp("Codex ", "muted"), sp(limits, "ok2")]
                   if (limits := limits_summary(store.codex_limits, now, resets=False)) else []),
         "warning": warning_text(store.format_issues, store.claude_version) if store.format_issues else "",
-        "note": ("$ values are API-equivalent estimates — no extra charge on a Max plan · the 5h window is "
-                 "estimated from this Mac's Claude Code transcripts"),
+        "note": ("$ values are API-equivalent estimates — no extra charge on a Max plan. The 5h window is "
+                 "estimated from this Mac's Claude Code transcripts; when it isn't open, the next message starts one."),
     }
 
 

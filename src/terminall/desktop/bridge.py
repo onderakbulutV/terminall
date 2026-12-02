@@ -101,6 +101,7 @@ class Bridge:
             if new_row:
                 out = viewmodel.state(self._store, new_row, *flags, attention=attention, keep=keep | {new_row})
             out["fields"] = self._field_titles(out["selected"])
+        out["agent"] = self._agent.summary() if self._agent_settings()["enabled"] else None
         with self._lock:
             out["notices"], self._notices = self._notices, []
         return out

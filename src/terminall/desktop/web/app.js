@@ -240,12 +240,18 @@ function draw(s) {
   codex.hidden = !(s.header.codex || []).length;
   document.getElementById("bar-clock").textContent = new Date().toLocaleTimeString([], { hour12: false });
   const attention = document.getElementById("attention");
-  attention.textContent = view.attention ? `◆ Needs attention: ${s.attention} · show all` : `◆ Needs attention ${s.attention}`;
+  attention.textContent = s.attention ? `◆ ${s.attention}` : "◆";
+  attention.classList.toggle("active", view.attention);
+  attention.title = view.attention ? "Showing only the rows that need you — show all (n)"
+    : `${s.attention} row${s.attention === 1 ? "" : "s"} need${s.attention === 1 ? "s" : ""} you — show only those (n)`;
+  drawAgentBar(s.agent);
   attention.classList.toggle("active", view.attention);
   attention.classList.toggle("alert", s.attention > 0);
-  const note = document.getElementById("bar-note");
-  note.textContent = s.header.warning ? "⚠ " + s.header.warning : s.header.note;
+  const note = document.getElementById("bar-note");            // only a warning takes a line of its own
+  note.textContent = s.header.warning ? "⚠ " + s.header.warning : "";
+  note.hidden = !s.header.warning;
   note.classList.toggle("warning", !!s.header.warning);
+  for (const id of ["bar-window", "bar-today"]) document.getElementById(id).title = s.header.note;
 
   for (const [id, node] of Object.entries(panelNodes)) {
     const def = PANELS[id];
@@ -2139,6 +2145,37 @@ document.addEventListener("click", (e) => { if (e.target.closest("a")) e.prevent
 document.getElementById("open-settings").addEventListener("click", () => openSettings());
 document.getElementById("open-palette").addEventListener("click", () => togglePalette());
 document.getElementById("attention").addEventListener("click", () => toggleAttention());
+document.getElementById("bar-agent").addEventListener("click", () => showAgent());
+
+const CHAIN_STATE = {                                    // short: the header has little room
+  "waiting for the earlier step": ["waiting", "muted"], "needs input": ["needs a session", "warn"],
+  "awaiting approval": ["approve", "warn"], sending: ["sending", "accent"], staged: ["sending", "accent"],
+  submitted: ["sending", "accent"], blocked: ["blocked", "err"], failed: ["failed", "err"],
+  "delivery uncertain": ["check delivery", "warn"],
+};
+
+/** The header's chain tracker: the chains under way, or the cards waiting for an approval. */
+function drawAgentBar(a) {
+  const bar = document.getElementById("bar-agent");
+  const chains = a ? a.chains : [];
+  if (!a || (!chains.length && !a.ready)) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.replaceChildren();
+  if (chains.length === 1) {
+    const c = chains[0];
+    const [what, tone] = CHAIN_STATE[c.state] || [c.state, "muted"];
+    bar.append(el("span", "t-accent", "⇉ "), el("span", "t-bright", c.project), el("span", "t-muted", ` ${c.step}/${c.steps} `),
+      el("span", "t-" + tone, (c.agent ? c.agent + " · " : "") + what));
+  } else if (chains.length) {
+    const needs = chains.filter((c) => ["awaiting approval", "needs input", "blocked", "failed", "delivery uncertain"].includes(c.state)).length;
+    bar.append(el("span", "t-accent", "⇉ "), el("span", "t-bright", `${chains.length} chains`),
+      el("span", needs ? "t-warn" : "t-muted", needs ? ` · ${needs} need${needs === 1 ? "s" : ""} you` : " · running"));
+  } else {
+    bar.append(el("span", "t-accent", "⇉ "), el("span", "t-warn", `${a.ready} card${a.ready === 1 ? "" : "s"} to approve`));
+  }
+  bar.title = chains.map((c) => `${c.project}: step ${c.step} of ${c.steps} — ${c.state}`).join("\n") + (chains.length ? "\n" : "")
+    + "General Agent Chat (g)";
+}
 document.getElementById("palette").addEventListener("click", (e) => { if (e.target.id === "palette") closePalette(); });
 document.getElementById("palette-input").addEventListener("input", () => { palette.active = 0; drawPalette(); });
 document.getElementById("palette-input").addEventListener("keydown", paletteKey);

@@ -381,6 +381,27 @@ class AgentChat:
             c.target and c.target.sid == sid and c.state in IN_FLIGHT for c in self.cards))
 
     # ---- what the page shows
+    def summary(self) -> dict:
+        """For the window's header: the chains still under way (each at its first step not delivered yet)
+        and how many cards wait for an approval."""
+        with self.lock:
+            chains: dict[str, list[Card]] = {}
+            for c in self.cards:
+                if c.chain:
+                    chains.setdefault(c.chain, []).append(c)
+            active = []
+            for cards in chains.values():
+                cards.sort(key=lambda c: c.step)
+                current = next((c for c in cards if c.state != DELIVERED), None)
+                if current is None:
+                    continue
+                agent = current.agent or (current.target.agent if current.target else "")
+                active.append({"project": cards[0].project, "step": current.step, "steps": len(cards),
+                               "state": current.state, "agent": AGENT_LABEL.get(agent, "")})
+            ready = sum(1 for c in self.cards if c.state == AWAITING and not c.sent_text
+                        and (not c.chain or (c.chain_mode and c.chain_rev == self.revision(c.chain))))
+        return {"chains": active, "ready": ready}
+
     def view(self) -> dict:
         with self.lock, self.store.lock:
             known = drafts.projects(self.store)
