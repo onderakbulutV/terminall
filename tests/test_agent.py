@@ -964,3 +964,23 @@ def test_the_demo_keeps_no_inbox(world):
     chat.draft(REQUEST)
     chat.save()
     assert world.chat(inbox=Inbox(None)).cards == []
+
+
+def test_a_step_whose_earlier_step_is_gone_keeps_waiting(world, tmp_path):
+    path = tmp_path / "agent-inbox.json"
+    chat = restart(world, path, ChainProvider())
+    chat.draft("Have Codex write a report for paperbell, then have Claude implement it in terminall.")
+    first, second = sorted(chat.cards, key=lambda x: x.step)
+    data = json.loads(path.read_text())
+    data["cards"] = [c for c in data["cards"] if c["id"] != first.id]          # the earlier step was trimmed away
+    path.write_text(json.dumps(data))
+    again = restart(world, path, ChainProvider())
+    (left,) = again.cards
+    assert left.state == drafts.WAITING and "no longer kept" in left.note and not again.approve(left.id)[0]
+
+
+def test_the_report_reads_a_broken_inbox_without_moving_it(tmp_path):
+    path = tmp_path / "agent-inbox.json"
+    path.write_text("{ broken")
+    inbox = Inbox(str(path))
+    assert inbox.load(read_only=True) == ([], []) and path.exists() and not (tmp_path / "agent-inbox.json.broken").exists()

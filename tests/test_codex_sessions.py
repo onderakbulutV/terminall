@@ -220,10 +220,12 @@ def asking_store(tmp_path, monkeypatch, home):
 def test_codex_command_approval_is_answered_only_after_confirmation(tmp_path, monkeypatch, home):
     from terminall.answering import DOWN
     store, gw, s, q = asking_store(tmp_path, monkeypatch, home)
-    step = Answerer(store, gw, sleep=lambda x: None).answer(s, q, 2)          # "No, and tell Codex…"
+    step = Answerer(store, gw, sleep=lambda x: None).answer(s, q, 0)          # "Yes, proceed"
     assert gw.calls == []                                                     # nothing until the work runs
-    out = step.work()
-    assert gw.calls == [("type", "ttys007", DOWN * 2)] and "answered" in out.message or "still on screen" in out.message
+    step.work()
+    assert gw.calls == [("type", "ttys007", "")]                              # Enter on the row it is on
+    other = Answerer(store, gw).answer(s, q, 2)                               # "No, and tell Codex…": its window
+    assert other.work is None and "/focus" in other.notice.message and DOWN not in "".join(c[2] for c in gw.calls)
 
 
 def test_an_unknown_codex_prompt_is_left_to_its_window(tmp_path, monkeypatch, home):

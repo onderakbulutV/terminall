@@ -82,8 +82,9 @@ class Inbox:
         self.lock = threading.Lock()
         self.problems: list[str] = []
 
-    def load(self, now: float | None = None) -> tuple[list[Card], list[dict]]:
-        """The saved cards (restored for a fresh start) and requests. Never raises."""
+    def load(self, now: float | None = None, read_only: bool = False) -> tuple[list[Card], list[dict]]:
+        """The saved cards (restored for a fresh start) and requests. Never raises. read_only: a file that
+        can't be read is left where it is (for --report)."""
         now = time.time() if now is None else now
         if not self.path or not os.path.exists(self.path):
             return [], []
@@ -93,6 +94,9 @@ class Inbox:
             if not isinstance(data, dict) or data.get("version") != VERSION or not isinstance(data.get("cards"), list):
                 raise ValueError("not a version 1 inbox")
         except (OSError, ValueError) as e:
+            if read_only:
+                self.problems.append(f"The saved task cards couldn't be read ({type(e).__name__}).")
+                return [], []
             broken = self.path + ".broken"
             try:
                 os.replace(self.path, broken)
@@ -108,8 +112,10 @@ class Inbox:
         cards = [restored(c, now) for c in cards]
         ids = {c.id for c in cards}
         for c in cards:                      # a step whose earlier step is gone can never get its answer
-            if c.after and c.after not in ids:
-                c.after, c.chain, c.step = "", "", 0
+            if c.after and c.after not in ids and not c.input and c.state != DELIVERED:
+                c.chain_mode = ""
+                c.set_state(drafts.WAITING, f"Step {c.step - 1} of this chain is no longer kept, so its answer can't "
+                                            "be attached. Remove this step, or draft it again.", now)
         _bump_ids(cards)
         requests = [r for r in data.get("requests", []) if isinstance(r, dict)][-8:]
         return cards, requests
@@ -121,6 +127,11 @@ class Inbox:
             return
         keep = sorted(cards, key=lambda c: (c.state != DELIVERED, c.sent_at or 0.0), reverse=True)[:KEEP]
         kept = {c.id for c in keep}
+        by_id = {c.id: c for c in cards}
+        for c in list(keep):                 # a waiting step keeps the earlier steps it needs
+            while c.after and c.after in by_id and c.after not in kept and not c.input:
+                kept.add(c.after)
+                c = by_id[c.after]
         data = {"version": VERSION, "saved": time.time(),
                 "cards": [card_to_json(c) for c in cards if c.id in kept],
                 "requests": [dict(r) for r in requests][-8:]}

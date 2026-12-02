@@ -230,3 +230,17 @@ def test_launching_a_template_makes_fresh_unapproved_cards(tmp_path, monkeypatch
     chat.launch_chain(steps, root, "again")
     assert len(chat.cards) == 6 and len({c.id for c in chat.cards}) == 6 and len({c.chain for c in chat.cards}) == 2
     assert chat.launch_chain(steps, "/nowhere", "x")["error"].startswith("That project isn't open")
+
+
+def test_a_chain_never_goes_into_the_message_field():
+    from terminall.demo import build_demo, remove_demo_files
+    store, gw = build_demo()
+    try:
+        store.refresh()
+        bridge = Bridge(store, gw, agent_demo=True)
+        chain = next(e for e in bridge.library_view()["entries"] if e["kind"] == "chain")
+        for row in ("term:ttys004", "00000000-0000-4000-8000-000000000003"):           # a terminal, a Claude session
+            assert "doesn't go into the message field" in bridge.library_stage(chain["id"], {}, row)["error"]
+        assert "error" in bridge.library_preview(chain["id"], {})
+    finally:
+        remove_demo_files()

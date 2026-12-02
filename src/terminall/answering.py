@@ -49,6 +49,11 @@ class Answerer:
             return Step(Outcome(f"{session.name} is no longer waiting for an answer — not sent", severity="warning"))
         if not 0 <= row < len(seen.rows):
             return Step(Outcome("No such choice", severity="error"))
+        if session.agent == "codex" and row != 0:
+            # only "Yes, proceed" (a plain Enter) has been checked against Codex itself; its other choices
+            # move through a menu where Esc cancels, so they are left to its window for now
+            return Step(Outcome(f"From terminALL only “{seen.rows[0].title}” can be picked in Codex — /focus opens its "
+                                "window for the other choices", severity="warning", timeout=7))
         choice = seen.rows[row]
         text = clean_command(text) if choice.takes_text else ""
         if choice.takes_text and not text:

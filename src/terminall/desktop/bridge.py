@@ -264,6 +264,8 @@ class Bridge:
         entry = self._library.find(_text(entry_id))
         if not entry:
             return {"error": "No such entry."}
+        if entry.kind == "chain":
+            return {"error": "A chain makes task cards in General Agent Chat; it doesn't go into the message field."}
         text, missing = render_entry(entry.text, values if isinstance(values, dict) else {})
         return {"text": text, "missing": missing}
 
@@ -280,6 +282,8 @@ class Bridge:
         with self._store.lock:
             terminal = self._store.find_terminal(selected)
             session = self._store.find_session(selected)
+        if entry.kind not in ("prompt", "command"):        # a chain: only ever cards, never the message field
+            return {"error": "A chain makes task cards in General Agent Chat; it doesn't go into the message field."}
         if entry.kind == "command" and not terminal:
             return {"error": "This is a shell command: select a terminal row for it (a Claude or Codex session "
                              "would read it as a prompt)."}

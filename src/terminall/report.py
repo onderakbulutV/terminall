@@ -249,7 +249,7 @@ def pending_cards(inbox_path: str | None, root: str) -> list[dict]:
     """The task cards for this project that aren't delivered, as the inbox holds them now."""
     from .agent.drafts import DELIVERED
     from .agent.inbox import Inbox
-    cards, _ = Inbox(inbox_path).load()
+    cards, _ = Inbox(inbox_path).load(read_only=True)
     return [{"step": c.step, "state": c.state, "goal": c.goal, "target": c.target.label if c.target else ""}
             for c in cards if c.root == root and c.state != DELIVERED]
 
