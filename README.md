@@ -157,7 +157,7 @@ Each key does exactly one thing. While the replies, answer or git diff view is o
 | `i`, or `Enter` on a row | Go to the message field (`Esc` goes back to the table) |
 | `/` | Command field |
 | `y` | Replies of the selected Claude session |
-| `q` | Answer the question the selected Claude session is asking |
+| `q` | Answer the question the selected Claude session is asking, or a Codex session's command approval |
 | `d` | Git diff |
 | `t` | Recently edited files: all ↔ selected only |
 | `f` | Live feed: all ↔ selected only |
@@ -216,7 +216,7 @@ terminALL also shows [OpenAI Codex CLI](https://github.com/openai/codex) session
 
 - **Where it comes from.** Codex's rollout files in `~/.codex/sessions` (or `$CODEX_HOME`), read like Claude's transcripts, plus the `codex` processes in your terminals. A row appears as soon as `codex` starts and gets its history with the first message.
 - **No cost estimate.** The `$` columns stay empty for Codex. Codex is paid through a ChatGPT plan, and it records its own usage limits, which the header shows (`Codex 5h 18% · week 6%`; the reset times are in the Details panel).
-- **Questions are shown, not answered.** When Codex asks for approval, the Details panel shows the question; answer it in its window (`/focus`). Answering Codex from terminALL may come later.
+- **Command approvals can be answered.** When Codex asks whether it may run a command ("Would you like to run the following command?"), `q` shows the command and its choices, as for Claude. Other Codex prompts are shown in the Details panel; answer those in its window (`/focus`).
 - Turn it off with `enabled = false` under `[codex]` in the [settings file](#settings).
 
 ## Answering Claude's questions (`q`)
@@ -228,6 +228,8 @@ When a session stops to ask you something (a permission prompt, a question with 
 - Multi-question forms, multi-select lists and the review step work one step at a time: the view shows the next step as soon as it appears.
 
 Claude Code doesn't write a pending question anywhere but the screen, so terminALL reads it from the session's Terminal.app tab. It answers with the keys you would press: arrow keys to the choice, then Enter. Your text goes in as a paste, so it can't press keys. Right before sending, it reads the screen again, and it sends nothing if the question there is no longer the one you saw. Anything it doesn't recognise as a question is left alone: answer that one in Terminal (`/focus` opens the window).
+
+Codex's command approval works the same way. Right before the keys go, terminALL checks that the same Codex process is still in the same window and in its foreground, and that the screen still shows the same command and choices. Only that prompt is answered from terminALL; any other Codex prompt is left to its window. A session's permission prompts are always answered one by one: approving a General Agent Chat chain doesn't answer them.
 
 ## Git diff (`d`)
 

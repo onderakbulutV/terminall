@@ -17,6 +17,7 @@ from textual.widgets import DataTable, Footer
 from .. import config
 from ..answering import Answerer
 from ..claude.format_check import warning_text
+from ..claude.questions import answerable
 from ..claude.session import RAW_WAITING
 from ..commands import CommandRunner
 from ..messaging import ClaudeMessenger, Outcome, Step, TerminalMessenger
@@ -289,9 +290,9 @@ class TerminallApp(App):
         with self.store.lock:
             s = self.store.find_session(self.selected)
             q = self.store.find_question(self.selected)
-        if q and not s.is_claude:
-            self.notify(f"{s.name} is asking: {q.prompt or q.title} — answering Codex from terminALL isn't supported "
-                        "yet; /focus opens its window", severity="warning", timeout=8)
+        if q and not answerable(s.agent, q):
+            self.notify(f"{s.name} is asking: {q.prompt or q.title} — terminALL can't answer this Codex prompt yet; "
+                        "/focus opens its window", severity="warning", timeout=8)
         elif q:
             self.push_screen(AnswerScreen(self.selected))
         elif s and s.live and s.status == RAW_WAITING:

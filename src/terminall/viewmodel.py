@@ -16,6 +16,7 @@ import zlib
 
 from . import changes as changes_module, config
 from .claude.format_check import warning_text
+from .claude.questions import answerable
 from .changes import COMMITTED, NO_DIFF, ChangedFile
 from .claude.session import AGENT_LABEL, CLOSED, IDLE, INPUT, WORKING, Session, session_counts
 from .codex.rollout import limits_summary
@@ -257,7 +258,7 @@ def claude_details(s: Session, store: Store, now: float) -> list[list]:
     ]
     q = store.find_question(s.sid)
     if q:
-        how = "q: answer" if s.is_claude else "answer it in its window: /focus"
+        how = "q: answer" if answerable(s.agent, q) else "answer it in its window: /focus"
         lines.append([sp(f"? {AGENT_LABEL.get(s.agent, s.agent)} is asking: ", "orange b"), sp(q.prompt or q.title, "orange"),
                       sp(f"  ({len(q.rows)} choices · {how})", "muted")])
     lines += [

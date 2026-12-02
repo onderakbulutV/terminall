@@ -87,7 +87,7 @@ def test_status_follows_the_turn_and_the_screen(tmp_path, monkeypatch, home):
     s = store.find_session("codex:4100")
     assert s.status == RAW_WAITING and store.find_question("codex:4100").rows[0].label == "Yes, proceed (y)"
     step = Answerer(store, gw).answer(s, store.find_question("codex:4100"), 0)
-    assert step.work is None and "isn't supported" in step.notice.message and gw.calls == []
+    assert step.work is not None and gw.calls == []          # its command approval can be answered (test_answering.py)
 
 
 def test_a_thread_without_a_process_is_closed(tmp_path, monkeypatch, home):
@@ -204,3 +204,45 @@ def test_a_codex_row_without_history_draws(tmp_path, monkeypatch, home):
             await pilot.press("y")
             await pilot.pause(0.3)
     asyncio.run(run())
+
+
+# ---------------------------------------------------------------- answering Codex's command approval
+def asking_store(tmp_path, monkeypatch, home):
+    write_rollout(home, T1, PAGINATED[:7])
+    store, gw = make_store(tmp_path, monkeypatch, [(4100, "ttys007", 60, "codex")])
+    gw.screens["ttys007"] = CODEX_APPROVAL
+    gw.screen = CODEX_APPROVAL                                  # what read_screen gives right before answering
+    store.request_terminal_rescan()
+    store.refresh()
+    return store, gw, store.find_session("codex:4100"), store.find_question("codex:4100")
+
+
+def test_codex_command_approval_is_answered_only_after_confirmation(tmp_path, monkeypatch, home):
+    from terminall.answering import DOWN
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home)
+    step = Answerer(store, gw, sleep=lambda x: None).answer(s, q, 2)          # "No, and tell Codex…"
+    assert gw.calls == []                                                     # nothing until the work runs
+    out = step.work()
+    assert gw.calls == [("type", "ttys007", DOWN * 2)] and "answered" in out.message or "still on screen" in out.message
+
+
+def test_an_unknown_codex_prompt_is_left_to_its_window(tmp_path, monkeypatch, home):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home)
+    q.context[0] = "Allow Codex to edit files outside the workspace?"
+    step = Answerer(store, gw).answer(s, q, 0)
+    assert step.work is None and "/focus" in step.notice.message and gw.calls == []
+
+
+def test_a_changed_or_moved_codex_prompt_sends_nothing(tmp_path, monkeypatch, home):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home)
+    step = Answerer(store, gw, sleep=lambda x: None).answer(s, q, 0)
+    gw.screens["ttys007"] = CODEX_APPROVAL.replace("example.com?", "example.org?")   # another command now
+    assert "changed" in step.work().message and gw.calls == []
+    gw.screens["ttys007"] = CODEX_APPROVAL
+    gw.foreground_claude = False                                               # the shell is in front, not codex
+    assert "not in the foreground" in step.work().message and gw.calls == []
+    gw.foreground_claude = True
+    monkeypatch.setattr(store_module, "tty_process_table", lambda: {})         # the session closed
+    store.request_terminal_rescan()
+    store.refresh()
+    assert "closed" in step.work().message and gw.calls == []

@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from typing import Callable
 
-from .claude.questions import Question, parse_question
+from .claude.questions import Question, answerable, parse_question
 from .claude.session import RAW_WAITING, Session
 from .formatting import one_line
 from .messaging import Outcome, Step, clean_command
@@ -42,9 +42,9 @@ class Answerer:
     def answer(self, session: Session | None, seen: Question, row: int, text: str = "") -> Step:
         if not session or not session.live or session.tty in ("", "-"):
             return Step(Outcome("The session is not open — not answered", severity="error"))
-        if not session.is_claude:
-            return Step(Outcome(f"Answering {session.agent.capitalize()}'s questions from terminALL isn't supported yet "
-                                "— /focus opens its window", severity="warning", timeout=6))
+        if not answerable(session.agent, seen):
+            return Step(Outcome(f"terminALL can't answer this {session.agent.capitalize()} prompt yet — /focus opens "
+                                "its window", severity="warning", timeout=6))
         if session.status != RAW_WAITING:
             return Step(Outcome(f"{session.name} is no longer waiting for an answer — not sent", severity="warning"))
         if not 0 <= row < len(seen.rows):
@@ -53,11 +53,16 @@ class Answerer:
         text = clean_command(text) if choice.takes_text else ""
         if choice.takes_text and not text:
             return Step(Outcome(f"“{choice.title}” needs your text — not answered", severity="warning"))
-        tty, sid, name, color = session.tty, session.sid, session.name, session.color
+        tty, sid, name, color, agent, pid = session.tty, session.sid, session.name, session.color, session.agent, session.pid
 
         def work() -> Outcome:
-            if not self.gateway.claude_in_foreground(tty):
-                return Outcome(f"{tty}: claude is not in the foreground — not answered", severity="error", timeout=8)
+            # the same session (process and window) must still be there, with its agent in the foreground
+            with self.store.lock:
+                now_s = self.store.find_session(sid)
+            if not now_s or not now_s.live or now_s.tty != tty or now_s.pid != pid:
+                return Outcome(f"{name} closed or moved to another window — not answered", severity="warning", timeout=8)
+            if not self.gateway.agent_in_foreground(tty, agent):
+                return Outcome(f"{tty}: {agent} is not in the foreground — not answered", severity="error", timeout=8)
             now = parse_question(self.store.question_screen(tty))
             if not now or now.fingerprint != seen.fingerprint:
                 return Outcome(f"{name}: the question on screen changed — not answered. Check it and pick again.",

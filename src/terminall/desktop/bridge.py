@@ -25,6 +25,7 @@ from ..agent.providers import (AnthropicProvider, ClaudeCodeProvider, CodexProvi
                                system_prompt)
 from ..answering import Answerer
 from ..changes import ChangedFile, collect_changes, scope_for
+from ..claude.questions import answerable
 from ..claude.session import RAW_WAITING
 from ..commands import CommandRunner, Selection
 from ..completion import complete, display_name
@@ -140,9 +141,10 @@ class Bridge:
         with self._store.lock:
             data = viewmodel.question(self._store, selected)
             s = self._store.find_session(selected)
-        if data and s and not s.is_claude:
+        q = self._store.find_question(selected) if data else None
+        if data and s and q and not answerable(s.agent, q):
             return {"error": f"{s.name} is asking: {data['context'][-1] if data['context'] else data['title']} — "
-                             "answering Codex from terminALL isn't supported yet; /focus opens its window"}
+                             "terminALL can't answer this Codex prompt yet; /focus opens its window"}
         if data:
             return data
         if s and s.live and s.status == RAW_WAITING:

@@ -36,6 +36,19 @@ class Row:
         return f"{self.number}. {self.label}" if self.number is not None else self.label
 
 
+CODEX_COMMAND = "Would you like to run the following command?"
+
+
+def answerable(agent: str, q: "Question") -> bool:
+    """Can terminALL pick a choice in this question? Claude Code's questions, yes. Of Codex's prompts only
+    its command approval, recognised by its title, with plain choices (no text to type) and its own
+    "enter to confirm" hint; anything else is left to its window (/focus)."""
+    if agent == "claude":
+        return True
+    return (agent == "codex" and q.title == CODEX_COMMAND and 2 <= len(q.rows) <= 4
+            and not any(r.takes_text for r in q.rows) and "enter to confirm" in q.hint.lower())
+
+
 @dataclass
 class Question:
     context: list[str]      # what the question box shows above the choices, decoration removed
