@@ -5,8 +5,10 @@ for the current state about once a second and draws it."""
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
+from collections.abc import Callable
 from importlib import resources
 
 from ..notifications import Notifier
@@ -37,6 +39,22 @@ def app_icon() -> str | None:
     return path if path.endswith(".icns") and os.path.isfile(path) else None
 
 
+RESTART_GRACE = 4.0       # seconds the old window gets to close after /restart before the process is ended
+
+
+def _exit_after(seconds: float, demo: bool) -> None:
+    time.sleep(seconds)
+    if demo:
+        from ..demo import remove_demo_files
+        remove_demo_files()
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:
+            pass
+    os._exit(0)
+
+
 def page_path() -> str:
     """The page's entry file, wherever the package is installed."""
     return str(resources.files("terminall.desktop") / "web" / "index.html")
@@ -44,9 +62,11 @@ def page_path() -> str:
 
 def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings: list[str] | None = None,
         settings_path: str | None = None, config_base: dict | None = None,
-        locked: dict | None = None, demo: bool = False) -> bool:
+        locked: dict | None = None, demo: bool = False, relaunch: Callable[[], None] | None = None) -> bool:
     """Opens the window and blocks until it is closed. Returns True when /restart asked for a fresh start.
-    settings_path: where the layout is saved; None keeps changes only until the window closes."""
+    settings_path: where the layout is saved; None keeps changes only until the window closes.
+    relaunch: starts the fresh copy on /restart. This process then closes its window and ends: it isn't
+    replaced in place (os.execv), which can leave the old window on screen, frozen."""
     import webview          # imported here so the rest of terminALL works without pywebview installed
 
     restart = threading.Event()
@@ -54,7 +74,14 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
     window = None
 
     def on_restart():
+        if restart.is_set():
+            return
         restart.set()
+        if relaunch is not None:
+            relaunch()
+        # this process must end even if the window doesn't close cleanly: a window that stayed would be
+        # a frozen copy next to the new one
+        threading.Thread(target=_exit_after, args=(RESTART_GRACE, demo), daemon=True).start()
         if window is not None:
             window.destroy()
 

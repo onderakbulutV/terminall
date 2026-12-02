@@ -67,18 +67,21 @@ def main(argv: list[str] | None = None) -> None:
         print_snapshot(store, a.json, a.all)
         return
     if a.app:
-        restart = run_window(store, gateway, a.interval, warnings, demo=a.demo, notify=notify_from_config,
-                             locked={"notifications.enabled": False} if a.no_notify else {})
-    else:
-        from .tui.app import TerminallApp   # Textual is only imported for the interactive dashboard
-        app = TerminallApp(store, gateway, interval=a.interval, warnings=warnings)
-        set_terminal_title(APP_TITLE)
-        try:
-            app.run()
-        finally:
-            set_terminal_title("")           # an empty title gives the tab its usual name back
-        restart = app.restart_requested
-    if restart:
+        # /restart in the window starts a fresh process and this one ends (see desktop/window.py)
+        run_window(store, gateway, a.interval, warnings, demo=a.demo, notify=notify_from_config,
+                   locked={"notifications.enabled": False} if a.no_notify else {}, relaunch=relaunch)
+        if a.demo:
+            from .demo import remove_demo_files
+            remove_demo_files()
+        return
+    from .tui.app import TerminallApp   # Textual is only imported for the interactive dashboard
+    app = TerminallApp(store, gateway, interval=a.interval, warnings=warnings)
+    set_terminal_title(APP_TITLE)
+    try:
+        app.run()
+    finally:
+        set_terminal_title("")           # an empty title gives the tab its usual name back
+    if app.restart_requested:
         # /restart: replace this process with a fresh one, same interpreter and arguments, same tab.
         # os.execv skips atexit, so clean up and flush first.
         if a.demo:
@@ -90,8 +93,8 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def run_window(store, gateway, interval: float, warnings: list[str], demo: bool = False,
-               notify: bool = True, locked: dict | None = None) -> bool:
-    """The desktop window (--app). Returns True when /restart asked for a fresh start. The demo keeps
+               notify: bool = True, locked: dict | None = None, relaunch=None) -> bool:
+    """The desktop window (--app). Returns True when /restart started a fresh copy. The demo keeps
     settings changes only until the window closes, so trying it never changes the saved ones.
     notify: the notifications switch from config.toml (before --no-notify). locked: settings the
     command line fixed for this run, which the window can't change but doesn't forget."""
@@ -103,7 +106,16 @@ def run_window(store, gateway, interval: float, warnings: list[str], demo: bool 
     base = config_values()
     base["notifications"]["enabled"] = notify
     return run(store, gateway, interval=interval, warnings=warnings, settings_path=None if demo else SETTINGS_PATH,
-               config_base=base, locked=locked, demo=demo)
+               config_base=base, locked=locked, demo=demo, relaunch=relaunch)
+
+
+def relaunch() -> None:
+    """Starts a fresh copy of this command (same interpreter, arguments, folder and environment) in its
+    own session, so it outlives this process; its output goes where this one's does."""
+    import subprocess
+    sys.stdout.flush()
+    sys.stderr.flush()
+    subprocess.Popen(restart_argv(), stdin=subprocess.DEVNULL, start_new_session=True, close_fds=True)
 
 
 def restart_argv() -> list[str]:

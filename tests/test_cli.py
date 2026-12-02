@@ -24,3 +24,25 @@ def test_title_is_set_on_a_terminal_and_skipped_when_piped(monkeypatch):
 def test_restart_runs_the_same_command_line_again(monkeypatch):
     monkeypatch.setattr(sys, "orig_argv", ["Python", "-X", "dev", "-m", "terminall", "--interval", "2"])
     assert restart_argv() == [sys.executable, "-X", "dev", "-m", "terminall", "--interval", "2"]
+
+
+def test_relaunch_starts_a_detached_copy(monkeypatch):
+    import subprocess
+    from terminall import cli
+    started = []
+    monkeypatch.setattr(sys, "orig_argv", [sys.executable, "-m", "terminall", "--app"])
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **kw: started.append((args, kw)))
+    cli.relaunch()
+    (args, kw), = started
+    assert args == [sys.executable, "-m", "terminall", "--app"]
+    assert kw["start_new_session"] and kw["stdin"] == subprocess.DEVNULL
+
+
+def test_the_old_window_process_always_ends(monkeypatch):
+    """After /restart the old process ends even if its window never closes."""
+    from terminall.desktop import window
+    ended = []
+    monkeypatch.setattr(window.time, "sleep", lambda s: None)
+    monkeypatch.setattr(window.os, "_exit", lambda code: ended.append(code))
+    window._exit_after(window.RESTART_GRACE, demo=False)
+    assert ended == [0]
