@@ -139,3 +139,15 @@ def test_background_shell_status_reads_as_idle(tmp_path):
     s = session(main, status=RAW_SHELL)
     assert s.activity() == (IDLE, "⤷ a background command is running") and not s.is_busy
     assert format_issues([{"status": RAW_SHELL}], 0, [s]) == []        # a known status, not a format change
+
+
+def test_a_pasted_prompt_is_unwrapped(tmp_path):
+    from terminall.claude.transcript import unwrap_pastes
+    sent = "Reply with only OK. " + "filler " * 300
+    recorded = ('\n\n<pasted_content id="393b">\n' + sent[:1022] + '\n</pasted_content id="393b">\n\n' + sent[1022:])
+    assert unwrap_pastes(recorded) == sent
+    path = tmp_path / "t.jsonl"
+    path.write_text(user(time.time(), recorded) + "\n")
+    t = Transcript(str(path))
+    t.update()
+    assert t.turns[-1][2] == sent.strip() and t.events[-1].kind == "prompt"

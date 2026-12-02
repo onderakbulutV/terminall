@@ -70,6 +70,15 @@ def result_text(content) -> str:
     return "\n".join(b.get("text", "") for b in content or [] if isinstance(b, dict) and b.get("type") == "text")
 
 
+_PASTE = re.compile(r'\n*<pasted_content id="([^"]*)">\n(.*?)\n</pasted_content id="\1">\n*', re.S)
+
+
+def unwrap_pastes(text: str) -> str:
+    """A prompt with Claude Code's paste markers removed. A long paste is recorded between
+    <pasted_content> tags, and a paste that arrived in pieces continues as typed text after them."""
+    return _PASTE.sub(lambda m: m.group(2), text) if "<pasted_content" in text else text
+
+
 def context_tokens(usage: dict) -> int:
     """Tokens the model saw for a reply: the prompt side of its last main iteration. The top-level
     usage sums every iteration (and advisor calls), so it would overstate the context."""
@@ -264,6 +273,7 @@ class Transcript:
             elif isinstance(content, str):
                 prompt = content
             if prompt is not None and not d.get("isMeta"):
+                prompt = unwrap_pastes(prompt)
                 self.last_kind = "user"
                 if len(self.pending) > 50:
                     self.pending.clear()
