@@ -7,7 +7,7 @@ from __future__ import annotations
 import threading
 import time
 
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, ScreenStackError
 from textual import events
 from textual.binding import Binding
 from textual.containers import Grid
@@ -125,8 +125,12 @@ class TerminallApp(App):
         self.call_from_thread(self._refresh_open_view)
 
     def _refresh_open_view(self):
-        if isinstance(self.screen, (ReplyScreen, AnswerScreen)):
-            self.screen.reload()
+        try:
+            screen = self.screen
+        except ScreenStackError:
+            return                  # the app is shutting down
+        if isinstance(screen, (ReplyScreen, AnswerScreen)):
+            screen.reload()
 
     def render_all(self):
         try:
