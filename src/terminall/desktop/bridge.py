@@ -316,6 +316,28 @@ class Bridge:
                                   title="Preset", severity="error", timeout=10)
         return {"results": results, "layout": layout}
 
+    # ------------------------------------------------------------------ side-by-side comparison
+    def compare_replies(self, left: str | None, right: str | None) -> dict:
+        with self._store.lock:
+            return {"left": viewmodel.replies(self._store, _text(left)), "right": viewmodel.replies(self._store, _text(right))}
+
+    def compare_changes(self, left: str | None, right: str | None) -> dict:
+        """Both rows' git changes; the files of both lists can be opened with change()."""
+        out = {}
+        found = {}
+        with self._lock:
+            self._changes_run += 1
+            run = self._changes_run
+        for side, key in (("left", _text(left)), ("right", _text(right))):
+            label, roots, edits = scope_for(self._store, key or None, False)
+            files = collect_changes(self._store, roots, edits)
+            keys = {id(f): f"{run}{side[0]}:{i}" for i, f in enumerate(files)}
+            found.update({keys[id(f)]: f for f in files})
+            out[side] = viewmodel.changes(label, files, keys, False)
+        with self._lock:
+            self._changed, self._diffs = found, {}
+        return out
+
     # ------------------------------------------------------------------ General Agent Chat
     def _agent_settings(self) -> dict:
         with self._lock:

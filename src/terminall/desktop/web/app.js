@@ -721,7 +721,7 @@ function sheetKey(key, e) {
   if (sheet.mode === "timeline") return timelineKey(e);
   if (sheet.mode === "agent") return agentKey(e);
   if (sheet.mode === "library") return libraryKey(e);
-  if (sheet.mode === "presets") {
+  if (sheet.mode === "presets" || sheet.mode === "compare") {
     if (e.key === "Escape") { closeSheet(); return true; }
     return false;
   }
@@ -779,6 +779,7 @@ function paletteActions() {
     ["General Agent Chat", "one request → a reviewed prompt per project, sent to its session", "g", () => showAgent()],
     ["Library of prompts and commands", "fill in, preview, then send with the usual two Enters", "s", () => showLibrary()],
     ["Project presets", "open a set of windows (and a layout) in one go", "p", () => showPresets()],
+    ["Compare with another session", "replies and git changes side by side", "c", () => showCompare()],
     ["Timeline of every session", "search the whole history window", "", () => showTimeline(true)],
     ["Failed tools in the timeline", "every session's recorded tool failures", "", () => showTimeline(true, "is:error")],
     ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
@@ -1609,6 +1610,89 @@ function drawPresets() {
   sheetBody().replaceChildren(box);
 }
 
+// ------------------------------------------------------------------ side-by-side comparison
+const cmp = { left: null, right: null, tab: "replies", run: 0 };
+
+async function showCompare() {
+  if (palette.open) closePalette();
+  const sessions = (state ? state.sessions.rows : []).filter((r) => !r.key.startsWith("term:"));
+  if (!sessions.length) { notify("Select a Claude Code or Codex session to compare", "information", 3); return; }
+  cmp.left = sessions.some((r) => r.key === view.selected) ? view.selected : sessions[0].key;
+  cmp.right = (sessions.find((r) => r.key !== cmp.left) || sessions[0]).key;
+  openSheet("compare");
+  await drawCompare();
+}
+
+async function drawCompare() {
+  const run = ++cmp.run;
+  const rows = (state ? state.sessions.rows : []).filter((r) => !r.key.startsWith("term:"));
+  const nameOf = (r) => r.cells.name.map((x) => x[0]).join("") + " · " + r.cells.kind.map((x) => x[0]).join("");
+  setSheetTitle("Compare", "Esc: close");
+  const head = el("div", "cmp-head");
+  for (const side of ["left", "right"]) {
+    const select = el("select", "agent-select");
+    for (const r of rows) { const o = el("option", "", nameOf(r)); o.value = r.key; o.selected = r.key === cmp[side]; select.append(o); }
+    select.addEventListener("change", () => { cmp[side] = select.value; drawCompare(); });
+    head.append(select);
+  }
+  const tabs = el("span", "segmented");
+  for (const [id, label] of [["replies", "Replies"], ["changes", "Git changes"]]) {
+    tabs.append(button(label, () => { cmp.tab = id; drawCompare(); }, "small" + (cmp.tab === id ? " active" : "")));
+  }
+  head.append(tabs);
+  const cols = el("div", "cmp-cols");
+  const box = el("div", "compare");
+  box.append(head, cols);
+  sheetBody().replaceChildren(box);
+  if (cmp.tab === "replies") {
+    const data = await api.compare_replies(cmp.left, cmp.right);
+    if (run !== cmp.run) return;
+    for (const side of ["left", "right"]) {
+      const col = el("div", "cmp-col replies");
+      const d = data[side];
+      if (!d) { col.append(el("div", "empty", "No replies view for this row")); cols.append(col); continue; }
+      col.append(el("div", "agent-label", d.title));
+      for (const turn of d.turns.slice(-6)) {
+        const you = turn.role === "you";
+        const item = el("article", "turn " + (you ? "you" : "claude"));
+        item.append(el("div", "turn-head", (you ? "You" : "◆ " + (d.agent || "Claude")) + " · " + turn.time));
+        const text = el("div", "turn-text");
+        if (you) text.textContent = turn.text; else markdown(text, turn.text);
+        item.append(text);
+        col.append(item);
+      }
+      if (!d.turns.length) col.append(el("div", "empty", "No replies yet"));
+      cols.append(col);
+    }
+  } else {
+    const data = await api.compare_changes(cmp.left, cmp.right);
+    if (run !== cmp.run) return;
+    for (const side of ["left", "right"]) {
+      const col = el("div", "cmp-col");
+      const d = data[side];
+      col.append(el("div", "agent-label", d.title));
+      const pane = el("div", "change-view cmp-diff");
+      for (const group of d.groups) {
+        col.append(spans(el("div", "change-repo"), group.label));
+        for (const folder of group.folders) {
+          col.append(el("div", "change-folder", folder.name));
+          for (const file of folder.files) {
+            const row = spans(el("div", "change-file"), file.label);
+            row.addEventListener("click", async () => {
+              col.querySelectorAll(".change-file").forEach((x) => x.classList.toggle("active", x === row));
+              drawChange(pane, await api.change(file.id));
+            });
+            col.append(row);
+          }
+        }
+      }
+      if (d.empty) col.append(el("div", "empty", d.empty));
+      col.append(pane);
+      cols.append(col);
+    }
+  }
+}
+
 // ------------------------------------------------------------------ settings
 let settingsTab = "layout";
 const TABLE_TITLES = [["sessions", "Sessions"], ["files", "Recently edited files"], ["commits", "Recent commits"]];
@@ -2287,7 +2371,7 @@ function moveSelection(step) {
 
 const KEYS = [
   ["⌘K", "Search"], ["i", "Write"], ["y", "Replies"], ["q", "Answer"], ["d", "Git diff"], ["l", "Timeline"],
-  ["n", "Needs attention"], ["g", "Agent"], ["s", "Library"], ["p", "Presets"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
+  ["n", "Needs attention"], ["g", "Agent"], ["s", "Library"], ["p", "Presets"], ["c", "Compare"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
   [",", "Settings"], ["Esc", "Back"],
 ];
 
@@ -2339,6 +2423,7 @@ document.addEventListener("keydown", async (e) => {
     g: () => showAgent(),
     s: () => showLibrary(),
     p: () => showPresets(),
+    c: () => showCompare(),
     y: () => showReplies(),
     q: () => showQuestion(),
     ",": () => openSettings(),

@@ -1,6 +1,7 @@
-"""The library of prompts and commands and project presets, with
+"""The library of prompts and commands, project presets and the side-by-side comparison, with
 synthetic stores and a fake gateway: nothing reaches a real terminal or the real config folder."""
 import json
+import subprocess
 
 import pytest
 
@@ -145,6 +146,29 @@ def test_bad_presets_are_refused(folders):
     assert presets_module.check({"name": "x", "items": [{"folder": "/tmp", "kind": "vim"}]})[0] is None
     preset, _ = presets_module.check(dict(preset_data(folders), layout=[{"id": "nope"}]), desktop_settings.clean_layout)
     assert preset.layout is None                                               # an invalid layout is dropped
+
+
+# ---------------------------------------------------------------- comparison
+def test_compare_two_sessions(tmp_path, monkeypatch):
+    from terminall import git
+    from test_agent import World
+    monkeypatch.setattr(git, "HOME", str(tmp_path))          # git roots are only looked for under the home folder
+    w = World(tmp_path, monkeypatch)
+    bridge = Bridge(w.store, w.gateway)
+    replies = bridge.compare_replies("11111111-1111-4111-8111-111111111111", "codex:5100")
+    assert replies["left"]["title"].startswith("Replies · terminall") and replies["right"]["agent"] == "Codex"
+    for repo, name in (("terminall", "a.py"), ("paperbell", "b.py")):
+        root = tmp_path / "code" / repo
+        (root / name).write_text("x = 1\n")
+        for args in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init"]):
+            subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        (root / name).write_text("x = 2\n")
+    changes = bridge.compare_changes("11111111-1111-4111-8111-111111111111", "codex:5100")
+    left = [f for g in changes["left"]["groups"] for folder in g["folders"] for f in folder["files"]]
+    right = [f for g in changes["right"]["groups"] for folder in g["folders"] for f in folder["files"]]
+    name = lambda row: row["label"][1][0]
+    assert [name(f) for f in left] == ["a.py"] and [name(f) for f in right] == ["b.py"]
+    assert "error" not in bridge.change(left[0]["id"]) and "error" not in bridge.change(right[0]["id"])
 
 
 def test_the_preview_is_what_gets_staged(world):

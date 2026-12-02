@@ -75,7 +75,9 @@ Notifications and Alerts start from your [config file](#settings). Only the valu
 
 - **Library** (`s`): named prompts for Claude Code and Codex sessions and commands for terminals, with parameters written `{{name}}` or `{{name:default}}`. Search it, fill in the parameters and check the preview — exactly the line that goes out — then put it in the message field, where the usual two Enters send it. A prompt can only be put in the field for a Claude Code or Codex row and a command only for a terminal row, and the field won't send it to a different row than the one it was prepared for, so a prompt isn't run by a shell. Six examples are there to start with; add, edit, duplicate and delete entries in the view. Kept in `~/.config/terminall/library.json`.
 - **Project presets** (`p`): the windows a piece of work needs — folders, and whether each runs Claude Code, Codex or a shell — plus, optionally, the dashboard layout. Save what is open as a preset, and opening it later shows first what will happen to each window: reuse the matching session or terminal that is already open, open a new one, or skip a folder that is gone. Each window then opens on its own, and a failure is reported for that window without stopping the others. Kept in `~/.config/terminall/presets.json`.
-With `--demo`, both work but nothing is saved, and presets open nothing.
+- **Compare** (`c`): two sessions side by side, their latest replies or their git changes (click a file to see its diff in that column).
+
+With `--demo`, all three work but nothing is saved, and presets open nothing.
 
 ### General Agent Chat (in the window, off by default)
 

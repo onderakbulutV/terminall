@@ -31,7 +31,7 @@ def test_only_the_page_calls_are_public():
     assert sorted(n for n in dir(Bridge) if not n.startswith("_")) == [
         "agent_approve", "agent_approve_ready", "agent_delete_key", "agent_draft", "agent_edit", "agent_key_status",
         "agent_project", "agent_remove", "agent_save_key", "agent_target", "agent_view",
-        "answer", "cancel", "change", "changes", "command", "complete",
+        "answer", "cancel", "change", "changes", "command", "compare_changes", "compare_replies", "complete",
         "library_delete", "library_preview", "library_save", "library_stage", "library_view", "palette", "play_sound",
         "preset_delete", "preset_from_current", "preset_open", "preset_save", "presets_view", "question",
         "replies", "save_settings", "send", "settings", "state", "test_notification", "timeline"]

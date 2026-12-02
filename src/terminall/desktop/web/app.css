@@ -547,3 +547,10 @@ fieldset.columns legend { color: var(--accent); padding: 0 4px; font-weight: 650
 .preset-action { width: 70px; flex: none; font-weight: 650; text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
 .preset-folder { font-family: var(--font-data); color: var(--text); flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* comparison */
+.compare { display: flex; flex-direction: column; height: 100%; padding: 10px 16px; box-sizing: border-box; }
+.cmp-head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.cmp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: 1; min-height: 0; }
+.cmp-col { overflow: auto; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; font-size: 13px; }
+.cmp-col.replies .turn-text { font-size: 13px; }
+.cmp-diff { margin-top: 8px; }
