@@ -121,6 +121,8 @@ class TerminallApp(App):
             self._refreshing = False
         if notices:
             threading.Thread(target=self.notifier.send, args=(notices,), daemon=True).start()
+        if not self.is_running:          # the app quit during the refresh
+            return
         self.call_from_thread(self.render_all)
         self.call_from_thread(self._refresh_open_view)
 
@@ -238,7 +240,8 @@ class TerminallApp(App):
         if step.work:
             def run():
                 outcome = step.work()
-                self.call_from_thread(self._finish, outcome)
+                if self.is_running:     # the app may have quit while the work ran: nothing left to show it in
+                    self.call_from_thread(self._finish, outcome)
             threading.Thread(target=run, daemon=True).start()
 
     def _finish(self, outcome: Outcome):
