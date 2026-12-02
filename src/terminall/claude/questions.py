@@ -10,10 +10,11 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 
-_ROW = re.compile(r"^(\s*)(❯\s*)?(\d{1,2})\.\s+(\S.*)$")
+CURSORS = ("❯", "›")                    # Claude Code's and Codex's menu cursor
+_ROW = re.compile(r"^(\s*)([❯›]\s*)?(\d{1,2})\.\s+(\S.*)$")
 _CHECKBOX = re.compile(r"^\[[ ✔✓xX×]\]\s")
 # Lines above a question that belong to the conversation, not to the question box
-_TRANSCRIPT = ("⏺", "⎿", "❯", "✻", "✶", "✳", "✢", "·", "*")
+_TRANSCRIPT = ("⏺", "⎿", "❯", "›", "✻", "✶", "✳", "✢", "·", "*")
 # Rows that open a text field: their text is sent with the choice
 _FREE_TEXT = ("Type something", "Tell Claude what to change")
 MAX_FOOTER_LINES = 4    # hint lines (and the session name rule) allowed below the menu
@@ -85,7 +86,7 @@ def parse_question(screen: str) -> Question | None:
         end += 1
     # below the menu: only a few hint lines, and never another ❯ (an input box under an old menu)
     tail = [ln for ln in lines[end + 1:] if ln.strip()]
-    if len(tail) > MAX_FOOTER_LINES or any(ln.lstrip().startswith("❯") for ln in tail):
+    if len(tail) > MAX_FOOTER_LINES or any(ln.lstrip().startswith(CURSORS) for ln in tail):
         return None
 
     # upwards: rows, their indented continuation lines and rules between rows
@@ -113,10 +114,10 @@ def parse_question(screen: str) -> Question | None:
             rows.append(Row(int(m.group(3)), m.group(4).strip()))
         elif _is_rule(ln):
             continue
-        elif ln.lstrip().startswith("❯") or (checkboxes and ln.strip() == "Submit"):
-            if ln.lstrip().startswith("❯"):
+        elif ln.lstrip().startswith(CURSORS) or (checkboxes and ln.strip() == "Submit"):
+            if ln.lstrip().startswith(CURSORS):
                 cursor = len(rows)
-            rows.append(Row(None, ln.strip().lstrip("❯").strip()))
+            rows.append(Row(None, ln.strip().lstrip("".join(CURSORS)).strip()))
         elif rows:
             rows[-1].detail.append(ln.strip())
     numbers = [r.number for r in rows if r.number is not None]
@@ -128,7 +129,7 @@ def parse_question(screen: str) -> Question | None:
     above = lines[max(0, start - 200):start]
     for k in range(len(above) - 1, -1, -1):
         s = above[k].strip()
-        if s.startswith(_TRANSCRIPT):
+        if s.startswith(_TRANSCRIPT) or above[k].startswith("•"):   # Codex's conversation lines start at column 0
             break
         if set(s) == {"─"} and len(s) >= 3:
             higher = next((x.strip() for x in reversed(above[:k]) if x.strip()), "")

@@ -42,6 +42,9 @@ class Answerer:
     def answer(self, session: Session | None, seen: Question, row: int, text: str = "") -> Step:
         if not session or not session.live or session.tty in ("", "-"):
             return Step(Outcome("The session is not open — not answered", severity="error"))
+        if not session.is_claude:
+            return Step(Outcome(f"Answering {session.agent.capitalize()}'s questions from terminALL isn't supported yet "
+                                "— /focus opens its window", severity="warning", timeout=6))
         if session.status != RAW_WAITING:
             return Step(Outcome(f"{session.name} is no longer waiting for an answer — not sent", severity="warning"))
         if not 0 <= row < len(seen.rows):

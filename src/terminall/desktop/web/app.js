@@ -232,6 +232,9 @@ function draw(s) {
   spans(document.getElementById("bar-counts"), s.header.counts);
   spans(document.getElementById("bar-window"), s.header.window);
   spans(document.getElementById("bar-today"), s.header.today);
+  const codex = document.getElementById("bar-codex");
+  spans(codex, s.header.codex || []);
+  codex.hidden = !(s.header.codex || []).length;
   document.getElementById("bar-clock").textContent = new Date().toLocaleTimeString([], { hour12: false });
   const note = document.getElementById("bar-note");
   note.textContent = s.header.warning ? "⚠ " + s.header.warning : s.header.note;
@@ -495,14 +498,14 @@ function drawReplies(data, toEnd) {
   for (const turn of data.turns) {
     const you = turn.role === "you";
     const item = el("article", "turn " + (you ? "you" : "claude"));
-    item.append(el("div", "turn-head", (you ? "You" : "◆ Claude") + " · " + turn.time));
+    item.append(el("div", "turn-head", (you ? "You" : "◆ " + (data.agent || "Claude")) + " · " + turn.time));
     const text = el("div", "turn-text");
     if (you) text.textContent = turn.text;
     else markdown(text, turn.text);
     item.append(text);
     box.append(item);
   }
-  if (data.working) box.append(el("div", "turn-working", "… Claude is working — the reply will appear here as it arrives"));
+  if (data.working) box.append(el("div", "turn-working", `… ${data.agent || "Claude"} is working — the reply will appear here as it arrives`));
   else if (!data.turns.length) box.append(el("div", "empty", "No replies in this session yet"));
   body.replaceChildren(box);
   if (atEnd) body.scrollTop = body.scrollHeight;

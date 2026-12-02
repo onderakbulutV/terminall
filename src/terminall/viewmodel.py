@@ -17,7 +17,8 @@ import zlib
 from . import changes as changes_module, config
 from .claude.format_check import warning_text
 from .changes import COMMITTED, NO_DIFF, ChangedFile
-from .claude.session import CLOSED, IDLE, INPUT, WORKING, Session
+from .claude.session import AGENT_LABEL, CLOSED, IDLE, INPUT, WORKING, Session, session_counts
+from .codex.rollout import limits_summary
 from .formatting import ago, fmt_dur, fmt_tok, one_line, short_path, spark_counts, today_start
 from .store import Store, is_terminal_key, terminal_key
 
@@ -103,6 +104,8 @@ def header(store: Store, now: float) -> dict:
                    sp(f"{working} working", "ok b" if working else "muted")],
         "window": window,
         "today": [sp("Today ", "muted"), sp(f"{fmt_tok(od)} out", "blue b"), sp(f" ≈${cd:,.2f}", "warn")],
+        "codex": ([sp("Codex ", "muted"), sp(limits, "ok2")]
+                  if (limits := limits_summary(store.codex_limits, now, resets=False)) else []),
         "warning": warning_text(store.format_issues, store.claude_version) if store.format_issues else "",
         "note": ("$ values are API-equivalent estimates — no extra charge on a Max plan · the 5h window is "
                  "estimated from this Mac's Claude Code transcripts"),
@@ -143,10 +146,12 @@ def sessions(store: Store, include_closed: bool, now: float) -> dict:
             cells, busy = terminal_cells(obj, now), False
         cells["project"] = _project_cell(project, first, live)
         rows.append({"key": key, "busy": busy, "live": live, "cells": cells})
-    n_claude = sum(1 for s in store.snapshot(include_closed) if s.live)
     return {"columns": SESSION_COLUMNS, "rows": rows,
-            "title": f"Sessions · {n_claude} Claude · {len(store.terms)} Terminal"
+            "title": f"Sessions · {session_counts(store.snapshot(include_closed))}{len(store.terms)} Terminal"
                      + ("  · incl. closed" if include_closed else "")}
+
+
+AGENT_TONE = {"claude": "accent", "codex": "ok2"}
 
 
 def claude_cells(s: Session, now: float, window_start: float | None) -> dict:
@@ -158,13 +163,13 @@ def claude_cells(s: Session, now: float, window_start: float | None) -> dict:
     muted = not s.live
     return {
         "dot": [sp(dot, tone)],
-        "kind": [sp("Claude", "dim" if muted else "accent b")],
+        "kind": [sp(AGENT_LABEL.get(s.agent, s.agent), "dim" if muted else AGENT_TONE.get(s.agent, "accent") + " b")],
         "name": [sp(one_line(s.name, 18), "dim")] if muted else [sp(one_line(s.name, 18), "b", s.color)],
         "status": [sp(status, tone)] + ([sp(f" {ago(s.status_since, now)}", "dim")] if s.status_since else []),
         "up": [sp(ago(s.started, now) if s.live and s.started else "-", "text")],
         "spark": sparkline(s.spark(now), s.color),
         "c5": [sp(f"${c5:,.2f}", "warn b")] if c5 else [sp("-", "dim")],
-        "cost": [sp(f"${c:,.2f}", "amber")],
+        "cost": [sp(f"${c:,.2f}", "amber")] if s.is_claude else [sp("-", "line")],
         "out": [sp(fmt_tok(o), "blue")],
         "ctx": [sp(f"{pct}%" if pct is not None and s.live else "-", context_tone(pct))],
         "last": [sp(ago(s.last_ts, now), "muted")],
@@ -221,7 +226,7 @@ def details(store: Store, selected: str | None, now: float) -> dict:
         return {"title": "Details · terminal",
                 "lines": terminal_details(t, now) if t else [[sp("Terminal closed", "dim")]]}
     s = store.find_session(selected)
-    return {"title": "Details · Claude",
+    return {"title": f"Details · {AGENT_LABEL.get(s.agent, s.agent) if s else 'Claude'}",
             "lines": claude_details(s, store, now) if s else [[sp("Select a session", "dim")]]}
 
 
@@ -234,8 +239,9 @@ def claude_details(s: Session, store: Store, now: float) -> list[list]:
     ]
     q = store.find_question(s.sid)
     if q:
-        lines.append([sp("? Claude is asking: ", "orange b"), sp(q.prompt or q.title, "orange"),
-                      sp(f"  ({len(q.rows)} choices · q: answer)", "muted")])
+        how = "q: answer" if s.is_claude else "answer it in its window: /focus"
+        lines.append([sp(f"? {AGENT_LABEL.get(s.agent, s.agent)} is asking: ", "orange b"), sp(q.prompt or q.title, "orange"),
+                      sp(f"  ({len(q.rows)} choices · {how})", "muted")])
     lines += [
         [sp("Now: ", "muted b"), sp(doing, tone)],
         [sp(s.name, "b"), sp(f"  ·  {short_path(s.cwd)}", "muted")],
@@ -246,8 +252,17 @@ def claude_details(s: Session, store: Store, now: float) -> list[list]:
     used, window = s.context()
     if used:
         pct = s.context_percent()
-        lines.append([sp("Context: ", "muted"), sp(f"{fmt_tok(used)} / {fmt_tok(window)} ({pct}%)", context_tone(pct)),
-                      sp("  · window size is an estimate", "faint")])
+        lines.append([sp("Context: ", "muted"), sp(f"{fmt_tok(used)} / {fmt_tok(window)} ({pct}%)", context_tone(pct))]
+                     + ([sp("  · window size is an estimate", "faint")] if s.is_claude else []))
+    if not s.is_claude:
+        lines.append([sp("Total (all history): ", "muted"), sp(f"{fmt_tok(o)} out · {fmt_tok(tot)} tok", "blue")])
+        limits = limits_summary(store.codex_limits, now)
+        if limits:
+            lines.append([sp("Codex limits: ", "muted"), sp(limits, "warn")])
+        if s.started:
+            lines.append([sp(f"Window opened: {time.strftime('%d.%m %H:%M', time.localtime(s.started))} "
+                             f"({ago(s.started, now)} ago)", "muted")])
+        return lines + _prompt_and_reply(s, now)
     lines.append([sp("Total (all history): ", "muted"), sp(f"{fmt_tok(o)} out · {fmt_tok(tot)} tok", "blue"),
                   sp(f" · ≈${c:,.2f}", "warn")])
     if s.started:
@@ -260,6 +275,11 @@ def claude_details(s: Session, store: Store, now: float) -> list[list]:
     if s.started:
         lines.append([sp(f"Window opened: {time.strftime('%d.%m %H:%M', time.localtime(s.started))} "
                          f"({ago(s.started, now)} ago)", "muted")])
+    return lines + _prompt_and_reply(s, now)
+
+
+def _prompt_and_reply(s: Session, now: float) -> list[list]:
+    lines = []
     if s.main and s.main.last_prompt:
         lines += [[], [sp("Last prompt", "muted b")], [sp(one_line(s.main.last_prompt, 400), "text")]]
     reply = next((x for x in reversed(s.main.turns) if x[1] == "assistant"), None) if s.main else None
@@ -447,6 +467,7 @@ def replies(store: Store, sid: str | None) -> dict | None:
     turns = (s.main.turns if s.main else [])[-config.REPLIES_SHOWN:]
     return {
         "title": f"Replies · {s.name}",
+        "agent": AGENT_LABEL.get(s.agent, s.agent),
         "sub": f"last {len(turns)} messages · live",
         "working": s.activity()[0] == WORKING,
         "turns": [{"role": "you" if role == "user" else "claude", "time": _hm(ts), "text": text}

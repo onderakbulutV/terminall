@@ -6,7 +6,7 @@ import zlib
 from rich.text import Text
 
 from ... import config
-from ...claude.session import WORKING, Session
+from ...claude.session import AGENT_LABEL, WORKING, Session, session_counts
 from ...formatting import ago, fmt_dur, fmt_tok, one_line, spark_counts
 from ...store import Store, terminal_key
 from ..theme import SPIN, STATUS_STYLE, context_style
@@ -20,6 +20,9 @@ COLUMNS = [
 ]
 
 
+AGENT_COLOR = {"claude": "#d2a8ff", "codex": "#7ee787"}
+
+
 def claude_row(s: Session, now: float, tick: int, window_start: float | None = None) -> dict:
     status, doing = s.activity()
     style, dot = STATUS_STYLE.get(status, ("", "?"))
@@ -30,14 +33,14 @@ def claude_row(s: Session, now: float, tick: int, window_start: float | None = N
     pct = s.context_percent()
     return {
         "dot": Text(dot, style=style),
-        "kind": Text("Claude", style="bold #d2a8ff" if s.live else "#6e7681"),
+        "kind": Text(AGENT_LABEL.get(s.agent, s.agent), style=f"bold {AGENT_COLOR.get(s.agent, '#d2a8ff')}" if s.live else "#6e7681"),
         "name": Text(one_line(s.name, 18), style=f"bold {s.color}" if s.live else "#6e7681"),
         "project": None,     # filled in by SessionsTable.show, which groups the rows
         "status": Text.assemble((status, style), (f" {ago(s.status_since, now)}" if s.status_since else "", "#6e7681")),
         "up": Text(ago(s.started, now) if s.live and s.started else "-", justify="right", style="#c9d1d9"),
         "spark": sparkline(s.spark(now), s.color),
         "c5": Text(f"${c5:,.2f}" if c5 else "-", justify="right", style="bold #e3b341" if c5 else "#6e7681"),
-        "cost": Text(f"${c:,.2f}", justify="right", style="#d29922"),
+        "cost": Text(f"${c:,.2f}", justify="right", style="#d29922") if s.is_claude else Text("-", justify="right", style="#30363d"),
         "out": Text(fmt_tok(o), justify="right", style="#79c0ff"),
         "ctx": Text(f"{pct}%" if pct is not None and s.live else "-", justify="right", style=context_style(pct)),
         "last": Text(ago(s.last_ts, now), justify="right", style="#8b949e"),
@@ -152,8 +155,7 @@ class SessionsTable(FittedTable):
             elif keys:
                 selected = keys[0]
         self.fit_columns()
-        n_claude = sum(1 for s in sessions if s.live)
-        self.border_title = (f"Sessions · {n_claude} Claude · {len(store.terms)} Terminal"
+        self.border_title = (f"Sessions · {session_counts(sessions)}{len(store.terms)} Terminal"
                              + ("  · incl. closed" if include_closed else ""))
         return selected
 

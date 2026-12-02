@@ -62,6 +62,32 @@ def test_a_long_message_is_typed_then_submitted(store):
     assert gw.calls[-1] == ("type", "ttys001", "")
 
 
+CODEX_BOX = "• Done.\n\n› {}\n\n  GPT-6.2-Sol high · /tmp/proj · Fix the login bug\n  ← for agents · ? for shortcuts"
+
+
+@pytest.mark.parametrize("line, ok, reason", [
+    ("fix the login bug", True, ""),
+    ("[Pasted Content 1206 chars]", True, ""),
+    ("Ask Codex to do anything", False, "input line is empty — the message may have already run"),
+    ("something else", False, "the input line holds different text"),
+])
+def test_codex_input_line(line, ok, reason):
+    # the footer repeats the thread title, which mustn't count as the message waiting on the input line
+    assert input_line_has(CODEX_BOX.format(line), "fix the login bug") == (ok, reason)
+
+
+def test_codex_session_is_typed_into_only_while_codex_is_in_front(store):
+    gw = FakeGateway(screen=CODEX_BOX.format("hello"))
+    calls = []
+    gw.agent_in_foreground = lambda tty, agent: calls.append(agent) or True
+    m = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP)
+    s = claude_session()
+    s.agent = "codex"
+    assert m.submit(s, "hello").work().message.startswith("→ demo: typed")
+    assert m.submit(s, "").work().message == "↵ demo: submitted"
+    assert calls == ["codex", "codex"] and gw.calls[-1] == ("type", "ttys001", "")
+
+
 # ---------------------------------------------------------------- Claude: two steps
 def test_claude_message_is_typed_then_submitted(store):
     gw, clock = FakeGateway(screen=INPUT_BOX.format("hello")), Clock()

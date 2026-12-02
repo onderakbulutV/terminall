@@ -8,18 +8,21 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 import threading
 import time
 
 from . import config, git
 from .claude.format_check import FormatWatch, format_issues
 from .claude.questions import Question, parse_question
-from .claude.session import RAW_BUSY, RAW_WAITING, STATUS_ORDER, Session, find_transcript
+from .claude.session import RAW_BUSY, RAW_IDLE, RAW_WAITING, STATUS_ORDER, Session, find_transcript
 from .claude.transcript import Transcript
 from .claude.usage import current_window
+from .codex import sessions as codex
+from .codex.rollout import CodexTranscript
 from .filesystem import scan_mtimes
 from .formatting import fmt_dur
-from .system.processes import ps_info
+from .system.processes import ps_info, tty_process_table, working_dirs
 from .system.terminal_app import TerminalGateway
 from .terminals import scan_terminals
 
@@ -37,13 +40,16 @@ def is_terminal_key(key: str | None) -> bool:
 
 class Store:
     def __init__(self, gateway: TerminalGateway, claude_dir: str = config.CLAUDE_DIR,
-                 recent_hours: float = config.DEFAULT_HISTORY_HOURS, own_tty: str | None = None):
+                 recent_hours: float = config.DEFAULT_HISTORY_HOURS, own_tty: str | None = None,
+                 codex_home: str | None = None):
+        """codex_home: Codex's folder (~/.codex) to show its sessions too; None leaves Codex out."""
         self.gateway = gateway
         self.sessions_dir = os.path.join(claude_dir, "sessions")
         self.projects_dir = os.path.join(claude_dir, "projects")
         self.settings_path = os.path.join(claude_dir, "settings.json")
         self.recent_hours = recent_hours
         self.own_tty = own_tty
+        self.codex_home = codex_home
         self.lock = threading.RLock()
 
         self.sessions: list[Session] = []
@@ -57,6 +63,7 @@ class Store:
         self._format_watch = FormatWatch(config.FORMAT_GRACE)
         self.claude_version = ""                   # Claude Code version of the open sessions
         self.questions: dict[str, Question] = {}   # session id -> the question on its screen (waiting sessions)
+        self.codex_limits: dict = {}               # Codex's latest usage limits ("primary"/"secondary", "plan", "ts")
 
         self._transcripts: dict[str, Transcript] = {}
         self._root_cache: dict = {}
@@ -67,9 +74,23 @@ class Store:
         self._term_prev: dict = {}
         self._terms_init = False
         self._large_context = False   # Claude Code's settings pick a 1M-context model
+        self._codex_procs: list[codex.CodexProcess] = []
+        self._codex_screens: dict[str, str] = {}   # tty -> visible text of a codex tab
+        self._codex_cwd: dict[int, str] = {}
+        self._codex_paths: list[str] = []
+        self._codex_names: dict[str, str] = {}
+        self._codex_attach: dict[str, float] = {}
+        self._last_codex_glob = 0.0
 
     # ------------------------------------------------------------------ refresh
     def refresh(self):
+        if time.time() - self._last_terms > config.TERMINAL_RESCAN:
+            terms = self._scan_terminals()   # ps/lsof/osascript outside the lock
+            procs, screens = self._scan_codex() if self.codex_home else ([], {})
+            with self.lock:
+                self._update_terms(terms, time.time())
+                self._codex_procs, self._codex_screens = procs, screens   # before the sessions are built
+                self._last_terms = time.time()
         with self.lock:
             self._refresh_sessions()
             repos = self.repo_candidates() if time.time() - self._last_git > config.GIT_RESCAN else None
@@ -78,11 +99,6 @@ class Store:
             with self.lock:
                 self.commits = commits
                 self._last_git = time.time()
-        if time.time() - self._last_terms > config.TERMINAL_RESCAN:
-            terms = self._scan_terminals()   # ps/lsof/osascript outside the lock
-            with self.lock:
-                self._update_terms(terms, time.time())
-                self._last_terms = time.time()
         if time.time() - self._last_questions > config.QUESTION_RESCAN:
             self._refresh_questions()
 
@@ -115,6 +131,18 @@ class Store:
 
     def _recent_commits(self, repos: dict) -> list[dict]:
         return git.recent_commits(repos)
+
+    def _scan_codex(self) -> tuple[list[codex.CodexProcess], dict[str, str]]:
+        """The codex processes in terminals (with their folders) and the text of their tabs."""
+        procs = codex.processes(tty_process_table(), time.time())
+        new = [p.pid for p in procs if p.pid not in self._codex_cwd]
+        if new:
+            self._codex_cwd.update(working_dirs(new))
+        for p in procs:
+            p.cwd = self._codex_cwd.get(p.pid, "")
+        self._codex_cwd = {p.pid: p.cwd for p in procs if p.cwd}
+        screens = self._question_screens([p.tty for p in procs]) if procs else {}
+        return procs, screens
 
     def _question_screens(self, ttys: list[str]) -> dict[str, str]:
         """tty -> the visible text of its Terminal tab."""
@@ -174,11 +202,14 @@ class Store:
                 if s.main and s.main.msgs:
                     sessions.append(s)
                 seen.add(sid)
+        claude_sessions = sessions
+        if self.codex_home:
+            sessions = sessions + self._codex_sessions(now)
         self.sessions = sessions
-        self.usage_window = current_window((m[0] for s in sessions for tr in s.transcripts for m in tr.msgs.values()),
+        self.usage_window = current_window((m[0] for s in claude_sessions for tr in s.transcripts for m in tr.msgs.values()),
                                            now, config.USAGE_WINDOW)
         self._track_status(sessions, now)
-        issues = format_issues(list(live.values()), malformed, sessions)
+        issues = format_issues(list(live.values()), malformed, claude_sessions)
         self.format_issues_now = [text for _, text in issues]
         self.format_issues = self._format_watch.update(issues, now)
         self.claude_version = next((str(d["version"]) for d in live.values() if d.get("version")), "")
@@ -221,6 +252,59 @@ class Store:
             status_since=(d.get("statusUpdatedAt") or 0) / 1000 if alive else 0.0,
             large_context=self._large_context,
         )
+
+    def _codex_sessions(self, now: float) -> list[Session]:
+        """A row per codex process in a terminal, plus recent Codex threads no process has open (closed)."""
+        home = self.codex_home
+        if now - self._last_codex_glob > config.TRANSCRIPT_RESCAN:
+            self._codex_paths = codex.rollout_paths(home, now - self.recent_hours * config.HOUR)
+            self._codex_names = codex.thread_names(home)
+            self._codex_attach = codex.attach_times(home)
+            self._last_codex_glob = now
+        transcripts: dict[str, CodexTranscript] = {}
+        threads = []
+        for path in self._codex_paths:
+            tid = codex.thread_id(path)
+            if not tid:
+                continue
+            tr = self._transcripts.get(path)
+            if not isinstance(tr, CodexTranscript):
+                tr = self._transcripts[path] = CodexTranscript(path)
+            tr.update()
+            tr.title = self._codex_names.get(tid, tr.title)
+            transcripts[tid] = tr
+            threads.append(codex.Thread(tid, path, tr.cwd, self._codex_attach.get(tid, tr.last_ts), tr.title))
+        footers = {p.tty: codex.footer_title(self._codex_screens.get(p.tty, ""), p.cwd) for p in self._codex_procs}
+        pairs = codex.match(self._codex_procs, threads, footers)
+        limits = [tr.limits for tr in transcripts.values() if tr.limits]
+        self.codex_limits = max(limits, key=lambda x: x["ts"]) if limits else {}
+
+        out = []
+        for p in self._codex_procs:
+            tr = transcripts.get(pairs.get(p.pid, ""))
+            busy = bool(tr and tr.busy)
+            question = parse_question(self._codex_screens.get(p.tty, ""))
+            asking = question is not None
+            if question:
+                self.questions[f"codex:{p.pid}"] = question
+            out.append(Session(
+                sid=f"codex:{p.pid}", name=self._codex_name(tr, p.cwd), cwd=p.cwd or (tr.cwd if tr else ""),
+                live=True, status=RAW_WAITING if asking else RAW_BUSY if busy else RAW_IDLE, pid=p.pid, tty=p.tty,
+                started=p.started, status_since=(tr.busy_since if tr and tr.busy_since else p.started),
+                main=tr, agents=[], agent="codex"))
+        open_ids = set(pairs.values())
+        for tid, tr in transcripts.items():
+            if tid not in open_ids and tr.msgs:
+                out.append(Session(sid=f"codex:{tid}", name=self._codex_name(tr, tr.cwd), cwd=tr.cwd, live=False,
+                                   status="", pid=None, tty="-", started=0.0, status_since=0.0, main=tr, agents=[],
+                                   agent="codex"))
+        return out
+
+    @staticmethod
+    def _codex_name(tr: CodexTranscript | None, cwd: str) -> str:
+        """Like Claude Code's session names: the thread title as a short slug, else the folder."""
+        slug = "-".join(re.findall(r"[a-z0-9]+", (tr.title if tr else "").lower()))[:32].strip("-")
+        return slug or os.path.basename((cwd or "").rstrip("/")) or "codex"
 
     def _settings_model(self) -> str:
         try:
@@ -347,8 +431,11 @@ class Store:
         return w[0] if w and now < w[1] else None
 
     def window_totals(self, since: float) -> tuple[float, int]:
+        """Claude's cost and output tokens since `since` (the 5h window and today are Claude's)."""
         c = o = 0
         for s in self.all_sessions():
+            if not s.is_claude:
+                continue
             sc, so, _ = s.totals(since)
             c += sc; o += so
         return c, o

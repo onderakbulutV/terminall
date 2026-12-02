@@ -103,6 +103,35 @@ OLD_MENU_ABOVE_INPUT = """ Do you want to proceed?
   ⏵⏵ auto mode on (shift+tab to cycle)
 """
 
+CODEX_APPROVAL = """› Run the request and reply with the status code.
+
+• Running curl -sI https://example.com
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Do you want to allow curl to reach example.com?
+
+  $ curl -sI https://example.com
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `curl -sI https://example.com` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
+"""
+
+CODEX_IDLE = """• Here is the plan:
+  1. Read the file
+  2. Fix it
+
+› Ask Codex to do anything
+
+  GPT-6.2-Sol high · /tmp/proj · Fix the bug
+  ← for agents · ? for shortcuts
+"""
+
 TRUST = """ Quick safety check: Is this a project you created or one you trust?
 
  ❯ No, exit
@@ -145,7 +174,19 @@ def test_plan_steps_are_context_not_choices():
     assert q.title == "Ready to code?" and q.rows[2].takes_text
 
 
-@pytest.mark.parametrize("screen", [OLD_MENU_ABOVE_INPUT, TRUST, "", "just some text\n"])
+def test_bullets_in_a_claude_plan_stay_in_the_question():
+    plan = PLAN.replace(" 2. Check the file ends with it.", " • Check the file ends with it.")
+    assert " • Check the file ends with it.".strip() in parse_question(plan).context
+
+
+def test_codex_approval():
+    q = parse_question(CODEX_APPROVAL)
+    assert [r.number for r in q.rows] == [1, 2, 3] and q.cursor == 0
+    assert q.title == "Would you like to run the following command?" and q.prompt == "$ curl -sI https://example.com"
+    assert q.hint == "Press enter to confirm or esc to cancel"
+
+
+@pytest.mark.parametrize("screen", [OLD_MENU_ABOVE_INPUT, TRUST, CODEX_IDLE, "", "just some text\n"])
 def test_no_question(screen):
     assert parse_question(screen) is None
 

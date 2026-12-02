@@ -286,7 +286,10 @@ class TerminallApp(App):
         with self.store.lock:
             s = self.store.find_session(self.selected)
             q = self.store.find_question(self.selected)
-        if q:
+        if q and not s.is_claude:
+            self.notify(f"{s.name} is asking: {q.prompt or q.title} — answering Codex from terminALL isn't supported "
+                        "yet; /focus opens its window", severity="warning", timeout=8)
+        elif q:
             self.push_screen(AnswerScreen(self.selected))
         elif s and s.live and s.status == RAW_WAITING:
             self.notify(f"{s.name} is waiting for an answer, but terminALL can't read its question here "

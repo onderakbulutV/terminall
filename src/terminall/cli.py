@@ -57,7 +57,9 @@ def main(argv: list[str] | None = None) -> None:
         store, gateway = build_demo()
         remove_files_on_terminate()
     else:
-        store = Store(gateway, recent_hours=a.hours, own_tty=own_tty())
+        from .codex.sessions import codex_home
+        store = Store(gateway, recent_hours=a.hours, own_tty=own_tty(),
+                      codex_home=codex_home() if config.CODEX else None)
     if a.once or a.json:
         from .snapshot import print_snapshot
         for w in warnings:

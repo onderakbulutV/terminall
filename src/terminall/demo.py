@@ -16,6 +16,7 @@ import time
 from datetime import datetime, timezone
 
 from . import config
+from .codex import sessions as codex
 from .store import Store
 from .system.terminal_app import TerminalGateway
 
@@ -57,13 +58,21 @@ class DemoGateway(TerminalGateway):
     def claude_in_foreground(self, tty):
         return False
 
+    def agent_in_foreground(self, tty, agent):
+        return False
+
 
 class DemoStore(Store):
     """Reads the demo's Claude Code files like real ones; processes, terminals and commits are made up."""
 
     def __init__(self, gateway: TerminalGateway, claude_dir: str, pids: dict[int, str], started: float):
-        super().__init__(gateway, claude_dir=claude_dir, own_tty=None)
+        super().__init__(gateway, claude_dir=claude_dir, own_tty=None, codex_home=os.path.join(claude_dir, "codex"))
         self._pids, self._started, self._requests = pids, started, 0
+
+    def _scan_codex(self):
+        proc = codex.CodexProcess(CODEX_PID, "ttys006", self._started - 2400, "codex",
+                                  os.path.join(DEMO_ROOT, "acme-api"))
+        return [proc], {}
 
     def _process_info(self, pids):
         return {p: (self._pids[p], "claude") for p in pids if p in self._pids}
@@ -220,6 +229,59 @@ def remove_demo_files() -> None:
         shutil.rmtree(_FOLDERS.pop(), ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------- a Codex session
+CODEX_PID = 51004
+CODEX_THREAD = "00000000-0000-7000-8000-000000000004"
+
+
+def _write_codex(home: str, now: float, cwd: str) -> None:
+    """A Codex thread in the API repo: it wrote a CSV export and is running the tests now."""
+    def line(ts, type_, payload):
+        return json.dumps({"timestamp": _iso(ts), "type": type_, "payload": payload}, separators=(",", ":"))
+
+    def item(ts, it):
+        return line(ts, "event_msg", {"type": "item_completed", "item": it})
+
+    def usage(ts, rid, out, total):
+        return line(ts, "token_usage_record", {"response_id": rid, "usage": {"output_tokens": out, "total_tokens": total}})
+
+    f = lambda *p: os.path.join(cwd, *p)
+    limits = {"primary": {"used_percent": 18.0, "window_minutes": 300, "resets_at": int(now + 9000)},
+              "secondary": {"used_percent": 6.0, "window_minutes": 10080, "resets_at": int(now + 400000)},
+              "plan_type": "plus"}
+    lines = [
+        line(now - 2300, "session_meta", {"id": CODEX_THREAD, "cwd": cwd, "cli_version": "0.173.0",
+                                          "history_mode": "paginated", "originator": "codex-tui"}),
+        line(now - 2300, "event_msg", {"type": "task_started", "model_context_window": 400000}),
+        line(now - 2300, "turn_context", {"cwd": cwd, "model": "gpt-5-codex", "approval_policy": "on-request"}),
+        item(now - 2300, {"type": "UserMessage", "content": [{"type": "text", "text": "Add a CSV export to the orders endpoint"}]}),
+        item(now - 2290, {"type": "CommandExecution", "command": ["zsh", "-lc", "sed -n 1,80p app/orders.py"],
+                          "cwd": cwd, "parsed_cmd": [{"type": "read", "path": "app/orders.py"}], "status": "completed",
+                          "exit_code": 0, "duration": {"secs": 0, "nanos": 20_000_000}}),
+        item(now - 2200, {"type": "FileChange", "status": "completed", "changes": {
+            f("app", "orders.py"): {"type": "update"}, f("app", "export.py"): {"type": "add"}}}),
+        item(now - 2150, {"type": "CommandExecution", "command": ["zsh", "-lc", "pytest -q tests/test_orders.py"],
+                          "cwd": cwd, "parsed_cmd": [{"type": "unknown", "cmd": "pytest -q tests/test_orders.py"}],
+                          "status": "completed", "exit_code": 0, "duration": {"secs": 14, "nanos": 0}}),
+        usage(now - 2100, "r1", 2400, 61000),
+        item(now - 2100, {"type": "AgentMessage", "content": [{"type": "Text", "text":
+                          "`GET /orders?format=csv` now returns a CSV file; the tests cover an empty and a full list."}]}),
+        line(now - 2100, "event_msg", {"type": "token_count", "info": {"last_token_usage": {"output_tokens": 2400,
+              "total_tokens": 61000}, "model_context_window": 400000}, "rate_limits": limits}),
+        line(now - 2100, "event_msg", {"type": "task_complete"}),
+        line(now - 60, "event_msg", {"type": "task_started", "model_context_window": 400000}),
+        item(now - 60, {"type": "UserMessage", "content": [{"type": "text", "text": "Run the whole test suite"}]}),
+        line(now - 50, "response_item", {"type": "custom_tool_call", "call_id": "c2", "name": "exec", "status": "completed",
+                                         "input": 'text(await tools.exec_command({cmd:"pytest -q"}));'}),
+    ]
+    folder = os.path.join(home, "sessions", "2026", "01", "01")
+    os.makedirs(folder)
+    with open(os.path.join(folder, f"rollout-2026-01-01T00-00-00-{CODEX_THREAD}.jsonl"), "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    with open(os.path.join(home, "session_index.jsonl"), "w") as fh:
+        fh.write(json.dumps({"id": CODEX_THREAD, "thread_name": "CSV export for orders"}) + "\n")
+
+
 def remove_files_on_terminate() -> None:
     """A window closed from Terminal (or /close) ends the process with SIGTERM, which skips atexit.
     Call from the main thread."""
@@ -251,6 +313,7 @@ def build_demo() -> tuple[DemoStore, DemoGateway]:
         os.makedirs(proj, exist_ok=True)
         with open(os.path.join(proj, f"{sid}.jsonl"), "w") as fh:
             fh.write("\n".join(make(now, cwd).lines) + "\n")
+    _write_codex(os.path.join(tmp, "codex"), now, os.path.join(DEMO_ROOT, "acme-api"))
     pids = {pid: tty for pid, tty, *_ in sessions}
     gateway = DemoGateway()
     return DemoStore(gateway, tmp, pids, now), gateway

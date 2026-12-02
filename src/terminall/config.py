@@ -46,6 +46,7 @@ NOTIFY_SOUND = "Glass"             # a sound from /System/Library/Sounds; "" for
 STUCK_MINUTES = 10                 # working but nothing written to the transcript for this long
 CONTEXT_WARN_PERCENT = 70          # context usage shown in yellow from here…
 CONTEXT_ALERT_PERCENT = 85         # …and in red from here
+CODEX = True                       # also show OpenAI Codex sessions (from ~/.codex, or $CODEX_HOME)
 CONTEXT_WINDOW = 0                 # tokens; 0 = guess from the model and Claude Code's settings
 FORMAT_GRACE = 60                  # seconds a file-format problem must last before the dashboard warns
 
@@ -113,6 +114,9 @@ SETTINGS = {
         "context_warn_percent": ("CONTEXT_WARN_PERCENT", _number(1, 100)),
         "context_alert_percent": ("CONTEXT_ALERT_PERCENT", _number(1, 100)),
         "context_window": ("CONTEXT_WINDOW", _number(0, 100_000_000)),
+    },
+    "codex": {
+        "enabled": ("CODEX", _bool),
     },
     "colors": {
         "terminal": ("TERMINAL_COLOR", _color),

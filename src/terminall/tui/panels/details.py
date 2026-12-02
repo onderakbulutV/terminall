@@ -8,7 +8,8 @@ from textual.containers import VerticalScroll
 from textual.widgets import Static
 
 from ... import config
-from ...claude.session import Session
+from ...claude.session import AGENT_LABEL, Session
+from ...codex.rollout import limits_summary
 from ...formatting import ago, fmt_dur, fmt_tok, one_line, short_path
 from ...store import Store, is_terminal_key
 from ..theme import STATUS_STYLE, context_style
@@ -22,9 +23,10 @@ def claude_details(s: Session, store: Store, now: float) -> Text:
     t.append(f"{s.title or s.name}\n", style=f"bold {s.color}")
     q = store.find_question(s.sid)
     if q:
-        t.append("? Claude is asking: ", style="bold #ffa657")
+        how = "q: answer" if s.is_claude else "answer it in its window: /focus"
+        t.append(f"? {AGENT_LABEL.get(s.agent, s.agent)} is asking: ", style="bold #ffa657")
         t.append(q.prompt or q.title, style="#ffa657")
-        t.append(f"  ({len(q.rows)} choices · q: answer)\n", style="#8b949e")
+        t.append(f"  ({len(q.rows)} choices · {how})\n", style="#8b949e")
     t.append("Now: ", style="bold #8b949e")
     t.append(doing + "\n", style=style)
     t.append(f"{s.name}", style="bold")
@@ -39,7 +41,18 @@ def claude_details(s: Session, store: Store, now: float) -> Text:
         pct = s.context_percent()
         t.append("Context: ", style="#8b949e")
         t.append(f"{fmt_tok(used)} / {fmt_tok(window)} ({pct}%)", style=context_style(pct))
-        t.append("  · window size is an estimate\n", style="#484f58")
+        t.append("  · window size is an estimate\n" if s.is_claude else "\n", style="#484f58")
+    if not s.is_claude:
+        t.append("Total (all history): ", style="#8b949e")
+        t.append(f"{fmt_tok(o)} out · {fmt_tok(tot)} tok\n", style="#79c0ff")
+        limits = limits_summary(store.codex_limits, now)
+        if limits:
+            t.append("Codex limits: ", style="#8b949e")
+            t.append(limits + "\n", style="#e3b341")
+        if s.started:
+            t.append(f"Window opened: {time.strftime('%d.%m %H:%M', time.localtime(s.started))} "
+                     f"({ago(s.started, now)} ago)\n", style="#8b949e")
+        return _prompt_and_reply(t, s, now)
     t.append("Total (all history): ", style="#8b949e")
     t.append(f"{fmt_tok(o)} out · {fmt_tok(tot)} tok", style="#79c0ff")
     t.append(f" · ≈${c:,.2f}\n", style="#e3b341")
@@ -56,6 +69,10 @@ def claude_details(s: Session, store: Store, now: float) -> Text:
     if s.started:
         t.append(f"Window opened: {time.strftime('%d.%m %H:%M', time.localtime(s.started))} "
                  f"({ago(s.started, now)} ago)\n", style="#8b949e")
+    return _prompt_and_reply(t, s, now)
+
+
+def _prompt_and_reply(t: Text, s: Session, now: float) -> Text:
     if s.main and s.main.last_prompt:
         t.append("\nLast prompt\n", style="bold #8b949e")
         t.append(one_line(s.main.last_prompt, 400) + "\n", style="#c9d1d9")
@@ -117,8 +134,8 @@ class DetailsPanel(VerticalScroll):
             self.border_title = "Details · terminal"
             text = terminal_details(term, now) if term else Text("Terminal closed", style="#6e7681")
         else:
-            self.border_title = "Details · Claude"
             s = store.find_session(selected)
+            self.border_title = f"Details · {AGENT_LABEL.get(s.agent, s.agent) if s else 'Claude'}"
             text = claude_details(s, store, now) if s else Text("Select a session (↑/↓)", style="#6e7681")
         if text != self._last:
             self._last = text

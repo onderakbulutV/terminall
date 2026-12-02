@@ -65,8 +65,8 @@ def scan_terminals(gateway: TerminalGateway, exclude_tty: str | None = None) -> 
     """Every tty not running Claude (and not `exclude_tty`, terminALL's own window), sorted by tty."""
     terms = []
     for tty, procs in processes.tty_process_table().items():
-        if tty == exclude_tty or any(p["name"] == "claude" for p in procs):
-            continue   # Claude sessions are listed separately
+        if tty == exclude_tty or any(p["name"] in processes.AGENTS for p in procs):
+            continue   # Claude and Codex sessions are listed separately
         terms.append(_from_processes(tty, procs))
     if not terms:
         return terms

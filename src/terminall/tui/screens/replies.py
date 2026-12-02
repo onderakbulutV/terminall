@@ -9,20 +9,20 @@ from textual.containers import VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Footer, Markdown
 
-from ...claude.session import WORKING
+from ...claude.session import AGENT_LABEL, WORKING
 from ...config import REPLIES_SHOWN
 
 
-def replies_markdown(turns: list, status: str) -> str:
+def replies_markdown(turns: list, status: str, agent: str = "Claude") -> str:
     parts = []
     for ts, role, text in turns:
         hhmm = time.strftime("%H:%M", time.localtime(ts))
         if role == "user":
             parts.append(f"---\n\n### 🧑 You · {hhmm}\n\n> " + text.replace("\n", "\n> "))
         else:
-            parts.append(f"### ◆ Claude · {hhmm}\n\n{text}")
+            parts.append(f"### ◆ {agent} · {hhmm}\n\n{text}")
     if status == WORKING:
-        parts.append("*… Claude is working — the reply will appear here as it arrives*")
+        parts.append(f"*… {agent} is working — the reply will appear here as it arrives*")
     return "\n\n".join(parts) or "*No replies in this session yet*"
 
 
@@ -56,13 +56,14 @@ class ReplyScreen(ModalScreen):
             turns = [list(t) for t in (s.main.turns if s and s.main else [])][-REPLIES_SHOWN:]
             name = s.name if s else "?"
             status = s.activity()[0] if s else ""
+            agent = AGENT_LABEL.get(s.agent, s.agent) if s else "Claude"
         signature = (len(turns), turns[-1][0] if turns else 0, len(turns[-1][2]) if turns else 0, status)
         if signature == self._signature:
             return
         self._signature = signature
         box = self.query_one("#rbox")
         at_end = scroll_end or box.scroll_y >= box.max_scroll_y - 2
-        self.query_one("#rmd", Markdown).update(replies_markdown(turns, status))
+        self.query_one("#rmd", Markdown).update(replies_markdown(turns, status, agent))
         box.border_title = f"Replies · {name}  (last {len(turns)} messages · live)   Esc/y: close"
         if at_end:  # Markdown lays out asynchronously: scroll to the bottom shortly after
             self.set_timer(0.25, lambda: box.scroll_end(animate=False))

@@ -8,8 +8,10 @@ def test_demo_shows_made_up_sessions_and_never_acts():
     store, gateway = build_demo()
     store.refresh()
     sessions = store.snapshot(include_closed=False)
-    assert [s.activity()[0] for s in sessions] == [WORKING, INPUT, IDLE]
+    assert [(s.agent, s.activity()[0]) for s in sessions] == [("claude", WORKING), ("codex", WORKING),
+                                                              ("claude", INPUT), ("claude", IDLE)]
     assert all(s.cwd.startswith(DEMO_ROOT) for s in sessions)
+    assert store.codex_limits["primary"].used_percent == 18.0
     assert [t["label"] for t in store.terms] == ["dev server", "shell"]
     assert len(store.commits) == 5 and store.window_start(time.time())
     # every action is refused: the demo can't reach a real terminal

@@ -26,6 +26,8 @@ RAW_SHELL = "shell"      # since 2.1.326: the turn is over, but a background she
 
 SUBAGENT_TOOLS = ("Agent", "Task")
 
+AGENT_LABEL = {"claude": "Claude", "codex": "Codex"}
+
 STANDARD_CONTEXT = 200_000
 LARGE_CONTEXT = 1_000_000
 
@@ -54,6 +56,11 @@ class Session:
     main: Transcript | None
     agents: list[Transcript]
     large_context: bool = False   # Claude Code's settings select a 1M-context model ("opus[1m]")
+    agent: str = "claude"         # claude / codex
+
+    @property
+    def is_claude(self) -> bool:
+        return self.agent == "claude"
 
     @property
     def transcripts(self) -> list[Transcript]:
@@ -84,7 +91,8 @@ class Session:
         """(tokens in the main conversation's context now, estimated window size); (0, 0) when unknown."""
         if not self.main or not self.main.context:
             return 0, 0
-        return self.main.context, context_window(self.model, self.main.context_peak, self.large_context)
+        reported = getattr(self.main, "window", 0)          # Codex writes its window size down
+        return self.main.context, reported or context_window(self.model, self.main.context_peak, self.large_context)
 
     def context_percent(self) -> int | None:
         used, window = self.context()
@@ -187,3 +195,10 @@ def find_transcript(projects_dir: str, sid: str) -> str | None:
     if not hits:
         return None
     return max(hits, key=lambda p: os.path.getmtime(p))
+
+
+def session_counts(sessions) -> str:
+    """"3 Claude · 1 Codex · " for the open sessions (Codex only when there is one)."""
+    live = [s for s in sessions if s.live]
+    codex = sum(1 for s in live if s.agent == "codex")
+    return f"{len(live) - codex} Claude · " + (f"{codex} Codex · " if codex else "")

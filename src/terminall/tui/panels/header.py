@@ -6,6 +6,7 @@ import time
 from rich.text import Text
 
 from ...claude.format_check import warning_text
+from ...codex.rollout import limits_summary
 from ...formatting import fmt_dur, fmt_tok, today_start
 from ...store import Store
 from ..widgets import TextView
@@ -51,6 +52,11 @@ class StatusBar(TextView):
         t.append("Today ", style="#8b949e")
         t.append(f"{fmt_tok(od)} out", style="bold #79c0ff")
         t.append(f" ≈${cd:,.2f}", style="#e3b341")
+        limits = limits_summary(store.codex_limits, now, resets=False)
+        if limits:
+            t.append(*SEPARATOR)
+            t.append("Codex ", style="#8b949e")
+            t.append(limits, style="#7ee787")
         t.append(*SEPARATOR)
         t.append(time.strftime("%H:%M:%S"), style="#8b949e")
         if store.format_issues:

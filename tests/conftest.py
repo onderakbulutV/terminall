@@ -61,6 +61,9 @@ class FakeGateway(TerminalGateway):
     def claude_in_foreground(self, tty):
         return self.foreground_claude
 
+    def agent_in_foreground(self, tty, agent):
+        return self.foreground_claude
+
     def tty_commands(self, tty):
         return self.commands
 

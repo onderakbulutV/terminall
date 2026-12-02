@@ -102,6 +102,9 @@ class Bridge:
         with self._store.lock:
             data = viewmodel.question(self._store, selected)
             s = self._store.find_session(selected)
+        if data and s and not s.is_claude:
+            return {"error": f"{s.name} is asking: {data['context'][-1] if data['context'] else data['title']} — "
+                             "answering Codex from terminALL isn't supported yet; /focus opens its window"}
         if data:
             return data
         if s and s.live and s.status == RAW_WAITING:
@@ -276,7 +279,8 @@ class Bridge:
             if not s:
                 return Selection(key=selected)
             return Selection(key=selected, name=s.name, tty=s.tty if s.live and s.tty != "-" else None,
-                             folder=s.cwd if s.cwd and os.path.isdir(s.cwd) else HOME, is_claude=True)
+                             folder=s.cwd if s.cwd and os.path.isdir(s.cwd) else HOME, is_claude=True,
+                             agent=s.agent)
 
     def _field_titles(self, selected: str | None) -> dict:
         """What the next Enter in each field will do. Call with the store lock held."""

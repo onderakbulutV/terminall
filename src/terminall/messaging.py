@@ -15,16 +15,20 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import config
+from .claude.questions import parse_question
 from .claude.session import INPUT, Session
 from .formatting import one_line
 from .store import Store
+from .system.processes import AGENTS
 from .system.terminal_app import TerminalGateway
 
 PROMPT_CONFIRM_WINDOW = 8   # seconds within which a repeated Enter confirms sending to a session showing a prompt
 SETTLE_READS = (0.4, 0.5, 0.6)  # after typing: pauses before each screen read that checks where the text went
 # Claude shows a long paste (over 800 characters, or a few lines in a short window) as this pill
 # instead of the text itself, so the text can't be found on screen
-PASTE_PILL = re.compile(r"\[Pasted text #\d+(?: \+\d+ lines?)?\]")
+PASTE_PILL = re.compile(r"\[Pasted (?:text #\d+(?: \+\d+ lines?)?|Content \d+ chars)\]")   # Claude · Codex
+INPUT_MARKS = ("❯", "›")              # the start of Claude Code's and Codex's input line
+EMPTY_HINTS = ("Ask Codex to do anything",)   # what an empty Codex input line shows
 
 
 @dataclass
@@ -58,21 +62,23 @@ def input_line_has(screen: str, text: str) -> tuple[bool, str]:
     With a menu or permission prompt open, the last '❯' line is an option ("❯ 1. ..."); once the
     text has been submitted, the input line is empty. A long text shows up as a paste pill."""
     lines = [ln for ln in screen.splitlines()[-80:] if ln.strip()]
-    idx = max((i for i, ln in enumerate(lines) if ln.lstrip().startswith("❯")), default=-1)
+    idx = max((i for i, ln in enumerate(lines) if ln.lstrip().startswith(INPUT_MARKS)), default=-1)
     if idx < 0:
         return False, "input line not found"
     tail = []
     for ln in lines[idx: idx + 8]:
-        if ln.strip().startswith(("⏵", "───")) or set(ln.strip()) <= set("─ "):
-            break
+        if ln.strip().startswith(("⏵", "───")) or set(ln.strip()) <= set("─ ") or (tail and " · " in ln):
+            break                     # Claude's box ends at a rule; Codex's footer is "model · folder · title"
         tail.append(ln)
-    on_screen = "".join("".join(tail).split()).lstrip("❯")
+    on_screen = "".join("".join(tail).split()).lstrip("".join(INPUT_MARKS))
+    if any(on_screen == "".join(h.split()) for h in EMPTY_HINTS):
+        on_screen = ""
     want = "".join(text.split())[:40]
     if want and want in on_screen:
         return True, ""
     if want and PASTE_PILL.search(" ".join(" ".join(tail).split())):
         return True, ""
-    if re.match(r"^\s*❯\s*\d+\.", lines[idx]):
+    if re.match(r"^\s*[❯›]\s*\d+\.", lines[idx]):
         return False, "a menu/prompt is open on screen"
     if not on_screen:
         return False, "input line is empty — the message may have already run"
@@ -113,6 +119,9 @@ class ClaudeMessenger:
             return Step(Outcome("The selected session is not open — not sent", severity="error"))
         status, doing = session.activity()
         now = self.clock()
+        if status == INPUT and not session.is_claude:
+            return Step(Outcome(f"{session.name} is asking something ({doing}) — answer it in its window first "
+                                "(/focus). Not sent.", severity="warning", timeout=8))
         if status == INPUT:
             c = self._confirm
             if not (c and c[0] == session.sid and c[1] == text and now - c[2] < PROMPT_CONFIRM_WINDOW):
@@ -120,10 +129,14 @@ class ClaudeMessenger:
                 return Step(Outcome(f"{session.name} may be showing a prompt ({doing}). Text + Enter could pick "
                                     "an option there. Press Enter again to send anyway.", severity="warning", timeout=8))
         self._confirm = None
-        sid, tty, name, color = session.sid, session.tty, session.name, session.color
+        sid, tty, name, color, agent = session.sid, session.tty, session.name, session.color, session.agent
 
         def work() -> Outcome:
-            ok, msg = self._type(tty, text)
+            if agent != "claude" and parse_question(self.gateway.read_screen(tty)):
+                # Codex's menus pick an option on a single letter ("y" runs the command): never type into one
+                return Outcome(f"{name}: a menu is open on screen — not sent. Answer it in its window first (/focus).",
+                               severity="warning", timeout=8, restore_text=text)
+            ok, msg = self._type(tty, text, agent)
             if not ok:
                 return Outcome(msg, severity="error", timeout=8, restore_text=text)
             self.store.add_flow(self.clock(), sid, name, "dash", one_line(text, 80), color)
@@ -155,12 +168,13 @@ class ClaudeMessenger:
             return Step(Outcome(f"{session.name}: the message has already run"))
         self.pending = None
         tty, name, sid, color, text = session.tty, session.name, session.sid, session.color, a.text
+        agent = session.agent
 
         def work() -> Outcome:
             ready, why = input_line_has(self.gateway.read_screen(tty), text)
             if not ready:
                 return Outcome(f"{name}: Enter not sent — {why}.", severity="warning", timeout=7)
-            ok, msg = self._type(tty, "")
+            ok, msg = self._type(tty, "", agent)
             if not ok:
                 return Outcome(msg, severity="error", timeout=8)
             self.store.add_flow(self.clock(), sid, name, "enter", "", color)
@@ -190,12 +204,12 @@ class ClaudeMessenger:
         return any(e.kind == "prompt" and not e.agent and e.ts >= a.ts - 1 and e.text == want
                    for e in session.main.events[-20:])
 
-    def _type(self, tty: str, text: str) -> tuple[bool, str]:
-        """Types into a Claude session's tab, but only while claude owns the foreground (never the shell)."""
+    def _type(self, tty: str, text: str, agent: str = "claude") -> tuple[bool, str]:
+        """Types into a session's tab, but only while its agent (claude, codex) owns the foreground (never the shell)."""
         if not tty or tty == "-":
             return False, "This session's terminal is unknown"
-        if not self.gateway.claude_in_foreground(tty):
-            return False, f"{tty}: claude is not in the foreground — not sent (so it can't reach the shell)"
+        if not self.gateway.agent_in_foreground(tty, agent):
+            return False, f"{tty}: {agent} is not in the foreground — not sent (so it can't reach the shell)"
         ok, msg = self.gateway.type_text(tty, text)
         return (True, "sent") if ok else (False, msg)
 
@@ -260,7 +274,8 @@ class TerminalMessenger:
             return False, f"{tty} is no longer open"
         if tty == self.own_tty:
             return False, "this is terminALL's own window — not sent"
-        if any(a.split()[0].rsplit("/", 1)[-1].lstrip("-") == "claude" for a in procs):
-            return False, "Claude is now running in this terminal — select its Claude row in the table"
+        agent = next((n for a in procs for n in AGENTS if a.split()[0].rsplit("/", 1)[-1].lstrip("-") == n), None)
+        if agent:
+            return False, f"{agent.capitalize()} is now running in this terminal — select its row in the table"
         ok, msg = self.gateway.type_text(tty, text)
         return (True, "ran") if ok else (False, msg)

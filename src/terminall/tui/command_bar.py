@@ -244,4 +244,5 @@ class CommandBar(Vertical):
             if not s:
                 return Selection(key=selected)
             return Selection(key=selected, name=s.name, tty=s.tty if s.live and s.tty != "-" else None,
-                             folder=s.cwd if s.cwd and os.path.isdir(s.cwd) else HOME, is_claude=True)
+                             folder=s.cwd if s.cwd and os.path.isdir(s.cwd) else HOME, is_claude=True,
+                             agent=s.agent)

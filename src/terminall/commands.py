@@ -43,7 +43,8 @@ class Selection:
     name: str = ""
     tty: str | None = None          # its window, when it has one
     folder: str = config.HOME       # where /create opens new windows
-    is_claude: bool = False
+    is_claude: bool = False      # a coding agent's row (Claude or Codex), not a plain terminal
+    agent: str = "claude"
 
 
 @dataclass
@@ -152,7 +153,8 @@ class CommandRunner:
 
     def _ask_to_close(self, sel: Selection) -> Step:
         self.pending_close = _PendingClose(sel.key, sel.tty, sel.name, self.clock())
-        what = "Claude stops and its window closes" if sel.is_claude else "its running program stops and the window closes"
+        what = (f"{sel.agent.capitalize()} stops and its window closes" if sel.is_claude
+                else "its running program stops and the window closes")
         return Step(Outcome(f"Close {sel.name} ({sel.tty})? {what}. Press Enter on the empty command field to "
                             "confirm · Esc: cancel", severity="warning", timeout=8))
 

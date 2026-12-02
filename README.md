@@ -2,17 +2,17 @@
 
 [![tests](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml/badge.svg)](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml)
 
-All your terminals on one screen: a live terminal dashboard for macOS that shows your open Claude Code sessions and regular terminals together.
+All your terminals on one screen: a live terminal dashboard for macOS that shows your open Claude Code and Codex sessions and regular terminals together.
 
 ![terminALL showing three Claude Code sessions, two terminals, edited files, the live feed and recent commits](docs/screenshot.svg)
 
 <sub>Made-up data from `terminall --demo`.</sub>
 
-- **No API calls.** It reads the local files under `~/.claude` and never writes to them, so it doesn't affect your plan or usage.
+- **No API calls.** It reads the local files under `~/.claude` (and `~/.codex`) and never writes to them, so it doesn't affect your plan or usage.
 - **Writes in one place only.** The message field sends the text you type to the selected row's Terminal.app tab.
 - **$ values are estimates.** They show what the usage would cost on the API. They come to about 90–97% of Claude Code's own record. A Max plan has no per-token charge, so treat them as a way to compare sessions.
 
-terminALL is an independent project. It is not affiliated with, endorsed by or supported by Anthropic. "Claude" and "Claude Code" are Anthropic's names for its own products and are used here only to say what this tool works with.
+terminALL is an independent project. It is not affiliated with, endorsed by or supported by Anthropic or OpenAI. "Claude" and "Claude Code" are Anthropic's names, and "Codex" is OpenAI's name, for their own products; they are used here only to say what this tool works with.
 
 ## Requirements
 
@@ -164,6 +164,15 @@ terminALL refuses to send to a terminal where Claude or terminALL itself is runn
 
 Only single lines are sent.
 
+## Codex sessions
+
+terminALL also shows [OpenAI Codex CLI](https://github.com/openai/codex) sessions running in Terminal.app, as rows of type `Codex`. They work like Claude rows: status (`working`, `idle`, `input?` while Codex asks to run something), what it is doing, context use, the live feed, edited files, replies (`y`), notifications, `/interrupt`, `/close` and the message field with its two steps.
+
+- **Where it comes from.** Codex's rollout files in `~/.codex/sessions` (or `$CODEX_HOME`), read like Claude's transcripts, plus the `codex` processes in your terminals. A row appears as soon as `codex` starts and gets its history with the first message.
+- **No cost estimate.** The `$` columns stay empty for Codex. Codex is paid through a ChatGPT plan, and it records its own usage limits, which the header shows (`Codex 5h 18% · week 6%`; the reset times are in the Details panel).
+- **Questions are shown, not answered.** When Codex asks for approval, the Details panel shows the question; answer it in its window (`/focus`). Answering Codex from terminALL may come later.
+- Turn it off with `enabled = false` under `[codex]` in the [settings file](#settings).
+
 ## Answering Claude's questions (`q`)
 
 When a session stops to ask you something (a permission prompt, a question with choices, or plan approval), its row shows `input?` and the Details panel shows `? Claude is asking: …`. Press `q` to see the question and its choices without leaving terminALL:
@@ -256,6 +265,9 @@ context_warn_percent = 70
 context_alert_percent = 85
 context_window = 0         # tokens; 0 = estimate from the model and Claude Code's settings
 
+[codex]
+enabled = true             # also show Codex sessions
+
 [colors]
 terminal = "#56d4dd"
 sessions = ["#f778ba", "#79c0ff", "#56d4dd", "#ffa657", "#d2a8ff", "#7ee787", "#ff7b72", "#e3b341"]
@@ -280,6 +292,7 @@ src/terminall/
   formatting.py               durations, token counts, short paths
   store.py                    collects and refreshes everything the dashboard shows
   claude/                     transcript parsing, session status, context size, pricing, the 5h window, format check
+  codex/                      Codex rollouts (rollout.py) and which codex process runs which thread (sessions.py)
   notifications.py            which status changes become macOS notifications (no UI code)
   report.py                   --report: a day's work as Markdown
   demo.py                     --demo: made-up sessions for trying it out and for screenshots
@@ -328,6 +341,7 @@ GitHub Actions runs the same lint and tests on macOS with Python 3.11 and 3.14 f
 - In Terminal.app each tab of a window is its own scriptable window, so `/close` on a tab closes just that tab and leaves the others open.
 - `input?` means Claude Code is in its `waiting` state (a question or permission menu is open), or that it's idle while its last tool call hasn't returned.
 - Questions are read from the screen, so `q` works only for sessions in Terminal.app tabs, and a future change to how Claude Code draws its menus can stop terminALL from recognising them. It then shows nothing to answer rather than guessing.
+- A Codex row is linked to its history by the thread id on its command line (`codex resume <id>`), the thread title Codex shows under its input line, or, when it is the only `codex` in that folder, the thread it opened last. With two `codex` windows in one folder and no title on screen, the rows show without their history rather than guess. `--report` covers Claude Code only.
 - `disk` rows are assigned to the session whose tool calls touched that folder most specifically. If several sessions work in the same folder, a row can be assigned to the wrong one. Hidden folders, `node_modules`, build folders and files such as `.log` and `.db` aren't scanned.
 - Claude Code's session and transcript files are internal and can change between versions. terminALL checks the open sessions' files as it reads them: if messages stop parsing, fields it relies on disappear or a session reports an unknown status for more than a minute (a single odd read is usually a file caught mid-write), the header turns into a yellow warning naming the Claude Code version, and `--once`, `--json` and `--report` print the warning to stderr. Please open an issue when you see it.
 

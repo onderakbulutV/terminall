@@ -305,4 +305,7 @@ class TerminalGateway:
         return processes.tty_commands(_dev(tty))
 
     def claude_in_foreground(self, tty: str) -> bool:
-        return processes.claude_in_foreground(_dev(tty))
+        return self.agent_in_foreground(tty, "claude")
+
+    def agent_in_foreground(self, tty: str, agent: str) -> bool:
+        return processes.agent_in_foreground(_dev(tty), agent)

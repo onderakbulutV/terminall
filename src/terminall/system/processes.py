@@ -43,8 +43,15 @@ def tty_commands(tty: str) -> list[str]:
     return [ln.strip() for ln in out.splitlines() if ln.strip()]
 
 
+AGENTS = ("claude", "codex")      # coding agents with their own rows; their tabs aren't plain terminals
+
+
 def claude_in_foreground(tty: str) -> bool:
-    """Is claude the foreground process of the tty? (If not, typed text would reach the shell.)"""
+    return agent_in_foreground(tty, "claude")
+
+
+def agent_in_foreground(tty: str, agent: str) -> bool:
+    """Is `agent` (claude, codex) the foreground process of the tty? (If not, typed text would reach the shell.)"""
     try:
         out = subprocess.run(["ps", "-o", "stat=,comm=", "-t", tty.replace("/dev/", "")],
                              capture_output=True, text=True, timeout=3).stdout
@@ -52,7 +59,7 @@ def claude_in_foreground(tty: str) -> bool:
         return False
     for line in out.splitlines():
         parts = line.split(None, 1)
-        if len(parts) == 2 and "+" in parts[0] and "claude" in parts[1].lower():
+        if len(parts) == 2 and "+" in parts[0] and agent in os.path.basename(parts[1]).lower():
             return True
     return False
 
