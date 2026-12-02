@@ -7,17 +7,20 @@ import threading
 import time
 from typing import Callable
 
-from ..claude.session import AGENT_LABEL
+from ..claude.session import AGENT_LABEL, RAW_IDLE, RAW_SHELL
 from ..formatting import one_line, short_path
 from ..messaging import ClaudeMessenger
 from ..store import Store
 from ..system.terminal_app import TerminalGateway
 from . import drafts
-from .dispatch import Dispatcher
-from .drafts import AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN, Card
+from .dispatch import Dispatcher, normalized
+from .drafts import (AWAITING, BLOCKED, CHAIN_AUTO, CHAIN_STEPS, DELIVERED, FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN,
+                     WAITING, Card)
 from .providers import ProviderError, validate
 
 MAX_REQUEST = 4000
+SETTLED = 3.0         # seconds an earlier step's session must stay idle before its answer is taken
+QUIET = 60.0          # seconds idle with no answer before the next step says so
 
 
 class AgentChat:
@@ -36,6 +39,7 @@ class AgentChat:
         self.cards: list[Card] = []
         self.requests: list[dict] = []        # {ts, text, questions, error}
         self.drafting = False
+        self._idle_since: dict[str, float] = {}   # card id -> when its session was first seen idle after it
 
     # ---- drafting (no side effects on terminals)
     def draft(self, request: str) -> dict:
@@ -64,6 +68,13 @@ class AgentChat:
                 card = drafts.new_card(t["project"], t["goal"], t["changes"], t["constraints"], t["acceptance"],
                                        t["assumptions"], t["source"])
                 card.rules = rules
+                card.agent = t.get("agent") if t.get("agent") in ("claude", "codex") else ""
+                after = t.get("after", -1)
+                if isinstance(after, int) and 0 <= after < len(cards):        # a later step of a chain
+                    prev = cards[after]
+                    prev.chain = prev.chain or "chain-" + prev.id
+                    prev.step = prev.step or 1
+                    card.chain, card.step, card.after = prev.chain, prev.step + 1, prev.id
                 drafts.route(card, known)
                 cards.append(card)
             with self.lock:
@@ -96,6 +107,7 @@ class AgentChat:
             if not card or not project or card.state in IN_FLIGHT or card.state == DELIVERED:
                 return {"error": "Can't change this card's project."}
             drafts.place(card, project)
+            self._unapprove_chain(card)
             return {"ok": True}
 
     def choose_target(self, card_id: str, sid: str) -> dict:
@@ -112,15 +124,127 @@ class AgentChat:
             card.approved = ""
             card.state = NEEDS_INPUT
             drafts.check(card)
+            self._unapprove_chain(card)
             return {"ok": True}
 
     def remove(self, card_id: str) -> dict:
+        """Removes a card, and the later steps that need its answer (they could never be sent)."""
         with self.lock:
             card = self.find(card_id)
             if not card or card.state in IN_FLIGHT:
                 return {"error": "A card on its way can't be removed."}
-            self.cards.remove(card)
-            return {"ok": True}
+            gone = {card.id}
+            for c in self.cards:                         # cards of a chain are kept in step order
+                if c.after in gone and c.state not in IN_FLIGHT:
+                    gone.add(c.id)
+            self.cards = [c for c in self.cards if c.id not in gone]
+            return {"ok": True, "removed": len(gone)}
+
+    # ---- chains: one session's answer feeds the next step
+    def chain_cards(self, chain: str) -> list[Card]:
+        return sorted((c for c in self.cards if chain and c.chain == chain), key=lambda c: c.step)
+
+    def _unapprove_chain(self, card: Card):
+        """Another project or session for a step takes the chain's approval back (from the steps not sent)."""
+        for c in self.chain_cards(card.chain):
+            if c.state not in IN_FLIGHT and c.state != DELIVERED:
+                c.chain_mode = ""
+
+    def approve_chain(self, chain: str, mode: str, shown: dict[str, str] | None = None) -> tuple[bool, str, list[Card]]:
+        """Approves a chain's steps and the sessions they go to. mode CHAIN_STEPS: each step's prompt still
+        needs its own approval. CHAIN_AUTO: every step is approved now; the first is sent at once and each
+        later one as soon as the earlier step has answered. shown: card id -> session id as the page showed
+        them. Returns the cards to send now (run send() off the UI thread)."""
+        if mode not in (CHAIN_STEPS, CHAIN_AUTO):
+            return False, "Unknown approval.", []
+        with self.lock:
+            cards = self.chain_cards(chain)
+            if not cards:
+                return False, "No such chain.", []
+            pending = [c for c in cards if c.state not in IN_FLIGHT and c.state != DELIVERED]
+            if any(not c.target for c in pending):
+                return False, "Choose a session for every step first.", []
+            if shown is not None and any(shown.get(c.id) != c.target.sid for c in pending):
+                return False, "The chain changed since it was shown — check it, then approve again.", []
+            for c in pending:
+                c.chain_mode = mode
+            send = []
+            if mode == CHAIN_AUTO:
+                for c in pending:
+                    if c.state == AWAITING and not c.sent_text and self.dispatcher.approve(c)[0]:
+                        send.append(c)
+            return True, "", send
+
+    def advance(self) -> list[tuple[Card, bool]]:
+        """Attaches each finished step's answer to the step after it. Returns the steps that became ready,
+        with True for those approved to go at once (an automatic chain; run send() off the UI thread).
+        Called after every refresh."""
+        out = []
+        with self.lock:
+            waiting = [c for c in self.cards if c.after and not c.input and c.chain_mode and c.state == WAITING]
+        for card in waiting:
+            prev = self.find(card.after)
+            if not prev or prev.state != DELIVERED or not prev.target:
+                continue
+            answer, note = self._answer(prev)
+            with self.lock:
+                if card.input or card.state != WAITING:
+                    continue
+                if answer is None:
+                    if note and note != card.note:
+                        card.set_state(WAITING, note, self.clock())
+                    continue
+                drafts.attach(card, answer, prev.target.label)
+                card.state = NEEDS_INPUT
+                drafts.check(card)
+                if card.state != AWAITING:
+                    continue
+                # a cut answer is never sent unseen: the user approves that step
+                auto = card.chain_mode == CHAIN_AUTO and not card.input_cut and self.dispatcher.approve(card)[0]
+                if card.chain_mode == CHAIN_AUTO and card.input_cut:
+                    card.set_state(AWAITING, f"Step {card.step - 1}'s answer was too long and its start was cut — "
+                                             "check it, then approve this step.", self.clock())
+                out.append((card, auto))
+        return out
+
+    def _answer(self, prev: Card) -> tuple[str | None, str]:
+        """The session's whole answer to the step it was sent, once its turn is over: (text, "") or
+        (None, why it isn't there yet). The answer is the assistant text after the recorded prompt,
+        up to the next prompt."""
+        name = prev.target.name
+        with self.store.lock:
+            s = self.store.find_session(prev.target.sid)
+            if not s or not s.live:
+                return None, f"{name} closed before it answered step {prev.step} — its answer can't be attached."
+            tr = s.main
+            turns = [list(t) for t in tr.turns] if tr else []
+            # "shell": the turn is over, only a background command still runs
+            idle, interrupt = s.status in (RAW_IDLE, RAW_SHELL), tr.last_interrupt if tr else 0.0
+        want = normalized(prev.sent_text)
+        start = next((i for i, (ts, role, text) in enumerate(turns)
+                      if role == "user" and ts >= prev.sent_at - 2 and normalized(text) == want), None)
+        if start is None:
+            return None, f"Waiting to find step {prev.step}'s prompt in {name}'s record."
+        interrupted = interrupt >= turns[start][0]          # both times come from the session's own record
+        texts = []
+        for ts, role, text in turns[start + 1:]:
+            if role == "user":
+                break
+            texts.append(text)
+        if interrupted:
+            return None, (f"Step {prev.step} was interrupted in {name}, so its answer may be partial and isn't "
+                          "attached. Remove this step, and draft it again once that session has a complete answer.")
+        if not idle:
+            self._idle_since.pop(prev.id, None)
+            return None, f"Waiting for {name} to finish step {prev.step}."
+        first = self._idle_since.setdefault(prev.id, self.clock())
+        if not any(t.strip() for t in texts):          # not started yet, or a turn that wrote nothing
+            if self.clock() - first > QUIET:
+                return None, f"{name} hasn't written an answer to step {prev.step} — nothing to attach yet."
+            return None, f"Waiting for {name} to finish step {prev.step}."
+        if self.clock() - first < SETTLED:
+            return None, f"Waiting for {name} to finish step {prev.step}."
+        return "\n\n".join(t.strip() for t in texts if t.strip()), ""
 
     # ---- approval and dispatch
     def approve(self, card_id: str, retry: bool = False, shown: tuple[str, str] | None = None) -> tuple[bool, str, Card | None]:
@@ -166,7 +290,7 @@ class AgentChat:
         return {"cards": cards, "drafting": self.drafting,
                 "requests": [{"time": time.strftime("%H:%M", time.localtime(r["ts"])), "text": r["text"],
                               "questions": r["questions"], "error": r["error"]} for r in self.requests[-8:]],
-                "ready": sum(1 for c in self.cards if c.state == AWAITING and not c.sent_text)}
+                "ready": sum(1 for c in self.cards if c.state == AWAITING and not c.sent_text and (not c.chain or c.chain_mode))}
 
     def _card_json(self, c: Card) -> dict:
         t = c.target
@@ -188,7 +312,11 @@ class AgentChat:
             "projects": [{"root": p.root, "label": f"{p.name} — {short_path(p.root)}"} for p in c.projects],
             "state": c.state, "note": c.note, "prompt": c.prompt(),
             "sent": c.sent_text,
-            "approvable": not c.sent_text and c.state in (AWAITING, BLOCKED, FAILED),
+            "agent": AGENT_LABEL.get(c.agent, ""),
+            "chain": c.chain, "step": c.step, "steps": len(self.chain_cards(c.chain)) if c.chain else 0,
+            "chainMode": c.chain_mode,
+            "input": c.input, "inputFrom": c.input_from, "inputCut": c.input_cut,
+            "approvable": not c.sent_text and c.state in (AWAITING, BLOCKED, FAILED) and (not c.chain or bool(c.chain_mode)),
             "retry": bool(c.sent_text) and c.state in (AWAITING, BLOCKED, FAILED, UNCERTAIN),
             "editable": c.state not in IN_FLIGHT and c.state != DELIVERED,
             "progress": progress,

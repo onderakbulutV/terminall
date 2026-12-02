@@ -453,12 +453,43 @@ class Bridge:
             self._agent_send(cards)
         return {"approved": len(cards)}
 
+    def agent_approve_chain(self, chain: str, mode: str, shown) -> dict:
+        """Approves a chain as the page showed it ({card id: session id}). mode "steps": each step's prompt
+        is approved on its own later; "auto": every step goes as soon as the one before it has answered."""
+        rows = shown if isinstance(shown, dict) else {}
+        ok, why, cards = self._agent.approve_chain(_text(chain), _text(mode),
+                                                   {_text(k): _text(v) for k, v in rows.items()})
+        if not ok:
+            return {"error": why}
+        if cards:
+            self._agent_send(cards)
+        return {"ok": True, "sending": len(cards)}
+
+    def agent_tick(self) -> None:
+        """After each refresh: attaches finished steps' answers to the steps after them. An automatic chain's
+        next step is sent; otherwise the user is told it is ready to approve."""
+        if not self._agent_settings()["enabled"]:
+            return
+        for card, auto in self._agent.advance():
+            if auto:
+                self._agent_send([card])
+                continue
+            message = f"Step {card.step} for {card.project} has the answer of step {card.step - 1}: review and approve it."
+            self._notice_text(message, title="Agent", severity="information", timeout=10)
+            if config.NOTIFY:
+                threading.Thread(target=self._gateway.notify, args=("terminALL · Next step ready", message,
+                                                                     config.NOTIFY_SOUND), daemon=True).start()
+
     def _agent_send(self, cards: list) -> None:
         def run():
             for card in cards:
                 state = self._agent.send(card)
                 severity = "information" if state == agent_drafts.DELIVERED else "warning"
                 self._notice_text(f"[{card.project}] {state}: {card.note}", title="Agent", severity=severity, timeout=6)
+                if state != agent_drafts.DELIVERED and card.chain and config.NOTIFY:
+                    # a chain may be running while the user is elsewhere: a stopped step must reach them
+                    self._gateway.notify(f"terminALL · Step {card.step} {state}", f"[{card.project}] {card.note}",
+                                         config.NOTIFY_SOUND)
         threading.Thread(target=run, daemon=True).start()
 
     def play_sound(self, name: str) -> bool:

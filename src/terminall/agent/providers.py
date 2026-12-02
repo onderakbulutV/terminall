@@ -65,9 +65,12 @@ class FakeProvider:
 
 SYSTEM = """You turn one developer request into separate coding tasks, one per project.
 
-You get the request and the names of the projects that are open on the developer's machine. For each
-project the request mentions, write one task with:
+You get the request and the names of the projects that are open on the developer's machine. Each task
+is typed into a Claude Code or Codex session working in that project. For each project the request
+mentions, write one task with:
 - project: exactly one of the given names, or "" when the request names a project that isn't listed
+- agent: "codex" or "claude" when the request says which one should do the task, otherwise "any"
+- after: -1, or the position (from 0) of an earlier task whose result this task needs (see steps below)
 - goal: one sentence
 - changes: the requested changes, one per item
 - constraints: what must not change or break; include requirements the user stated
@@ -76,6 +79,12 @@ project the request mentions, write one task with:
 - source: the words of the request this task comes from
 Keep each task to what the request asks for that project. Don't invent work the request doesn't ask
 for. If part of the request fits no project, add a question instead of a task.
+Steps: when the request asks for work in order, where one session's answer feeds the next (for example
+"have Codex write a report, then have Claude implement it", or "use Codex for the plan, then Claude"),
+write one task per step, in order, and set the later task's after to the earlier task's position. The
+earlier session's final answer will be attached to the later task's prompt, so the later task should
+say how to use it (for example: implement the report attached below). A step that only produces a
+report or a plan should say, in its constraints, not to change any files.
 Write every task in English, whatever language the request is written in."""
 
 
@@ -95,14 +104,16 @@ SCHEMA = {
         "tasks": {"type": "array", "items": {
             "type": "object",
             "properties": {
-                "project": {"type": "string"}, "goal": {"type": "string"},
+                "project": {"type": "string"}, "agent": {"type": "string", "enum": ["claude", "codex", "any"]},
+                "after": {"type": "integer"}, "goal": {"type": "string"},
                 "changes": {"type": "array", "items": {"type": "string"}},
                 "constraints": {"type": "array", "items": {"type": "string"}},
                 "acceptance": {"type": "array", "items": {"type": "string"}},
                 "assumptions": {"type": "array", "items": {"type": "string"}},
                 "source": {"type": "string"},
             },
-            "required": ["project", "goal", "changes", "constraints", "acceptance", "assumptions", "source"],
+            "required": ["project", "agent", "after", "goal", "changes", "constraints", "acceptance", "assumptions",
+                         "source"],
             "additionalProperties": False}},
         "questions": {"type": "array", "items": {"type": "string"}},
     },
@@ -331,11 +342,16 @@ def validate(plan: Plan, project_names: list[str]) -> Plan:
     names = {n.casefold(): n for n in project_names}
     text = lambda v: v if isinstance(v, str) else ""
     items = lambda v: [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
-    tasks = []
-    for t in plan.tasks[:MAX_TASKS] if isinstance(plan.tasks, list) else []:
+    tasks, kept = [], {}          # kept: the provider's position of a task -> its position here
+    for i, t in enumerate(plan.tasks[:MAX_TASKS] if isinstance(plan.tasks, list) else []):
         if not isinstance(t, dict) or not text(t.get("goal")).strip():
             continue
+        after = t.get("after")
+        # a step may only wait for an earlier task that was kept; anything else is no step at all
+        after = kept.get(after, -1) if isinstance(after, int) and not isinstance(after, bool) and 0 <= after < i else -1
+        kept[i] = len(tasks)
         tasks.append({
+            "agent": t.get("agent") if t.get("agent") in ("claude", "codex") else "any", "after": after,
             "project": names.get(text(t.get("project")).casefold(), text(t.get("project"))),
             "goal": text(t.get("goal")), "changes": items(t.get("changes")),
             "constraints": items(t.get("constraints")), "acceptance": items(t.get("acceptance")),

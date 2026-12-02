@@ -59,6 +59,10 @@ class Dispatcher:
                 return False, "This card was delivered."
             if card.state == UNCERTAIN and not retry:
                 return False, "It may already have arrived: check the session, then choose Retry."
+            if card.chain and not card.chain_mode:
+                return False, "Approve the chain first: its steps and the sessions they go to."
+            if card.after and not card.input:
+                return False, "This step waits for the earlier step's answer."
             if card.state not in APPROVABLE and card.state != UNCERTAIN:
                 return False, card.note or "This card isn't ready."
             if not card.target or not card.goal:

@@ -16,6 +16,7 @@ from ..messaging import clean_command
 from ..store import Store
 
 # Card states, in the order a card usually moves through them
+WAITING = "waiting for the earlier step"   # a later step of a chain: its input isn't there yet
 NEEDS_INPUT = "needs input"          # no project or no session yet: the note says what is needed
 AWAITING = "awaiting approval"
 SENDING = "sending"                  # approved: being checked and typed
@@ -25,7 +26,7 @@ DELIVERED = "delivered"              # the session recorded exactly this prompt
 UNCERTAIN = "delivery uncertain"     # it may or may not have arrived: review before a retry
 BLOCKED = "blocked"                  # nothing was sent, or the text is still in the box: the note says why
 FAILED = "failed"
-STATES = (NEEDS_INPUT, AWAITING, SENDING, STAGED, SUBMITTED, DELIVERED, UNCERTAIN, BLOCKED, FAILED)
+STATES = (WAITING, NEEDS_INPUT, AWAITING, SENDING, STAGED, SUBMITTED, DELIVERED, UNCERTAIN, BLOCKED, FAILED)
 APPROVABLE = (AWAITING, BLOCKED, FAILED)          # UNCERTAIN only with an explicit retry
 IN_FLIGHT = (SENDING, STAGED, SUBMITTED)
 
@@ -34,7 +35,12 @@ SECTION_TITLES = {"goal": "Goal", "changes": "Requested changes", "constraints":
                   "acceptance": "Acceptance criteria"}
 MAX_ITEM = 600        # characters per line item
 MAX_ITEMS = 12        # items per section
-MAX_PROMPT = 6000     # characters in the outgoing prompt
+MAX_PROMPT = 6000     # characters in the outgoing prompt (without an earlier step's answer and the rules)
+MAX_INPUT = 12000     # characters of an earlier step's answer attached to a later step
+
+# How a chain (steps where one session's answer feeds the next) was approved
+CHAIN_STEPS = "steps"     # each step's prompt still needs its own approval
+CHAIN_AUTO = "auto"       # every step is sent as soon as the earlier one has answered
 
 _ids = itertools.count(1)
 
@@ -60,6 +66,7 @@ class Project:
     name: str
     root: str
     sessions: list[Target] = field(default_factory=list)
+    nearby: list[Target] = field(default_factory=list)    # sessions working in a folder that contains it
 
 
 @dataclass
@@ -73,6 +80,15 @@ class Card:
     assumptions: list[str] = field(default_factory=list)
     source: str = ""                   # the part of the user's request it came from
     rules: str = ""                    # added to every prompt (Settings › Agent), e.g. how to write commits
+    agent: str = ""                    # "claude" / "codex" when the request said which; "" for either
+    chain: str = ""                    # cards of one chain share it ("" for a card on its own)
+    step: int = 0                      # 1, 2, … in its chain
+    after: str = ""                    # the card whose answer this one needs
+    chain_mode: str = ""               # "" until the chain is approved, then CHAIN_STEPS or CHAIN_AUTO
+    chain_targets: str = ""            # the sessions the chain was approved with
+    input: str = ""                    # the earlier step's answer, attached verbatim (one line)
+    input_from: str = ""               # which session it came from
+    input_cut: int = 0                 # characters of the answer that didn't fit
     root: str = ""
     target: Target | None = None
     choices: list[Target] = field(default_factory=list)    # sessions to pick from when there are several
@@ -119,9 +135,13 @@ def render(card: Card) -> str:
         if items:
             numbered = " ".join(f"({n}) {x}" for n, x in enumerate(items, 1))
             parts.append(f"{SECTION_TITLES[key]}: {numbered}")
+    text = clean_command(" ".join(parts))[:MAX_PROMPT]
+    if card.input:              # capped when it was attached, so the rules after it are never cut off
+        cut = f" [its first {card.input_cut} characters were cut; they are in that session]" if card.input_cut else ""
+        text += f" Result of the earlier step ({card.input_from}){cut}: {card.input}"
     if card.rules:
-        parts.append(f"Rules: {card.rules}")
-    return clean_command(" ".join(parts))[:MAX_PROMPT]
+        text += f" Rules: {card.rules}"
+    return text
 
 
 def edit(card: Card, fields: dict) -> list[str]:
@@ -145,9 +165,22 @@ def unapprove(card: Card):
         check(card)
 
 
+def attach(card: Card, answer: str, source: str):
+    """Attaches an earlier step's answer: one line, nothing that could press keys, capped. A long answer
+    keeps its end: a session narrates first and gives its report or plan last."""
+    text = clean_command(answer)
+    card.input, card.input_cut = text[-MAX_INPUT:], max(0, len(text) - MAX_INPUT)
+    card.input_from = source
+    card.approved = ""
+
+
 def check(card: Card):
-    """Sets a card that isn't on its way to NEEDS_INPUT or AWAITING, with what is missing."""
+    """Sets a card that isn't on its way to WAITING, NEEDS_INPUT or AWAITING, with what is missing."""
     if card.state in IN_FLIGHT or card.state == DELIVERED:
+        return
+    if card.after and not card.input:          # every path that could make it approvable passes here
+        card.set_state(WAITING, card.note if card.state == WAITING and card.note else
+                       f"Step {card.step} is sent after step {card.step - 1} has answered: its answer is attached here.")
         return
     if not card.goal:
         card.set_state(NEEDS_INPUT, "Write the goal.")
@@ -194,6 +227,10 @@ def projects(store: Store) -> list[Project]:
         project(t["cwd"])
     for root in store.repo_candidates():
         project(root)
+    # a session started in a parent folder (~/code, say) can work on a project below it: offered, never chosen
+    every = [t for p in roots.values() for t in p.sessions]
+    for p in roots.values():
+        p.nearby = [t for t in every if t.root != p.root and p.root.startswith(t.root.rstrip("/") + "/")]
     return sorted(roots.values(), key=lambda p: p.name.casefold())
 
 
@@ -213,16 +250,28 @@ def route(card: Card, known: list[Project]):
     place(card, matches[0])
 
 
+def sessions_for(card: Card, p: Project) -> list[Target]:
+    """The sessions in a project that can take the card: of the agent the request named, if it did."""
+    return [t for t in p.sessions if not card.agent or t.agent == card.agent]
+
+
 def place(card: Card, p: Project):
     card.project, card.root, card.projects = p.name, p.root, []
-    card.choices = list(p.sessions)
-    card.target = p.sessions[0] if len(p.sessions) == 1 else None
+    card.choices = sessions_for(card, p)
+    card.target = card.choices[0] if len(card.choices) == 1 else None
     card.approved = ""
-    if not p.sessions:
-        card.set_state(NEEDS_INPUT, f"No Claude Code or Codex session is open in {p.name}. Open one "
+    who = AGENT_LABEL.get(card.agent, "Claude Code or Codex")
+    nearby = [t for t in p.nearby if not card.agent or t.agent == card.agent]
+    if not card.choices and nearby:
+        card.choices = nearby
+        card.set_state(NEEDS_INPUT, f"No {who} session is open in {p.name} itself. "
+                                    f"{'A session' if len(nearby) == 1 else 'Sessions'} working in a folder above it "
+                                    f"can take it — choose one if it should do this.")
+    elif not card.choices:
+        card.set_state(NEEDS_INPUT, f"No {who} session is open in {p.name}. Open one "
                                     f"(/create claude-session {p.root}, or start codex there), then choose it.")
     elif card.target is None:
-        card.set_state(NEEDS_INPUT, f"{len(p.sessions)} sessions are open in {p.name} — choose one.")
+        card.set_state(NEEDS_INPUT, f"{len(card.choices)} {who} sessions are open in {p.name} — choose one.")
     else:
         card.state = NEEDS_INPUT
         check(card)
@@ -233,6 +282,6 @@ def refresh_choices(card: Card, known: list[Project]):
     p = next((x for x in known if x.root == card.root), None)
     if not p:
         return
-    card.choices = list(p.sessions)
-    if card.target is None and len(p.sessions) == 1 and card.state == NEEDS_INPUT:
+    card.choices = sessions_for(card, p) or [t for t in p.nearby if not card.agent or t.agent == card.agent]
+    if card.target is None and len(sessions_for(card, p)) == 1 and card.state in (NEEDS_INPUT, WAITING):
         place(card, p)

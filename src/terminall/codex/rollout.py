@@ -138,6 +138,8 @@ class CodexTranscript(Transcript):
         elif kind in ("task_complete", "turn_complete", "turn_aborted"):
             self.busy, self.busy_since = False, ts
             self.last_stop = "end_turn"
+            if kind == "turn_aborted":            # an interrupted turn: its answer may be partial
+                self.last_interrupt = ts
             self.pending.clear()
         elif kind == "token_count":
             self._token_count(ts, p)

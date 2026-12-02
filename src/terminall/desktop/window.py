@@ -101,6 +101,7 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
             started = time.time()
             try:
                 store.refresh()
+                bridge.agent_tick()             # a chain's step may have answered: prepare the next one
                 with store.lock:
                     notices = notifier.check(store.sessions, time.time())
                 if notices:

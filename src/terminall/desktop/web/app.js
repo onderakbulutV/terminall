@@ -1172,6 +1172,10 @@ function drawAgent(first) {
   const seen = new Set();
   let previous = null;
   for (const card of data.cards) {
+    if (card.chain) {                                 // the whole chain, for the approval on its first step
+      card.chainSteps = data.cards.filter((c) => c.chain === card.chain).sort((a, b) => a.step - b.step)
+        .map((c) => ({ id: c.id, step: c.step, project: c.project, agent: c.agent, target: c.target, state: c.state }));
+    }
     seen.add(card.id);
     let node = agent.nodes.get(card.id);
     const look = JSON.stringify(card);
@@ -1210,8 +1214,10 @@ function agentCard(card) {
   head.append(el("span", "agent-project", card.project || "no project"), el("span", "muted", card.root || ""),
     el("span", "agent-state", card.state));
   if (card.target) head.append(el("span", "tl-provider p-" + card.target.provider.toLowerCase(), card.target.provider));
+  if (card.chain) head.prepend(el("span", "agent-step", `Step ${card.step} of ${card.steps}`));
   box.append(head);
   if (card.note) box.append(el("div", "agent-card-note", card.note));
+  if (card.chain && card.step === 1) box.append(chainApproval(card));
 
   // where it goes
   const route = el("div", "agent-route");
@@ -1256,6 +1262,12 @@ function agentCard(card) {
     box.append(a);
   }
   if (card.source) box.append(el("div", "agent-source muted", "From your request: “" + card.source + "”"));
+  if (card.input) {                                   // shown in full: approving it means having seen it
+    const answer = el("div", "agent-answer");
+    answer.append(el("div", "agent-label", `Answer of step ${card.step - 1}, from ${card.inputFrom}: attached in full`
+      + (card.inputCut ? ` (the last ${card.inputCut} characters didn't fit)` : "")), el("pre", "agent-prompt", card.input));
+    box.append(answer);
+  }
   const done = !card.editable;                        // on its way or delivered: only what was sent matters
   if (!done) {
     box.append(el("div", "agent-label", "Exactly what will be typed (one line; Enter submits it after a check)"));
@@ -1290,6 +1302,39 @@ function agentCard(card) {
     for (const x of card.log) log.append(el("div", "muted", `${x.time} · ${x.state}${x.note ? " — " + x.note : ""}`));
     box.append(log);
   }
+  return box;
+}
+
+/** The chain's steps and where each goes, with its two approvals (on the first step's card). */
+function chainApproval(card) {
+  const box = el("div", "agent-chain");
+  const ol = el("ol", "agent-chain-steps");
+  for (const s of card.chainSteps || []) {
+    const li = el("li");
+    li.append(el("span", "", `${s.project}: `), el("span", s.target ? "" : "warn", s.target ? s.target.label : "choose a session"),
+      el("span", "muted", s.step > 1 ? ` (gets step ${s.step - 1}'s answer)` : ""));
+    ol.append(li);
+  }
+  box.append(el("div", "agent-label", "A chain: each step's answer is attached to the next step"), ol);
+  if (card.chainMode) {
+    box.append(el("div", "agent-chain-mode", card.chainMode === "auto"
+      ? "Approved to run automatically: each step is sent as soon as the one before it has answered."
+      : "Approved: each step's prompt is sent after you approve it."));
+    return box;
+  }
+  const shown = Object.fromEntries((card.chainSteps || []).filter((s) => s.target).map((s) => [s.id, s.target.sid]));
+  const approve = (mode) => async () => {
+    const r = await api.agent_approve_chain(card.chain, mode, shown);
+    if (r.error) notify(r.error, "warning", 5);
+    else notify(mode === "auto" ? "Chain approved — step 1 is on its way" : "Chain approved — approve step 1 to send it", "information", 4);
+    agent.signature = "";
+    loadAgent();
+  };
+  const actions = el("div", "agent-actions");
+  actions.append(button("Approve chain", approve("steps"), "primary"),
+    button("Approve all and run automatically", approve("auto")));
+  box.append(actions, el("div", "muted", "Approve chain: you approve each step's prompt before it is sent. Run automatically: "
+    + "every later step is sent, with the earlier answer attached, without asking again. Every send still checks its session first."));
   return box;
 }
 
@@ -1487,7 +1532,7 @@ async function agentSettings(page) {
   builtinRow.append(shownBuiltin);
   page.append(group("Instructions", own, builtinRow));
 
-  page.append(el("p", "settings-note", "terminALL sends only your request, your instructions and the names of the open projects (Claude Code and Codex add their usual context of their own). Transcripts, terminal output and code aren't sent. Nothing is typed into a session until you approve its card."));
+  page.append(el("p", "settings-note", "terminALL sends only your request, your instructions and the names of the open projects (Claude Code and Codex add their usual context of their own). Transcripts, terminal output and code aren't sent to whoever drafts; in a chain, a session's answer goes only to the next session. Nothing is typed into a session until you approve its card or its chain."));
 }
 
 // ------------------------------------------------------------------ library

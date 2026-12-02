@@ -132,6 +132,7 @@ class Transcript:
     last_kind: str = ""                             # "tool" / "text" / "user"
     turns: list = field(default_factory=list)       # [ts, "user"/"assistant", text]
     last_stop: str = ""                             # stop_reason of the latest assistant message
+    last_interrupt: float = 0.0                     # when a turn was last interrupted (Esc, or Codex's abort)
     desc: str = ""                                  # subagent description (from .meta.json)
     context: int = 0                                # tokens in the context window at the latest message
     context_peak: int = 0                           # largest context seen (a compaction reports its size)
@@ -278,6 +279,8 @@ class Transcript:
                 if len(self.pending) > 50:
                     self.pending.clear()
                 ptxt = prompt.strip()
+                if ptxt.startswith("[Request interrupted"):
+                    self.last_interrupt = ts or time.time()
                 if ptxt and not ptxt.startswith("<") and not ptxt.startswith("[Request interrupted"):
                     self.events.append(Event(ts, "prompt", one_line(ptxt, 160), is_agent, kind="prompt"))
                     self.turns.append([ts, "user", ptxt])

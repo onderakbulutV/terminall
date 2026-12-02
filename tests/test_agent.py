@@ -331,7 +331,8 @@ def test_the_anthropic_provider_needs_a_saved_key():
 def test_provider_output_is_untrusted():
     plan = validate(Plan([{"project": "TERMINALL", "goal": "ok", "changes": ["a", 3], "constraints": "no"},
                           {"project": "x", "goal": ""}, "junk"], ["q", 5]), ["terminall"])
-    assert plan.tasks == [{"project": "terminall", "goal": "ok", "changes": ["a"], "constraints": [], "acceptance": [],
+    assert plan.tasks == [{"agent": "any", "after": -1, "project": "terminall", "goal": "ok", "changes": ["a"],
+                           "constraints": [], "acceptance": [],
                            "assumptions": [], "source": ""}] and plan.questions == ["q"]
     card = drafts.new_card("terminall", "Goal\x1b[201~ with keys", ["\x03stop"])
     assert "\x1b" not in card.prompt() and "\x03" not in card.prompt()
@@ -471,6 +472,114 @@ def test_a_folder_that_no_longer_exists_is_not_a_project(world):
     assert "paperbell" not in [p.name for p in drafts.projects(world.store)]
 
 
+# ---------------------------------------------------------------- chains: one session's answer feeds the next
+class ChainProvider:
+    """Codex writes a report in paperbell; then Claude, in terminall, implements it."""
+    def plan(self, request, names):
+        return Plan([
+            {"project": "paperbell", "agent": "codex", "after": -1, "goal": "Write a report of improvements",
+             "changes": ["List improvements and new features"], "constraints": ["Don't change any files"],
+             "acceptance": [], "assumptions": [], "source": "report"},
+            {"project": "terminall", "agent": "claude", "after": 0, "goal": "Implement the report attached below",
+             "changes": [], "constraints": [], "acceptance": [], "assumptions": [], "source": "implement"},
+        ], [])
+
+
+def codex_answers(world, text, aborted=False):
+    """The Codex session works on the prompt, writes its answer and ends its turn."""
+    now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+    event = lambda payload: json.dumps({"timestamp": now, "type": "event_msg", "payload": payload})
+    with open(world.rollout, "a") as fh:
+        fh.write(event({"type": "task_started"}) + "\n")
+        fh.write(event({"type": "item_completed", "item": {"type": "AgentMessage",
+                                                           "content": [{"type": "text", "text": text}]}}) + "\n")
+        fh.write(event({"type": "turn_aborted" if aborted else "task_complete"}) + "\n")
+
+
+@pytest.fixture
+def chain(world, monkeypatch):
+    from terminall.agent import chat as chat_module
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    c = world.chat(provider=ChainProvider(), rules="Commit in one sentence.")
+    c.draft("Have Codex write a report for paperbell, then have Claude implement it in terminall.")
+    first, second = sorted(c.cards, key=lambda x: x.step)
+    return c, first, second
+
+
+def test_a_chain_waits_for_its_approval_then_for_the_earlier_answer(world, chain):
+    chat, first, second = chain
+    assert (first.step, second.step, second.after) == (1, 2, first.id) and first.chain == second.chain
+    assert first.target.agent == "codex" and second.target.agent == "claude"
+    assert second.state == drafts.WAITING
+    assert chat.approve(first.id)[1].startswith("Approve the chain first")
+    assert chat.approve_chain(first.chain, drafts.CHAIN_STEPS, {first.id: first.target.sid, second.id: second.target.sid})[0]
+    assert chat.approve(second.id)[1] == "This step waits for the earlier step's answer."
+    ok, _, card = chat.approve(first.id)
+    assert ok and chat.send(card) == DELIVERED
+    world.store.refresh()
+    assert chat.advance() == [] and second.state == drafts.WAITING and "finish step 1" in second.note
+
+    report = "Improvements:\n- Faster search\n\nNew features:\n- Export to CSV"
+    codex_answers(world, report)
+    world.store.refresh()
+    assert chat.advance() == [(second, False)] and second.state == AWAITING
+    prompt = second.prompt()
+    assert "Result of the earlier step (Codex · " in prompt
+    assert "Improvements: - Faster search  New features: - Export to CSV" in prompt
+    assert prompt.endswith(" Rules: Commit in one sentence.")
+    ok, _, card = chat.approve(second.id)
+    assert ok and chat.send(card) == DELIVERED
+    assert world.gateway.calls[-2] == ("type", "ttys001", prompt)
+
+
+def test_an_automatic_chain_sends_each_step_when_the_earlier_one_has_answered(world, chain):
+    chat, first, second = chain
+    ok, _, now = chat.approve_chain(first.chain, drafts.CHAIN_AUTO, {first.id: first.target.sid, second.id: second.target.sid})
+    assert ok and now == [first]
+    assert chat.send(first) == DELIVERED
+    codex_answers(world, "A short report.")
+    world.store.refresh()
+    assert chat.advance() == [(second, True)] and second.state == drafts.SENDING
+    assert chat.send(second) == DELIVERED and "A short report." in world.gateway.calls[-2][2]
+
+
+def test_an_interrupted_step_hands_nothing_on(world, chain):
+    chat, first, second = chain
+    chat.approve_chain(first.chain, drafts.CHAIN_AUTO, None)
+    chat.send(first)
+    codex_answers(world, "Half a rep", aborted=True)
+    world.store.refresh()
+    assert chat.advance() == [] and not second.input and "interrupted" in second.note
+
+
+def test_changing_a_steps_session_takes_the_chain_approval_back(world, chain):
+    chat, first, second = chain
+    chat.approve_chain(first.chain, drafts.CHAIN_STEPS, None)
+    assert chat.choose_target(second.id, second.target.sid) == {"ok": True}
+    assert first.chain_mode == "" and second.chain_mode == ""
+    assert chat.approve_chain(first.chain, drafts.CHAIN_AUTO, {first.id: "someone-else", second.id: second.target.sid})[1] \
+        .startswith("The chain changed")
+
+
+def test_a_long_answer_is_cut_before_the_rules(world, chain):
+    chat, first, second = chain
+    drafts.attach(second, "start " + "x" * drafts.MAX_INPUT + " the report", "Codex · paperbell")
+    assert second.input_cut == 17 and second.input.endswith(" the report")         # the end is kept
+    assert second.prompt().endswith(" Rules: Commit in one sentence.")
+    assert "(Codex · paperbell) [its first 17 characters were cut; they are in that session]: xxx" in second.prompt()
+
+
+def test_removing_a_step_removes_the_steps_that_need_it(world, chain):
+    chat, first, second = chain
+    assert chat.remove(first.id) == {"ok": True, "removed": 2} and chat.cards == []
+
+
+def test_steps_must_point_back_to_a_kept_earlier_task():
+    tasks = [{"goal": "a", "after": 1}, {"goal": ""}, {"goal": "c", "after": 0}, {"goal": "d", "after": 1},
+             {"goal": "e", "after": True}]
+    assert [t["after"] for t in validate(Plan(tasks, []), []).tasks] == [-1, 0, -1, -1]
+
+
 def test_an_enter_taken_as_part_of_a_long_paste_is_pressed_again(world):
     """Codex can swallow the Enter that comes while it still reads a long paste: the text stays in the box."""
     chat = world.chat()
@@ -509,3 +618,76 @@ def test_a_paste_drawn_late_is_waited_for_not_taken_as_sent(world):
     ok, _, c = chat.approve(card.id)
     assert chat.send(c) == DELIVERED
     assert [x for x in world.gateway.calls if x == ("type", "ttys002", "")] == [("type", "ttys002", "")]
+
+
+class ReverseProvider:
+    """Claude plans in terminall; then Codex, in paperbell, follows the plan."""
+    def plan(self, request, names):
+        return Plan([
+            {"project": "terminall", "agent": "claude", "after": -1, "goal": "Write a plan", "changes": [],
+             "constraints": ["Don't change any files"], "acceptance": [], "assumptions": [], "source": "plan"},
+            {"project": "paperbell", "agent": "codex", "after": 0, "goal": "Follow the plan attached below",
+             "changes": [], "constraints": [], "acceptance": [], "assumptions": [], "source": "follow"},
+        ], [])
+
+
+def claude_answers(world, text, interrupted=False):
+    from conftest import assistant
+    now = time.time()
+    with open(world.claude_transcript, "a") as fh:
+        fh.write(assistant(now, "msg-a", [{"type": "text", "text": text}], stop="tool_use" if interrupted else "end_turn") + "\n")
+        if interrupted:
+            fh.write(user(now + 0.5, [{"type": "text", "text": "[Request interrupted by user]"}]) + "\n")
+
+
+@pytest.fixture
+def reverse(world, monkeypatch):
+    from terminall.agent import chat as chat_module
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    c = world.chat(provider=ReverseProvider())
+    c.draft("Have Claude plan it in terminall, then Codex follows the plan in paperbell.")
+    first, second = sorted(c.cards, key=lambda x: x.step)
+    c.approve_chain(first.chain, drafts.CHAIN_STEPS, None)
+    ok, _, card = c.approve(first.id)
+    assert ok and c.send(card) == DELIVERED
+    return c, first, second
+
+
+def test_claude_can_be_the_earlier_step_and_a_background_shell_doesnt_hold_it(world, reverse):
+    chat, first, second = reverse
+    world.set_claude_status("busy")
+    claude_answers(world, "1. Add an index. 2. Cache results.")
+    world.store.refresh()
+    assert chat.advance() == [] and "finish step 1" in second.note
+    world.set_claude_status("shell")                 # the turn is over; a background command still runs
+    world.store.refresh()
+    assert chat.advance() == [(second, False)] and "1. Add an index. 2. Cache results." in second.prompt()
+
+
+def test_an_interrupted_claude_step_hands_nothing_on(world, reverse):
+    chat, first, second = reverse
+    claude_answers(world, "1. Add an ind", interrupted=True)
+    world.store.refresh()
+    assert chat.advance() == [] and not second.input and "interrupted" in second.note
+
+
+def test_a_cut_answer_waits_for_approval_even_in_an_automatic_chain(world, chain):
+    chat, first, second = chain
+    chat.approve_chain(first.chain, drafts.CHAIN_AUTO, None)
+    chat.send(first)
+    codex_answers(world, "y" * (drafts.MAX_INPUT + 10))
+    world.store.refresh()
+    assert chat.advance() == [(second, False)] and second.state == AWAITING and "too long" in second.note
+
+
+def test_a_session_in_a_parent_folder_is_offered_not_chosen(world, tmp_path, monkeypatch):
+    """The user's Claude Code runs in ~/code, above terminall: it can take the card if the user picks it."""
+    parent = str(tmp_path / "code")
+    world.session_file.write_text(world.session_file.read_text().replace(world.roots["terminall"], parent))
+    monkeypatch.setattr(world.store, "repo_candidates", lambda: [world.roots["terminall"]])   # a known repository
+    world.store.refresh()
+    chat = world.chat()
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["terminall"]
+    assert card.target is None and "folder above it" in card.note and [t.sid for t in card.choices] == [CLAUDE_SID]
+    assert chat.choose_target(card.id, CLAUDE_SID) == {"ok": True} and card.state == AWAITING
