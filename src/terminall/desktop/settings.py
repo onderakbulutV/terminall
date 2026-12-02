@@ -44,7 +44,8 @@ AGENT_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
 DEFAULT_RULES = ("When you commit, write each commit message as a single English sentence, add no Co-Authored-By "
                  "or other trailer lines, and make a separate commit for each feature.")
 DEFAULT_AGENT = {"enabled": False, "provider": "fake", "model": "claude-opus-5-5", "instructions": "",
-                 "rules": DEFAULT_RULES}
+                 "rules": DEFAULT_RULES, "language": "English"}
+DRAFT_LANGUAGES = ("English", "Turkish", "German", "French", "Spanish", "same")
 MAX_INSTRUCTIONS = 2000
 MAX_RULES = 600
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -140,6 +141,10 @@ def clean_agent(value) -> tuple[dict, list[str]]:
             problems.append(f"agent.rules: cut to {MAX_RULES} characters")
     elif "rules" in value:
         problems.append("agent.rules: not text — using the default")
+    if value.get("language") in DRAFT_LANGUAGES:
+        out["language"] = value["language"]
+    elif "language" in value:
+        problems.append("agent.language: unknown language — drafting in English")
     return out, problems
 
 

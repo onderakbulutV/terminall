@@ -19,6 +19,17 @@ from .drafts import (AWAITING, BLOCKED, CHAIN_AUTO, CHAIN_STEPS, DELIVERED, FAIL
 from .providers import ProviderError, validate
 
 MAX_REQUEST = 4000
+
+
+def tidy_request(text: str) -> str:
+    """The request as written, paragraphs and lists kept: trailing spaces and runs of blank lines go,
+    and nothing that could press keys stays (it is only sent to whoever drafts, never typed)."""
+    lines = []
+    for line in (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = "".join(ch for ch in line.replace("\t", "    ") if ch.isprintable()).rstrip()
+        if line or (lines and lines[-1]):
+            lines.append(line)
+    return "\n".join(lines).strip()
 SETTLED = 3.0         # seconds an earlier step's session must stay idle before its answer is taken
 QUIET = 60.0          # seconds idle with no answer before the next step says so
 
@@ -44,9 +55,12 @@ class AgentChat:
     # ---- drafting (no side effects on terminals)
     def draft(self, request: str) -> dict:
         """Asks the provider for tasks and adds a card per task. Blocking: run it off the UI thread."""
-        request = " ".join((request or "").split())[:MAX_REQUEST]
+        request = tidy_request(request)
         if not request:
             return {"error": "Write a request first."}
+        if len(request) > MAX_REQUEST:
+            return {"error": f"The request is {len(request):,} characters; the limit is {MAX_REQUEST:,}. Shorten it, "
+                             "or split it into two requests."}
         with self.lock:
             if self.drafting:
                 return {"error": "Still drafting the previous request."}
@@ -323,7 +337,7 @@ class AgentChat:
                 if card.state not in IN_FLIGHT and card.state != DELIVERED:
                     drafts.refresh_choices(card, known)
             cards = [self._card_json(c) for c in self.cards]
-        return {"cards": cards, "drafting": self.drafting,
+        return {"cards": cards, "drafting": self.drafting, "maxRequest": MAX_REQUEST,
                 "requests": [{"time": time.strftime("%H:%M", time.localtime(r["ts"])), "text": r["text"],
                               "questions": r["questions"], "error": r["error"]} for r in self.requests[-8:]],
                 "ready": sum(1 for c in self.cards if c.state == AWAITING and not c.sent_text and (not c.chain or c.chain_mode))}

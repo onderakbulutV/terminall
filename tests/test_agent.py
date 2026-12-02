@@ -378,7 +378,8 @@ def test_the_key_goes_to_the_keychain_and_never_back_to_the_page(world, tmp_path
     bridge = Bridge(world.store, world.gateway, settings_path=str(tmp_path / "desktop.json"), keychain=kc)
     saved = bridge.save_settings({"agent": {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5"}})
     assert saved["settings"]["agent"] == {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5",
-                                       "instructions": "", "rules": desktop_settings.DEFAULT_RULES}
+                                       "instructions": "", "rules": desktop_settings.DEFAULT_RULES,
+                                       "language": "English"}
     assert bridge.agent_save_key("sk-ant-api03-secretsecretsecret") == {"saved": True}
     assert bridge.agent_key_status() == {"saved": True, "available": True}
     for out in (bridge.agent_view(), bridge.settings(), bridge.state({})):
@@ -826,3 +827,32 @@ def test_an_answer_ends_at_the_next_unrelated_prompt(world, chain):
     world.store.refresh()
     assert chat.advance() == [(second, False)]
     assert "The report." in second.input and "unrelated" not in second.input
+
+
+# ---------------------------------------------------------------- the request as written
+class Recorder:
+    def __init__(self):
+        self.seen = []
+
+    def plan(self, request, names):
+        self.seen.append(request)
+        return FakeProvider().plan(request, names)
+
+
+def test_a_multiline_request_keeps_its_paragraphs_and_lists(world):
+    rec = Recorder()
+    chat = world.chat(provider=rec)
+    request = ("Lütfen şunları yap:\r\n\r\n\r\n- terminall: komut paleti ekle   \n"
+               "- paperbell: taslak aramasını iyileştir\x1b[201~\n\n")
+    chat.draft(request)
+    assert rec.seen == ["Lütfen şunları yap:\n\n- terminall: komut paleti ekle\n- paperbell: taslak aramasını iyileştir[201~"]
+    assert sorted(cards_by_project(chat)) == ["paperbell", "terminall"]
+
+
+def test_a_request_over_the_limit_is_refused_before_drafting(world):
+    from terminall.agent.chat import MAX_REQUEST
+    rec = Recorder()
+    chat = world.chat(provider=rec)
+    assert "error" not in chat.draft("terminall " + "x" * (MAX_REQUEST - 10))           # at the limit
+    r = chat.draft("terminall " + "x" * MAX_REQUEST)
+    assert "the limit is 4,000" in r["error"] and len(rec.seen) == 1

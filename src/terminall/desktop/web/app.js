@@ -1141,12 +1141,23 @@ function drawAgent(first) {
     area.spellcheck = true;
     const draftButton = button("Draft tasks", () => draftAgent(), "primary");
     draftButton.classList.add("agent-draft");
-    const privacy = el("div", "agent-privacy", data.provider === "anthropic"
-      ? "Sends your request and the names of the open projects to the Anthropic API with your key. Transcripts, terminal output and code stay on this Mac. Drafting types nothing anywhere."
+    const sends = { anthropic: "the Anthropic API with your key", "claude-code": "Claude Code, with your plan",
+                    codex: "Codex, with your plan" }[data.provider];
+    const privacy = el("div", "agent-privacy", sends
+      ? `Sends your request, your instructions and the names of the open projects to ${sends}. Transcripts, terminal output and code aren't sent. Drafting types nothing anywhere.`
       : "Drafted on this Mac by splitting the request by project name — nothing leaves it. Drafting types nothing anywhere.");
     const row = el("div", "agent-row");
     row.append(area, draftButton);
-    compose.append(row, privacy, el("div", "agent-requests"), el("div", "agent-bulk"), el("div", "agent-cards"));
+    const count = el("div", "agent-count muted");
+    area.dataset.max = String(data.maxRequest || 4000);
+    const recount = () => {
+      const n = area.value.trim().length, max = Number(area.dataset.max);
+      count.textContent = `${n.toLocaleString()} / ${max.toLocaleString()}`;
+      count.classList.toggle("over", n > max);
+    };
+    area.addEventListener("input", recount);
+    recount();
+    compose.append(row, count, privacy, el("div", "agent-requests"), el("div", "agent-bulk"), el("div", "agent-cards"));
     box.replaceChildren(compose);
     if (first) area.focus();
   }
@@ -1205,6 +1216,11 @@ async function draftAgent() {
   const area = sheetBody().querySelector(".agent-request");
   const text = area.value.trim();
   if (!text) { notify("Write a request first", "warning", 2); return; }
+  const max = Number(area.dataset.max) || 4000;
+  if (text.length > max) {
+    notify(`The request is ${text.length.toLocaleString()} characters; the limit is ${max.toLocaleString()}. Shorten it, or split it into two requests.`, "warning", 6);
+    return;
+  }
   const r = await api.agent_draft(text);
   if (r.error) { notify(r.error, "warning", 5); return; }
   area.value = "";
@@ -1509,6 +1525,16 @@ async function agentSettings(page) {
     page.append(group("Claude API", field("Model", "", model),
       field("API key", "Kept in the macOS Keychain. It isn't written to the settings file or shown again.", keyRow)));
   }
+
+  const language = el("select");
+  language.setAttribute("aria-label", "Draft language");
+  language.disabled = demo;
+  for (const l of builtin.languages) {
+    const o = el("option", "", l === "same" ? "The request's own language" : l);
+    o.value = l; o.selected = l === builtin.language; language.append(o);
+  }
+  language.addEventListener("change", () => save({ language: language.value }));
+  page.append(group("Drafts", field("Language", "The language task cards are written in. The built-in splitter keeps your words as they are.", language)));
 
   page.append(group("Added to every prompt", rulesEditor(s, builtin, demo, save)));
 

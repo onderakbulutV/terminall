@@ -82,7 +82,7 @@ def test_versions_are_shown_short(monkeypatch):
 
 
 def test_standing_instructions():
-    assert system_prompt("") == providers.SYSTEM
+    assert system_prompt("") == providers.SYSTEM + "\n" + providers.language_line("English")
     assert system_prompt("  Keep comments in English. ").endswith("\nKeep comments in English.")
     out, problems = clean_agent({"instructions": "x" * (MAX_INSTRUCTIONS + 5)})
     assert len(out["instructions"]) == MAX_INSTRUCTIONS and problems
@@ -111,8 +111,16 @@ def test_a_draft_in_progress_is_not_a_session(tmp_path):
     assert [s.sid for s in store.sessions] == ["s2"]
 
 
-def test_tasks_are_drafted_in_english():
-    assert "Write every task in English" in providers.SYSTEM
+def test_tasks_are_drafted_in_english_unless_another_language_is_chosen():
+    assert system_prompt().endswith("Write every task in English, whatever language the request is written in.")
+    assert "Write every task in Turkish" in system_prompt("", "Turkish")
+    assert "in the language the request is written in" in system_prompt("", "same")
+    assert "in English" in system_prompt("", "Klingon")                                  # unknown: the default
+    assert clean_agent({})[0]["language"] == "English"                                  # older settings files
+    assert clean_agent({"language": "Turkish"})[0]["language"] == "Turkish"
+    assert clean_agent({"language": "Klingon"}) == (clean_agent({})[0], ["agent.language: unknown language — drafting in English"])
+    args = ClaudeCodeProvider(language="Turkish").args("/x/claude", "istek", ["api"])
+    assert "Write every task in Turkish" in args[args.index("--system-prompt") + 1]
 
 
 def test_the_rules_line_ends_every_prompt_and_can_be_cleared():

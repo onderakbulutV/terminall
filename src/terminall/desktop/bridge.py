@@ -20,7 +20,8 @@ from ..library import Library, render as render_entry
 from ..agent import drafts as agent_drafts
 from ..agent.chat import AgentChat
 from ..agent.keychain import Keychain
-from ..agent.providers import SYSTEM, AnthropicProvider, ClaudeCodeProvider, CodexProvider, FakeProvider, cli_version
+from ..agent.providers import (AnthropicProvider, ClaudeCodeProvider, CodexProvider, FakeProvider, cli_version,
+                               system_prompt)
 from ..answering import Answerer
 from ..changes import ChangedFile, collect_changes, scope_for
 from ..claude.session import RAW_WAITING
@@ -351,14 +352,14 @@ class Bridge:
         s = self._agent_settings()
         if self._agent_demo:
             return FakeProvider()
-        own = s.get("instructions", "")
+        own, language = s.get("instructions", ""), s.get("language", "English")
         if s["provider"] == "anthropic":
             key = self._keychain.load() if self._keychain else None
-            return AnthropicProvider(key, s["model"], instructions=own)
+            return AnthropicProvider(key, s["model"], instructions=own, language=language)
         if s["provider"] == "claude-code":
-            return ClaudeCodeProvider(instructions=own)
+            return ClaudeCodeProvider(instructions=own, language=language)
         if s["provider"] == "codex":
-            return CodexProvider(instructions=own)
+            return CodexProvider(instructions=own, language=language)
         return FakeProvider()
 
     def agent_view(self) -> dict:
@@ -379,7 +380,9 @@ class Bridge:
 
     def agent_instructions(self) -> dict:
         """The built-in drafting instructions (shown read-only in Settings › Agent)."""
-        return {"builtin": SYSTEM, "max": desktop_settings.MAX_INSTRUCTIONS,
+        s = self._agent_settings()
+        return {"builtin": system_prompt("", s.get("language", "English")), "max": desktop_settings.MAX_INSTRUCTIONS,
+                "languages": list(desktop_settings.DRAFT_LANGUAGES), "language": s.get("language", "English"),
                 "defaultRules": desktop_settings.DEFAULT_RULES, "maxRules": desktop_settings.MAX_RULES}
 
     def agent_key_status(self) -> dict:

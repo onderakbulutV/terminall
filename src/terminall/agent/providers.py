@@ -108,17 +108,28 @@ Steps: when the request asks for work in order, where one session's answer feeds
 write one task per step, in order, and set the later task's after to the earlier task's position. The
 earlier session's final answer will be attached to the later task's prompt, so the later task should
 say how to use it (for example: implement the report attached below). A step that only produces a
-report or a plan should say, in its constraints, not to change any files.
-Write every task in English, whatever language the request is written in."""
+report or a plan should say, in its constraints, not to change any files."""
+
+DRAFT_LANGUAGES = ("English", "Turkish", "German", "French", "Spanish", "same")   # "same": the request's own
 
 
 
-def system_prompt(instructions: str = "") -> str:
-    """The built-in instructions, then the developer's own standing ones (Settings › Agent), if any."""
+def language_line(language: str = "English") -> str:
+    if language == "same":
+        return "Write every task in the language the request is written in."
+    if language not in DRAFT_LANGUAGES:
+        language = "English"
+    return f"Write every task in {language}, whatever language the request is written in."
+
+
+def system_prompt(instructions: str = "", language: str = "English") -> str:
+    """The built-in instructions with the draft language, then the developer's own standing ones
+    (Settings › Agent), if any."""
+    base = f"{SYSTEM}\n{language_line(language)}"
     own = (instructions or "").strip()
     if not own:
-        return SYSTEM
-    return (f"{SYSTEM}\n\nThe developer's standing instructions. Follow them when you write each task, "
+        return base
+    return (f"{base}\n\nThe developer's standing instructions. Follow them when you write each task, "
             f"unless the request says otherwise:\n{own}")
 
 
@@ -150,9 +161,10 @@ class AnthropicProvider:
     name = "anthropic"
     label = "Claude (your Anthropic API key)"
 
-    def __init__(self, api_key: str | None, model: str = DEFAULT_MODEL, client=None, instructions: str = ""):
+    def __init__(self, api_key: str | None, model: str = DEFAULT_MODEL, client=None, instructions: str = "",
+                 language: str = "English"):
         self.api_key, self.model, self._client = api_key, model or DEFAULT_MODEL, client
-        self.instructions = instructions
+        self.instructions, self.language = instructions, language
 
     def payload(self, request: str, project_names: list[str]) -> dict:
         """The whole request body: the system prompt, the user's request and the project names."""
@@ -160,7 +172,7 @@ class AnthropicProvider:
         return {
             "model": self.model,
             "max_tokens": 16000,
-            "system": system_prompt(self.instructions),
+            "system": system_prompt(self.instructions, self.language),
             "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
             "messages": [{"role": "user", "content": f"Open projects: {listing}\n\nRequest:\n{request}"}],
         }
@@ -283,13 +295,13 @@ class ClaudeCodeProvider:
     name = "claude-code"
     label = "Claude Code (your subscription)"
 
-    def __init__(self, model: str = "", run=_run, instructions: str = ""):
-        self.model, self.run, self.instructions = model, run, instructions
+    def __init__(self, model: str = "", run=_run, instructions: str = "", language: str = "English"):
+        self.model, self.run, self.instructions, self.language = model, run, instructions, language
 
     def args(self, binary: str, request: str, project_names: list[str]) -> list[str]:
         listing = json.dumps(sorted(project_names), ensure_ascii=False)
         args = [binary, "-p", f"Open projects: {listing}\n\nRequest:\n{request}",
-                "--system-prompt", system_prompt(self.instructions), "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
+                "--system-prompt", system_prompt(self.instructions, self.language), "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
                 "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
                 "--disable-slash-commands"]
         return args + (["--model", self.model] if self.model else [])
@@ -316,12 +328,12 @@ class CodexProvider:
     name = "codex"
     label = "Codex (your subscription)"
 
-    def __init__(self, run=_run, instructions: str = ""):
-        self.run, self.instructions = run, instructions
+    def __init__(self, run=_run, instructions: str = "", language: str = "English"):
+        self.run, self.instructions, self.language = run, instructions, language
 
     def args(self, binary: str, folder: str, request: str, project_names: list[str]) -> list[str]:
         listing = json.dumps(sorted(project_names), ensure_ascii=False)
-        prompt = (f"{system_prompt(self.instructions)}\n\nAnswer only with the JSON. Don't run commands or read files.\n\n"
+        prompt = (f"{system_prompt(self.instructions, self.language)}\n\nAnswer only with the JSON. Don't run commands or read files.\n\n"
                   f"Open projects: {listing}\n\nRequest:\n{request}")
         return [binary, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "-C", folder,
                 "--output-schema", os.path.join(folder, "schema.json"), "-o", os.path.join(folder, "answer.json"), prompt]
