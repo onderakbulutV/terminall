@@ -22,6 +22,8 @@ from .drafts import (APPROVABLE, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, SENDING,
                      Card)
 
 SETTLE_READS = (0.5, 0.7, 1.0)    # pauses before each screen read after typing
+LATE_READS = (1.0,) * 7           # more reads, for a long paste the agent draws late
+ENTER_RECHECKS = (1.5, 2.5)       # after the Enter: if the text still waits in the box, press it again
 CONFIRM_WAIT = 20.0               # seconds to wait for the session to record the prompt
 CONFIRM_STEP = 1.0
 
@@ -145,8 +147,11 @@ class Dispatcher:
         self._set(card, STAGED, f"Typed into {t.name}'s input box.")
         self.store.add_flow(self.clock(), t.sid, t.name, "dash", f"[{card.project}] {card.goal}"[:80])
 
-        submitted_at_once = False
-        for pause in SETTLE_READS:
+        # Wait for the text to settle in the input box: the same on two reads in a row. An empty box is a
+        # short message the agent ran on the typed Enter, once its record shows it; until then it may be a
+        # long paste that the agent hasn't drawn yet (Codex can take a few seconds).
+        submitted_at_once, shown, empty = False, None, 0
+        for pause in SETTLE_READS + LATE_READS:
             self.sleep(pause)
             screen = self.gateway.read_screen(t.tty)
             if parse_question(screen):
@@ -154,13 +159,23 @@ class Dispatcher:
                                                 "submitted; the text may still be in its input box.")
             ready, why = input_line_has(screen, text)
             if ready:
-                break
+                line = read_input_line(screen)[1]
+                if line == shown:
+                    break
+                shown = line
+                continue
+            shown = None
             if why.startswith("input line is empty"):
-                submitted_at_once = True             # Claude runs a short message on the typed Enter
-                break
+                empty += 1
+                if self._recorded_now(card):
+                    submitted_at_once = True
+                    break
         else:
-            return self._set(card, UNCERTAIN, f"Typed, but the text isn't on {t.name}'s input line — nothing "
-                                              "was submitted. Check the session before retrying.")
+            if shown is None and empty:
+                submitted_at_once = True             # never seen waiting: look for it in the record below
+            elif shown is None:
+                return self._set(card, UNCERTAIN, f"Typed, but the text isn't on {t.name}'s input line — nothing "
+                                                  "was submitted. Check the session before retrying.")
         if not submitted_at_once:
             self.store.refresh_sessions()
             problem = self._identity_problem(card)
@@ -177,6 +192,16 @@ class Dispatcher:
             if not ok:
                 return self._set(card, UNCERTAIN, f"Couldn't press Enter in {t.name} ({msg}); the text is in its "
                                                   "input box.")
+            # Codex can take an Enter that comes while it is still reading a long paste as part of the
+            # paste: the text then waits in the box. Press it again, with the same checks, a few times.
+            for pause in ENTER_RECHECKS:
+                self.sleep(pause)
+                screen = self.gateway.read_screen(t.tty)
+                if parse_question(screen) or not input_line_has(screen, text)[0]:
+                    break                                    # submitted (or something else is on screen now)
+                if self._identity_problem(card) or not self.gateway.agent_in_foreground(t.tty, t.agent):
+                    break
+                self.gateway.type_text(t.tty, "")
         self._set(card, SUBMITTED, f"Submitted to {t.name}; waiting for it to record the prompt.")
         self.store.add_flow(self.clock(), t.sid, t.name, "enter", "")
         if self._wait_for_record(card):
@@ -186,6 +211,11 @@ class Dispatcher:
                                               "confirm the prompt arrived. Check it with /focus before retrying.")
         self._set(card, UNCERTAIN, f"Submitted, but {t.name} hasn't recorded the prompt yet — check the session "
                                    "before retrying.")
+
+    def _recorded_now(self, card: Card) -> bool:
+        self.store.request_history_rescan()
+        self.store.refresh()
+        return self.recorded(card)
 
     def _linked_now(self, sid: str) -> bool:
         with self.store.lock:

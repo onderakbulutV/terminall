@@ -469,3 +469,43 @@ def test_a_folder_that_no_longer_exists_is_not_a_project(world):
     import shutil
     shutil.rmtree(world.roots["paperbell"])
     assert "paperbell" not in [p.name for p in drafts.projects(world.store)]
+
+
+def test_an_enter_taken_as_part_of_a_long_paste_is_pressed_again(world):
+    """Codex can swallow the Enter that comes while it still reads a long paste: the text stays in the box."""
+    chat = world.chat()
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["paperbell"]
+    swallowed = []
+    real = world.gateway.type_text
+
+    def type_text(tty, text):
+        if text == "" and not swallowed:
+            swallowed.append(tty)                     # this Enter becomes a newline in the paste
+            world.gateway.calls.append(("type", tty, text))
+            return True, "ok"
+        return real(tty, text)
+    world.gateway.type_text = type_text
+    ok, _, c = chat.approve(card.id)
+    assert chat.send(c) == DELIVERED
+    enters = [x for x in world.gateway.calls if x == ("type", "ttys002", "")]
+    assert len(enters) == 2
+
+
+def test_a_paste_drawn_late_is_waited_for_not_taken_as_sent(world):
+    """Codex can take seconds to draw a long paste: an empty box right after typing isn't a sent prompt."""
+    chat = world.chat()
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["paperbell"]
+    hidden = {"reads": 3}
+    real = world.gateway.read_screen
+
+    def read_screen(tty):
+        if tty == "ttys002" and world.gateway.input[tty] and hidden["reads"]:
+            hidden["reads"] -= 1
+            return "• Done.\n\n› Ask Codex to do anything\n\n  GPT high · /x · t\n"
+        return real(tty)
+    world.gateway.read_screen = read_screen
+    ok, _, c = chat.approve(card.id)
+    assert chat.send(c) == DELIVERED
+    assert [x for x in world.gateway.calls if x == ("type", "ttys002", "")] == [("type", "ttys002", "")]

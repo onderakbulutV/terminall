@@ -182,3 +182,18 @@ def test_terminal_refuses_unsafe_targets(store, tty, commands, reason):
     gw = FakeGateway(tty_commands=commands)
     ok, msg = TerminalMessenger(store, gw, own_tty="ttys009").run(tty, "ls")
     assert not ok and reason in msg and gw.calls == []
+
+
+def test_a_long_paste_drawn_late_is_not_taken_as_submitted():
+    """Codex can draw a long paste seconds after it was typed: until then its input box looks empty."""
+    from terminall.messaging import ClaudeMessenger
+    screens = iter(["› Ask Codex to do anything\n"] * 4 + ["› [Pasted Content 1200 chars]\n"])
+    class Gw:
+        def read_screen(self, tty):
+            return next(screens, "› [Pasted Content 1200 chars]\n")
+    m = ClaudeMessenger.__new__(ClaudeMessenger)
+    m.gateway, m.sleep = Gw(), lambda s: None
+    assert m._submitted_at_once("ttys002", "x" * 1200) is False
+    screens = iter([])
+    m.gateway = type("G", (), {"read_screen": lambda self, tty: "› Ask Codex to do anything\n"})()
+    assert m._submitted_at_once("ttys002", "short message") is True

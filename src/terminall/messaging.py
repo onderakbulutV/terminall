@@ -24,6 +24,8 @@ from .system.terminal_app import TerminalGateway
 
 PROMPT_CONFIRM_WINDOW = 8   # seconds within which a repeated Enter confirms sending to a session showing a prompt
 SETTLE_READS = (0.4, 0.5, 0.6)  # after typing: pauses before each screen read that checks where the text went
+LATE_READS = (1.0,) * 4         # more reads for a long text (a paste), which Codex can draw seconds late
+LONG_TEXT = 800                 # characters from which a typed text arrives as a paste
 # Claude shows a long paste (over 800 characters, or a few lines in a short window) as this pill
 # instead of the text itself, so the text can't be found on screen
 PASTE_PILL = re.compile(r"\[Pasted (?:text #\d+(?: \+\d+ lines?)?|Content \d+ chars)\]")   # Claude · Codex
@@ -210,7 +212,8 @@ class ClaudeMessenger:
         """Claude submits a short typed message on the Enter that `do script` adds, but keeps a longer
         one (a paste) in its input box. Reads the screen a few times: the text still waiting on the
         input line means it wasn't submitted; an input line that stays empty means it was."""
-        for pause in SETTLE_READS:
+        # a long text is a paste, which Codex can take a few seconds to draw: keep looking a little longer
+        for pause in SETTLE_READS + (LATE_READS if len(text) > LONG_TEXT else ()):
             self.sleep(pause)
             ready, why = input_line_has(self.gateway.read_screen(tty), text)
             if ready:
