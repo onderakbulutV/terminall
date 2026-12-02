@@ -15,7 +15,9 @@ from textual.css.query import NoMatches
 from textual.widgets import DataTable, Footer
 
 from .. import config
+from ..answering import Answerer
 from ..claude.format_check import warning_text
+from ..claude.session import RAW_WAITING
 from ..commands import CommandRunner
 from ..messaging import ClaudeMessenger, Outcome, Step, TerminalMessenger
 from ..notifications import Notifier
@@ -28,6 +30,7 @@ from .panels.feed import LiveFeed
 from .panels.files import FilesTable
 from .panels.header import StatusBar
 from .panels.sessions import SessionsTable
+from .screens.answer import AnswerScreen
 from .screens.diff import DiffScreen
 from .screens.replies import ReplyScreen
 
@@ -49,6 +52,7 @@ class TerminallApp(App):
         Binding("ctrl+c", "quit", "Quit", priority=True),
         Binding("i", "focus_message", "Write"),
         Binding("y", "show_replies", "Replies"),
+        Binding("q", "answer", "Answer"),
         Binding("d", "show_diff", "Git diff"),
         Binding("t", "toggle_files", "Files: selected/all"),
         Binding("f", "toggle_feed", "Feed: selected/all"),
@@ -57,7 +61,7 @@ class TerminallApp(App):
         Binding("escape", "back_to_table", "Back to table", show=False),
     ]
     # While a view (replies / git diff) is open, these main-screen keys must not fire behind it
-    MAIN_ACTIONS = {"focus_message", "show_replies", "show_diff", "toggle_files", "toggle_feed",
+    MAIN_ACTIONS = {"focus_message", "show_replies", "answer", "show_diff", "toggle_files", "toggle_feed",
                     "toggle_closed", "focus_command", "back_to_table"}
 
     def __init__(self, store: Store, gateway: TerminalGateway, interval: float = 1.0,
@@ -70,6 +74,7 @@ class TerminallApp(App):
         self.claude = ClaudeMessenger(store, gateway)
         self.terminal = TerminalMessenger(store, gateway, own_tty=store.own_tty)
         self.commands = CommandRunner(store, gateway, own_tty=store.own_tty)
+        self.answerer = Answerer(store, gateway)
         self.notifier = Notifier(gateway)
         self.selected: str | None = None       # row key: session id or terminal key
         self.include_closed = False            # a: show closed sessions
@@ -120,7 +125,7 @@ class TerminallApp(App):
         self.call_from_thread(self._refresh_open_view)
 
     def _refresh_open_view(self):
-        if isinstance(self.screen, ReplyScreen):
+        if isinstance(self.screen, (ReplyScreen, AnswerScreen)):
             self.screen.reload()
 
     def render_all(self):
@@ -269,6 +274,21 @@ class TerminallApp(App):
             self.notify("Terminals have no replies view — the screen is in the Details panel", timeout=4)
         elif self.selected:
             self.push_screen(ReplyScreen(self.selected))
+
+    def action_answer(self):
+        if not self.selected or is_terminal_key(self.selected):
+            self.notify("Select a Claude session that is asking something", timeout=4)
+            return
+        with self.store.lock:
+            s = self.store.find_session(self.selected)
+            q = self.store.find_question(self.selected)
+        if q:
+            self.push_screen(AnswerScreen(self.selected))
+        elif s and s.live and s.status == RAW_WAITING:
+            self.notify(f"{s.name} is waiting for an answer, but terminALL can't read its question here "
+                        "(only Terminal.app tabs can be read) — /focus opens its window", severity="warning", timeout=8)
+        else:
+            self.notify(f"{s.name if s else 'This session'} isn't asking anything right now", timeout=4)
 
     def action_show_diff(self):
         self.push_screen(DiffScreen(self.selected))

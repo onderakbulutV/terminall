@@ -29,6 +29,7 @@ TRANSCRIPT_RESCAN = 10
 DISK_RESCAN = 8
 GIT_RESCAN = 10
 TERMINAL_RESCAN = 2.5
+QUESTION_RESCAN = 2.0             # seconds between reads of the screens of sessions waiting for an answer
 
 # A message or command waiting for its second Enter expires after this many seconds
 PENDING_SEND_TIMEOUT = 120

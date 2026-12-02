@@ -13,7 +13,8 @@ import time
 
 from . import config, git
 from .claude.format_check import FormatWatch, format_issues
-from .claude.session import RAW_BUSY, STATUS_ORDER, Session, find_transcript
+from .claude.questions import Question, parse_question
+from .claude.session import RAW_BUSY, RAW_WAITING, STATUS_ORDER, Session, find_transcript
 from .claude.transcript import Transcript
 from .claude.usage import current_window
 from .filesystem import scan_mtimes
@@ -55,11 +56,12 @@ class Store:
         self.format_issues_now: list[str] = []     # the same, from this refresh alone (for one-off output)
         self._format_watch = FormatWatch(config.FORMAT_GRACE)
         self.claude_version = ""                   # Claude Code version of the open sessions
+        self.questions: dict[str, Question] = {}   # session id -> the question on its screen (waiting sessions)
 
         self._transcripts: dict[str, Transcript] = {}
         self._root_cache: dict = {}
         self._recent_paths: list[str] = []
-        self._last_glob = self._last_disk = self._last_git = self._last_terms = 0.0
+        self._last_glob = self._last_disk = self._last_git = self._last_terms = self._last_questions = 0.0
         self._prev_status: dict = {}
         self._status_init = False
         self._term_prev: dict = {}
@@ -81,6 +83,22 @@ class Store:
             with self.lock:
                 self._update_terms(terms, time.time())
                 self._last_terms = time.time()
+        if time.time() - self._last_questions > config.QUESTION_RESCAN:
+            self._refresh_questions()
+
+    def _refresh_questions(self):
+        """Reads the screens of the sessions waiting for an answer, outside the lock."""
+        with self.lock:
+            waiting = {s.sid: s.tty for s in self.sessions
+                       if s.live and s.status == RAW_WAITING and s.tty not in ("", "-")}
+        screens = self._question_screens(sorted(set(waiting.values()))) if waiting else {}
+        found = {sid: parse_question(screens[tty]) for sid, tty in waiting.items() if tty in screens}
+        with self.lock:
+            # a tab that couldn't be read keeps its last question (answering reads the screen again anyway)
+            kept = {sid: self.questions[sid] for sid, tty in waiting.items()
+                    if tty not in screens and sid in self.questions}
+            self.questions = {**kept, **{sid: q for sid, q in found.items() if q}}
+            self._last_questions = time.time()
 
     def refresh_sessions(self):
         """Only the Claude sessions and their transcripts (no terminals, git or disk scan)."""
@@ -97,6 +115,17 @@ class Store:
 
     def _recent_commits(self, repos: dict) -> list[dict]:
         return git.recent_commits(repos)
+
+    def _question_screens(self, ttys: list[str]) -> dict[str, str]:
+        """tty -> the visible text of its Terminal tab."""
+        return {tty: tab[2] for tty, tab in self.gateway.read_tabs(ttys).items()}
+
+    def question_screen(self, tty: str) -> str:
+        """A fresh read of one tab's visible text (blocking: not with the lock held)."""
+        return self._question_screens([tty]).get(tty, "")
+
+    def request_question_rescan(self):
+        self._last_questions = 0.0
 
     def request_terminal_rescan(self):
         """Re-read terminals on the next refresh (after a command ran or a window opened)."""
@@ -302,6 +331,10 @@ class Store:
 
     def find_session(self, sid: str | None) -> Session | None:
         return next((s for s in self.sessions if s.sid == sid), None) if sid else None
+
+    def find_question(self, sid: str | None) -> Question | None:
+        s = self.find_session(sid)
+        return self.questions.get(sid) if s and s.live and s.status == RAW_WAITING else None
 
     def find_terminal(self, key: str | None) -> dict | None:
         if not is_terminal_key(key):

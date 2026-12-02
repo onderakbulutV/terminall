@@ -16,7 +16,9 @@ import time
 from typing import Callable
 
 from .. import config, viewmodel
+from ..answering import Answerer
 from ..changes import ChangedFile, collect_changes, scope_for
+from ..claude.session import RAW_WAITING
 from ..commands import CommandRunner, Selection
 from ..completion import complete, display_name
 from ..config import HOME
@@ -43,6 +45,7 @@ class Bridge:
         self._claude = ClaudeMessenger(store, gateway)
         self._terminal = TerminalMessenger(store, gateway, own_tty=store.own_tty)
         self._commands = CommandRunner(store, gateway, own_tty=store.own_tty)
+        self._answerer = Answerer(store, gateway)
         self._on_restart = on_restart
         self._lock = threading.Lock()
         self._notices: list[dict] = []
@@ -92,6 +95,32 @@ class Bridge:
         if is_terminal_key(selected):
             return {"error": "Terminals have no replies view — the screen is in the Details panel"}
         return {"error": "Select a Claude session to see its replies"}
+
+    def question(self, selected: str | None) -> dict:
+        """The question the selected session shows on screen (the page asks again while it is open)."""
+        selected = _text(selected)
+        with self._store.lock:
+            data = viewmodel.question(self._store, selected)
+            s = self._store.find_session(selected)
+        if data:
+            return data
+        if s and s.live and s.status == RAW_WAITING:
+            return {"error": f"{s.name} is waiting for an answer, but terminALL can't read its question here "
+                             "(only Terminal.app tabs can be read) — /focus opens its window"}
+        return {"error": f"{s.name if s else 'This row'} isn't asking anything right now"}
+
+    def answer(self, selected: str | None, fingerprint: str, row: int, text: str = "") -> dict:
+        """Picks a choice of the question the page showed (the page asked for confirmation first)."""
+        selected = _text(selected)
+        with self._store.lock:
+            s = self._store.find_session(selected)
+            q = self._store.find_question(selected)
+        if not q or q.fingerprint != _text(fingerprint):
+            return {"error": "The question on screen changed — not answered. Check it and pick again."}
+        if isinstance(row, bool) or not isinstance(row, int):
+            return {"error": "No such choice"}
+        self._perform(self._answerer.answer(s, q, row, _text(text)))
+        return {"ok": True}
 
     def changes(self, selected: str | None, all_repos: bool = False) -> dict:
         """The git changes view's file list: the selected row's repos, or every open session's."""

@@ -20,6 +20,11 @@ def claude_details(s: Session, store: Store, now: float) -> Text:
     style = STATUS_STYLE.get(status, ("#c9d1d9",))[0] or "#c9d1d9"
     t = Text()
     t.append(f"{s.title or s.name}\n", style=f"bold {s.color}")
+    q = store.find_question(s.sid)
+    if q:
+        t.append("? Claude is asking: ", style="bold #ffa657")
+        t.append(q.prompt or q.title, style="#ffa657")
+        t.append(f"  ({len(q.rows)} choices · q: answer)\n", style="#8b949e")
     t.append("Now: ", style="bold #8b949e")
     t.append(doing + "\n", style=style)
     t.append(f"{s.name}", style="bold")

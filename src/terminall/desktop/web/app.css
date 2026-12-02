@@ -217,6 +217,20 @@ tbody tr:hover { background: var(--row-hover); }
 .turn-text { overflow-wrap: anywhere; }
 .turn-text p { margin: 0 0 8px; }
 .turn-working { color: var(--muted); font-style: italic; padding: 12px 0; }
+.question { max-width: 980px; margin: 0 auto; padding: 8px 24px 24px; }
+.question-text { font-family: var(--font-data); font-size: 12.5px; line-height: 1.5; color: var(--text);
+  white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 14px; }
+.question-line.strong { color: var(--orange); font-weight: 650; }
+.choices { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--border); border-radius: 6px; }
+.choice { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 7px 12px; cursor: pointer;
+  border-bottom: 1px solid var(--border); }
+.choice:last-child { border-bottom: 0; }
+.choice:hover { background: var(--row-hover); }
+.choice.active { background: var(--row-selected); box-shadow: inset 3px 0 0 var(--orange); }
+.choice-title { color: var(--bright); font-weight: 650; }
+.choice-detail { color: var(--muted); }
+input.choice-text { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.question-status { min-height: 1.4em; font-size: 12px; }
 .md-h { color: var(--bright); font-weight: 700; margin: 14px 0 6px; }
 .md-h1 { font-size: 1.3em; } .md-h2 { font-size: 1.15em; } .md-h3 { font-size: 1.05em; }
 .md-code {

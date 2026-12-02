@@ -508,6 +508,111 @@ function drawReplies(data, toEnd) {
   if (atEnd) body.scrollTop = body.scrollHeight;
 }
 
+// ------------------------------------------------------------------ answer view
+// The question a Claude session shows on screen. Picking a choice takes two steps, like sending a
+// message: the first Enter (or click) arms it, the second one answers.
+const ANSWER_HELP = "↑/↓ or 1–9: choose · Enter: pick · Enter again: answer · Esc: close";
+const answer = { data: null, active: 0, armed: null, sent: false };
+
+async function showQuestion() {
+  const data = await api.question(view.selected);
+  if (data.error) { notify(data.error, "information", 6); return; }
+  openSheet("question");
+  Object.assign(answer, { data: null, armed: null, sent: false });
+  drawQuestion(data);
+}
+
+/** Called on every refresh while the answer view is open: redraws only when the question changed. */
+async function reloadQuestion() {
+  const key = sheet.key;
+  const data = await api.question(key);
+  if (sheet.mode !== "question" || sheet.key !== key) return;
+  if (data.error) {
+    if (!answer.sent) notify(data.error, "information", 4);
+    closeSheet();
+  } else if (!answer.data || data.fingerprint !== answer.data.fingerprint) drawQuestion(data);
+}
+
+function drawQuestion(data) {
+  answer.data = data;
+  answer.active = data.cursor;
+  answer.armed = null;
+  setSheetTitle(data.title, ANSWER_HELP);
+  const box = el("div", "question");
+  const context = el("div", "question-text");
+  data.context.forEach((line, i) => {
+    context.append(el("div", i === 0 || i === data.context.length - 1 ? "question-line strong" : "question-line", line));
+  });
+  const list = el("ol", "choices");
+  data.rows.forEach((row, i) => {
+    const li = el("li", "choice");
+    li.append(el("span", "choice-title", row.title));
+    if (row.detail) li.append(el("span", "choice-detail", row.detail));
+    if (row.text) li.append(el("span", "choice-detail t-accent", "✎ with your text"));
+    li.addEventListener("click", (e) => {
+      if (e.detail > 1) return;                    // a double click must not arm and answer in one go
+      selectChoice(i);
+      pickChoice();
+    });
+    list.append(li);
+  });
+  const input = el("input", "choice-text");
+  input.type = "text";
+  input.placeholder = "Your answer — Enter, then Enter again to send";
+  input.spellcheck = false;
+  box.append(context, list, input, el("div", "question-status muted"));
+  sheetBody().replaceChildren(box);
+  selectChoice(answer.active);
+}
+
+function selectChoice(i) {
+  const rows = answer.data.rows;
+  answer.active = Math.max(0, Math.min(rows.length - 1, i));
+  if (answer.armed && answer.armed.row !== answer.active) answer.armed = null;
+  document.querySelectorAll(".choice").forEach((li, j) => li.classList.toggle("active", j === answer.active));
+  const input = document.querySelector(".choice-text");
+  input.hidden = !rows[answer.active].text;
+  showAnswerStatus();
+}
+
+function showAnswerStatus(text) {
+  const box = document.querySelector(".question-status");
+  if (!box) return;
+  box.textContent = text || (answer.armed ? `Enter again (or click) to answer “${answer.data.rows[answer.armed.row].title}”` : "");
+}
+
+async function pickChoice() {
+  const row = answer.data.rows[answer.active];
+  const input = document.querySelector(".choice-text");
+  const text = row.text ? input.value.trim() : "";
+  if (row.text && !text) { input.focus(); showAnswerStatus("Type your answer first"); return; }
+  const a = answer.armed;
+  if (!(a && a.row === answer.active && a.text === text && a.fingerprint === answer.data.fingerprint)) {
+    answer.armed = { row: answer.active, text, fingerprint: answer.data.fingerprint };
+    showAnswerStatus();
+    return;
+  }
+  answer.armed = null;
+  showAnswerStatus("answering…");
+  const result = await api.answer(sheet.key, answer.data.fingerprint, answer.active, text);
+  if (result.error) { showAnswerStatus(""); notify(result.error, "warning", 7); answer.data = null; reloadQuestion(); return; }
+  answer.sent = true;
+  setTimeout(() => showAnswerStatus(""), 3000);     // still open: the answer was refused or there is a next step
+  refresh();
+}
+
+function questionKey(e) {
+  const typing = e.target.classList && e.target.classList.contains("choice-text");
+  if (e.key === "Escape") { if (typing) sheetBody().focus(); else closeSheet(); return true; }
+  if (e.key === "Enter") { pickChoice(); return true; }
+  if (typing) return false;                          // the text field keeps its keys
+  if (e.key === "Tab") return true;
+  if (e.key === "ArrowDown") { selectChoice(answer.active + 1); return true; }
+  if (e.key === "ArrowUp") { selectChoice(answer.active - 1); return true; }
+  if (/^[1-9]$/.test(e.key) && Number(e.key) <= answer.data.rows.length) { selectChoice(Number(e.key) - 1); return true; }
+  return false;
+}
+
 async function showChanges() {
   openSheet("changes");
   await loadChanges();
@@ -599,7 +704,8 @@ function toggleFull() {
 }
 
 /** Keys while a view is open. Returns true when the key was used. */
-function sheetKey(key) {
+function sheetKey(key, e) {
+  if (sheet.mode === "question") return answer.data ? questionKey(e) : key === "Escape" && (closeSheet(), true);
   if (sheet.mode === "settings") {                 // form controls keep their keys
     if (key === "Escape") { closeSheet(); return true; }
     return false;
@@ -1294,7 +1400,7 @@ function moveSelection(step) {
 }
 
 const KEYS = [
-  ["i", "Write"], ["y", "Replies"], ["d", "Git diff"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"],
+  ["i", "Write"], ["y", "Replies"], ["q", "Answer"], ["d", "Git diff"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"],
   ["a", "Closed"], ["/", "Command"], [",", "Settings"], ["Esc", "Back"],
 ];
 
@@ -1311,7 +1417,7 @@ document.addEventListener("keydown", async (e) => {
     return;
   }
   if (sheet.mode) {                                         // a view is open: the dashboard's keys wait
-    if (sheetKey(e.key)) e.preventDefault();
+    if (sheetKey(e.key, e)) e.preventDefault();
     return;
   }
   const target = e.target;
@@ -1336,6 +1442,7 @@ document.addEventListener("keydown", async (e) => {
     f: () => { view.feedAll = !view.feedAll; notify("Live feed: " + (view.feedAll ? "all" : "selected session only"), "information", 2); refresh(); },
     a: () => { view.includeClosed = !view.includeClosed; refresh(); },
     y: () => showReplies(),
+    q: () => showQuestion(),
     ",": () => openSettings(),
     d: () => showChanges(),
     Escape: () => back(),
@@ -1367,7 +1474,11 @@ function refresh() {
   if (inFlight) { again = true; return; }
   clearTimeout(timer);
   inFlight = api.state({ ...view })
-    .then((s) => { draw(s); if (sheet.mode === "replies") return reloadReplies(); })
+    .then((s) => {
+      draw(s);
+      if (sheet.mode === "replies") return reloadReplies();
+      if (sheet.mode === "question") return reloadQuestion();
+    })
     .catch((err) => { window.__lastError = String((err && err.stack) || err); console.error(err); })
     .finally(() => {
       inFlight = null;

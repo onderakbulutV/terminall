@@ -83,6 +83,9 @@ class DemoStore(Store):
                       "", 0, 2700, last_cmd="git status"),
         ]
 
+    def _question_screens(self, ttys):
+        return {tty: DEMO_QUESTION for tty in ttys if tty == "ttys002"}
+
     def _recent_commits(self, repos):
         now = time.time()
         rows = [(9, "acme-api", "Add rate limiting to the public API.", True, True, "api-refactor"),
@@ -93,6 +96,25 @@ class DemoStore(Store):
         return [dict(hash=f"{i + 1:x}{'5e0c9a1b7d3f2e4a' * 3}"[:40], ts=now - m * 60, author="demo", tags=[],
                      subject=s, claude=c, unpushed=u, repo=r, root=os.path.join(DEMO_ROOT, r), owner=o)
                 for i, (m, r, s, c, u, o) in enumerate(rows)]
+
+
+# What the waiting docs-site session's Terminal tab shows: the permission prompt for its last command
+DEMO_QUESTION = """⏺ Bash(npx deploy --preview)
+  ⎿  Waiting…
+
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+
+   npx deploy --preview
+   Deploy a preview of the docs site
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for npx deploy commands in this project
+   3. No
+
+ Esc to cancel · Tab to amend
+"""
 
 
 def _terminal(tty, label, cwd, cmd, screen, last, run_sec, open_sec, last_cmd=""):

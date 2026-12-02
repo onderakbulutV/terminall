@@ -53,9 +53,10 @@ EXTRA = {
     "start": ("▶", "ok2"), "done": ("✓", "ok"), "open": ("★", "warn"), "close": ("■", "dim"),
     "dash": ("✉", "pink"), "enter": ("↵", "pink"), "tstart": ("▶", "warn"), "tdone": ("✓", "cyan"),
     "topen": ("★", "cyan"), "tclose": ("■", "dim"), "tcmd": ("⌘", "warn"), "ctrlc": ("⌃", "orange"),
-    "closewin": ("■", "err"),
+    "closewin": ("■", "err"), "answer": ("?", "orange"),
 }
-SENT_FROM_TERMINALL = {"dash": "typed", "enter": "run", "tcmd": "run", "ctrlc": "Ctrl+C", "closewin": "closed"}
+SENT_FROM_TERMINALL = {"dash": "typed", "enter": "run", "tcmd": "run", "ctrlc": "Ctrl+C", "closewin": "closed",
+                       "answer": "answered"}
 TOOL_TONES = {"Write": "ok2", "Edit": "warn", "MultiEdit": "warn", "NotebookEdit": "warn"}
 
 
@@ -230,6 +231,12 @@ def claude_details(s: Session, store: Store, now: float) -> list[list]:
     tone = STATUS.get(status, ("text",))[0] or "text"
     lines = [
         [sp(s.title or s.name, "b", s.color)],
+    ]
+    q = store.find_question(s.sid)
+    if q:
+        lines.append([sp("? Claude is asking: ", "orange b"), sp(q.prompt or q.title, "orange"),
+                      sp(f"  ({len(q.rows)} choices · q: answer)", "muted")])
+    lines += [
         [sp("Now: ", "muted b"), sp(doing, tone)],
         [sp(s.name, "b"), sp(f"  ·  {short_path(s.cwd)}", "muted")],
         [sp("Status: ", "muted"), sp(status, tone),
@@ -444,6 +451,23 @@ def replies(store: Store, sid: str | None) -> dict | None:
         "working": s.activity()[0] == WORKING,
         "turns": [{"role": "you" if role == "user" else "claude", "time": _hm(ts), "text": text}
                   for ts, role, text in turns],
+    }
+
+
+# ---------------------------------------------------------------------------- answer view
+def question(store: Store, sid: str | None) -> dict | None:
+    """The question a Claude session shows on screen, or None. The page answers it by fingerprint, so
+    an answer can't land on a question that replaced it."""
+    s = store.find_session(sid) if sid and not is_terminal_key(sid) else None
+    q = store.find_question(s.sid) if s else None
+    if not q:
+        return None
+    return {
+        "title": f"Claude is asking · {s.name}",
+        "context": q.context,
+        "rows": [{"title": r.title, "detail": " ".join(r.detail), "text": r.takes_text} for r in q.rows],
+        "cursor": q.cursor,
+        "fingerprint": q.fingerprint,
     }
 
 

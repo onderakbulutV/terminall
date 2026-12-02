@@ -51,7 +51,7 @@ terminall --app              # with pipx: pipx install 'terminall[app] @ git+htt
 ./terminall --app --demo     # try it on made-up sessions
 ```
 
-`y` opens the selected session's replies, with Markdown formatting, and `d` opens the git changes. Text in the window can be selected and copied with ⌘C.
+`y` opens the selected session's replies, with Markdown formatting, `q` answers the question a session is asking, and `d` opens the git changes. Text in the window can be selected and copied with ⌘C.
 
 Open **Settings** with ⌘, (or the ⚙ button) to:
 
@@ -103,7 +103,7 @@ On first use, macOS asks for permission to let Terminal control Terminal (Automa
 
 ## Keys
 
-Each key does exactly one thing. While the replies or git diff view is open, the main-screen keys are disabled.
+Each key does exactly one thing. While the replies, answer or git diff view is open, the main-screen keys are disabled.
 
 | Key | Action |
 |---|---|
@@ -111,6 +111,7 @@ Each key does exactly one thing. While the replies or git diff view is open, the
 | `i`, or `Enter` on a row | Go to the message field (`Esc` goes back to the table) |
 | `/` | Command field |
 | `y` | Replies of the selected Claude session |
+| `q` | Answer the question the selected Claude session is asking |
 | `d` | Git diff |
 | `t` | Recently edited files: all ↔ selected only |
 | `f` | Live feed: all ↔ selected only |
@@ -162,6 +163,16 @@ Before the second Enter, terminALL reads the terminal screen. It sends Enter **o
 terminALL refuses to send to a terminal where Claude or terminALL itself is running. If a program is running in the terminal (for example `npm run dev`), it warns you that the text will go to that program.
 
 Only single lines are sent.
+
+## Answering Claude's questions (`q`)
+
+When a session stops to ask you something (a permission prompt, a question with choices, or plan approval), its row shows `input?` and the Details panel shows `? Claude is asking: …`. Press `q` to see the question and its choices without leaving terminALL:
+
+- `↑/↓` or `1`–`9` choose, **Enter** picks, and **Enter again** answers. `Esc` closes the view.
+- Choices that take text ("Type something", "Tell Claude what to change") open a field for it.
+- Multi-question forms, multi-select lists and the review step work one step at a time: the view shows the next step as soon as it appears.
+
+Claude Code doesn't write a pending question anywhere but the screen, so terminALL reads it from the session's Terminal.app tab. It answers with the keys you would press: arrow keys to the choice, then Enter. Your text goes in as a paste, so it can't press keys. Right before sending, it reads the screen again, and it sends nothing if the question there is no longer the one you saw. Anything it doesn't recognise as a question is left alone: answer that one in Terminal (`/focus` opens the window).
 
 ## Git diff (`d`)
 
@@ -276,13 +287,14 @@ src/terminall/
   git.py, changes.py          read-only git queries; which files changed for the diff view
   filesystem.py               files changed on disk under a folder
   messaging.py                two-step sending to a Claude session or a terminal (no UI code)
+  answering.py                answers the question on a session's screen (no UI code); claude/questions.py reads it
   commands.py, completion.py  /create, /close, /interrupt, /focus, /help and Tab completion (no UI code)
   system/terminal_app.py      TerminalGateway: the only code that acts on Terminal.app
   system/processes.py         ps / lsof queries
   tui/app.py                  layout, key bindings and the refresh loop
   tui/panels/                 one widget per panel: header, sessions, details, feed, files, commits
   tui/command_bar.py          message and command fields
-  tui/screens/                replies view and git diff views
+  tui/screens/                replies, answer and git diff views
   viewmodel.py                the desktop window's data as plain JSON (no UI code)
   desktop/                    the desktop window: bridge.py (calls from the page), settings.py (layout, look), window.py, web/
 scripts/                      make_app.py (the launcher app), screenshot.py (the README screenshot)
@@ -315,6 +327,7 @@ GitHub Actions runs the same lint and tests on macOS with Python 3.11 and 3.14 f
 - The context window size is an estimate (see **Ctx**). Set `context_window` in the settings file if it's wrong for your model.
 - In Terminal.app each tab of a window is its own scriptable window, so `/close` on a tab closes just that tab and leaves the others open.
 - `input?` means Claude Code is in its `waiting` state (a question or permission menu is open), or that it's idle while its last tool call hasn't returned.
+- Questions are read from the screen, so `q` works only for sessions in Terminal.app tabs, and a future change to how Claude Code draws its menus can stop terminALL from recognising them. It then shows nothing to answer rather than guessing.
 - `disk` rows are assigned to the session whose tool calls touched that folder most specifically. If several sessions work in the same folder, a row can be assigned to the wrong one. Hidden folders, `node_modules`, build folders and files such as `.log` and `.db` aren't scanned.
 - Claude Code's session and transcript files are internal and can change between versions. terminALL checks the open sessions' files as it reads them: if messages stop parsing, fields it relies on disappear or a session reports an unknown status for more than a minute (a single odd read is usually a file caught mid-write), the header turns into a yellow warning naming the Claude Code version, and `--once`, `--json` and `--report` print the warning to stderr. Please open an issue when you see it.
 
