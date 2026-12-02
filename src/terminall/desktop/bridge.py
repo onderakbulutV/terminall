@@ -15,7 +15,7 @@ import threading
 import time
 from typing import Callable
 
-from .. import config, viewmodel
+from .. import config, timeline, viewmodel
 from ..answering import Answerer
 from ..changes import ChangedFile, collect_changes, scope_for
 from ..claude.session import RAW_WAITING
@@ -67,18 +67,35 @@ class Bridge:
     def state(self, view: dict | None = None) -> dict:
         """Everything the page draws, plus notices that arrived since the last call."""
         view = view or {}
+        flags = (bool(view.get("includeClosed")), view.get("filesAll", True) is not False,
+                 view.get("feedAll", True) is not False)
+        attention = view.get("attention") is True
         with self._store.lock:
-            out = viewmodel.state(self._store, _text(view.get("selected")) or None,
-                                  bool(view.get("includeClosed")), view.get("filesAll", True) is not False,
-                                  view.get("feedAll", True) is not False)
+            keep = self._pending_keys()
+            out = viewmodel.state(self._store, _text(view.get("selected")) or None, *flags,
+                                  attention=attention, keep=keep)
             new_row = self._new_window_row(out["sessions"]["rows"])
             if new_row:
-                out = viewmodel.state(self._store, new_row, bool(view.get("includeClosed")),
-                                      view.get("filesAll", True) is not False, view.get("feedAll", True) is not False)
+                out = viewmodel.state(self._store, new_row, *flags, attention=attention, keep=keep | {new_row})
             out["fields"] = self._field_titles(out["selected"])
         with self._lock:
             out["notices"], self._notices = self._notices, []
         return out
+
+    def palette(self) -> list[dict]:
+        """Projects, sessions and terminals for the command palette (the page adds its actions)."""
+        with self._store.lock:
+            items = viewmodel.palette(self._store)
+            pending = self._pending_keys()
+        for item in items:
+            item["pending"] = item["key"] in pending and item["kind"] != "project"
+        return items
+
+    def timeline(self, selected: str | None, query: str = "", everything: bool = False) -> dict:
+        """The timeline of the selected row, or of every session with `everything`, filtered by `query`."""
+        key = None if everything is True else (_text(selected) or None)
+        with self._store.lock:
+            return timeline.build(self._store, key, _text(query)[:200])
 
     def complete(self, selected: str | None, text: str) -> list[dict]:
         """Tab in the command field: every line the text can be completed to."""
@@ -282,7 +299,18 @@ class Bridge:
                              folder=s.cwd if s.cwd and os.path.isdir(s.cwd) else HOME, is_claude=True,
                              agent=s.agent)
 
+    def _pending_keys(self) -> set[str]:
+        """Rows with a send waiting for its second Enter."""
+        return {p.key for p in (self._claude.pending, self._terminal.pending) if p}
+
     def _field_titles(self, selected: str | None) -> dict:
+        out = self._row_field_titles(selected)
+        other = next((p for p in (self._claude.pending, self._terminal.pending) if p and p.key != selected), None)
+        if other and not out["messagePending"]:
+            out["message"] += f"  ·  ↵ text is waiting for {other.name} — select it to submit"
+        return out
+
+    def _row_field_titles(self, selected: str | None) -> dict:
         """What the next Enter in each field will do. Call with the store lock held."""
         p = self._commands.pending_close
         out = {"command": f"■ Close {p.name}? Enter on an empty field: confirm · Esc: cancel" if p else COMMAND_HINT,

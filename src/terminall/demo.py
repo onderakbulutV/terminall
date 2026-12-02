@@ -148,13 +148,13 @@ class _Transcript:
         self.lines.append(_line(type="user", timestamp=_iso(ts), cwd=self.cwd,
                                 message=dict(role="user", content=text)))
 
-    def tool(self, ts, name, inp, context, done=True, error=False, took=4):
+    def tool(self, ts, name, inp, context, done=True, error=False, took=4, output=""):
         self.n += 1
         tid = f"toolu_{self.n}"
         self._assistant(ts, [dict(type="tool_use", id=tid, name=name, input=inp)], "tool_use", context)
         if done:
             self.lines.append(_line(type="user", timestamp=_iso(ts + took), cwd=self.cwd, message=dict(
-                role="user", content=[dict(type="tool_result", tool_use_id=tid, is_error=error, content="")])))
+                role="user", content=[dict(type="tool_result", tool_use_id=tid, is_error=error, content=output)])))
 
     def reply(self, ts, text, context):
         self._assistant(ts, [dict(type="text", text=text)], "end_turn", context)
@@ -167,6 +167,26 @@ class _Transcript:
             id=f"msg_{self.n}", model=self.model, stop_reason=stop, content=content, usage=usage)))
 
 
+PYTEST_FAILURE = """F...........
+=================================== FAILURES ===================================
+__________________________ test_limit_resets_per_key ___________________________
+
+    def test_limit_resets_per_key(client):
+        for _ in range(100):
+            client.get("/orders", headers={"X-Api-Key": "a"})
+>       assert client.get("/orders", headers={"X-Api-Key": "b"}).status_code == 200
+E       assert 429 == 200
+
+tests/test_rate_limit.py:41: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_rate_limit.py::test_limit_resets_per_key - assert 429 == 200
+1 failed, 213 passed in 3.84s"""
+
+CSV_FAILURE = """..F
+FAILED tests/test_orders.py::test_csv_export_empty - KeyError: 'total'
+1 failed, 2 passed in 0.41s"""
+
+
 def _api_session(now: float, cwd: str) -> _Transcript:
     t = _Transcript(cwd, "claude-opus-5-5", "Rate limiting for the public API")
     f = lambda *p: os.path.join(cwd, *p)
@@ -176,7 +196,8 @@ def _api_session(now: float, cwd: str) -> _Transcript:
     t.tool(now - 1400, "Write", dict(file_path=f("src", "middleware", "rate_limit.py")), 58_000)
     t.tool(now - 1330, "Edit", dict(file_path=f("src", "app.py")), 63_000)
     t.tool(now - 1250, "Write", dict(file_path=f("tests", "test_rate_limit.py")), 71_000)
-    t.tool(now - 1190, "Bash", dict(command="pytest -q", description="Run the API test suite"), 84_000, error=True, took=38)
+    t.tool(now - 1190, "Bash", dict(command="pytest -q", description="Run the API test suite"), 84_000, error=True, took=38,
+           output=PYTEST_FAILURE)
     t.tool(now - 1100, "Edit", dict(file_path=f("src", "middleware", "rate_limit.py")), 92_000)
     t.reply(now - 1040, "Rate limiting is in place: 100 requests per minute per API key, with a `Retry-After` "
                         "header on 429 responses. All 214 tests pass.", 96_000)
@@ -260,6 +281,10 @@ def _write_codex(home: str, now: float, cwd: str) -> None:
                           "exit_code": 0, "duration": {"secs": 0, "nanos": 20_000_000}}),
         item(now - 2200, {"type": "FileChange", "status": "completed", "changes": {
             f("app", "orders.py"): {"type": "update"}, f("app", "export.py"): {"type": "add"}}}),
+        item(now - 2172, {"type": "CommandExecution", "command": ["zsh", "-lc", "pytest -q tests/test_orders.py"],
+                          "cwd": cwd, "parsed_cmd": [{"type": "unknown", "cmd": "pytest -q tests/test_orders.py"}],
+                          "status": "failed", "exit_code": 1, "duration": {"secs": 9, "nanos": 0},
+                          "aggregated_output": CSV_FAILURE}),
         item(now - 2150, {"type": "CommandExecution", "command": ["zsh", "-lc", "pytest -q tests/test_orders.py"],
                           "cwd": cwd, "parsed_cmd": [{"type": "unknown", "cmd": "pytest -q tests/test_orders.py"}],
                           "status": "completed", "exit_code": 0, "duration": {"secs": 14, "nanos": 0}}),
@@ -316,4 +341,10 @@ def build_demo() -> tuple[DemoStore, DemoGateway]:
     _write_codex(os.path.join(tmp, "codex"), now, os.path.join(DEMO_ROOT, "acme-api"))
     pids = {pid: tty for pid, tty, *_ in sessions}
     gateway = DemoGateway()
-    return DemoStore(gateway, tmp, pids, now), gateway
+    store = DemoStore(gateway, tmp, pids, now)
+    shell = ("term:ttys005", "⌨ shell")              # what terminALL saw in a plain terminal
+    store.add_flow(now - 900, *shell, "tstart", "started: npm run lint", config.TERMINAL_COLOR)
+    store.add_flow(now - 870, *shell, "tdone", "finished: npm run lint · 30s", config.TERMINAL_COLOR)
+    store.add_flow(now - 840, *shell, "tstart", "started: git status", config.TERMINAL_COLOR)
+    store.add_flow(now - 839, *shell, "tdone", "finished: git status · 1s", config.TERMINAL_COLOR)
+    return store, gateway

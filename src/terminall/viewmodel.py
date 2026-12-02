@@ -136,19 +136,37 @@ def ordered_rows(store: Store, include_closed: bool) -> list[tuple[str, str, boo
     return rows
 
 
-def sessions(store: Store, include_closed: bool, now: float) -> dict:
+def needs_attention(s: Session, now: float) -> bool:
+    """An open session waiting for an answer, or working but silent long enough to be stuck."""
+    return s.live and (s.activity()[0] == INPUT or s.is_stuck(now))
+
+
+def sessions(store: Store, include_closed: bool, now: float, attention: bool = False,
+             keep: set | frozenset = frozenset()) -> dict:
+    """The sessions table. attention: only the rows that need attention, plus the `keep` rows (a send
+    waiting for its second Enter stays reachable whatever the filter)."""
     start = store.window_start(now)
     rows = []
     for key, project, first, live, obj in ordered_rows(store, include_closed):
+        if attention and key not in keep and not (isinstance(obj, Session) and needs_attention(obj, now)):
+            continue
         if isinstance(obj, Session):
             cells, busy = claude_cells(obj, now, start), obj.is_busy
         else:
             cells, busy = terminal_cells(obj, now), False
         cells["project"] = _project_cell(project, first, live)
         rows.append({"key": key, "busy": busy, "live": live, "cells": cells})
+    if attention:
+        return {"columns": SESSION_COLUMNS, "rows": rows,
+                "title": f"Sessions · needs attention: {attention_count(store, now)}  (n: show all)",
+                "empty": "" if rows else "Nothing needs your attention right now — n shows every row"}
     return {"columns": SESSION_COLUMNS, "rows": rows,
             "title": f"Sessions · {session_counts(store.snapshot(include_closed))}{len(store.terms)} Terminal"
                      + ("  · incl. closed" if include_closed else "")}
+
+
+def attention_count(store: Store, now: float) -> int:
+    return sum(1 for s in store.all_sessions() if needs_attention(s, now))
 
 
 AGENT_TONE = {"claude": "accent", "codex": "ok2"}
@@ -438,10 +456,10 @@ def feed_line(item: tuple, now: float, selected: str | None) -> dict:
 
 # ---------------------------------------------------------------------------- everything
 def state(store: Store, selected: str | None, include_closed: bool, files_all: bool, feed_all: bool,
-          now: float | None = None) -> dict:
-    """The whole dashboard. `selected` falls back to the first row when it is gone."""
+          now: float | None = None, attention: bool = False, keep: set | frozenset = frozenset()) -> dict:
+    """The whole dashboard. `selected` falls back to the first row when it is gone (or filtered out)."""
     now = time.time() if now is None else now
-    table = sessions(store, include_closed, now)
+    table = sessions(store, include_closed, now, attention, keep)
     keys = [r["key"] for r in table["rows"]]
     if selected not in keys:
         selected = keys[0] if keys else None
@@ -453,8 +471,40 @@ def state(store: Store, selected: str | None, include_closed: bool, files_all: b
         "files": files(store, selected, files_all, now),
         "feed": feed(store, selected, feed_all, now),
         "commits": commits(store, now),
-        "flags": {"includeClosed": include_closed, "filesAll": files_all, "feedAll": feed_all},
+        "flags": {"includeClosed": include_closed, "filesAll": files_all, "feedAll": feed_all, "attention": attention},
+        "attention": attention_count(store, now),
     }
+
+
+# ---------------------------------------------------------------------------- command palette
+def palette(store: Store, now: float | None = None) -> list[dict]:
+    """What the command palette can jump to: projects, Claude and Codex sessions (closed ones too) and
+    terminals. The page ranks them as you type and adds its own actions."""
+    now = time.time() if now is None else now
+    items, projects = [], {}
+    for key, project, _first, live, obj in ordered_rows(store, include_closed=True):
+        if isinstance(obj, Session):
+            status = obj.activity()[0]
+            where = obj.tty if live and obj.tty not in ("", "-") else ""
+            sub = " · ".join(x for x in (project or "no project", status, where, one_line(obj.title, 60)) if x)
+            items.append({"kind": obj.agent, "label": obj.name, "sub": sub, "key": key, "live": live,
+                          "attention": needs_attention(obj, now)})
+            folder = obj.cwd
+        else:
+            state_ = obj["cmd"] if not obj["idle"] else "idle"
+            items.append({"kind": "terminal", "label": obj["label"],
+                          "sub": f"{project or 'no project'} · {state_} · {obj['tty']}",
+                          "key": key, "live": True, "attention": False})
+            folder = obj["cwd"]
+        if project:
+            p = projects.setdefault(project, {"kind": "project", "label": project, "sub": short_path(folder or ""),
+                                              "key": key, "live": live, "attention": False, "rows": 0})
+            p["rows"] += 1
+            if live and not p["live"]:
+                p.update(key=key, live=True)
+    for p in projects.values():
+        p["sub"] = f"{p['sub']} · {p['rows']} row{'s' if p['rows'] != 1 else ''}"
+    return list(projects.values()) + items
 
 
 # ---------------------------------------------------------------------------- replies view

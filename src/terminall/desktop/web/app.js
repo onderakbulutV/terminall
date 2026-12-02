@@ -2,11 +2,12 @@
 // the user's input back through the bridge (bridge.py). Text from sessions and terminals is untrusted:
 // it is only ever inserted with textContent, never as HTML.
 
+import { rank } from "./fuzzy.js";
 import { add, move, overlaps, split, swap } from "./layout.js";
 
 const POLL_MS = 1000;
 
-const view = { selected: null, includeClosed: false, filesAll: true, feedAll: true };
+const view = { selected: null, includeClosed: false, filesAll: true, feedAll: true, attention: false };
 let state = null;
 let api = null;
 // The window's settings (settings.py): panel layout on a grid of cells, hidden table columns.
@@ -236,6 +237,10 @@ function draw(s) {
   spans(codex, s.header.codex || []);
   codex.hidden = !(s.header.codex || []).length;
   document.getElementById("bar-clock").textContent = new Date().toLocaleTimeString([], { hour12: false });
+  const attention = document.getElementById("attention");
+  attention.textContent = view.attention ? `◆ Needs attention: ${s.attention} · show all` : `◆ Needs attention ${s.attention}`;
+  attention.classList.toggle("active", view.attention);
+  attention.classList.toggle("alert", s.attention > 0);
   const note = document.getElementById("bar-note");
   note.textContent = s.header.warning ? "⚠ " + s.header.warning : s.header.note;
   note.classList.toggle("warning", !!s.header.warning);
@@ -708,6 +713,7 @@ function toggleFull() {
 
 /** Keys while a view is open. Returns true when the key was used. */
 function sheetKey(key, e) {
+  if (sheet.mode === "timeline") return timelineKey(e);
   if (sheet.mode === "question") return answer.data ? questionKey(e) : key === "Escape" && (closeSheet(), true);
   if (sheet.mode === "settings") {                 // form controls keep their keys
     if (key === "Escape") { closeSheet(); return true; }
@@ -726,6 +732,348 @@ function sheetKey(key, e) {
   if (key === "ArrowDown") { pickChange(sheet.active + 1); return true; }
   if (key === "ArrowUp") { pickChange(sheet.active - 1); return true; }
   return false;
+}
+
+// ------------------------------------------------------------------ view toggles
+function toggleFiles() {
+  view.filesAll = !view.filesAll;
+  notify("Recently edited files: " + (view.filesAll ? "all" : "selected session only"), "information", 2);
+  refresh();
+}
+function toggleFeed() {
+  view.feedAll = !view.feedAll;
+  notify("Live feed: " + (view.feedAll ? "all" : "selected session only"), "information", 2);
+  refresh();
+}
+function toggleClosed() { view.includeClosed = !view.includeClosed; refresh(); }
+function toggleAttention() {
+  view.attention = !view.attention;
+  notify(view.attention ? "Showing only the rows that need you (waiting for an answer or possibly stuck) · n: show all"
+                        : "Showing every row", "information", 3);
+  refresh();
+}
+
+// ------------------------------------------------------------------ command palette
+// Jumps to a project, a Claude or Codex session or a terminal, or runs an action. Choosing an item
+// never acts on a terminal by itself: actions that do (/close, /interrupt…) are put in the command
+// field, where Enter (and /close's confirmation) work as always.
+const KIND_LABEL = { project: "Project", claude: "Claude", codex: "Codex", terminal: "Terminal", action: "Action" };
+const palette = { open: false, items: [], ranked: [], active: 0 };
+
+function paletteActions() {
+  const prefill = (text) => () => { const f = command(); f.focus(); fill(text); };
+  return [
+    ["Needs attention: " + (view.attention ? "show every row" : "only the rows that need you"), "waiting for an answer or possibly stuck", "n", toggleAttention],
+    ["Timeline of the selected row", "prompts, replies, tool activity and errors", "l", () => showTimeline(false)],
+    ["Timeline of every session", "search the whole history window", "", () => showTimeline(true)],
+    ["Failed tools in the timeline", "every session's recorded tool failures", "", () => showTimeline(true, "is:error")],
+    ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
+    ["Answer the selected session's question", "Claude Code questions", "q", () => showQuestion()],
+    ["Git changes", "uncommitted changes and edited files", "d", () => showChanges()],
+    ["Write to the selected row", "message field: Enter, then Enter again", "i", () => message().focus()],
+    [view.includeClosed ? "Hide closed sessions" : "Show closed sessions", "", "a", toggleClosed],
+    ["Recently edited files: all / selected", "", "t", toggleFiles],
+    ["Live feed: all / selected", "", "f", toggleFeed],
+    ["Settings", "layout, columns, appearance, notifications, alerts", "⌘,", () => openSettings()],
+    ["/focus", "bring the selected row's Terminal window to the front — fills the command field", "", prefill("/focus")],
+    ["/interrupt", "send Ctrl+C to the selected row — fills the command field", "", prefill("/interrupt")],
+    ["/close", "close the selected row's window (asks to confirm) — fills the command field", "", prefill("/close")],
+    ["/create claude-session", "start claude in a new window — fills the command field", "", prefill("/create claude-session ")],
+    ["/create terminal-session", "open a new Terminal window — fills the command field", "", prefill("/create terminal-session ")],
+    ["/restart", "restart terminALL — fills the command field", "", prefill("/restart")],
+    ["/help", "list the commands", "", prefill("/help")],
+  ].map(([label, sub, key, run]) => ({ kind: "action", label, sub, shortcut: key, run, live: true }));
+}
+
+async function togglePalette() {
+  if (palette.open) { closePalette(); return; }
+  menu.close();
+  // open at once (keys typed meanwhile go to the palette, not to the dashboard), then add the rows
+  palette.items = paletteActions();
+  palette.active = 0;
+  palette.open = true;
+  document.getElementById("palette").hidden = false;
+  const input = document.getElementById("palette-input");
+  input.value = "";
+  input.focus();
+  drawPalette();
+  const items = await api.palette();
+  if (!palette.open) return;
+  // without a query: what needs you first, then projects, open sessions and terminals, closed ones, actions
+  const weight = (x) => (x.attention ? 0 : x.kind === "project" ? 1 : x.live ? 2 : 3);
+  palette.items = [...items].sort((a, b) => weight(a) - weight(b)).concat(paletteActions());
+  drawPalette();
+}
+
+function closePalette() {
+  palette.open = false;
+  document.getElementById("palette").hidden = true;
+  document.getElementById("palette-input").blur();
+}
+
+function drawPalette() {
+  const query = document.getElementById("palette-input").value;
+  palette.ranked = rank(query, palette.items, (x) => x.label, (x) => [x.sub || "", KIND_LABEL[x.kind] || ""]);
+  palette.active = Math.min(palette.active, Math.max(0, palette.ranked.length - 1));
+  const list = document.getElementById("palette-list");
+  list.replaceChildren(...palette.ranked.map(({ item, positions }, i) => {
+    const li = el("li", "palette-item" + (i === palette.active ? " active" : "") + (item.live ? "" : " closed"));
+    li.setAttribute("role", "option");
+    li.append(el("span", "palette-kind kind-" + item.kind, KIND_LABEL[item.kind] || item.kind));
+    const label = el("span", "palette-label");
+    highlight(label, item.label, positions);
+    li.append(label);
+    if (item.sub) li.append(el("span", "palette-sub", item.sub));
+    const flags = [item.attention ? "◆ needs you" : "", item.pending ? "↵ send waiting" : "", item.live ? "" : "closed"].filter(Boolean);
+    if (flags.length) li.append(el("span", "palette-flag", flags.join(" · ")));
+    if (item.shortcut) li.append(el("kbd", "", item.shortcut));
+    li.addEventListener("mousedown", (e) => { e.preventDefault(); palette.active = i; choosePalette(); });
+    return li;
+  }));
+  if (!palette.ranked.length) list.append(el("li", "palette-empty", "Nothing matches — try fewer letters"));
+  const active = list.querySelector(".active");
+  if (active) active.scrollIntoView({ block: "nearest" });
+}
+
+/** The label with the matched characters marked, built from text nodes only. */
+function highlight(target, text, positions) {
+  const marked = new Set(positions);
+  let run = "", inMark = false;
+  const flush = () => { if (run) target.append(inMark ? el("mark", "", run) : document.createTextNode(run)); run = ""; };
+  [...text].forEach((ch, i) => {
+    const m = marked.has(i);
+    if (m !== inMark) { flush(); inMark = m; }
+    run += ch;
+  });
+  flush();
+}
+
+function paletteKey(e) {
+  // the palette's keys stop here: Enter mustn't also focus the message field, nor Esc cancel a pending send
+  if (["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab"].includes(e.key)) e.stopPropagation();
+  if (e.key === "Tab") { e.preventDefault(); return; }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const n = palette.ranked.length;
+    if (n) palette.active = (palette.active + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+    drawPalette();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    choosePalette();
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    closePalette();
+  }
+}
+
+function choosePalette() {
+  const chosen = palette.ranked[palette.active];
+  if (!chosen) return;
+  const item = chosen.item;
+  closePalette();
+  if (item.kind === "action") { item.run(); return; }
+  if (sheet.mode) closeSheet();
+  if (!item.live && !view.includeClosed) view.includeClosed = true;
+  if (view.attention && !item.attention && !item.pending) {
+    view.attention = false;
+    notify("Needs attention filter turned off to show " + item.label, "information", 3);
+  }
+  select(item.key);
+  notify("→ " + (item.kind === "project" ? `${item.label} (its first row)` : item.label), "information", 2);
+}
+
+// ------------------------------------------------------------------ session timeline
+// Prompts, replies, tool activity and errors of the selected row (or every session), searchable.
+// "is:error", "is:prompt", "is:reply", "is:tool", "is:terminal" narrow it to one kind.
+const TIMELINE_RELOAD_MS = 3000;
+const KIND_ICON = { prompt: "✉", reply: "◆", tool: "⌘", error: "✗", terminal: "⌨", status: "●", sent: "↵" };
+const KIND_FILTERS = [["Errors", "is:error"], ["Prompts", "is:prompt"], ["Replies", "is:reply"], ["Tools", "is:tool"],
+                      ["Terminals", "is:terminal"]];
+const tl = { all: false, query: "", data: null, active: 0, activeId: null, open: new Set(), run: 0, loaded: 0, timer: null,
+             signature: "", nodes: new Map() };
+
+async function showTimeline(all, query = "") {
+  if (palette.open) closePalette();
+  openSheet("timeline");
+  Object.assign(tl, { all: !!all, query, data: null, active: 0, activeId: null, run: tl.run + 1, signature: "" });
+  tl.open.clear();
+  tl.nodes.clear();
+  drawTimelineFrame();
+  await loadTimeline();
+}
+
+function drawTimelineFrame() {
+  const box = el("div", "timeline");
+  const controls = el("div", "tl-controls");
+  const search = el("input", "tl-search");
+  search.type = "text";
+  search.spellcheck = false;
+  search.placeholder = "Search prompts, replies, commands, errors…   is:error · is:prompt · is:reply · is:tool";
+  search.value = tl.query;
+  search.addEventListener("input", () => {
+    tl.query = search.value;
+    tl.active = 0; tl.activeId = null;
+    clearTimeout(tl.timer);
+    tl.timer = setTimeout(loadTimeline, 120);
+  });
+  const scope = el("span", "segmented");
+  for (const [label, all] of [["This row", false], ["All sessions", true]]) {
+    const b = button(label, () => { tl.all = all; tl.active = 0; tl.activeId = null; loadTimeline(); search.focus(); }, "small scope");
+    b.dataset.all = String(all);
+    scope.append(b);
+  }
+  const chips = el("span", "tl-chips");
+  for (const [label, token] of KIND_FILTERS) {
+    const b = button(label, () => { toggleToken(token); search.value = tl.query; loadTimeline(); search.focus(); }, "small chip");
+    b.dataset.token = token;
+    chips.append(b);
+  }
+  controls.append(search, scope, chips);
+  box.append(controls, el("div", "tl-meta"), el("div", "tl-notes"), el("ol", "tl-list"));
+  sheetBody().replaceChildren(box);
+  search.focus();
+}
+
+function toggleToken(token) {
+  const words = tl.query.split(/\s+/).filter(Boolean);
+  tl.query = (words.includes(token) ? words.filter((w) => w !== token) : [...words, token]).join(" ");
+  tl.active = 0; tl.activeId = null;
+}
+
+async function loadTimeline() {
+  const run = ++tl.run;
+  const data = await api.timeline(sheet.key, tl.query, tl.all);
+  if (run !== tl.run || sheet.mode !== "timeline") return;
+  tl.loaded = Date.now();
+  const signature = JSON.stringify([tl.all, tl.query, data]);
+  if (signature === tl.signature) return;           // unchanged: keep the page as it is (selection, scroll)
+  tl.signature = signature;
+  tl.data = data;
+  if (tl.activeId) {                                  // keep the same entry highlighted after a reload
+    const i = data.entries.findIndex((x) => x.id === tl.activeId);
+    tl.active = i >= 0 ? i : Math.min(tl.active, data.entries.length - 1);
+  }
+  drawTimeline();
+}
+
+function drawTimeline(scroll = false) {
+  const data = tl.data;
+  const shown = data.entries.length;
+  const sub = `${data.matched} of ${data.total} entries · last ${data.hours} h` + (shown < data.matched ? ` · newest ${shown} shown` : "")
+    + " · ↑/↓ · Enter: details · Tab: this row / all · Esc: close";
+  setSheetTitle(data.title, sub);
+  for (const b of document.querySelectorAll(".timeline .scope")) b.classList.toggle("active", b.dataset.all === String(tl.all));
+  const words = tl.query.split(/\s+/);
+  for (const b of document.querySelectorAll(".timeline .chip")) b.classList.toggle("active", words.includes(b.dataset.token));
+
+  const meta = document.querySelector(".tl-meta");
+  meta.replaceChildren();
+  if (data.meta) {
+    const m = data.meta;
+    const parts = [["Provider", m.provider], ["Session", m.session], ["Project", m.project], ["Folder", m.folder],
+                   ["Status", m.status], ["Model", m.model]];
+    for (const [k, v] of parts) {
+      const item = el("span", "tl-meta-item");
+      item.append(el("span", "muted", k + " "), el("span", v ? "" : "t-faint", v || "unknown"));
+      meta.append(item);
+    }
+  }
+  const notes = document.querySelector(".tl-notes");
+  notes.replaceChildren(...data.notes.map((n) => el("div", "tl-note", n)),
+    ...data.missing.map((m) => el("div", "tl-note warn", `No history for ${m.provider} · ${m.session}: ${m.reason}`)));
+
+  // entries are reused by id, so an open one keeps its text selection and the scroll of its output
+  const list = document.querySelector(".tl-list");
+  const seen = new Set();
+  let previous = null;
+  data.entries.forEach((x, i) => {
+    seen.add(x.id);
+    const look = JSON.stringify(x) + (tl.open.has(x.id) ? "|open" : "");
+    let node = tl.nodes.get(x.id);
+    if (!node || node.look !== look) {
+      const li = timelineEntry(x);
+      if (node) node.li.replaceWith(li);
+      node = { li, look };
+      tl.nodes.set(x.id, node);
+    }
+    node.li.classList.toggle("active", i === tl.active);
+    const expected = previous ? previous.nextSibling : list.firstChild;
+    if (node.li !== expected) list.insertBefore(node.li, expected);
+    previous = node.li;
+  });
+  for (const [id, node] of tl.nodes) if (!seen.has(id)) { node.li.remove(); tl.nodes.delete(id); }
+  let empty = list.querySelector(".empty");
+  if (!data.entries.length) {
+    if (!empty) { empty = el("li", "empty"); list.append(empty); }
+    empty.textContent = data.total ? "Nothing matches the search" : "Nothing recorded in the history window";
+  } else if (empty) empty.remove();
+  const active = list.querySelector(".active");
+  if (scroll && active) active.scrollIntoView({ block: "nearest" });
+}
+
+function timelineEntry(x) {
+  const li = el("li", `tl-entry kind-${x.kind}` + (tl.open.has(x.id) ? " open" : ""));
+  const head = el("div", "tl-head");
+  head.append(el("span", "tl-time", x.time), el("span", "tl-provider p-" + (x.provider || "none").toLowerCase(), x.provider || "—"),
+    el("span", "tl-session", x.session || "—"), el("span", "tl-project", x.project || "no project"),
+    el("span", "tl-icon", KIND_ICON[x.kind] || "•"), el("span", "tl-title", (x.agent ? "⤷ " : "") + x.title));
+  if (x.status) head.append(el("span", "tl-status" + (x.kind === "error" ? " failed" : ""), x.status));
+  li.append(head);
+  if (tl.open.has(x.id)) {
+    const more = el("div", "tl-more");
+    const facts = el("div", "tl-facts");
+    for (const [k, v] of [["When", x.stamp], ["Provider", x.provider], ["Session", x.session], ["Project", x.project],
+                          ["Kind", x.kind], ["Tool", x.tool], ["Status", x.status]]) {
+      if (!v && (k === "Tool" || k === "Status")) continue;
+      const f = el("span");
+      f.append(el("span", "muted", k + " "), el("span", v ? "" : "t-faint", v || "unknown"));
+      facts.append(f);
+    }
+    more.append(facts);
+    if (x.detail) more.append(el("pre", "tl-detail", x.detail));
+    if (x.output) {
+      more.append(el("div", "tl-label", x.kind === "error" ? "Error output (the end of it)" : "Output"));
+      more.append(el("pre", "tl-output", x.output));
+    } else if (x.kind === "error") {
+      more.append(el("div", "tl-label", "The tool reported a failure without any output."));
+    }
+    li.append(more);
+  }
+  // only the head row opens and closes it: clicks and selections inside the details stay there
+  head.addEventListener("click", () => {
+    tl.active = tl.data.entries.findIndex((e) => e.id === x.id);
+    tl.activeId = x.id;
+    toggleEntry(x.id);
+  });
+  return li;
+}
+
+function toggleEntry(id, scroll = false) {
+  if (tl.open.has(id)) tl.open.delete(id); else tl.open.add(id);
+  drawTimeline(scroll);
+}
+
+function timelineKey(e) {
+  const entries = tl.data ? tl.data.entries : [];
+  const move = (step) => {
+    if (!entries.length) return;
+    tl.active = Math.max(0, Math.min(entries.length - 1, tl.active + step));
+    tl.activeId = entries[tl.active].id;
+    drawTimeline(true);
+  };
+  if (e.key === "ArrowDown") { move(1); return true; }
+  if (e.key === "ArrowUp") { move(-1); return true; }
+  if (e.key === "PageDown") { move(10); return true; }
+  if (e.key === "PageUp") { move(-10); return true; }
+  if (e.key === "Enter") { if (entries[tl.active]) { tl.activeId = entries[tl.active].id; toggleEntry(tl.activeId, true); } return true; }
+  if (e.key === "Tab") { tl.all = !tl.all; tl.active = 0; tl.activeId = null; loadTimeline(); return true; }
+  if (e.key === "Escape") {
+    if (tl.query) {
+      tl.query = ""; document.querySelector(".tl-search").value = ""; tl.active = 0; tl.activeId = null; loadTimeline();
+    } else closeSheet();
+    return true;
+  }
+  return false;                                      // everything else types into the search field
 }
 
 // ------------------------------------------------------------------ settings
@@ -1403,8 +1751,9 @@ function moveSelection(step) {
 }
 
 const KEYS = [
-  ["i", "Write"], ["y", "Replies"], ["q", "Answer"], ["d", "Git diff"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"],
-  ["a", "Closed"], ["/", "Command"], [",", "Settings"], ["Esc", "Back"],
+  ["⌘K", "Search"], ["i", "Write"], ["y", "Replies"], ["q", "Answer"], ["d", "Git diff"], ["l", "Timeline"],
+  ["n", "Needs attention"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
+  [",", "Settings"], ["Esc", "Back"],
 ];
 
 function drawKeys() {
@@ -1413,6 +1762,11 @@ function drawKeys() {
 }
 
 document.addEventListener("keydown", async (e) => {
+  if (e.metaKey && e.key.toLowerCase() === "k" && !editor.on) { e.preventDefault(); togglePalette(); return; }
+  if (palette.open) {                                       // the palette's field handles its own keys
+    if (e.target.id !== "palette-input") { paletteKey(e); document.getElementById("palette-input").focus(); }
+    return;
+  }
   if (e.metaKey && e.key === ",") { e.preventDefault(); openSettings(); return; }     // the macOS Settings key
   if (e.metaKey || e.ctrlKey || e.altKey) return;          // ⌘C, ⌘V, ⌘Q… stay with macOS
   if (editor.on) {
@@ -1441,9 +1795,11 @@ document.addEventListener("keydown", async (e) => {
     ArrowDown: () => moveSelection(1), ArrowUp: () => moveSelection(-1),
     Enter: () => message().focus(), i: () => message().focus(),
     "/": () => { const f = command(); f.focus(); if (!f.value) fill("/"); },
-    t: () => { view.filesAll = !view.filesAll; notify("Recently edited files: " + (view.filesAll ? "all" : "selected session only"), "information", 2); refresh(); },
-    f: () => { view.feedAll = !view.feedAll; notify("Live feed: " + (view.feedAll ? "all" : "selected session only"), "information", 2); refresh(); },
-    a: () => { view.includeClosed = !view.includeClosed; refresh(); },
+    t: () => toggleFiles(),
+    f: () => toggleFeed(),
+    a: () => toggleClosed(),
+    n: () => toggleAttention(),
+    l: () => showTimeline(false),
     y: () => showReplies(),
     q: () => showQuestion(),
     ",": () => openSettings(),
@@ -1464,6 +1820,11 @@ async function back() {
 // Links inside the page must never navigate the window away from the dashboard
 document.addEventListener("click", (e) => { if (e.target.closest("a")) e.preventDefault(); });
 document.getElementById("open-settings").addEventListener("click", () => openSettings());
+document.getElementById("open-palette").addEventListener("click", () => togglePalette());
+document.getElementById("attention").addEventListener("click", () => toggleAttention());
+document.getElementById("palette").addEventListener("click", (e) => { if (e.target.id === "palette") closePalette(); });
+document.getElementById("palette-input").addEventListener("input", () => { palette.active = 0; drawPalette(); });
+document.getElementById("palette-input").addEventListener("keydown", paletteKey);
 // A click on the shade around an open view closes it
 document.getElementById("overlay").addEventListener("click", (e) => { if (e.target.id === "overlay") closeSheet(); });
 
@@ -1481,6 +1842,7 @@ function refresh() {
       draw(s);
       if (sheet.mode === "replies") return reloadReplies();
       if (sheet.mode === "question") return reloadQuestion();
+      if (sheet.mode === "timeline" && Date.now() - tl.loaded > TIMELINE_RELOAD_MS) return loadTimeline();
     })
     .catch((err) => { window.__lastError = String((err && err.stack) || err); console.error(err); })
     .finally(() => {

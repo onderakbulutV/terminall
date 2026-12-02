@@ -53,6 +53,12 @@ terminall --app              # with pipx: pipx install 'terminall[app] @ git+htt
 
 `y` opens the selected session's replies, with Markdown formatting, `q` answers the question a session is asking, and `d` opens the git changes. Text in the window can be selected and copied with ⌘C.
 
+**Find and inspect work** (in the window):
+
+- **Command palette** (⌘K, or ⌕ Search in the header): type a few letters of a project, a Claude or Codex session, a terminal or an action, then Enter. Projects jump to their first row; closed sessions are shown when you pick one. Actions that act on a window (`/focus`, `/interrupt`, `/close`, `/create`) are put in the command field, so Enter, and `/close`'s confirmation, work as always.
+- **Needs attention** (`n`, or the ◆ button with its count): only the sessions waiting for an answer or possibly stuck. A row with a send waiting for its second Enter stays in the list, and the message field says which row the text is waiting for.
+- **Session timeline** (`l`): prompts, replies, tool activity and errors of the selected row, or of every session (Tab), within the history window (`--hours`, 24 by default), newest first. Each entry shows its time, provider, session, project and status; Enter opens it to show the full command or prompt and, for a failed tool, the end of its output. Search matches every word you type; `is:error`, `is:prompt`, `is:reply`, `is:tool` and `is:terminal` narrow it to one kind. Terminals show what terminALL saw since it started (commands starting and finishing, what it sent; status changes and sends are kept the same way), and a session without history says why — for example a Codex window whose thread couldn't be told apart from another one in the same folder.
+
 Open **Settings** with ⌘, (or the ⚙ button) to:
 
 - **Layout:** edit the panels right on the dashboard. Drop a panel on the middle of another to swap them, or on one of its edges to split its space; a preview shows the result before you let go. Drag a corner to resize, hide panels and add them back (into free space, or by splitting the largest panel), or reset to the default
@@ -300,6 +306,7 @@ src/terminall/
   git.py, changes.py          read-only git queries; which files changed for the diff view
   filesystem.py               files changed on disk under a folder
   messaging.py                two-step sending to a Claude session or a terminal (no UI code)
+  timeline.py                 the searchable session timeline (no UI code)
   answering.py                answers the question on a session's screen (no UI code); claude/questions.py reads it
   commands.py, completion.py  /create, /close, /interrupt, /focus, /help and Tab completion (no UI code)
   system/terminal_app.py      TerminalGateway: the only code that acts on Terminal.app

@@ -22,7 +22,11 @@
       <span id="bar-today" class="bar-item"></span>
       <span id="bar-codex" class="bar-item"></span>
       <span id="bar-clock" class="bar-item t-muted"></span>
-      <button id="open-settings" class="btn bar-button" type="button" title="Settings (⌘,)">⚙ Settings</button>
+      <span class="bar-actions">
+        <button id="attention" class="btn bar-button" type="button" title="Show only the rows that need you (n)">◆ Needs attention</button>
+        <button id="open-palette" class="btn bar-button" type="button" title="Find a project, session, terminal or action (⌘K)">⌕ Search <kbd>⌘K</kbd></button>
+        <button id="open-settings" class="btn bar-button" type="button" title="Settings (⌘,)">⚙ Settings</button>
+      </span>
     </div>
     <div id="bar-note" class="bar-note"></div>
   </header>
@@ -51,6 +55,14 @@
     <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="panel-head"><span class="title" id="sheet-title"></span><span class="sub" id="sheet-sub"></span></div>
       <div id="sheet-body" class="sheet-body" tabindex="-1"></div>
+    </section>
+  </div>
+  <div id="palette" hidden>
+    <section class="palette-box" role="dialog" aria-modal="true" aria-label="Command palette">
+      <input id="palette-input" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Find a project, Claude or Codex session, terminal or action…">
+      <ul id="palette-list" role="listbox"></ul>
+      <div class="palette-hint">↑/↓ choose · Enter go · Esc close · actions that act on a window fill the command field first</div>
     </section>
   </div>
   <div id="toasts" aria-live="polite"></div>
