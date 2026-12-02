@@ -273,6 +273,11 @@ function drawFields(fields) {
 
 async function sendMessage() {
   const field = message();
+  // text put in the field from the library goes only to the row it was checked for
+  if (lib.staged && field.value === lib.staged.text && view.selected !== lib.staged.key) {
+    notify(`This was prepared for ${lib.staged.target} — select that row again, or clear the field`, "warning", 6);
+    return;
+  }
   const result = await api.send(view.selected, field.value);
   if (result && result.clear) field.value = "";
   refresh();
@@ -715,6 +720,7 @@ function toggleFull() {
 function sheetKey(key, e) {
   if (sheet.mode === "timeline") return timelineKey(e);
   if (sheet.mode === "agent") return agentKey(e);
+  if (sheet.mode === "library") return libraryKey(e);
   if (sheet.mode === "question") return answer.data ? questionKey(e) : key === "Escape" && (closeSheet(), true);
   if (sheet.mode === "settings") {                 // form controls keep their keys
     if (key === "Escape") { closeSheet(); return true; }
@@ -767,6 +773,7 @@ function paletteActions() {
     ["Needs attention: " + (view.attention ? "show every row" : "only the rows that need you"), "waiting for an answer or possibly stuck", "n", toggleAttention],
     ["Timeline of the selected row", "prompts, replies, tool activity and errors", "l", () => showTimeline(false)],
     ["General Agent Chat", "one request → a reviewed prompt per project, sent to its session", "g", () => showAgent()],
+    ["Library of prompts and commands", "fill in, preview, then send with the usual two Enters", "s", () => showLibrary()],
     ["Timeline of every session", "search the whole history window", "", () => showTimeline(true)],
     ["Failed tools in the timeline", "every session's recorded tool failures", "", () => showTimeline(true, "is:error")],
     ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
@@ -1372,6 +1379,155 @@ async function agentSettings(page) {
   }
   page.append(setting("API key", keyRow));
   page.append(el("p", "muted", "Your key stays in the macOS Keychain: it isn't written to the settings file or shown again. Only your request and the names of the open projects are sent; transcripts, terminal output and code stay on this Mac. Requests are billed to your Anthropic account."));
+}
+
+// ------------------------------------------------------------------ library
+// Saved prompts (for Claude Code and Codex rows) and commands (for terminal rows). Using one only fills
+// the message field; the usual two Enters send it.
+const lib = { entries: [], active: 0, query: "", editing: null, values: {} };
+
+async function showLibrary() {
+  if (palette.open) closePalette();
+  openSheet("library");
+  const data = await api.library_view();
+  lib.entries = data.entries;
+  lib.saved = data.saved;
+  lib.active = 0; lib.query = ""; lib.editing = null; lib.values = {};
+  drawLibrary(true);
+}
+
+function libraryRanked() {
+  return rank(lib.query, lib.entries, (x) => x.name, (x) => [x.description || "", x.text, x.kind], 200).map((r) => r.item);
+}
+
+function drawLibrary(focusSearch = false) {
+  const target = (state && state.sessions.rows.find((r) => r.key === view.selected)) || null;
+  const targetName = target ? target.cells.name.map((x) => x[0]).join("") : "nothing selected";
+  setSheetTitle("Library", `${lib.saved ? "" : "demo: changes last until the window closes · "}↑/↓ choose · Enter: put in the message field · Esc: close`);
+  let box = sheetBody().querySelector(".library");
+  if (!box) {                                         // built once, so typing in the search field isn't disturbed
+    box = el("div", "library");
+    const left = el("div", "lib-list");
+    const search = el("input", "lib-search");
+    search.placeholder = "Search prompts and commands…";
+    search.addEventListener("input", () => { lib.query = search.value; lib.active = 0; lib.values = {}; drawLibrary(); });
+    left.append(search, button("+ New entry", () => { lib.editing = { name: "", kind: "prompt", text: "", description: "" }; drawLibrary(); }, "small"), el("ul"));
+    box.append(left, el("div", "lib-detail"));
+    sheetBody().replaceChildren(box);
+  }
+  const search = box.querySelector(".lib-search");
+  if (search.value !== lib.query) search.value = lib.query;
+  const ranked = libraryRanked();
+  lib.active = Math.min(lib.active, Math.max(0, ranked.length - 1));
+  const ul = box.querySelector(".lib-list ul");
+  ul.replaceChildren();
+  ranked.forEach((x, i) => {
+    const li = el("li", "lib-item" + (i === lib.active && !lib.editing ? " active" : ""));
+    li.append(el("span", "palette-kind kind-" + (x.kind === "prompt" ? "claude" : "terminal"), x.kind), el("span", "", x.name));
+    li.addEventListener("click", () => { lib.active = i; lib.editing = null; lib.values = {}; drawLibrary(); });
+    ul.append(li);
+  });
+  if (!ranked.length) ul.append(el("li", "empty", "Nothing matches"));
+  const right = box.querySelector(".lib-detail");
+  right.replaceChildren();
+  if (lib.editing) libraryEditor(right);
+  else if (ranked[lib.active]) libraryEntry(right, ranked[lib.active], targetName);
+  if (focusSearch) search.focus();
+}
+
+function libraryEntry(pane, entry, targetName) {
+  pane.append(el("h3", "", entry.name), el("div", "muted", (entry.kind === "prompt" ? "Prompt — for a Claude Code or Codex session" : "Command — for a terminal") + (entry.description ? " · " + entry.description : "")));
+  pane.append(el("pre", "agent-prompt", entry.text));
+  const form = el("div", "lib-params");
+  for (const p of entry.params) {
+    const input = el("input", "agent-input lib-param");
+    input.placeholder = p.default ? `default: ${p.default}` : "required";
+    input.value = lib.values[p.name] || "";
+    input.addEventListener("input", () => { lib.values[p.name] = input.value; drawPreview(); });
+    form.append(setting(p.name, input));
+  }
+  if (entry.params.length) pane.append(el("div", "agent-label", "Parameters"), form);
+  const preview = el("pre", "agent-prompt lib-preview");
+  const note = el("div", "muted lib-target");
+  pane.append(el("div", "agent-label", "Exactly what goes into the message field"), preview, note);
+  let previewRun = 0;
+  const drawPreview = async () => {                    // made by the same code that stages it, so it is exact
+    const run = ++previewRun;
+    const r = await api.library_preview(entry.id, lib.values);
+    if (run !== previewRun) return;
+    preview.textContent = r.text || "";
+    note.textContent = (r.missing && r.missing.length ? `Still needs: ${r.missing.join(", ")}. ` : "")
+      + `Goes to the selected row: ${targetName}. Enter in the message field, then Enter again, sends it.`;
+  };
+  drawPreview();
+  const actions = el("div", "agent-actions");
+  actions.append(button("Put in the message field", () => stageEntry(entry), "primary"),
+    button("Edit", () => { lib.editing = { ...entry }; drawLibrary(); }, "small"),
+    button("Duplicate", () => { lib.editing = { ...entry, id: undefined, name: entry.name + " (copy)" }; drawLibrary(); }, "small"),
+    button("Delete", async () => { const r = await api.library_delete(entry.id); if (r.error) notify(r.error, "warning", 5); await reloadLibrary(); }, "small"));
+  pane.append(actions);
+}
+
+async function stageEntry(entry) {
+  const r = await api.library_stage(entry.id, lib.values, view.selected);
+  if (r.error) { notify(r.error, "warning", 6); return; }
+  closeSheet();
+  const field = message();
+  const replaced = field.value.trim() && field.value !== r.text;
+  field.value = r.text;
+  field.focus();
+  lib.staged = { key: view.selected, text: r.text, target: r.target };
+  notify(`In the message field for ${r.target} — Enter, then Enter again, sends it`
+    + (replaced ? " (it replaced the text that was there)" : ""), replaced ? "warning" : "information", 5);
+}
+
+function libraryEditor(pane) {
+  const e = lib.editing;
+  const name = el("input", "agent-input"); name.value = e.name;
+  const kind = el("select", "agent-select");
+  for (const [v, label] of [["prompt", "Prompt (Claude Code / Codex)"], ["command", "Command (terminal)"]]) {
+    const o = el("option", "", label); o.value = v; o.selected = v === e.kind; kind.append(o);
+  }
+  const description = el("input", "agent-input"); description.value = e.description || "";
+  const text = el("textarea", "agent-input"); text.rows = 6; text.value = e.text;
+  pane.append(el("h3", "", e.id ? "Edit entry" : "New entry"), setting("Name", name), setting("Kind", kind),
+    setting("Description", description), el("div", "agent-label", "Text — {{name}} or {{name:default}} adds a parameter; it is sent as one line"), text);
+  const actions = el("div", "agent-actions");
+  actions.append(button("Save", async () => {
+    const r = await api.library_save({ id: e.id, name: name.value, kind: kind.value, description: description.value, text: text.value });
+    if (r.error) { notify(r.error, "warning", 6); if (!r.id) return; }
+    lib.editing = null;
+    await reloadLibrary(r.id);
+  }, "primary"), button("Cancel", () => { lib.editing = null; drawLibrary(); }, "small"));
+  pane.append(actions);
+  name.focus();
+}
+
+async function reloadLibrary(selectId) {
+  const data = await api.library_view();
+  lib.entries = data.entries;
+  if (selectId) { lib.query = ""; lib.active = Math.max(0, libraryRanked().findIndex((x) => x.id === selectId)); }
+  drawLibrary();
+}
+
+function libraryKey(e) {
+  if (e.key === "Escape") { if (lib.editing) { lib.editing = null; drawLibrary(); } else closeSheet(); return true; }
+  if (lib.editing || !e.target.classList.contains("lib-search")) return false;     // forms keep their keys
+  const ranked = libraryRanked();
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    lib.active = Math.max(0, Math.min(ranked.length - 1, lib.active + (e.key === "ArrowDown" ? 1 : -1)));
+    lib.values = {};
+    drawLibrary();
+    return true;
+  }
+  if (e.key === "Enter" && ranked[lib.active]) {
+    const entry = ranked[lib.active];
+    const missing = entry.params.filter((p) => !p.default && !lib.values[p.name]);
+    if (missing.length) { const first = document.querySelector(".lib-param"); if (first) first.focus(); }
+    else stageEntry(entry);
+    return true;
+  }
+  return false;
 }
 
 // ------------------------------------------------------------------ settings
@@ -2052,7 +2208,7 @@ function moveSelection(step) {
 
 const KEYS = [
   ["⌘K", "Search"], ["i", "Write"], ["y", "Replies"], ["q", "Answer"], ["d", "Git diff"], ["l", "Timeline"],
-  ["n", "Needs attention"], ["g", "Agent"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
+  ["n", "Needs attention"], ["g", "Agent"], ["s", "Library"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
   [",", "Settings"], ["Esc", "Back"],
 ];
 
@@ -2102,6 +2258,7 @@ document.addEventListener("keydown", async (e) => {
     n: () => toggleAttention(),
     l: () => showTimeline(false),
     g: () => showAgent(),
+    s: () => showLibrary(),
     y: () => showReplies(),
     q: () => showQuestion(),
     ",": () => openSettings(),

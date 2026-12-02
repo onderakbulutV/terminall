@@ -526,3 +526,16 @@ fieldset.columns legend { color: var(--accent); padding: 0 4px; font-weight: 650
 .agent-key { display: inline-flex; gap: 8px; align-items: center; }
 .agent-key-input { width: 260px; }
 .btn:disabled { opacity: .55; }
+
+/* library */
+.library { display: grid; grid-template-columns: minmax(240px, 32%) 1fr; gap: 18px; height: 100%; padding: 12px 18px; box-sizing: border-box; font-size: 13px; }
+.lib-list { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
+.lib-list ul { list-style: none; margin: 0; padding: 0; }
+.lib-item { display: flex; gap: 10px; align-items: baseline; padding: 6px 8px; border-radius: var(--radius); cursor: default; }
+.lib-item.active { background: var(--row-selected); }
+.lib-search { padding: 7px 10px; border-radius: var(--radius); border: 1px solid var(--accent); background: var(--bar); color: var(--bright); font: var(--font-size) var(--font-ui); outline: none; }
+.lib-detail { min-height: 0; overflow: auto; padding-right: 6px; }
+.lib-detail h3 { margin: 2px 0 4px; color: var(--bright); }
+.lib-params .setting-name { width: 120px; }
+.lib-target { margin-top: 6px; font-size: 12px; }
+

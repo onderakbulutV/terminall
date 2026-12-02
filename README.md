@@ -71,6 +71,11 @@ These are saved to `~/.config/terminall/desktop.json`. A broken or hand-edited f
 
 Notifications and Alerts start from your [config file](#settings). Only the values you change in the window are saved, and they apply to the window only; the terminal dashboard keeps reading `config.toml`. Setting a value back, or clicking "Use config.toml's values", forgets the change, so later edits to `config.toml` reach it again. `--no-notify` turns notifications off for that run, whatever the window says.
 
+**Save and reuse work** (in the window):
+
+- **Library** (`s`): named prompts for Claude Code and Codex sessions and commands for terminals, with parameters written `{{name}}` or `{{name:default}}`. Search it, fill in the parameters and check the preview — exactly the line that goes out — then put it in the message field, where the usual two Enters send it. A prompt can only be put in the field for a Claude Code or Codex row and a command only for a terminal row, and the field won't send it to a different row than the one it was prepared for, so a prompt isn't run by a shell. Six examples are there to start with; add, edit, duplicate and delete entries in the view. Kept in `~/.config/terminall/library.json`.
+With `--demo`, it works but nothing is saved.
+
 ### General Agent Chat (in the window, off by default)
 
 Write one request that covers several projects — "Add a command palette to terminall and improve draft search in paperbell" — and terminALL drafts a separate coding prompt for each project, proposes the live Claude Code or Codex session to send it to, and waits for you:
@@ -322,6 +327,7 @@ src/terminall/
   filesystem.py               files changed on disk under a folder
   messaging.py                two-step sending to a Claude session or a terminal (no UI code)
   timeline.py                 the searchable session timeline (no UI code)
+  library.py                  saved prompts and commands (no UI code)
   agent/                      General Agent Chat: cards and routing, providers, Keychain, dispatch (no UI code)
   answering.py                answers the question on a session's screen (no UI code); claude/questions.py reads it
   commands.py, completion.py  /create, /close, /interrupt, /focus, /help and Tab completion (no UI code)

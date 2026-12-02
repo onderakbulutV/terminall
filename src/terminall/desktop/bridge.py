@@ -16,6 +16,7 @@ import time
 from typing import Callable
 
 from .. import config, timeline, viewmodel
+from ..library import Library, render as render_entry
 from ..agent import drafts as agent_drafts
 from ..agent.chat import AgentChat
 from ..agent.keychain import Keychain
@@ -39,7 +40,8 @@ COMMAND_HINT = "Command  (/)  ·  Tab: complete"
 class Bridge:
     def __init__(self, store: Store, gateway: TerminalGateway, on_restart: Callable[[], None] | None = None,
                  settings_path: str | None = None, config_base: dict | None = None,
-                 locked: dict | None = None, keychain: Keychain | None = None, agent_demo: bool = False):
+                 locked: dict | None = None, keychain: Keychain | None = None, agent_demo: bool = False,
+                 library_path: str | None = None):
         """settings_path: where the window's settings are saved; None keeps changes until the window closes.
         config_base: the notification and alert settings from config.toml and the command line
         (settings.config_values()), which the window's own changes are applied on top of; None leaves
@@ -58,6 +60,11 @@ class Bridge:
         self._on_restart = on_restart
         self._lock = threading.Lock()
         self._notices: list[dict] = []
+        # the library is saved next to the window's settings; without a path (tests, the demo) it lasts
+        # until the window closes. Loaded after the notices exist: a bad file is one.
+        self._library = Library(library_path)
+        for p in self._library.problems:
+            self._notice_text(p, title="Library", severity="warning", timeout=10)
         self._select_tty: tuple[str, float] | None = None
         self._changed: dict[str, ChangedFile] = {}     # files of the last git changes list, by the key the page sends
         self._diffs: dict[str, dict] = {}              # their opened views
@@ -213,6 +220,50 @@ class Bridge:
             if self._config_base is not None:
                 desktop_settings.apply_overrides(self._config_base, saved["overrides"], self._locked)
         return {"settings": json_copy(saved), "problems": problems}
+
+    # ------------------------------------------------------------------ library
+    def library_view(self) -> dict:
+        return {"entries": self._library.view(), "saved": bool(self._library.path)}
+
+    def library_save(self, entry) -> dict:
+        saved, why = self._library.put(entry)
+        if not saved:
+            return {"error": why}
+        return {"id": saved.id, "error": why} if why else {"id": saved.id}
+
+    def library_delete(self, entry_id: str) -> dict:
+        why = self._library.delete(_text(entry_id))
+        return {"error": why} if why else {"ok": True}
+
+    def library_preview(self, entry_id: str, values) -> dict:
+        """Exactly the line using the entry would put in the message field, and what still needs a value."""
+        entry = self._library.find(_text(entry_id))
+        if not entry:
+            return {"error": "No such entry."}
+        text, missing = render_entry(entry.text, values if isinstance(values, dict) else {})
+        return {"text": text, "missing": missing}
+
+    def library_stage(self, entry_id: str, values, selected: str | None) -> dict:
+        """The entry's text with its parameters filled in, checked against the selected row: the page
+        puts it in the message field, where the usual two Enters send it. Nothing is typed here."""
+        entry = self._library.find(_text(entry_id))
+        if not entry:
+            return {"error": "No such entry."}
+        text, missing = render_entry(entry.text, values if isinstance(values, dict) else {})
+        if missing:
+            return {"error": "Fill in: " + ", ".join(missing), "missing": missing}
+        selected = _text(selected)
+        with self._store.lock:
+            terminal = self._store.find_terminal(selected)
+            session = self._store.find_session(selected)
+        if entry.kind == "command" and not terminal:
+            return {"error": "This is a shell command: select a terminal row for it (a Claude or Codex session "
+                             "would read it as a prompt)."}
+        if entry.kind == "prompt" and not (session and session.live):
+            return {"error": "This is a prompt: select an open Claude Code or Codex session (a terminal would run "
+                             "it as a command)."}
+        target = f"⌨ {terminal['label']}" if terminal else session.name
+        return {"text": text, "target": target}
 
     # ------------------------------------------------------------------ General Agent Chat
     def _agent_settings(self) -> dict:

@@ -59,8 +59,10 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
             window.destroy()
 
     from ..agent.keychain import Keychain
+    folder = os.path.dirname(settings_path) if settings_path else None      # None: the demo keeps nothing
     bridge = Bridge(store, gateway, on_restart=on_restart, settings_path=settings_path,
-                    config_base=config_base, locked=locked, keychain=None if demo else Keychain(), agent_demo=demo)
+                    config_base=config_base, locked=locked, keychain=None if demo else Keychain(), agent_demo=demo,
+                    library_path=os.path.join(folder, "library.json") if folder else None)
     for w in warnings or []:
         bridge._notice_text(w, title="Config file", severity="warning", timeout=12)
 
