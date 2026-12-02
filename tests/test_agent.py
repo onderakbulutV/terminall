@@ -512,7 +512,7 @@ def test_a_chain_waits_for_its_approval_then_for_the_earlier_answer(world, chain
     assert first.target.agent == "codex" and second.target.agent == "claude"
     assert second.state == drafts.WAITING
     assert chat.approve(first.id)[1].startswith("Approve the chain first")
-    assert chat.approve_chain(first.chain, drafts.CHAIN_STEPS, {first.id: first.target.sid, second.id: second.target.sid})[0]
+    assert chat.approve_chain(first.chain, drafts.CHAIN_STEPS, chat.revision(first.chain))[0]
     assert chat.approve(second.id)[1] == "This step waits for the earlier step's answer."
     ok, _, card = chat.approve(first.id)
     assert ok and chat.send(card) == DELIVERED
@@ -534,7 +534,7 @@ def test_a_chain_waits_for_its_approval_then_for_the_earlier_answer(world, chain
 
 def test_an_automatic_chain_sends_each_step_when_the_earlier_one_has_answered(world, chain):
     chat, first, second = chain
-    ok, _, now = chat.approve_chain(first.chain, drafts.CHAIN_AUTO, {first.id: first.target.sid, second.id: second.target.sid})
+    ok, _, now = chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))
     assert ok and now == [first]
     assert chat.send(first) == DELIVERED
     codex_answers(world, "A short report.")
@@ -552,13 +552,26 @@ def test_an_interrupted_step_hands_nothing_on(world, chain):
     assert chat.advance() == [] and not second.input and "interrupted" in second.note
 
 
-def test_changing_a_steps_session_takes_the_chain_approval_back(world, chain):
+def test_the_chain_approval_covers_its_steps_text_and_sessions(world, chain):
     chat, first, second = chain
-    chat.approve_chain(first.chain, drafts.CHAIN_STEPS, None)
-    assert chat.choose_target(second.id, second.target.sid) == {"ok": True}
+    shown = chat.revision(first.chain)
+    assert chat.approve_chain(first.chain, drafts.CHAIN_STEPS, shown)[0]
+    assert chat.choose_target(second.id, second.target.sid) == {"ok": True} and second.chain_mode == "steps"  # same session
+    chat.edit(second.id, {"goal": "Implement only the first item of the report"})                       # edited text
     assert first.chain_mode == "" and second.chain_mode == ""
-    assert chat.approve_chain(first.chain, drafts.CHAIN_AUTO, {first.id: "someone-else", second.id: second.target.sid})[1] \
-        .startswith("The chain changed")
+    assert chat.approve(first.id)[1].startswith("Approve the chain first")
+    assert chat.approve_chain(first.chain, drafts.CHAIN_AUTO, shown)[1].startswith("The chain changed")    # a stale review
+    assert chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))[0]
+
+
+def test_a_later_edit_stops_an_automatic_chain_until_it_is_approved_again(world, chain):
+    chat, first, second = chain
+    chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))
+    chat.send(first)
+    chat.edit(second.id, {"constraints": ["Only touch README.md"]})
+    codex_answers(world, "A short report.")
+    world.store.refresh()
+    assert chat.advance() == [] and second.state == drafts.WAITING and second.chain_mode == ""
 
 
 def test_a_long_answer_is_cut_before_the_rules(world, chain):
@@ -691,3 +704,50 @@ def test_a_session_in_a_parent_folder_is_offered_not_chosen(world, tmp_path, mon
     card = cards_by_project(chat)["terminall"]
     assert card.target is None and "folder above it" in card.note and [t.sid for t in card.choices] == [CLAUDE_SID]
     assert chat.choose_target(card.id, CLAUDE_SID) == {"ok": True} and card.state == AWAITING
+
+
+def test_the_demo_runs_a_two_agent_chain_end_to_end(monkeypatch):
+    """--demo: Codex in acme-api reviews, Claude in mobile-app implements; nothing reaches a real terminal."""
+    from terminall import demo
+    from terminall.agent import chat as chat_module
+    from terminall.agent import dispatch as dispatch_module
+    monkeypatch.setattr(demo, "ANSWER_AFTER", 0.2)
+    monkeypatch.setattr(demo, "CODEX_FINISHES_AFTER", 0)
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    monkeypatch.setattr(dispatch_module, "SETTLE_READS", (0.05,) * 3)
+    monkeypatch.setattr(dispatch_module, "LATE_READS", ())
+    store, gw = demo.build_demo()
+    try:
+        store.refresh()
+        chat = AgentChat(store, gw, ClaudeMessenger(store, gw), lambda: FakeProvider())
+        chat.draft("In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends.")
+        first, second = sorted(chat.cards, key=lambda c: c.step)
+        assert (first.target.tty, second.target.tty) == ("ttys006", "ttys003")
+        ok, _, now = chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))
+        assert ok and now == [first] and chat.send(first) == DELIVERED
+        for _ in range(60):
+            store.refresh()
+            for card, auto in chat.advance():
+                assert auto and chat.send(card) == DELIVERED
+            if second.state == DELIVERED:
+                break
+            time.sleep(0.1)
+        assert second.state == DELIVERED and demo.SIM_REPORT in second.sent_text
+        assert gw.type_text("ttys001", "hi") == demo.REFUSED                   # the other demo sessions refuse
+    finally:
+        demo.remove_demo_files()
+
+
+def test_the_chain_revision_follows_text_dependencies_and_sessions(world, chain):
+    from dataclasses import replace
+    chat, first, second = chain
+    cards = [first, second]
+    rev = drafts.chain_revision(cards)
+    second.target = replace(second.target, tty="ttys077")            # another window
+    assert drafts.chain_revision(cards) != rev
+    second.target = replace(second.target, tty="ttys001")
+    assert drafts.chain_revision(cards) == rev
+    second.input = "an answer"                                         # answers aren't part of what was approved
+    assert drafts.chain_revision(cards) == rev
+    second.after = ""
+    assert drafts.chain_revision(cards) != rev

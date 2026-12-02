@@ -453,12 +453,11 @@ class Bridge:
             self._agent_send(cards)
         return {"approved": len(cards)}
 
-    def agent_approve_chain(self, chain: str, mode: str, shown) -> dict:
-        """Approves a chain as the page showed it ({card id: session id}). mode "steps": each step's prompt
-        is approved on its own later; "auto": every step goes as soon as the one before it has answered."""
-        rows = shown if isinstance(shown, dict) else {}
-        ok, why, cards = self._agent.approve_chain(_text(chain), _text(mode),
-                                                   {_text(k): _text(v) for k, v in rows.items()})
+    def agent_approve_chain(self, chain: str, mode: str, revision: str) -> dict:
+        """Approves a chain as the page showed it (its revision: every step's text and session). mode "steps":
+        each step's prompt is approved on its own later; "auto": every step goes as soon as the one before it
+        has answered."""
+        ok, why, cards = self._agent.approve_chain(_text(chain), _text(mode), _text(revision))
         if not ok:
             return {"error": why}
         if cards:

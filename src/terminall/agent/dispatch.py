@@ -43,11 +43,13 @@ class Dispatcher:
         self.active: str | None = None        # the session being sent to right now
 
     # ---- approval
-    def approve(self, card: Card, retry: bool = False, shown: tuple[str, str] | None = None) -> tuple[bool, str]:
+    def approve(self, card: Card, retry: bool = False, shown: tuple[str, str] | None = None,
+                chain_rev: str = "") -> tuple[bool, str]:
         """Binds the card's exact prompt to its exact session and marks it for sending. Call dispatch()
         next (off the UI thread). A second click on a card on its way does nothing. shown: the prompt and
         session id the user approved on the page; the approval is refused when either has changed since.
-        A card that was typed before needs retry=True, whatever happened to it since."""
+        A card that was typed before needs retry=True, whatever happened to it since. chain_rev: the
+        chain's current revision; a step whose chain was approved for another one is refused."""
         with self._state:
             if shown is not None and (shown[0] != card.prompt() or not card.target or shown[1] != card.target.sid):
                 return False, "The card changed since it was shown — check it, then approve again."
@@ -59,7 +61,7 @@ class Dispatcher:
                 return False, "This card was delivered."
             if card.state == UNCERTAIN and not retry:
                 return False, "It may already have arrived: check the session, then choose Retry."
-            if card.chain and not card.chain_mode:
+            if card.chain and (not card.chain_mode or card.chain_rev != chain_rev):
                 return False, "Approve the chain first: its steps and the sessions they go to."
             if card.after and not card.input:
                 return False, "This step waits for the earlier step's answer."

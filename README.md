@@ -107,7 +107,7 @@ Whoever drafts gets built-in instructions (one task per project mentioned, writt
 
 Every card also ends with a **Rules** line that the session reads with its task. By default it says how to write commits: one English sentence per message, no `Co-Authored-By` or other trailer lines, and a separate commit for each feature. Change or clear it in Settings › Agent › Added to every prompt; you see it in each card before you approve it.
 
-`--demo` turns it on with the built-in splitter, and sends nothing. The splitter doesn't make chains.
+`--demo` turns it on with the built-in splitter and sends nothing to a real terminal. Two demo sessions play along, so a chain can be tried: "In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends." The splitter makes a chain when two or more parts of the request each name Codex or Claude.
 
 ### Open it like an app
 

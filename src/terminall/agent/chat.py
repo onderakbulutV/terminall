@@ -96,6 +96,7 @@ class AgentChat:
             if card.state in IN_FLIGHT or card.state == DELIVERED:
                 return {"error": "This card was already sent — draft a new one to change it."}
             bad = drafts.edit(card, fields if isinstance(fields, dict) else {})
+            self._unapprove_chain(card)
             return {"ok": True, "rejected": bad}
 
     def choose_project(self, card_id: str, root: str) -> dict:
@@ -144,17 +145,30 @@ class AgentChat:
     def chain_cards(self, chain: str) -> list[Card]:
         return sorted((c for c in self.cards if chain and c.chain == chain), key=lambda c: c.step)
 
-    def _unapprove_chain(self, card: Card):
-        """Another project or session for a step takes the chain's approval back (from the steps not sent)."""
-        for c in self.chain_cards(card.chain):
-            if c.state not in IN_FLIGHT and c.state != DELIVERED:
-                c.chain_mode = ""
+    def revision(self, chain: str) -> str:
+        return drafts.chain_revision(self.chain_cards(chain))
 
-    def approve_chain(self, chain: str, mode: str, shown: dict[str, str] | None = None) -> tuple[bool, str, list[Card]]:
+    def _approve(self, card: Card, **kw) -> tuple[bool, str]:
+        return self.dispatcher.approve(card, chain_rev=self.revision(card.chain) if card.chain else "", **kw)
+
+    def _unapprove_chain(self, card: Card):
+        """A change to what the chain's approval covers (a step's text, its session) takes it back from
+        the steps not sent yet: they need the chain approved again."""
+        if not card.chain:
+            return
+        rev = self.revision(card.chain)
+        for c in self.chain_cards(card.chain):
+            if c.state not in IN_FLIGHT and c.state != DELIVERED and c.chain_rev != rev:
+                c.chain_mode, c.chain_rev = "", ""
+                if c.approved:
+                    drafts.unapprove(c)
+
+    def approve_chain(self, chain: str, mode: str, revision: str | None = None) -> tuple[bool, str, list[Card]]:
         """Approves a chain's steps and the sessions they go to. mode CHAIN_STEPS: each step's prompt still
         needs its own approval. CHAIN_AUTO: every step is approved now; the first is sent at once and each
-        later one as soon as the earlier step has answered. shown: card id -> session id as the page showed
-        them. Returns the cards to send now (run send() off the UI thread)."""
+        later one as soon as the earlier step has answered. revision: the chain's revision as the page
+        showed it; an approval of anything else is refused. Returns the cards to send now (run send() off
+        the UI thread)."""
         if mode not in (CHAIN_STEPS, CHAIN_AUTO):
             return False, "Unknown approval.", []
         with self.lock:
@@ -164,14 +178,15 @@ class AgentChat:
             pending = [c for c in cards if c.state not in IN_FLIGHT and c.state != DELIVERED]
             if any(not c.target for c in pending):
                 return False, "Choose a session for every step first.", []
-            if shown is not None and any(shown.get(c.id) != c.target.sid for c in pending):
+            rev = self.revision(chain)
+            if revision is not None and revision != rev:
                 return False, "The chain changed since it was shown — check it, then approve again.", []
             for c in pending:
-                c.chain_mode = mode
+                c.chain_mode, c.chain_rev = mode, rev
             send = []
             if mode == CHAIN_AUTO:
                 for c in pending:
-                    if c.state == AWAITING and not c.sent_text and self.dispatcher.approve(c)[0]:
+                    if c.state == AWAITING and not c.sent_text and self._approve(c)[0]:
                         send.append(c)
             return True, "", send
 
@@ -200,7 +215,7 @@ class AgentChat:
                 if card.state != AWAITING:
                     continue
                 # a cut answer is never sent unseen: the user approves that step
-                auto = card.chain_mode == CHAIN_AUTO and not card.input_cut and self.dispatcher.approve(card)[0]
+                auto = card.chain_mode == CHAIN_AUTO and not card.input_cut and self._approve(card)[0]
                 if card.chain_mode == CHAIN_AUTO and card.input_cut:
                     card.set_state(AWAITING, f"Step {card.step - 1}'s answer was too long and its start was cut — "
                                              "check it, then approve this step.", self.clock())
@@ -254,7 +269,7 @@ class AgentChat:
             card = self.find(card_id)
             if not card:
                 return False, "No such card.", None
-            ok, why = self.dispatcher.approve(card, retry=retry, shown=shown)
+            ok, why = self._approve(card, retry=retry, shown=shown)
             return ok, why, card if ok else None
 
     def approve_ready(self, shown: dict[str, tuple[str, str]] | None = None) -> list[Card]:
@@ -267,7 +282,7 @@ class AgentChat:
                     continue
                 if shown is not None and card.id not in shown:
                     continue
-                if self.dispatcher.approve(card, shown=shown.get(card.id) if shown is not None else None)[0]:
+                if self._approve(card, shown=shown.get(card.id) if shown is not None else None)[0]:
                     out.append(card)
         return out
 
@@ -314,9 +329,11 @@ class AgentChat:
             "sent": c.sent_text,
             "agent": AGENT_LABEL.get(c.agent, ""),
             "chain": c.chain, "step": c.step, "steps": len(self.chain_cards(c.chain)) if c.chain else 0,
-            "chainMode": c.chain_mode,
+            "chainMode": c.chain_mode if c.chain_mode and c.chain_rev == self.revision(c.chain) else "",
+            "chainRevision": self.revision(c.chain) if c.chain else "",
             "input": c.input, "inputFrom": c.input_from, "inputCut": c.input_cut,
-            "approvable": not c.sent_text and c.state in (AWAITING, BLOCKED, FAILED) and (not c.chain or bool(c.chain_mode)),
+            "approvable": not c.sent_text and c.state in (AWAITING, BLOCKED, FAILED)
+                          and (not c.chain or (bool(c.chain_mode) and c.chain_rev == self.revision(c.chain))),
             "retry": bool(c.sent_text) and c.state in (AWAITING, BLOCKED, FAILED, UNCERTAIN),
             "editable": c.state not in IN_FLIGHT and c.state != DELIVERED,
             "progress": progress,

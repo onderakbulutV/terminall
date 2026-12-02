@@ -1135,7 +1135,9 @@ function drawAgent(first) {
     const compose = el("div", "agent-compose");
     const area = el("textarea", "agent-request");
     area.rows = 3;
-    area.placeholder = "e.g. Add a command palette to terminall and improve draft search in paperbell";
+    area.placeholder = data.demo
+      ? "Try a chain: In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends."
+      : "e.g. Add a command palette to terminall and improve draft search in paperbell";
     area.spellcheck = true;
     const draftButton = button("Draft tasks", () => draftAgent(), "primary");
     draftButton.classList.add("agent-draft");
@@ -1174,7 +1176,8 @@ function drawAgent(first) {
   for (const card of data.cards) {
     if (card.chain) {                                 // the whole chain, for the approval on its first step
       card.chainSteps = data.cards.filter((c) => c.chain === card.chain).sort((a, b) => a.step - b.step)
-        .map((c) => ({ id: c.id, step: c.step, project: c.project, agent: c.agent, target: c.target, state: c.state }));
+        .map((c) => ({ id: c.id, step: c.step, project: c.project, agent: c.agent, target: c.target, state: c.state,
+                       sent: Boolean(c.sent) }));
     }
     seen.add(card.id);
     let node = agent.nodes.get(card.id);
@@ -1217,7 +1220,9 @@ function agentCard(card) {
   if (card.chain) head.prepend(el("span", "agent-step", `Step ${card.step} of ${card.steps}`));
   box.append(head);
   if (card.note) box.append(el("div", "agent-card-note", card.note));
-  if (card.chain && card.step === 1) box.append(chainApproval(card));
+  // the chain's approval sits on its first step, and again on the first unsent step if an edit took it back
+  const firstUnsent = card.chain && (card.chainSteps || []).find((s) => !s.sent);
+  if (card.chain && (card.step === 1 || (!card.chainMode && firstUnsent && firstUnsent.id === card.id))) box.append(chainApproval(card));
 
   // where it goes
   const route = el("div", "agent-route");
@@ -1309,10 +1314,13 @@ function agentCard(card) {
 function chainApproval(card) {
   const box = el("div", "agent-chain");
   const ol = el("ol", "agent-chain-steps");
-  for (const s of card.chainSteps || []) {
+  const steps = card.chainSteps || [];
+  for (const s of steps) {
     const li = el("li");
+    const before = steps.find((x) => x.step === s.step - 1);
+    const from = before && before.target ? before.target.label : `step ${s.step - 1}`;
     li.append(el("span", "", `${s.project}: `), el("span", s.target ? "" : "warn", s.target ? s.target.label : "choose a session"),
-      el("span", "muted", s.step > 1 ? ` (gets step ${s.step - 1}'s answer)` : ""));
+      el("span", "muted", s.step > 1 ? ` — receives the answer of ${from}` : ""));
     ol.append(li);
   }
   box.append(el("div", "agent-label", "A chain: each step's answer is attached to the next step"), ol);
@@ -1322,9 +1330,8 @@ function chainApproval(card) {
       : "Approved: each step's prompt is sent after you approve it."));
     return box;
   }
-  const shown = Object.fromEntries((card.chainSteps || []).filter((s) => s.target).map((s) => [s.id, s.target.sid]));
   const approve = (mode) => async () => {
-    const r = await api.agent_approve_chain(card.chain, mode, shown);
+    const r = await api.agent_approve_chain(card.chain, mode, card.chainRevision);
     if (r.error) notify(r.error, "warning", 5);
     else notify(mode === "auto" ? "Chain approved — step 1 is on its way" : "Chain approved — approve step 1 to send it", "information", 4);
     agent.signature = "";
@@ -1333,8 +1340,13 @@ function chainApproval(card) {
   const actions = el("div", "agent-actions");
   actions.append(button("Approve chain", approve("steps"), "primary"),
     button("Approve all and run automatically", approve("auto")));
+  const forwards = steps.filter((s) => s.step > 1).map((s) => {
+    const before = steps.find((x) => x.step === s.step - 1);
+    return `${before && before.target ? before.target.label : "step " + (s.step - 1)}'s answer goes to ${s.target ? s.target.label : "step " + s.step}`;
+  });
   box.append(actions, el("div", "muted", "Approve chain: you approve each step's prompt before it is sent. Run automatically: "
-    + "every later step is sent, with the earlier answer attached, without asking again. Every send still checks its session first."));
+    + "every later step is sent without asking again — " + forwards.join("; ") + ". An answer that is too long and cut "
+    + "still waits for your approval, and every send checks its session first. Editing a step takes this approval back."));
   return box;
 }
 
@@ -1434,7 +1446,7 @@ async function agentSettings(page) {
   const demo = !config.savedTo;
   const [tools, builtin] = await Promise.all([agentTools || api.agent_tools(), api.agent_instructions()]);
   agentTools = tools;
-  if (demo) page.append(el("p", "settings-callout", "In the demo it is always on and drafts with the built-in splitter. Nothing is sent anywhere."));
+  if (demo) page.append(el("p", "settings-callout", "In the demo it is always on and drafts with the built-in splitter. Two demo sessions (Codex in acme-api, Claude in mobile-app) play along, so you can try a chain; nothing is sent to a real terminal."));
 
   page.append(group("", field("Turn on", "Opens with g, or from the command palette.", toggle(demo || s.enabled, (on) => save({ enabled: on }), demo))));
 

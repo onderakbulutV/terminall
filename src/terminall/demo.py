@@ -3,7 +3,9 @@
 For trying terminALL without Claude Code, and for screenshots that show nobody's real work. The data
 is written as Claude Code files into a temporary folder, so the normal parsing code reads it. Nothing
 on the machine is touched: the demo gateway refuses every action and the demo store never runs ps,
-lsof, git or AppleScript."""
+lsof, git or AppleScript. Two demo sessions (the Codex one in acme-api and the idle Claude one in
+mobile-app) play along with General Agent Chat: what is "typed" into them is written to their demo
+files, and they answer a few seconds later, so a chain can be tried end to end."""
 from __future__ import annotations
 
 import atexit
@@ -12,6 +14,7 @@ import os
 import shutil
 import signal
 import tempfile
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -25,14 +28,38 @@ REFUSED = (False, "demo mode — nothing is sent to a real terminal")
 _FOLDERS: list[str] = []          # temporary folders holding the demo's Claude Code files
 
 
+ANSWER_AFTER = 4.0         # seconds a simulated session takes to answer
+
+
 class DemoGateway(TerminalGateway):
-    """Refuses every action, so the demo can't type into, open or close a real window."""
+    """Refuses every action, so the demo can't type into, open or close a real window. The simulated
+    sessions (sim) only write to the demo's own files."""
+
+    def __init__(self):
+        self.sim: dict[str, dict] = {}       # tty -> {agent, path, session file, input}
+        self.lock = threading.Lock()
 
     def type_text(self, tty, text):
-        return REFUSED
+        s = self.sim.get(tty)
+        if not s:
+            return REFUSED
+        with self.lock:
+            if text:                          # typed into the input box; the Enter that follows submits it
+                s["input"] += text
+                return True, "ok"
+            prompt, s["input"] = s["input"], ""
+        if prompt:
+            _sim_prompt(s, prompt)
+            threading.Timer(ANSWER_AFTER, _sim_answer, args=(s, prompt)).start()
+        return True, "ok"
 
     def read_screen(self, tty):
-        return ""
+        s = self.sim.get(tty)
+        if not s:
+            return ""
+        if s["agent"] == "codex":
+            return f"• Ready.\n\n› {s['input'] or 'Ask Codex to do anything'}\n\n  gpt-5-codex · ~/terminall-demo/acme-api · demo\n"
+        return f"⏺ Ready.\n\n─────\n❯ {s['input']}\n─────\n  ⏵⏵ demo"
 
     def read_tabs(self, ttys):
         return {}
@@ -56,10 +83,61 @@ class DemoGateway(TerminalGateway):
         return []
 
     def claude_in_foreground(self, tty):
-        return False
+        return self.sim.get(tty, {}).get("agent") == "claude"
 
     def agent_in_foreground(self, tty, agent):
-        return False
+        return self.sim.get(tty, {}).get("agent") == agent
+
+
+def _append(path: str, line: str):
+    with open(path, "a") as fh:
+        fh.write(line + "\n")
+
+
+def _set_status(session_file: str, status: str):
+    with open(session_file) as fh:
+        d = json.load(fh)
+    d.update(status=status, statusUpdatedAt=int(time.time() * 1000))
+    tmp = session_file + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(d, fh)
+    os.replace(tmp, session_file)
+
+
+def _codex_line(type_, payload):
+    return json.dumps({"timestamp": _iso(time.time()), "type": type_, "payload": payload}, separators=(",", ":"))
+
+
+def _sim_prompt(s: dict, prompt: str):
+    if s["agent"] == "codex":
+        _append(s["path"], _codex_line("event_msg", {"type": "task_started", "model_context_window": 400000}))
+        _append(s["path"], _codex_line("event_msg", {"type": "item_completed", "item": {
+            "type": "UserMessage", "content": [{"type": "text", "text": prompt}]}}))
+    else:
+        _set_status(s["session"], "busy")
+        _append(s["path"], _line(type="user", timestamp=_iso(time.time()), cwd=s["cwd"],
+                                 message=dict(role="user", content=prompt)))
+
+
+SIM_REPORT = ("Review of the rate limiter in acme-api. Improvements: 1. Return a Retry-After header with every 429 "
+              "response. 2. Count requests per API key instead of per IP address. New features: 1. Clients should "
+              "retry a 429 once, after the time in Retry-After.")
+SIM_DONE = ("Done (demo): the mobile app now retries a request that got a 429 once, after the time in its Retry-After "
+            "header, as the attached review recommends. Nothing was changed — this is the demo.")
+
+
+def _sim_answer(s: dict, prompt: str):
+    if s["agent"] == "codex":
+        _append(s["path"], _codex_line("event_msg", {"type": "item_completed", "item": {
+            "type": "AgentMessage", "content": [{"type": "Text", "text": SIM_REPORT}]}}))
+        _append(s["path"], _codex_line("event_msg", {"type": "task_complete"}))
+    else:
+        s["n"] = s.get("n", 0) + 1
+        _append(s["path"], _line(type="assistant", timestamp=_iso(time.time()), cwd=s["cwd"], message=dict(
+            id=f"msg_sim_{s['n']}", model="claude-opus-5-5", stop_reason="end_turn",
+            content=[dict(type="text", text=SIM_DONE)],
+            usage=dict(input_tokens=6, cache_read_input_tokens=40_000, cache_creation_input_tokens=0, output_tokens=300))))
+        _set_status(s["session"], "idle")
 
 
 class DemoStore(Store):
@@ -68,6 +146,19 @@ class DemoStore(Store):
     def __init__(self, gateway: TerminalGateway, claude_dir: str, pids: dict[int, str], started: float):
         super().__init__(gateway, claude_dir=claude_dir, own_tty=None, codex_home=os.path.join(claude_dir, "codex"))
         self._pids, self._started, self._requests = pids, started, 0
+        self._codex_rollout, self._codex_done = "", False
+
+    def folder_exists(self, path):
+        return path.startswith(DEMO_ROOT + os.sep) or os.path.isdir(path)
+
+    def refresh(self):
+        # the demo's Codex session finishes its running turn after a while, so it can take a task
+        if not self._codex_done and time.time() - self._started > CODEX_FINISHES_AFTER and self._codex_rollout:
+            self._codex_done = True
+            _append(self._codex_rollout, _codex_line("event_msg", {"type": "item_completed", "item": {
+                "type": "AgentMessage", "content": [{"type": "Text", "text": "All 112 tests pass."}]}}))
+            _append(self._codex_rollout, _codex_line("event_msg", {"type": "task_complete"}))
+        super().refresh()
 
     def _scan_codex(self):
         proc = codex.CodexProcess(CODEX_PID, "ttys006", self._started - 2400, "codex",
@@ -252,10 +343,11 @@ def remove_demo_files() -> None:
 
 # ---------------------------------------------------------------------------- a Codex session
 CODEX_PID = 51004
+CODEX_FINISHES_AFTER = 30.0   # seconds into the demo when its Codex session finishes running the tests
 CODEX_THREAD = "00000000-0000-7000-8000-000000000004"
 
 
-def _write_codex(home: str, now: float, cwd: str) -> None:
+def _write_codex(home: str, now: float, cwd: str) -> str:
     """A Codex thread in the API repo: it wrote a CSV export and is running the tests now."""
     def line(ts, type_, payload):
         return json.dumps({"timestamp": _iso(ts), "type": type_, "payload": payload}, separators=(",", ":"))
@@ -305,6 +397,7 @@ def _write_codex(home: str, now: float, cwd: str) -> None:
         fh.write("\n".join(lines) + "\n")
     with open(os.path.join(home, "session_index.jsonl"), "w") as fh:
         fh.write(json.dumps({"id": CODEX_THREAD, "thread_name": "CSV export for orders"}) + "\n")
+    return os.path.join(folder, f"rollout-2026-01-01T00-00-00-{CODEX_THREAD}.jsonl")
 
 
 def remove_files_on_terminate() -> None:
@@ -338,10 +431,17 @@ def build_demo() -> tuple[DemoStore, DemoGateway]:
         os.makedirs(proj, exist_ok=True)
         with open(os.path.join(proj, f"{sid}.jsonl"), "w") as fh:
             fh.write("\n".join(make(now, cwd).lines) + "\n")
-    _write_codex(os.path.join(tmp, "codex"), now, os.path.join(DEMO_ROOT, "acme-api"))
+    rollout = _write_codex(os.path.join(tmp, "codex"), now, os.path.join(DEMO_ROOT, "acme-api"))
     pids = {pid: tty for pid, tty, *_ in sessions}
     gateway = DemoGateway()
+    mobile = os.path.join(DEMO_ROOT, "mobile-app")
+    gateway.sim = {
+        "ttys006": {"agent": "codex", "path": rollout, "input": ""},
+        "ttys003": {"agent": "claude", "input": "", "cwd": mobile, "session": os.path.join(tmp, "sessions", "51003.json"),
+                    "path": os.path.join(tmp, "projects", mobile.replace("/", "-"), "00000000-0000-4000-8000-000000000003.jsonl")},
+    }
     store = DemoStore(gateway, tmp, pids, now)
+    store._codex_rollout = rollout
     shell = ("term:ttys005", "⌨ shell")              # what terminALL saw in a plain terminal
     store.add_flow(now - 900, *shell, "tstart", "started: npm run lint", config.TERMINAL_COLOR)
     store.add_flow(now - 870, *shell, "tdone", "finished: npm run lint · 30s", config.TERMINAL_COLOR)

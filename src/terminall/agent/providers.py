@@ -40,8 +40,11 @@ class FakeProvider:
     label = "Built-in splitter (no AI)"
 
     def plan(self, request: str, project_names: list[str]) -> Plan:
-        pieces = re.split(r"[.;\n]+|\s+(?:and|also|then)\s+", request)
+        pieces = re.split(r"[.;\n]+|,?\s+(?:and|also|then)\s+", request)
         clauses = [re.sub(r"^(?:and|also|then)\s+", "", c.strip(" ,"), flags=re.I) for c in pieces if c.strip(" ,")]
+        steps = self._steps(clauses, project_names)
+        if steps:
+            return steps
         tasks: dict[str, dict] = {}
         questions, last = [], None
         for clause in clauses:
@@ -61,6 +64,27 @@ class FakeProvider:
             task["goal"] = task["goal"] or sentence
             task["source"] = (task["source"] + " · " if task["source"] else "") + clause
         return Plan(list(tasks.values()), questions)
+
+    @staticmethod
+    def _steps(clauses: list[str], project_names: list[str]) -> Plan | None:
+        """A chain when two or more clauses each name an agent ("have Codex review it in acme-api, then
+        have Claude fix it in mobile-app"): one step per such clause, in order."""
+        agent = lambda c: "codex" if re.search(r"\bcodex\b", c, re.I) else "claude" if re.search(r"\bclaude\b", c, re.I) else ""
+        named = [(c, agent(c)) for c in clauses if agent(c)]
+        if len(named) < 2:
+            return None
+        tasks, last = [], None
+        for i, (clause, who) in enumerate(named):
+            found = [n for n in project_names if re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", clause, re.I)]
+            last = found[0] if found else last
+            if last is None:
+                return Plan([], [f"Which project is “{clause}” for?"])
+            sentence = clause[0].upper() + clause[1:]
+            tasks.append({"project": last, "agent": who, "after": i - 1, "goal": sentence, "changes": [sentence],
+                          "constraints": (["Don't change any files; answer with a report"] if i < len(named) - 1
+                                          else ["Use the answer of the earlier step attached below"]),
+                          "acceptance": ["The answer says what was done"], "assumptions": [], "source": clause})
+        return Plan(tasks, [])
 
 
 SYSTEM = """You turn one developer request into separate coding tasks, one per project.

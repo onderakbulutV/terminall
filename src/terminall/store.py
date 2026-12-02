@@ -446,6 +446,9 @@ class Store:
             c += sc; o += so
         return c, o
 
+    def folder_exists(self, path: str) -> bool:
+        return os.path.isdir(path)
+
     def git_root(self, path: str) -> str | None:
         return git.find_root(path, self._root_cache)
 

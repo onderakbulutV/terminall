@@ -85,7 +85,7 @@ class Card:
     step: int = 0                      # 1, 2, … in its chain
     after: str = ""                    # the card whose answer this one needs
     chain_mode: str = ""               # "" until the chain is approved, then CHAIN_STEPS or CHAIN_AUTO
-    chain_targets: str = ""            # the sessions the chain was approved with
+    chain_rev: str = ""                # the chain revision (chain_revision()) it was approved for
     input: str = ""                    # the earlier step's answer, attached verbatim (one line)
     input_from: str = ""               # which session it came from
     input_cut: int = 0                 # characters of the answer that didn't fit
@@ -165,6 +165,18 @@ def unapprove(card: Card):
         check(card)
 
 
+def chain_revision(cards: list[Card]) -> str:
+    """What a chain's approval covers, as one hash: every step's text, what it waits for, the rules
+    line and the exact session it goes to. Answers attached later are not part of it."""
+    parts = []
+    for c in sorted(cards, key=lambda c: c.step):
+        t = c.target
+        who = f"{t.sid}|{t.pid}|{t.tty}|{t.agent}|{t.root}" if t else ""
+        parts.append("\x1f".join([str(c.step), c.after, c.agent, c.goal, "\x1e".join(c.changes),
+                                   "\x1e".join(c.constraints), "\x1e".join(c.acceptance), c.rules, who]))
+    return hashlib.sha256("\x1d".join(parts).encode()).hexdigest()[:16]
+
+
 def attach(card: Card, answer: str, source: str):
     """Attaches an earlier step's answer: one line, nothing that could press keys, capped. A long answer
     keeps its end: a session narrates first and gives its report or plan last."""
@@ -214,7 +226,7 @@ def projects(store: Store) -> list[Project]:
     roots: dict[str, Project] = {}
 
     def project(folder: str) -> Project | None:
-        if not folder or not os.path.isdir(folder):        # a folder that no longer exists isn't a project
+        if not folder or not store.folder_exists(folder):  # a folder that no longer exists isn't a project
             return None
         root = store.git_root(folder) or folder.rstrip("/")
         return roots.setdefault(root, Project(os.path.basename(root) or root, root))
