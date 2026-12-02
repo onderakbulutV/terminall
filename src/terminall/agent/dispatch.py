@@ -41,6 +41,7 @@ class Dispatcher:
         self.lock = threading.Lock()          # one dispatch at a time
         self._state = threading.Lock()        # guards card states between the page's clicks and the worker
         self.active: str | None = None        # the session being sent to right now
+        self.on_change: Callable[[Card], None] = lambda card: None   # saves the inbox (inbox.py)
 
     # ---- approval
     def approve(self, card: Card, retry: bool = False, shown: tuple[str, str] | None = None,
@@ -92,6 +93,7 @@ class Dispatcher:
     def _set(self, card: Card, state: str, note: str):
         with self._state:
             card.set_state(state, note, self.clock())
+        self.on_change(card)
 
     def _identity_problem(self, card: Card) -> str:
         """Is the approved session still the same one (open, same process, window, provider, repository)?"""
@@ -147,10 +149,13 @@ class Dispatcher:
 
         text = card.prompt()
         self._mark(card, text)
+        card.sending_text = text
+        self.on_change(card)                         # on disk before anything reaches the terminal
         ok, msg = self.gateway.type_text(t.tty, text)
         if not ok:
+            card.sending_text = ""
             return self._set(card, FAILED, f"Couldn't type into {t.name}: {msg}")
-        card.sent_text, card.sent_at = text, self.clock()
+        card.sent_text, card.sent_at, card.sending_text = text, self.clock(), ""
         self._set(card, STAGED, f"Typed into {t.name}'s input box.")
         self.store.add_flow(self.clock(), t.sid, t.name, "dash", f"[{card.project}] {card.goal}"[:80])
 

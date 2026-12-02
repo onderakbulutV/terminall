@@ -16,6 +16,7 @@ from . import drafts
 from .dispatch import Dispatcher
 from .drafts import (AWAITING, BLOCKED, CHAIN_AUTO, CHAIN_STEPS, DELIVERED, FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN,
                      WAITING, Card)
+from .inbox import Inbox
 from .providers import ProviderError, validate
 
 MAX_REQUEST = 4000
@@ -38,9 +39,10 @@ class AgentChat:
     def __init__(self, store: Store, gateway: TerminalGateway, messenger: ClaudeMessenger,
                  provider_factory: Callable[[], object], clock: Callable[[], float] = time.time,
                  sleep: Callable[[float], None] = time.sleep, confirm_wait: float | None = None,
-                 rules: Callable[[], str] = lambda: ""):
+                 rules: Callable[[], str] = lambda: "", inbox: Inbox | None = None):
         """provider_factory: returns the provider to draft with (asked again for every request, so a
-        changed setting or key applies at once). rules: the text added to every new card's prompt."""
+        changed setting or key applies at once). rules: the text added to every new card's prompt.
+        inbox: where the cards are kept across restarts (None: only until the window closes)."""
         self.store, self.clock = store, clock
         self.provider_factory = provider_factory
         self.rules = rules
@@ -51,6 +53,14 @@ class AgentChat:
         self.requests: list[dict] = []        # {ts, text, questions, error}
         self.drafting = False
         self._idle_since: dict[str, float] = {}   # card id -> when its session was first seen idle after it
+        self.inbox = inbox or Inbox(None)
+        self.cards, self.requests = self.inbox.load(clock())
+        self.dispatcher.on_change = lambda card: self.save()
+
+    def save(self):
+        with self.lock:
+            cards, requests = list(self.cards), [dict(r) for r in self.requests]
+        self.inbox.save(cards, requests)
 
     # ---- drafting (no side effects on terminals)
     def draft(self, request: str) -> dict:
@@ -97,6 +107,7 @@ class AgentChat:
             return {"cards": len(cards), "questions": plan.questions}
         finally:
             self.drafting = False
+            self.save()
 
     # ---- review
     def find(self, card_id: str) -> Card | None:
@@ -111,7 +122,8 @@ class AgentChat:
                 return {"error": "This card was already sent — draft a new one to change it."}
             bad = drafts.edit(card, fields if isinstance(fields, dict) else {})
             self._unapprove_chain(card)
-            return {"ok": True, "rejected": bad}
+        self.save()
+        return {"ok": True, "rejected": bad}
 
     def choose_project(self, card_id: str, root: str) -> dict:
         """Picks the card's project by its folder (two repositories can share a name)."""
@@ -123,7 +135,8 @@ class AgentChat:
                 return {"error": "Can't change this card's project."}
             drafts.place(card, project)
             self._unapprove_chain(card)
-            return {"ok": True}
+        self.save()
+        return {"ok": True}
 
     def choose_target(self, card_id: str, sid: str) -> dict:
         with self.lock, self.store.lock:
@@ -140,7 +153,8 @@ class AgentChat:
             card.state = NEEDS_INPUT
             drafts.check(card)
             self._unapprove_chain(card)
-            return {"ok": True}
+        self.save()
+        return {"ok": True}
 
     def remove(self, card_id: str) -> dict:
         """Removes a card, and the later steps that need its answer (they could never be sent)."""
@@ -153,7 +167,8 @@ class AgentChat:
                 if c.after in gone and c.state not in IN_FLIGHT:
                     gone.add(c.id)
             self.cards = [c for c in self.cards if c.id not in gone]
-            return {"ok": True, "removed": len(gone)}
+        self.save()
+        return {"ok": True, "removed": len(gone)}
 
     # ---- chains: one session's answer feeds the next step
     def chain_cards(self, chain: str) -> list[Card]:
@@ -202,7 +217,8 @@ class AgentChat:
                 for c in pending:
                     if c.state == AWAITING and not c.sent_text and self._approve(c)[0]:
                         send.append(c)
-            return True, "", send
+        self.save()
+        return True, "", send
 
     def reconcile(self) -> list[Card]:
         """Cards whose delivery was uncertain and whose prompt has now shown up in their session's record
@@ -222,6 +238,8 @@ class AgentChat:
                     card.set_state(UNCERTAIN, f"The prompt appears more than once in {card.target.name}'s record — "
                                               "check the session; terminALL won't guess which one this card sent.",
                                    self.clock())
+        if done:
+            self.save()
         return done
 
     def advance(self) -> list[tuple[Card, bool]]:
@@ -254,6 +272,8 @@ class AgentChat:
                     card.set_state(AWAITING, f"Step {card.step - 1}'s answer was too long and its start was cut — "
                                              "check it, then approve this step.", self.clock())
                 out.append((card, auto))
+        if out:
+            self.save()
         return out
 
     def _answer(self, prev: Card) -> tuple[str | None, str]:
@@ -305,7 +325,9 @@ class AgentChat:
             if not card:
                 return False, "No such card.", None
             ok, why = self._approve(card, retry=retry, shown=shown)
-            return ok, why, card if ok else None
+        if ok:
+            self.save()
+        return ok, why, card if ok else None
 
     def approve_ready(self, shown: dict[str, tuple[str, str]] | None = None) -> list[Card]:
         """The cards awaiting approval, marked for sending (an explicit "approve all ready"). shown: card
@@ -319,6 +341,8 @@ class AgentChat:
                     continue
                 if self._approve(card, shown=shown.get(card.id) if shown is not None else None)[0]:
                     out.append(card)
+        if out:
+            self.save()
         return out
 
     def send(self, card: Card) -> str:
@@ -335,6 +359,8 @@ class AgentChat:
             known = drafts.projects(self.store)
             for card in self.cards:
                 if card.state not in IN_FLIGHT and card.state != DELIVERED:
+                    if not card.root and not card.projects:       # restored after a restart: route it again
+                        drafts.route(card, known)
                     drafts.refresh_choices(card, known)
             cards = [self._card_json(c) for c in self.cards]
         return {"cards": cards, "drafting": self.drafting, "maxRequest": MAX_REQUEST,

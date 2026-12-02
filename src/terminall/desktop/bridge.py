@@ -19,6 +19,7 @@ from .. import config, presets as presets_module, timeline, viewmodel
 from ..library import Library, render as render_entry
 from ..agent import drafts as agent_drafts
 from ..agent.chat import AgentChat
+from ..agent.inbox import Inbox
 from ..agent.keychain import Keychain
 from ..agent.providers import (AnthropicProvider, ClaudeCodeProvider, CodexProvider, FakeProvider, cli_version,
                                system_prompt)
@@ -42,7 +43,7 @@ class Bridge:
     def __init__(self, store: Store, gateway: TerminalGateway, on_restart: Callable[[], None] | None = None,
                  settings_path: str | None = None, config_base: dict | None = None,
                  locked: dict | None = None, keychain: Keychain | None = None, agent_demo: bool = False,
-                 library_path: str | None = None, presets_path: str | None = None):
+                 library_path: str | None = None, presets_path: str | None = None, inbox_path: str | None = None):
         """settings_path: where the window's settings are saved; None keeps changes until the window closes.
         config_base: the notification and alert settings from config.toml and the command line
         (settings.config_values()), which the window's own changes are applied on top of; None leaves
@@ -58,7 +59,7 @@ class Bridge:
         self._keychain = keychain
         self._agent_demo = agent_demo
         self._agent = AgentChat(store, gateway, self._claude, self._agent_provider,
-                                rules=lambda: self._agent_settings().get("rules", ""))
+                                rules=lambda: self._agent_settings().get("rules", ""), inbox=Inbox(inbox_path))
         self._on_restart = on_restart
         self._lock = threading.Lock()
         self._notices: list[dict] = []
@@ -68,6 +69,8 @@ class Bridge:
         self._presets = presets_module.Presets(presets_path, desktop_settings.clean_layout)
         for p in self._library.problems + self._presets.problems:
             self._notice_text(p, title="Library", severity="warning", timeout=10)
+        self._inbox_told = 0                           # inbox problems already shown
+        self._tell_inbox_problems()
         self._select_tty: tuple[str, float] | None = None
         self._changed: dict[str, ChangedFile] = {}     # files of the last git changes list, by the key the page sends
         self._diffs: dict[str, dict] = {}              # their opened views
@@ -466,9 +469,16 @@ class Bridge:
             self._agent_send(cards)
         return {"ok": True, "sending": len(cards)}
 
+    def _tell_inbox_problems(self):
+        problems = self._agent.inbox.problems
+        for p in problems[self._inbox_told:]:
+            self._notice_text(p, title="Agent", severity="warning", timeout=12)
+        self._inbox_told = len(problems)
+
     def agent_tick(self) -> None:
         """After each refresh: attaches finished steps' answers to the steps after them. An automatic chain's
         next step is sent; otherwise the user is told it is ready to approve."""
+        self._tell_inbox_problems()
         if not self._agent_settings()["enabled"]:
             return
         for card in self._agent.reconcile():

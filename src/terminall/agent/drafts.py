@@ -96,6 +96,7 @@ class Card:
     state: str = NEEDS_INPUT
     note: str = ""
     approved: str = ""                 # binding() of what was approved
+    sending_text: str = ""             # what is about to be typed (saved before typing, cleared after)
     sent_text: str = ""                # exactly what was typed
     sent_at: float = 0.0
     sent_before: list = field(default_factory=list)   # [ts] of prompts with the same text recorded before sending

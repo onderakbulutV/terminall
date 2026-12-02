@@ -119,10 +119,10 @@ class World:
                 fh.write(json.dumps({"timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
                                      "type": "event_msg", "payload": item}) + "\n")
 
-    def chat(self, provider=None, rules=""):
+    def chat(self, provider=None, rules="", inbox=None):
         return AgentChat(self.store, self.gateway, ClaudeMessenger(self.store, self.gateway, sleep=lambda s: None),
                          lambda: provider or FakeProvider(), sleep=lambda s: None, confirm_wait=2,
-                         rules=lambda: rules)
+                         rules=lambda: rules, inbox=inbox)
 
 
 @pytest.fixture
@@ -856,3 +856,111 @@ def test_a_request_over_the_limit_is_refused_before_drafting(world):
     assert "error" not in chat.draft("terminall " + "x" * (MAX_REQUEST - 10))           # at the limit
     r = chat.draft("terminall " + "x" * MAX_REQUEST)
     assert "the limit is 4,000" in r["error"] and len(rec.seen) == 1
+
+
+# ---------------------------------------------------------------- the inbox: cards across restarts
+from terminall.agent.inbox import Inbox                                       # noqa: E402
+
+
+def restart(world, path, provider=None):
+    """A new window: a fresh chat reading the same inbox file."""
+    return world.chat(provider=provider, inbox=Inbox(str(path)))
+
+
+def typed(world):
+    return [c for c in world.gateway.calls if c[0] == "type" and c[2]]
+
+
+def test_drafts_survive_a_restart_without_their_approval(world, tmp_path):
+    path = tmp_path / "agent-inbox.json"
+    chat = restart(world, path)
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["terminall"]
+    chat.edit(card.id, {"constraints": ["Keep / working"]})
+    assert chat.approve(card.id)[0]                                   # approved, then terminALL stops before sending
+    again = restart(world, path)
+    back = cards_by_project(again)["terminall"]
+    assert back.id == card.id and back.constraints == ["Keep / working"]
+    assert back.state == AWAITING and back.approved == "" and typed(world) == []
+    new = again.draft("Add tests to terminall")
+    assert new["cards"] == 1 and len({c.id for c in again.cards}) == len(again.cards)   # no id clashes
+
+
+def test_a_send_cut_short_by_a_restart_comes_back_uncertain_and_is_reconciled(world, tmp_path):
+    path = tmp_path / "agent-inbox.json"
+    chat = restart(world, path)
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["terminall"]
+    ok, _, c = chat.approve(card.id)
+
+    def crash(tty, text):                                             # terminALL stops while typing
+        raise SystemExit
+    world.gateway.on_type = crash
+    with pytest.raises(SystemExit):
+        chat.dispatcher._dispatch(c)
+    world.gateway.on_type = None
+    saved = json.loads(path.read_text())
+    assert next(x for x in saved["cards"] if x["id"] == card.id)["sending_text"] == card.prompt()
+    again = restart(world, path)
+    back = cards_by_project(again)["terminall"]
+    assert back.state == UNCERTAIN and back.sent_text == card.prompt() and "stopped while sending" in back.note
+    assert "choose Retry" in again.approve(back.id)[1]                                # never resent by itself
+    with open(world.claude_transcript, "a") as fh:                    # the prompt did arrive
+        fh.write(user(time.time(), back.sent_text) + "\n")
+    world.store.request_history_rescan()
+    world.store.refresh()
+    assert again.reconcile() == [back] and back.state == DELIVERED and typed(world) == []
+
+
+def test_a_delivered_card_stays_delivered_and_is_not_sent_again(world, tmp_path):
+    path = tmp_path / "agent-inbox.json"
+    chat = restart(world, path)
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["terminall"]
+    ok, _, c = chat.approve(card.id)
+    assert chat.send(c) == DELIVERED
+    sends = len(typed(world))
+    again = restart(world, path)
+    world.store.refresh()
+    again.reconcile(); again.advance(); again.view()
+    assert cards_by_project(again)["terminall"].state == DELIVERED and len(typed(world)) == sends
+
+
+def test_release_gate_a_restart_between_two_steps(world, tmp_path, monkeypatch):
+    """Codex step sent, Claude step waiting, terminALL restarts: the exact Codex answer reaches only the
+    right Claude draft, which still needs review, and nothing is sent twice."""
+    from terminall.agent import chat as chat_module
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    path = tmp_path / "agent-inbox.json"
+    chat = restart(world, path, ChainProvider())
+    chat.draft("Have Codex write a report for paperbell, then have Claude implement it in terminall.")
+    first, second = sorted(chat.cards, key=lambda x: x.step)
+    chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))
+    assert chat.send(first) == DELIVERED
+    sends = list(typed(world))
+    again = restart(world, path, ChainProvider())
+    one, two = sorted(again.cards, key=lambda x: x.step)
+    assert (one.id, two.id, two.after) == (first.id, second.id, first.id) and one.state == DELIVERED
+    assert two.state == drafts.WAITING and two.chain_mode == drafts.CHAIN_STEPS      # no longer automatic
+    codex_answers(world, "The exact report.")
+    world.store.refresh()
+    assert again.advance() == [(two, False)] and two.input == "The exact report."
+    assert two.state == AWAITING and typed(world) == sends                           # waits for review; nothing resent
+    ok, _, c = again.approve(two.id)
+    assert ok and again.send(c) == DELIVERED and len(typed(world)) == len(sends) + 1
+
+
+def test_an_unreadable_inbox_is_set_aside_and_said(world, tmp_path):
+    path = tmp_path / "agent-inbox.json"
+    path.write_text("{ not json")
+    inbox = Inbox(str(path))
+    chat = world.chat(inbox=inbox)
+    assert chat.cards == [] and "couldn't be read" in inbox.problems[0]
+    assert (tmp_path / "agent-inbox.json.broken").read_text() == "{ not json" and not path.exists()
+
+
+def test_the_demo_keeps_no_inbox(world):
+    chat = world.chat(inbox=Inbox(None))
+    chat.draft(REQUEST)
+    chat.save()
+    assert world.chat(inbox=Inbox(None)).cards == []
