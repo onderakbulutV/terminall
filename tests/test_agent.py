@@ -751,3 +751,78 @@ def test_the_chain_revision_follows_text_dependencies_and_sessions(world, chain)
     assert drafts.chain_revision(cards) == rev
     second.after = ""
     assert drafts.chain_revision(cards) != rev
+
+
+# ---------------------------------------------------------------- delivery reconciliation
+def test_a_late_record_makes_an_uncertain_card_delivered_without_sending_again(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["terminall"]
+    late = []
+    world.record = lambda tty, text: late.append(text)        # the session records the prompt only later
+    ok, _, c = chat.approve(card.id)
+    assert chat.send(c) == UNCERTAIN
+    sends = len(world.gateway.calls)
+    with open(world.claude_transcript, "a") as fh:
+        fh.write(user(time.time(), late[0]) + "\n")
+    world.store.request_history_rescan()
+    world.store.refresh()
+    assert chat.reconcile() == [card] and card.state == DELIVERED and "confirmed later" in card.note
+    assert len(world.gateway.calls) == sends                   # reconciling typed nothing
+
+
+def test_the_same_text_typed_earlier_by_hand_isnt_taken_as_delivery(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["terminall"]
+    with open(world.claude_transcript, "a") as fh:            # the user sent exactly this text a minute ago
+        fh.write(user(time.time() - 60, card.prompt()) + "\n")
+    world.store.request_history_rescan()
+    world.store.refresh()
+    world.record = lambda tty, text: None                      # this time it never arrives
+    ok, _, c = chat.approve(card.id)
+    assert chat.send(c) == UNCERTAIN
+    world.store.refresh()
+    assert chat.reconcile() == [] and card.state == UNCERTAIN
+
+
+def test_two_new_copies_of_the_prompt_are_ambiguous(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["terminall"]
+    world.record = lambda tty, text: None
+    ok, _, c = chat.approve(card.id)
+    chat.send(c)
+    with open(world.claude_transcript, "a") as fh:
+        fh.write(user(time.time(), card.sent_text) + "\n" + user(time.time() + 1, card.sent_text) + "\n")
+    world.store.request_history_rescan()
+    world.store.refresh()
+    assert chat.reconcile() == [] and "more than once" in card.note
+
+
+def test_an_unlinked_codex_window_is_confirmed_once_its_history_appears(world, monkeypatch):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["paperbell"]
+    real = world.record
+    pending = []
+    world.record = lambda tty, text: pending.append((tty, text))     # Codex history isn't readable yet
+    ok, _, c = chat.approve(card.id)
+    assert chat.send(c) == UNCERTAIN
+    real(*pending[0])                                                 # now its rollout shows the prompt
+    world.store.request_history_rescan()
+    world.store.refresh()
+    assert chat.reconcile() == [card] and card.state == DELIVERED
+
+
+def test_an_answer_ends_at_the_next_unrelated_prompt(world, chain):
+    chat, first, second = chain
+    chat.approve_chain(first.chain, drafts.CHAIN_STEPS, chat.revision(first.chain))
+    ok, _, c = chat.approve(first.id)
+    chat.send(c)
+    codex_answers(world, "The report.")
+    world.record("ttys002", "Something unrelated the user asked afterwards")
+    codex_answers(world, "An unrelated answer.")
+    world.store.refresh()
+    assert chat.advance() == [(second, False)]
+    assert "The report." in second.input and "unrelated" not in second.input

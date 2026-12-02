@@ -13,7 +13,7 @@ from ..messaging import ClaudeMessenger
 from ..store import Store
 from ..system.terminal_app import TerminalGateway
 from . import drafts
-from .dispatch import Dispatcher, normalized
+from .dispatch import Dispatcher
 from .drafts import (AWAITING, BLOCKED, CHAIN_AUTO, CHAIN_STEPS, DELIVERED, FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN,
                      WAITING, Card)
 from .providers import ProviderError, validate
@@ -190,10 +190,30 @@ class AgentChat:
                         send.append(c)
             return True, "", send
 
+    def reconcile(self) -> list[Card]:
+        """Cards whose delivery was uncertain and whose prompt has now shown up in their session's record
+        (once, after the point it was sent at) become delivered. Reads only: nothing is typed."""
+        done = []
+        with self.lock:
+            unsure = [c for c in self.cards if c.state == UNCERTAIN and c.sent_text and c.target]
+        for card in unsure:
+            index, ambiguous = drafts.find_prompt(card, self.dispatcher.turns(card))
+            with self.lock:
+                if card.state != UNCERTAIN:
+                    continue
+                if index is not None:
+                    card.set_state(DELIVERED, f"{card.target.name} recorded the prompt (confirmed later).", self.clock())
+                    done.append(card)
+                elif ambiguous and "more than once" not in card.note:
+                    card.set_state(UNCERTAIN, f"The prompt appears more than once in {card.target.name}'s record — "
+                                              "check the session; terminALL won't guess which one this card sent.",
+                                   self.clock())
+        return done
+
     def advance(self) -> list[tuple[Card, bool]]:
         """Attaches each finished step's answer to the step after it. Returns the steps that became ready,
         with True for those approved to go at once (an automatic chain; run send() off the UI thread).
-        Called after every refresh."""
+        Called after every refresh, after reconcile() (an earlier step may have been confirmed late)."""
         out = []
         with self.lock:
             waiting = [c for c in self.cards if c.after and not c.input and c.chain_mode and c.state == WAITING]
@@ -235,9 +255,10 @@ class AgentChat:
             turns = [list(t) for t in tr.turns] if tr else []
             # "shell": the turn is over, only a background command still runs
             idle, interrupt = s.status in (RAW_IDLE, RAW_SHELL), tr.last_interrupt if tr else 0.0
-        want = normalized(prev.sent_text)
-        start = next((i for i, (ts, role, text) in enumerate(turns)
-                      if role == "user" and ts >= prev.sent_at - 2 and normalized(text) == want), None)
+        start, ambiguous = drafts.find_prompt(prev, turns)
+        if ambiguous:
+            return None, (f"Step {prev.step}'s prompt appears more than once in {name}'s record, so terminALL can't "
+                          "tell which answer belongs to it. Check that session, then remove this step or draft it again.")
         if start is None:
             return None, f"Waiting to find step {prev.step}'s prompt in {name}'s record."
         interrupted = interrupt >= turns[start][0]          # both times come from the session's own record

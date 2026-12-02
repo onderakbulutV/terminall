@@ -469,6 +469,8 @@ class Bridge:
         next step is sent; otherwise the user is told it is ready to approve."""
         if not self._agent_settings()["enabled"]:
             return
+        for card in self._agent.reconcile():
+            self._notice_text(f"[{card.project}] delivered: {card.note}", title="Agent", severity="information", timeout=6)
         for card, auto in self._agent.advance():
             if auto:
                 self._agent_send([card])

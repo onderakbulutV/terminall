@@ -98,6 +98,8 @@ class Card:
     approved: str = ""                 # binding() of what was approved
     sent_text: str = ""                # exactly what was typed
     sent_at: float = 0.0
+    sent_before: list = field(default_factory=list)   # [ts] of prompts with the same text recorded before sending
+    sent_floor: float = 0.0            # the session record's latest time just before sending (its own clock)
     log: list[tuple[float, str, str]] = field(default_factory=list)   # (time, state, note)
 
     def prompt(self) -> str:
@@ -163,6 +165,21 @@ def unapprove(card: Card):
     if card.state not in IN_FLIGHT and card.state != DELIVERED:
         card.approved = ""
         check(card)
+
+
+def find_prompt(card: Card, turns: list) -> tuple[int | None, bool]:
+    """Where the session recorded this card's prompt: (index in turns, ambiguous). Only a prompt with the
+    sent text that wasn't in the record before sending counts; two such prompts (a retry, say) are
+    ambiguous and resolve nothing."""
+    want = " ".join((card.sent_text or "").split())
+    if not want:
+        return None, False
+    before = set(card.sent_before)
+    hits = [i for i, (ts, role, text) in enumerate(turns)
+            if role == "user" and ts >= card.sent_floor - 1 and ts not in before and " ".join(text.split()) == want]
+    if len(hits) > 1:
+        return None, True
+    return (hits[0] if hits else None), False
 
 
 def chain_revision(cards: list[Card]) -> str:

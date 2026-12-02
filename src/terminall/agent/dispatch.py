@@ -19,7 +19,7 @@ from ..messaging import ClaudeMessenger, input_line_has, read_input_line
 from ..store import Store
 from ..system.terminal_app import TerminalGateway
 from .drafts import (APPROVABLE, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, SENDING, STAGED, SUBMITTED, UNCERTAIN,
-                     Card)
+                     Card, find_prompt)
 
 SETTLE_READS = (0.5, 0.7, 1.0)    # pauses before each screen read after typing
 LATE_READS = (1.0,) * 7           # more reads, for a long paste the agent draws late
@@ -146,6 +146,7 @@ class Dispatcher:
             return self._set(card, BLOCKED, f"In {t.name}, {why}. Nothing was sent.")
 
         text = card.prompt()
+        self._mark(card, text)
         ok, msg = self.gateway.type_text(t.tty, text)
         if not ok:
             return self._set(card, FAILED, f"Couldn't type into {t.name}: {msg}")
@@ -228,13 +229,24 @@ class Dispatcher:
             s = self.store.find_session(sid)
             return bool(s and s.main)
 
-    def recorded(self, card: Card) -> bool:
-        """Has the session recorded a prompt equal to what was sent, since it was sent?"""
-        want = normalized(card.sent_text)
+    def _mark(self, card: Card, text: str):
+        """Notes where the session's record stands right before typing: prompts with the same text that
+        are already there, and the record's latest time. Delivery and the answer are matched after it."""
+        want = normalized(text)
         with self.store.lock:
             s = self.store.find_session(card.target.sid) if card.target else None
             turns = list(s.main.turns) if s and s.main else []
-        return any(role == "user" and ts >= card.sent_at - 2 and normalized(text) == want for ts, role, text in turns)
+        card.sent_before = [ts for ts, role, t in turns if role == "user" and normalized(t) == want]
+        card.sent_floor = max((ts for ts, _, _ in turns), default=0.0)
+
+    def turns(self, card: Card) -> list:
+        with self.store.lock:
+            s = self.store.find_session(card.target.sid) if card.target else None
+            return [list(t) for t in s.main.turns] if s and s.main else []
+
+    def recorded(self, card: Card) -> bool:
+        """Has the session recorded exactly this prompt, once, after the point it was sent at?"""
+        return find_prompt(card, self.turns(card))[0] is not None
 
     def _wait_for_record(self, card: Card) -> bool:
         waited = 0.0
