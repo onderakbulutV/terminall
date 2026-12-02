@@ -229,8 +229,24 @@ class Bridge:
         return {"settings": json_copy(saved), "problems": problems}
 
     # ------------------------------------------------------------------ library
+    def library_launch_chain(self, entry_id: str, values, root: str) -> dict:
+        """Makes fresh task cards from a chain template for the project at `root` (General Agent Chat shows
+        them, unapproved). Nothing is sent."""
+        if not self._agent_settings()["enabled"]:
+            return {"error": "Turn on General Agent Chat in Settings › Agent first."}
+        steps, missing, error = self._library.chain_steps(_text(entry_id), values if isinstance(values, dict) else {})
+        if error:
+            return {"error": error}
+        if missing:
+            return {"error": "Fill in: " + ", ".join(missing)}
+        entry = self._library.find(_text(entry_id))
+        return self._agent.launch_chain(steps, _text(root), f"From the library: {entry.name}")
+
     def library_view(self) -> dict:
-        return {"entries": self._library.view(), "saved": bool(self._library.path)}
+        with self._store.lock:
+            projects = [{"root": p.root, "label": f"{p.name} — {short_path(p.root)}"} for p in agent_drafts.projects(self._store)]
+        return {"entries": self._library.view(), "saved": bool(self._library.path), "projects": projects,
+                "agent": self._agent_settings()["enabled"]}
 
     def library_save(self, entry) -> dict:
         saved, why = self._library.put(entry)

@@ -910,6 +910,8 @@ async function showLibrary() {
   const data = await api.library_view();
   lib.entries = data.entries;
   lib.saved = data.saved;
+  lib.projects = data.projects || [];
+  lib.agent = data.agent;
   lib.active = 0; lib.query = ""; lib.editing = null; lib.values = {};
   drawLibrary(true);
 }
@@ -941,7 +943,7 @@ function drawLibrary(focusSearch = false) {
   ul.replaceChildren();
   ranked.forEach((x, i) => {
     const li = el("li", "lib-item" + (i === lib.active && !lib.editing ? " active" : ""));
-    li.append(el("span", "palette-kind kind-" + (x.kind === "prompt" ? "claude" : "terminal"), x.kind), el("span", "", x.name));
+    li.append(el("span", "palette-kind kind-" + (x.kind === "command" ? "terminal" : "claude"), x.kind), el("span", "", x.name));
     li.addEventListener("click", () => { lib.active = i; lib.editing = null; lib.values = {}; drawLibrary(); });
     ul.append(li);
   });
@@ -953,7 +955,54 @@ function drawLibrary(focusSearch = false) {
   if (focusSearch) search.focus();
 }
 
+const AGENT_NAMES = { claude: "Claude", codex: "Codex", any: "Any agent" };
+
+/** A chain template: its steps, its parameters, a project, and one button that makes the cards. */
+function libraryChain(pane, entry) {
+  pane.append(el("h3", "", entry.name), el("div", "muted", "Chain — fresh task cards in General Agent Chat"
+    + (entry.description ? " · " + entry.description : "")));
+  const ol = el("ol", "agent-chain-steps");
+  entry.steps.forEach((s, i) => {
+    const li = el("li");
+    li.append(el("b", "", AGENT_NAMES[s.agent] + ": "), el("span", "", s.text),
+      el("span", "muted", s.after >= 0 && s.after !== i - 1 ? ` (gets step ${s.after + 1}'s answer)` : s.after >= 0 ? " (gets the previous step's answer)" : ""));
+    ol.append(li);
+  });
+  pane.append(ol);
+  const form = el("div", "lib-params");
+  for (const p of entry.params) {
+    const input = el("input", "agent-input lib-param");
+    input.placeholder = p.default ? `default: ${p.default}` : "required";
+    input.value = lib.values[p.name] || "";
+    input.addEventListener("input", () => { lib.values[p.name] = input.value; });
+    form.append(setting(p.name, input));
+  }
+  if (entry.params.length) pane.append(el("div", "agent-label", "Parameters"), form);
+  const project = el("select", "agent-select");
+  for (const p of lib.projects) { const o = el("option", "", p.label); o.value = p.root; project.append(o); }
+  pane.append(setting("Project", project));
+  if (!lib.projects.length) pane.append(el("div", "muted", "No project is open — open a session in one first."));
+  pane.append(el("div", "muted", "Each step goes to an open session of its agent in that project; one that has none waits for you to choose. "
+    + "The cards start unapproved, and nothing is sent until you approve the chain and its steps."));
+  const actions = el("div", "agent-actions");
+  const make = button("Make the chain's cards", async () => {
+    if (!lib.agent) { notify("Turn on General Agent Chat in Settings › Agent first", "warning", 5); return; }
+    const r = await api.library_launch_chain(entry.id, lib.values, project.value);
+    if (r.error) { notify(r.error, "warning", 6); return; }
+    closeSheet();
+    notify(`${r.cards} task cards made — review them, then approve the chain`, "information", 4);
+    showAgent();
+  }, "primary");
+  make.disabled = !lib.projects.length;
+  actions.append(make,
+    button("Edit", () => { lib.editing = { ...entry, steps: entry.steps.map((x) => ({ ...x })) }; drawLibrary(); }, "small"),
+    button("Duplicate", () => { lib.editing = { ...entry, id: undefined, name: entry.name + " (copy)", steps: entry.steps.map((x) => ({ ...x })) }; drawLibrary(); }, "small"),
+    button("Delete", async () => { const r = await api.library_delete(entry.id); if (r.error) notify(r.error, "warning", 5); await reloadLibrary(); }, "small"));
+  pane.append(actions);
+}
+
 function libraryEntry(pane, entry, targetName) {
+  if (entry.kind === "chain") { libraryChain(pane, entry); return; }
   pane.append(el("h3", "", entry.name), el("div", "muted", (entry.kind === "prompt" ? "Prompt — for a Claude Code or Codex session" : "Command — for a terminal") + (entry.description ? " · " + entry.description : "")));
   pane.append(el("pre", "agent-prompt", entry.text));
   const form = el("div", "lib-params");
@@ -1003,16 +1052,41 @@ function libraryEditor(pane) {
   const e = lib.editing;
   const name = el("input", "agent-input"); name.value = e.name;
   const kind = el("select", "agent-select");
-  for (const [v, label] of [["prompt", "Prompt (Claude Code / Codex)"], ["command", "Command (terminal)"]]) {
+  for (const [v, label] of [["prompt", "Prompt (Claude Code / Codex)"], ["command", "Command (terminal)"], ["chain", "Chain (General Agent Chat)"]]) {
     const o = el("option", "", label); o.value = v; o.selected = v === e.kind; kind.append(o);
   }
+  kind.addEventListener("change", () => {
+    e.kind = kind.value; e.name = name.value; e.description = description.value; e.text = text.value;
+    if (e.kind === "chain" && !(e.steps && e.steps.length)) e.steps = [{ agent: "codex", text: "", after: -1 }, { agent: "claude", text: "", after: 0 }];
+    drawLibrary();
+  });
   const description = el("input", "agent-input"); description.value = e.description || "";
   const text = el("textarea", "agent-input"); text.rows = 6; text.value = e.text;
-  pane.append(el("h3", "", e.id ? "Edit entry" : "New entry"), setting("Name", name), setting("Kind", kind),
-    setting("Description", description), el("div", "agent-label", "Text — {{name}} or {{name:default}} adds a parameter; it is sent as one line"), text);
+  pane.append(el("h3", "", e.id ? "Edit entry" : "New entry"), setting("Name", name), setting("Kind", kind), setting("Description", description));
+  if (e.kind === "chain") {
+    pane.append(el("div", "agent-label", "Steps, in order — {{name}} adds a parameter; each step gets the previous step's answer"));
+    e.steps.forEach((step, i) => {
+      const row = el("div", "lib-step");
+      const agentPick = el("select", "agent-select");
+      for (const a of ["codex", "claude", "any"]) { const o = el("option", "", AGENT_NAMES[a]); o.value = a; o.selected = a === step.agent; agentPick.append(o); }
+      agentPick.addEventListener("change", () => { step.agent = agentPick.value; });
+      const stepText = el("textarea", "agent-input"); stepText.rows = 2; stepText.value = step.text; stepText.maxLength = 600;
+      stepText.addEventListener("input", () => { step.text = stepText.value; });
+      const remove = button("Remove", () => { e.steps.splice(i, 1); e.steps.forEach((x, j) => { x.after = j - 1; }); drawLibrary(); }, "small");
+      remove.disabled = e.steps.length <= 2;
+      row.append(el("span", "agent-step", `Step ${i + 1}`), agentPick, stepText, remove);
+      pane.append(row);
+    });
+    const add = button("+ Add a step", () => { e.steps.push({ agent: "claude", text: "", after: e.steps.length - 1 }); drawLibrary(); }, "small");
+    add.disabled = e.steps.length >= 8;
+    pane.append(add);
+  } else {
+    pane.append(el("div", "agent-label", "Text — {{name}} or {{name:default}} adds a parameter; it is sent as one line"), text);
+  }
   const actions = el("div", "agent-actions");
   actions.append(button("Save", async () => {
-    const r = await api.library_save({ id: e.id, name: name.value, kind: kind.value, description: description.value, text: text.value });
+    const r = await api.library_save({ id: e.id, name: name.value, kind: kind.value, description: description.value, text: text.value,
+      steps: kind.value === "chain" ? e.steps : [] });
     if (r.error) { notify(r.error, "warning", 6); if (!r.id) return; }
     lib.editing = null;
     await reloadLibrary(r.id);
@@ -1024,6 +1098,8 @@ function libraryEditor(pane) {
 async function reloadLibrary(selectId) {
   const data = await api.library_view();
   lib.entries = data.entries;
+  lib.projects = data.projects || [];
+  lib.agent = data.agent;
   if (selectId) { lib.query = ""; lib.active = Math.max(0, libraryRanked().findIndex((x) => x.id === selectId)); }
   drawLibrary();
 }
@@ -1041,7 +1117,7 @@ function libraryKey(e) {
   if (e.key === "Enter" && ranked[lib.active]) {
     const entry = ranked[lib.active];
     const missing = entry.params.filter((p) => !p.default && !lib.values[p.name]);
-    if (missing.length) { const first = document.querySelector(".lib-param"); if (first) first.focus(); }
+    if (entry.kind === "chain" || missing.length) { const first = document.querySelector(".lib-param, .lib-detail select"); if (first) first.focus(); }
     else stageEntry(entry);
     return true;
   }

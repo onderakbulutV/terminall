@@ -170,6 +170,33 @@ class AgentChat:
         self.save()
         return {"ok": True, "removed": len(gone)}
 
+    def launch_chain(self, steps: list[dict], root: str, source: str) -> dict:
+        """Fresh cards from a chain template's steps ([{agent, text, after}], filled in), for the project
+        at `root`: unapproved, routed like drafted ones. No provider is asked."""
+        with self.store.lock:
+            known = drafts.projects(self.store)
+        project = next((p for p in known if p.root == root), None)
+        if not project:
+            return {"error": "That project isn't open any more — choose another."}
+        rules = drafts.one(self.rules())
+        cards: list[Card] = []
+        for s in steps:
+            card = drafts.new_card(project.name, s.get("text", ""), source=source)
+            card.rules = rules
+            card.agent = s.get("agent") if s.get("agent") in ("claude", "codex") else ""
+            after = s.get("after", -1)
+            if isinstance(after, int) and 0 <= after < len(cards):
+                prev = cards[after]
+                prev.chain = prev.chain or "chain-" + prev.id
+                prev.step = prev.step or 1
+                card.chain, card.step, card.after = prev.chain, prev.step + 1, prev.id
+            drafts.place(card, project)
+            cards.append(card)
+        with self.lock:
+            self.cards = cards + self.cards
+        self.save()
+        return {"cards": len(cards)}
+
     # ---- chains: one session's answer feeds the next step
     def chain_cards(self, chain: str) -> list[Card]:
         return sorted((c for c in self.cards if chain and c.chain == chain), key=lambda c: c.step)

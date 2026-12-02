@@ -620,6 +620,8 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agent-chain-steps .warn { color: var(--warn); }
 .agent-chain-mode { color: var(--ok); }
 .agent-answer .agent-prompt { max-height: 260px; overflow: auto; }
+.lib-step { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.lib-step textarea { flex: 1; }
 .agent-count { text-align: right; font-size: 11px; margin-top: 2px; }
 .agent-count.over { color: var(--err); }
 .agent-card-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }

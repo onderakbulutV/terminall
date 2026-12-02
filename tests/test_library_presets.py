@@ -5,6 +5,7 @@ import subprocess
 
 import pytest
 
+from terminall import library
 from terminall import presets as presets_module
 from terminall.desktop import settings as desktop_settings
 from terminall.desktop.bridge import Bridge
@@ -26,7 +27,7 @@ def test_parameters_and_rendering():
 def test_library_starts_with_examples_and_saves_atomically(tmp_path):
     path = tmp_path / "cfg" / "library.json"
     lib = Library(str(path))
-    assert len(lib.entries) == 6 and not path.exists()                         # examples until the first change
+    assert len(lib.entries) == len(library.STARTERS) and not path.exists()     # examples until the first change
     entry, why = lib.put({"name": "Deploy", "kind": "command", "text": "make deploy ENV={{env:staging}}"})
     assert why == "" and json.loads(path.read_text())["entries"][-1]["name"] == "Deploy"
     again = Library(str(path))
@@ -42,7 +43,7 @@ def test_library_rejects_bad_entries_and_survives_a_bad_file(tmp_path):
     path = tmp_path / "library.json"
     path.write_text("{not json")
     bad = Library(str(path))
-    assert bad.problems and len(bad.entries) == 6
+    assert bad.problems and len(bad.entries) == len(library.STARTERS)
     path.write_text(json.dumps({"entries": [{"name": "ok", "kind": "prompt", "text": "hi"}, {"kind": "x"}, 3]}))
     mixed = Library(str(path))
     assert [e.name for e in mixed.entries] == ["ok"] and len(mixed.problems) == 2
@@ -191,3 +192,41 @@ def test_flawed_files_dont_stop_the_window(world, tmp_path):
     assert [e["name"] for e in bridge.library_view()["entries"]] == ["ok"] and bridge.presets_view()["presets"] == []
     notices = [n["message"] for n in bridge.state({})["notices"]]
     assert any("kind must be prompt or command" in n for n in notices) and any("no preset list" in n for n in notices)
+
+
+# ---------------------------------------------------------------- chain templates
+def test_a_chain_template_keeps_only_its_steps(tmp_path):
+    lib = Library(str(tmp_path / "library.json"))
+    starter = next(e for e in lib.entries if e.kind == "chain")
+    assert [s["agent"] for s in starter.steps] == ["codex", "claude", "codex"] and [s["after"] for s in starter.steps] == [-1, 0, 1]
+    assert starter.params == [("area", "the uncommitted changes")]
+    saved, why = lib.put({"name": "Plan then build", "kind": "chain", "steps": [
+        {"agent": "codex", "text": "Plan {{feature}}. Don't change any files.", "approved": "x", "sid": "abc"},
+        {"agent": "claude", "text": "Build the plan attached below.", "after": 7, "input": "an old answer"}]})
+    assert not why and saved.steps == [{"agent": "codex", "text": "Plan {{feature}}. Don't change any files.", "after": -1},
+                                       {"agent": "claude", "text": "Build the plan attached below.", "after": 0}]
+    again = Library(str(tmp_path / "library.json"))                         # survives a reload, and the others too
+    assert again.find(saved.id).steps == saved.steps and len(again.entries) == len(lib.entries)
+    steps, missing, _ = again.chain_steps(saved.id, {})
+    assert missing == ["feature"]
+    steps, missing, _ = again.chain_steps(saved.id, {"feature": "CSV export"})
+    assert not missing and steps[0]["text"] == "Plan CSV export. Don't change any files."
+    assert lib.put({"name": "One step", "kind": "chain", "steps": [{"agent": "codex", "text": "x"}]})[1].startswith("“One step”: a chain needs")
+
+
+def test_launching_a_template_makes_fresh_unapproved_cards(tmp_path, monkeypatch):
+    from test_agent import World
+    from terminall.agent import drafts
+    world = World(tmp_path / "w", monkeypatch)
+    chat = world.chat()
+    steps = [dict(s, text=render(s["text"], {})[0]) for s in library.REVIEW_CHAIN]
+    root = world.roots["terminall"]
+    assert chat.launch_chain(steps, root, "From the library: review") == {"cards": 3}
+    cards = sorted(chat.cards, key=lambda c: c.step)
+    assert [c.agent for c in cards] == ["codex", "claude", "codex"] and [c.step for c in cards] == [1, 2, 3]
+    assert cards[0].target is None and "No Codex session is open in terminall" in cards[0].note   # no Codex there
+    assert cards[1].target.agent == "claude" and cards[1].state == drafts.WAITING
+    assert all(c.chain_mode == "" and not c.approved for c in cards)
+    chat.launch_chain(steps, root, "again")
+    assert len(chat.cards) == 6 and len({c.id for c in chat.cards}) == 6 and len({c.chain for c in chat.cards}) == 2
+    assert chat.launch_chain(steps, "/nowhere", "x")["error"].startswith("That project isn't open")
