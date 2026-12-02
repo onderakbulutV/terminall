@@ -8,8 +8,11 @@ All your terminals on one screen: a live terminal dashboard for macOS that shows
 
 <sub>Made-up data from `terminall --demo`.</sub>
 
-- **No API calls.** It reads the local files under `~/.claude` (and `~/.codex`) and never writes to them, so it doesn't affect your plan or usage.
-- **Writes in one place only.** The message field sends the text you type to the selected row's Terminal.app tab.
+- **Monitoring is local.** It reads the local files under `~/.claude` (and `~/.codex`) and never writes to them, and watching your sessions makes no API calls, so it doesn't affect your plan or usage.
+- **Drafting is optional.** General Agent Chat is off by default. When you turn it on, it drafts prompts with your own Claude Code or Codex plan, or with your own Anthropic API key (see [General Agent Chat](#general-agent-chat-in-the-window-off-by-default)).
+- **Types only what you send or approve.** The message field, question answers and approved Agent cards type into Terminal.app tabs; nothing is typed without your Enter or approval.
+- **Try it without your data.** `terminall --demo` (or `terminall --app --demo` for the window) shows made-up sessions and sends nothing to a real terminal.
+- **macOS asks for two permissions.** Automation, to control Terminal (read tabs, send messages), and, for the app, access to the folders your repositories are in. See [Open it like an app](#open-it-like-an-app).
 - **$ values are estimates.** They show what the usage would cost on the API. They come to about 90–97% of Claude Code's own record. A Max plan has no per-token charge, so treat them as a way to compare sessions.
 
 terminALL is an independent project. It is not affiliated with, endorsed by or supported by Anthropic or OpenAI. "Claude" and "Claude Code" are Anthropic's names, and "Codex" is OpenAI's name, for their own products; they are used here only to say what this tool works with.

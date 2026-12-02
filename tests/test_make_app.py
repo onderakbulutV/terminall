@@ -55,3 +55,16 @@ def test_rebuilding_replaces_the_old_app(tmp_path):
     second = make_app.build_app(str(tmp_path), "two")
     assert first == second
     assert not os.path.exists(os.path.join(second, "Contents", "Resources", "stale"))
+
+
+def test_a_failing_tool_says_what_it_printed(tmp_path, monkeypatch, capsys):
+    """A build that fails (no osacompile access in a sandbox, say) shows the tool's own message."""
+    class Done:
+        returncode, stdout, stderr = 1, "", "osacompile: couldn't save changes to the script\n"
+    monkeypatch.setattr(make_app.subprocess, "run", lambda *a, **k: Done())
+    monkeypatch.setattr(make_app.sys, "platform", "darwin")
+    monkeypatch.setattr(make_app.shutil, "which", lambda name: "/usr/bin/" + name)
+    with pytest.raises(SystemExit) as e:
+        make_app.main(["--dest", str(tmp_path), "--command", "terminall"])
+    assert str(e.value) == "make_app: osacompile failed (exit 1): osacompile: couldn't save changes to the script"
+    assert not (tmp_path / "terminALL.app").exists()

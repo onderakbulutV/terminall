@@ -203,13 +203,23 @@ def build_icns(dest: str) -> bool:
 
 
 # ---------------------------------------------------------------------------- the bundle
+class BuildError(Exception):
+    """A macOS tool failed; the message carries what it printed, so the cause can be seen."""
+
+
+def run_tool(args: list[str], what: str) -> None:
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode:
+        detail = (r.stderr or r.stdout or "").strip()
+        raise BuildError(f"{what} failed (exit {r.returncode})" + (f": {detail}" if detail else ""))
+
+
 def build_app(dest_dir: str, command: str, terminal: bool = False) -> str:
     """Compiles the launcher into `<dest_dir>/terminALL.app` (replacing an older one) and returns its path."""
     app = os.path.join(dest_dir, f"{TITLE}.app")
     with tempfile.TemporaryDirectory() as tmp:
         built = os.path.join(tmp, f"{TITLE}.app")
-        subprocess.run(["osacompile", "-o", built, "-e", LAUNCHER.replace("@TITLE@", TITLE)],
-                       check=True, capture_output=True)
+        run_tool(["osacompile", "-o", built, "-e", LAUNCHER.replace("@TITLE@", TITLE)], "osacompile")
         resources = os.path.join(built, "Contents", "Resources")
         for name, text in (("command", command), ("mode", "terminal" if terminal else "window")):
             with open(os.path.join(resources, name), "w") as fh:
@@ -230,7 +240,7 @@ def build_app(dest_dir: str, command: str, terminal: bool = False) -> str:
         with open(info_path, "wb") as fh:
             plistlib.dump(info, fh)
         # changing the bundle breaks osacompile's signature: sign again (ad hoc, no certificate needed)
-        subprocess.run(["codesign", "--force", "--sign", "-", built], check=True, capture_output=True)
+        run_tool(["codesign", "--force", "--sign", "-", built], "codesign")
         if os.path.exists(app):
             shutil.rmtree(app)
         shutil.move(built, app)
@@ -250,7 +260,10 @@ def main(argv: list[str] | None = None) -> None:
         ap.error("terminALL.app is for macOS")
     command = a.command or shlex.quote(os.path.join(REPO, "terminall"))
     os.makedirs(a.dest, exist_ok=True)
-    app = build_app(a.dest, command, terminal=a.terminal)
+    try:
+        app = build_app(a.dest, command, terminal=a.terminal)
+    except BuildError as e:
+        sys.exit(f"make_app: {e}")
     print(f"built {app}\n  runs: {command}{'' if a.terminal else ' --app'}")
     if a.desktop:
         link = os.path.join(os.path.expanduser("~/Desktop"), f"{TITLE}.app")
