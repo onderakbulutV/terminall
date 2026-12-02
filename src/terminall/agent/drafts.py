@@ -72,6 +72,7 @@ class Card:
     acceptance: list[str] = field(default_factory=list)
     assumptions: list[str] = field(default_factory=list)
     source: str = ""                   # the part of the user's request it came from
+    rules: str = ""                    # added to every prompt (Settings › Agent), e.g. how to write commits
     root: str = ""
     target: Target | None = None
     choices: list[Target] = field(default_factory=list)    # sessions to pick from when there are several
@@ -118,6 +119,8 @@ def render(card: Card) -> str:
         if items:
             numbered = " ".join(f"({n}) {x}" for n, x in enumerate(items, 1))
             parts.append(f"{SECTION_TITLES[key]}: {numbered}")
+    if card.rules:
+        parts.append(f"Rules: {card.rules}")
     return clean_command(" ".join(parts))[:MAX_PROMPT]
 
 

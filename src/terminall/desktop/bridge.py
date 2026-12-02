@@ -56,7 +56,8 @@ class Bridge:
         # always drafts with the built-in splitter.
         self._keychain = keychain
         self._agent_demo = agent_demo
-        self._agent = AgentChat(store, gateway, self._claude, self._agent_provider)
+        self._agent = AgentChat(store, gateway, self._claude, self._agent_provider,
+                                rules=lambda: self._agent_settings().get("rules", ""))
         self._on_restart = on_restart
         self._lock = threading.Lock()
         self._notices: list[dict] = []
@@ -378,7 +379,8 @@ class Bridge:
 
     def agent_instructions(self) -> dict:
         """The built-in drafting instructions (shown read-only in Settings › Agent)."""
-        return {"builtin": SYSTEM, "max": desktop_settings.MAX_INSTRUCTIONS}
+        return {"builtin": SYSTEM, "max": desktop_settings.MAX_INSTRUCTIONS,
+                "defaultRules": desktop_settings.DEFAULT_RULES, "maxRules": desktop_settings.MAX_RULES}
 
     def agent_key_status(self) -> dict:
         """Whether an API key is saved (never the key itself)."""

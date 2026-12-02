@@ -75,7 +75,8 @@ project the request mentions, write one task with:
 - assumptions: anything you assumed that the developer should confirm
 - source: the words of the request this task comes from
 Keep each task to what the request asks for that project. Don't invent work the request doesn't ask
-for. If part of the request fits no project, add a question instead of a task."""
+for. If part of the request fits no project, add a question instead of a task.
+Write every task in English, whatever language the request is written in."""
 
 
 

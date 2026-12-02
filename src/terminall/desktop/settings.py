@@ -40,8 +40,13 @@ DEFAULT_APPEARANCE = {"theme": "dark", "accent": "", "font_size": 12.5, "data_fo
 # General Agent Chat: off until turned on; the API key itself is in the Keychain, never in this file
 AGENT_PROVIDERS = ("fake", "claude-code", "codex", "anthropic")
 AGENT_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
-DEFAULT_AGENT = {"enabled": False, "provider": "fake", "model": "claude-opus-5-5", "instructions": ""}
+# added to every prompt the agent sends (one line; the user can change or clear it in Settings › Agent)
+DEFAULT_RULES = ("When you commit, write each commit message as a single English sentence, add no Co-Authored-By "
+                 "or other trailer lines, and make a separate commit for each feature.")
+DEFAULT_AGENT = {"enabled": False, "provider": "fake", "model": "claude-opus-5-5", "instructions": "",
+                 "rules": DEFAULT_RULES}
 MAX_INSTRUCTIONS = 2000
+MAX_RULES = 600
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 # Tables whose columns can be hidden, with their column ids
@@ -128,6 +133,13 @@ def clean_agent(value) -> tuple[dict, list[str]]:
             problems.append(f"agent.instructions: cut to {MAX_INSTRUCTIONS} characters")
     elif "instructions" in value:
         problems.append("agent.instructions: not text — left empty")
+    if isinstance(value.get("rules"), str):
+        text = " ".join(value["rules"].split())          # typed as one line
+        out["rules"] = text[:MAX_RULES]
+        if len(text) > MAX_RULES:
+            problems.append(f"agent.rules: cut to {MAX_RULES} characters")
+    elif "rules" in value:
+        problems.append("agent.rules: not text — using the default")
     return out, problems
 
 

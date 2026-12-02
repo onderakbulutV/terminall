@@ -23,11 +23,13 @@ MAX_REQUEST = 4000
 class AgentChat:
     def __init__(self, store: Store, gateway: TerminalGateway, messenger: ClaudeMessenger,
                  provider_factory: Callable[[], object], clock: Callable[[], float] = time.time,
-                 sleep: Callable[[float], None] = time.sleep, confirm_wait: float | None = None):
+                 sleep: Callable[[float], None] = time.sleep, confirm_wait: float | None = None,
+                 rules: Callable[[], str] = lambda: ""):
         """provider_factory: returns the provider to draft with (asked again for every request, so a
-        changed setting or key applies at once)."""
+        changed setting or key applies at once). rules: the text added to every new card's prompt."""
         self.store, self.clock = store, clock
         self.provider_factory = provider_factory
+        self.rules = rules
         kw = {} if confirm_wait is None else {"confirm_wait": confirm_wait}
         self.dispatcher = Dispatcher(store, gateway, messenger, clock=clock, sleep=sleep, **kw)
         self.lock = threading.RLock()
@@ -57,9 +59,11 @@ class AgentChat:
                 entry["error"] = str(e)
                 return {"error": str(e)}
             cards = []
+            rules = drafts.one(self.rules())
             for t in plan.tasks:
                 card = drafts.new_card(t["project"], t["goal"], t["changes"], t["constraints"], t["acceptance"],
                                        t["assumptions"], t["source"])
+                card.rules = rules
                 drafts.route(card, known)
                 cards.append(card)
             with self.lock:

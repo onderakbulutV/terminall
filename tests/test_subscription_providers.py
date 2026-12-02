@@ -109,3 +109,20 @@ def test_a_draft_in_progress_is_not_a_session(tmp_path):
     store = Store(gw, claude_dir=str(claude), own_tty="ttys009")
     store.refresh()
     assert [s.sid for s in store.sessions] == ["s2"]
+
+
+def test_tasks_are_drafted_in_english():
+    assert "Write every task in English" in providers.SYSTEM
+
+
+def test_the_rules_line_ends_every_prompt_and_can_be_cleared():
+    from terminall.agent import drafts
+    from terminall.desktop.settings import DEFAULT_RULES
+    card = drafts.new_card("api", "Add a rate limiter", ["Limit /login"])
+    plain = card.prompt()
+    card.rules = DEFAULT_RULES
+    assert card.prompt() == f"{plain} Rules: {DEFAULT_RULES}"
+    assert "single English sentence" in DEFAULT_RULES and "Co-Authored-By" in DEFAULT_RULES
+    assert clean_agent({})[0]["rules"] == DEFAULT_RULES                      # older settings files get it
+    assert clean_agent({"rules": ""})[0]["rules"] == ""                      # cleared: nothing is added
+    assert clean_agent({"rules": "Run the tests.\nThen stop."})[0]["rules"] == "Run the tests. Then stop."

@@ -7,6 +7,8 @@ import time
 
 import pytest
 
+from terminall.desktop import settings as desktop_settings
+
 from terminall import store as store_module
 from terminall.agent import drafts
 from terminall.agent.chat import AgentChat
@@ -117,9 +119,10 @@ class World:
                 fh.write(json.dumps({"timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
                                      "type": "event_msg", "payload": item}) + "\n")
 
-    def chat(self, provider=None):
+    def chat(self, provider=None, rules=""):
         return AgentChat(self.store, self.gateway, ClaudeMessenger(self.store, self.gateway, sleep=lambda s: None),
-                         lambda: provider or FakeProvider(), sleep=lambda s: None, confirm_wait=2)
+                         lambda: provider or FakeProvider(), sleep=lambda s: None, confirm_wait=2,
+                         rules=lambda: rules)
 
 
 @pytest.fixture
@@ -208,6 +211,17 @@ def test_the_exact_prompt_is_shown_and_typed(world):
     view = next(c for c in chat.view()["cards"] if c["id"] == t.id)
     assert "\n" not in view["prompt"] and "(1) Open it with ⌘K and Esc closes it" in view["prompt"]
     assert "Constraints: (1) Keep / working" in view["prompt"]
+    ok, _, card = chat.approve(t.id)
+    chat.send(card)
+    assert world.gateway.calls[0] == ("type", "ttys001", view["prompt"])
+
+
+def test_the_rules_line_is_part_of_what_is_approved_and_typed(world):
+    chat = world.chat(rules=desktop_settings.DEFAULT_RULES)
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    view = next(c for c in chat.view()["cards"] if c["id"] == t.id)
+    assert view["prompt"].endswith(" Rules: " + desktop_settings.DEFAULT_RULES)
     ok, _, card = chat.approve(t.id)
     chat.send(card)
     assert world.gateway.calls[0] == ("type", "ttys001", view["prompt"])
@@ -363,7 +377,7 @@ def test_the_key_goes_to_the_keychain_and_never_back_to_the_page(world, tmp_path
     bridge = Bridge(world.store, world.gateway, settings_path=str(tmp_path / "desktop.json"), keychain=kc)
     saved = bridge.save_settings({"agent": {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5"}})
     assert saved["settings"]["agent"] == {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5",
-                                       "instructions": ""}
+                                       "instructions": "", "rules": desktop_settings.DEFAULT_RULES}
     assert bridge.agent_save_key("sk-ant-api03-secretsecretsecret") == {"saved": True}
     assert bridge.agent_key_status() == {"saved": True, "available": True}
     for out in (bridge.agent_view(), bridge.settings(), bridge.state({})):

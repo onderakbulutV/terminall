@@ -1348,6 +1348,40 @@ const PROVIDER_CHOICES = [
   ["fake", "Built-in splitter", "Splits the request by the project names it mentions. No AI, and nothing leaves this Mac."],
 ];
 let agentInstructionsDraft = null;      // unsaved text in the instructions field survives a redraw
+let agentRulesDraft = null;
+
+/** The line added to the end of every prompt that is sent (by default: how to write commits). */
+function rulesEditor(s, builtin, demo, save) {
+  const saved = s.rules ?? builtin.defaultRules;
+  const box = el("div", "group-wide");
+  const area = el("textarea", "agent-instructions");
+  area.maxLength = builtin.maxRules;
+  area.rows = 3;
+  area.disabled = demo;
+  area.placeholder = "Nothing is added";
+  area.setAttribute("aria-label", "Added to every prompt");
+  area.value = agentRulesDraft ?? saved;
+  const count = el("span", "pref-value");
+  const saveButton = button("Save", async () => {
+    agentRulesDraft = null;
+    await save({ rules: area.value });
+    notify("Saved: new cards end with it", "information", 3);
+  }, "small primary");
+  const back = button("Use the default", () => { area.value = builtin.defaultRules; update(); }, "link-button");
+  const update = () => {
+    const dirty = area.value !== saved;
+    agentRulesDraft = dirty ? area.value : null;
+    saveButton.disabled = !dirty;
+    back.hidden = area.value === builtin.defaultRules;
+    count.textContent = `${area.value.length} / ${builtin.maxRules}`;
+  };
+  area.addEventListener("input", update);
+  update();
+  const foot = el("div", "settings-actions");
+  foot.append(saveButton, back, count);
+  box.append(el("p", "pref-help", "Typed at the end of every card as \"Rules: …\", so each session reads it with its task. You see it in the card before you approve. Clear it to add nothing."), area, foot);
+  return box;
+}
 
 async function agentSettings(page) {
   const s = config.settings.agent || { enabled: false, provider: "fake", model: "claude-opus-5-5", instructions: "" };
@@ -1418,6 +1452,8 @@ async function agentSettings(page) {
     page.append(group("Claude API", field("Model", "", model),
       field("API key", "Kept in the macOS Keychain. It isn't written to the settings file or shown again.", keyRow)));
   }
+
+  page.append(group("Added to every prompt", rulesEditor(s, builtin, demo, save)));
 
   const area = el("textarea", "agent-instructions");
   area.maxLength = builtin.max;
