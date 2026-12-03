@@ -984,3 +984,239 @@ def test_the_report_reads_a_broken_inbox_without_moving_it(tmp_path):
     path.write_text("{ broken")
     inbox = Inbox(str(path))
     assert inbox.load(read_only=True) == ([], []) and path.exists() and not (tmp_path / "agent-inbox.json.broken").exists()
+
+
+# ---------------------------------------------------------------- choosing the session
+def codex_joins_terminall(world, monkeypatch):
+    """The Codex session now works in terminall too: two sessions there can take a terminall card."""
+    monkeypatch.setattr(store_module, "working_dirs", lambda pids: {5100: world.roots["terminall"]})
+    lines = world.rollout.read_text().splitlines()
+    lines[0] = lines[0].replace(world.roots["paperbell"], world.roots["terminall"])
+    world.rollout.write_text("\n".join(lines) + "\n")
+    world.store._codex_cwd.clear()                                     # the folder of a known process is kept
+    world.store._transcripts.pop(str(world.rollout), None)             # and so is the rollout's folder
+    world.store.request_terminal_rescan()
+    world.store.request_history_rescan()
+    world.store.refresh()
+
+
+def view_of(chat, card):
+    return next(c for c in chat.view()["cards"] if c["id"] == card.id)
+
+
+def test_routing_preselects_one_session_and_lists_what_tells_choices_apart(world, monkeypatch):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    v = view_of(chat, t)
+    assert v["target"]["sid"] == CLAUDE_SID and v["target"]["available"] and v["retargetable"] and v["sessionHint"] == ""
+    (choice,) = v["choices"]
+    assert choice == {"sid": CLAUDE_SID, "name": "terminall-7", "provider": "Claude", "tty": "ttys001",
+                      "folder": choice["folder"], "linked": True, "label": "Claude · terminall-7 (ttys001)"}
+    assert choice["folder"].endswith("/code/terminall")
+
+    codex_joins_terminall(world, monkeypatch)
+    both = world.chat()
+    both.draft("Add a command palette to Terminall.")
+    card = both.cards[0]
+    v = view_of(both, card)
+    assert card.target is None and v["target"] is None and "2 Claude Code or Codex sessions" in card.note
+    assert [(c["provider"], c["tty"]) for c in v["choices"]] == [("Claude", "ttys001"), ("Codex", "ttys002")]
+    only_codex = drafts.new_card("terminall", "Review it")
+    only_codex.agent = "codex"                                       # a step assigned to Codex offers Codex only
+    drafts.route(only_codex, drafts.projects(world.store))
+    assert [t.sid for t in only_codex.choices] == ["codex:5100"] and only_codex.target.sid == "codex:5100"
+
+
+def test_with_no_session_the_field_says_what_to_open(world):
+    world.codex_open = False
+    world.store.request_terminal_rescan()
+    world.store.refresh()
+    chat = world.chat()
+    chat.draft(REQUEST)
+    p = cards_by_project(chat)["paperbell"]
+    v = view_of(chat, p)
+    assert v["choices"] == [] and v["target"] is None
+    assert v["sessionHint"] == "Open a Claude Code or Codex session in paperbell."
+    p.agent = "codex"
+    assert view_of(chat, p)["sessionHint"] == "Open a Codex session in paperbell."
+    unknown = drafts.new_card("Nowhere", "Fix it")
+    drafts.route(unknown, drafts.projects(world.store))
+    chat.cards.append(unknown)
+    assert view_of(chat, unknown)["sessionHint"] == "Choose the project first."
+
+
+def test_a_session_that_opens_later_keeps_the_current_selection(world, monkeypatch):
+    chat = world.chat()
+    chat.draft("Add a command palette to Terminall.")
+    card = chat.cards[0]
+    assert card.target.sid == CLAUDE_SID
+    codex_joins_terminall(world, monkeypatch)
+    v = view_of(chat, card)
+    assert card.target.sid == CLAUDE_SID and card.state == AWAITING and len(v["choices"]) == 2
+
+
+def test_a_card_that_never_had_a_session_gets_the_only_one_that_opens(world):
+    world.codex_open = False
+    world.store.request_terminal_rescan()
+    world.store.refresh()
+    chat = world.chat()
+    chat.draft(REQUEST)
+    p = cards_by_project(chat)["paperbell"]
+    assert p.target is None
+    world.codex_open = True
+    world.store.request_terminal_rescan()
+    world.store.refresh()
+    chat.view()
+    assert p.target.sid == "codex:5100" and p.state == AWAITING
+
+
+def test_acceptance_switching_the_session_sends_only_to_the_chosen_one(world, monkeypatch, tmp_path):
+    """A new draft shows the session routing chose; the user picks another open one, approves what the page
+    shows, and only that session receives the prompt."""
+    from terminall.desktop.bridge import Bridge
+    from test_bridge import wait_until
+    bridge = Bridge(world.store, world.gateway, settings_path=str(tmp_path / "d.json"), keychain=MemoryKeychain())
+    bridge.save_settings({"agent": {"enabled": True}})
+    bridge._agent.dispatcher.sleep = lambda s: None
+    bridge._agent.dispatcher.confirm_wait = 2
+    bridge.agent_draft("Add a command palette to Terminall.")
+    wait_until(lambda: len(bridge.agent_view()["cards"]) == 1)
+    card = bridge.agent_view()["cards"][0]
+    assert card["target"]["sid"] == CLAUDE_SID                                 # chosen automatically
+    codex_joins_terminall(world, monkeypatch)
+    assert bridge.agent_target(card["id"], "codex:5100") == {"ok": True}
+    changed = bridge.agent_view()["cards"][0]
+    assert changed["target"]["sid"] == "codex:5100" and changed["state"] == AWAITING
+    assert changed["prompt"] == card["prompt"]                                 # the task itself is the same
+    assert "changed" in bridge.agent_approve(card["id"], card["prompt"], CLAUDE_SID)["error"]   # a stale page
+    assert bridge.agent_approve(card["id"], changed["prompt"], "codex:5100") == {"ok": True}
+    wait_until(lambda: bridge.agent_view()["cards"][0]["state"] == DELIVERED)
+    assert typed(world) == [("type", "ttys002", card["prompt"])]               # Claude received nothing
+    assert "error" in bridge.agent_target(["not", "text"], 42)                 # untrusted input
+
+
+def test_a_chosen_session_that_closes_is_marked_unavailable_and_never_replaced(world, monkeypatch):
+    codex_joins_terminall(world, monkeypatch)
+    chat = world.chat()
+    chat.draft("Add a command palette to Terminall.")
+    card = chat.cards[0]
+    assert chat.choose_target(card.id, "codex:5100") == {"ok": True} and card.state == AWAITING
+    world.codex_open = False
+    world.store.request_terminal_rescan()
+    world.store.refresh()
+    v = view_of(chat, card)
+    assert v["target"]["sid"] == "codex:5100" and not v["target"]["available"] and "has closed" in v["target"]["lost"]
+    assert [c["sid"] for c in v["choices"]] == [CLAUDE_SID]                    # the replacement on offer…
+    assert card.target.sid == "codex:5100" and card.state == NEEDS_INPUT       # …is never picked for the user
+    assert not chat.approve(card.id)[0]
+    assert chat.choose_target(card.id, "codex:5100")["error"].startswith("That session can't take this card")
+    assert chat.choose_target(card.id, CLAUDE_SID) == {"ok": True} and card.state == AWAITING
+    assert view_of(chat, card)["target"]["available"]
+
+
+def test_a_chosen_session_that_closes_after_approval_blocks_and_keeps_the_card(world, monkeypatch):
+    codex_joins_terminall(world, monkeypatch)
+    chat = world.chat()
+    chat.draft("Add a command palette to Terminall.")
+    card = chat.cards[0]
+    chat.choose_target(card.id, "codex:5100")
+    ok, _, approved = chat.approve(card.id, shown=(card.prompt(), "codex:5100"))
+    assert ok
+    world.codex_open = False
+    world.store.request_terminal_rescan()
+    world.store.refresh()
+    assert chat.send(approved) == BLOCKED and "closed" in card.note and card.target.sid == "codex:5100"
+    assert typed(world) == []                                                  # not sent to Claude instead
+
+
+def claude_restarts(world, monkeypatch):
+    """The Claude session is resumed in a new process: the same session id, another pid."""
+    world.session_file.write_text(world.session_file.read_text().replace('"pid": 4242', '"pid": 4343'))
+    monkeypatch.setattr(store_module, "ps_info", lambda pids: {4343: ("ttys001", "claude")})
+    world.store.refresh()
+
+
+def test_a_restarted_session_with_the_same_id_must_be_chosen_again(world, monkeypatch):
+    chat = world.chat()
+    chat.draft("Add a command palette to Terminall.")
+    card = chat.cards[0]
+    claude_restarts(world, monkeypatch)
+    v = view_of(chat, card)
+    assert not v["target"]["available"] and "no longer the session" in v["target"]["lost"]
+    assert card.state == NEEDS_INPUT and card.target.pid == 4242
+    assert chat.choose_target(card.id, CLAUDE_SID) == {"ok": True} and card.target.pid == 4343
+    assert card.state == AWAITING
+
+
+def test_a_typed_card_stays_with_its_session(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    world.record = lambda tty, text: None
+    ok, _, card = chat.approve(t.id)
+    assert chat.send(card) == UNCERTAIN
+    assert "stays with that session" in chat.choose_target(t.id, CLAUDE_SID)["error"]
+    assert not view_of(chat, t)["retargetable"] and t.target.sid == CLAUDE_SID
+
+
+def test_changing_a_steps_session_takes_the_chain_approval_back(world, chain, monkeypatch):
+    chat, first, second = chain
+    shown = chat.revision(first.chain)
+    assert chat.approve_chain(first.chain, drafts.CHAIN_STEPS, shown)[0]
+    claude_restarts(world, monkeypatch)
+    chat.view()                                                                # step 2's session restarted
+    assert "no longer the session" in second.target_lost
+    assert chat.approve_chain(first.chain, drafts.CHAIN_STEPS, chat.revision(first.chain))[1] == \
+        "Choose a session for every step first."
+    assert chat.choose_target(second.id, CLAUDE_SID) == {"ok": True}
+    assert first.chain_mode == second.chain_mode == ""                         # the chain must be reviewed again
+    assert chat.approve_chain(first.chain, drafts.CHAIN_AUTO, shown)[1].startswith("The chain changed")
+    assert chat.approve_chain(first.chain, drafts.CHAIN_STEPS, chat.revision(first.chain))[0]
+
+
+def test_the_chosen_session_survives_a_restart(world, monkeypatch, tmp_path):
+    codex_joins_terminall(world, monkeypatch)
+    path = tmp_path / "agent-inbox.json"
+    chat = restart(world, path)
+    chat.draft("Add a command palette to Terminall.")
+    card = chat.cards[0]
+    assert chat.choose_target(card.id, "codex:5100") == {"ok": True}
+    back = restart(world, path).cards[0]
+    assert back.target.sid == "codex:5100" and back.state == AWAITING and back.approved == ""
+    again = restart(world, path)
+    assert view_of(again, again.cards[0])["target"]["sid"] == "codex:5100"   # not routed to another session
+
+
+def test_a_chosen_parent_folder_session_stays_chosen_when_one_opens_in_the_project(world, tmp_path, monkeypatch):
+    parent = str(tmp_path / "code")
+    world.session_file.write_text(world.session_file.read_text().replace(world.roots["terminall"], parent))
+    monkeypatch.setattr(world.store, "repo_candidates", lambda: [world.roots["terminall"]])
+    world.store.refresh()
+    chat = world.chat()
+    chat.draft("Add a command palette to Terminall.")
+    card = chat.cards[0]
+    assert chat.choose_target(card.id, CLAUDE_SID) == {"ok": True}
+    codex_joins_terminall(world, monkeypatch)                                  # a session opens in terminall itself
+    v = view_of(chat, card)
+    assert card.target.sid == CLAUDE_SID and v["target"]["available"] and card.state == AWAITING
+    assert {c["sid"] for c in v["choices"]} == {CLAUDE_SID, "codex:5100"}
+    assert next(c for c in v["choices"] if c["sid"] == CLAUDE_SID)["label"].endswith("/code")   # where it works
+    assert chat.choose_target(card.id, "codex:5100") == {"ok": True}
+    assert [c["sid"] for c in view_of(chat, card)["choices"]] == ["codex:5100"]   # the fallback is gone once left
+
+
+def test_a_typed_card_keeps_its_delivery_flow_when_its_session_restarts(world, monkeypatch):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    record = world.record
+    world.record = lambda tty, text: None
+    ok, _, card = chat.approve(t.id)
+    assert chat.send(card) == UNCERTAIN
+    claude_restarts(world, monkeypatch)
+    v = view_of(chat, t)
+    assert t.state == UNCERTAIN and not v["target"]["available"] and v["retry"]       # shown, not changed
+    record("ttys001", t.sent_text)                                             # the prompt shows up late
+    world.store.refresh()
+    assert chat.reconcile() == [t] and t.state == DELIVERED

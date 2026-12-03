@@ -10,6 +10,7 @@ import itertools
 import os
 import time
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from ..claude.session import AGENT_LABEL, Session
 from ..messaging import clean_command
@@ -61,6 +62,12 @@ class Target:
         return f"{AGENT_LABEL.get(self.agent, self.agent)} · {self.name} ({self.tty})"
 
 
+def identity(t: Target) -> tuple:
+    """What makes a target the same session: the same id, process, window, provider and repository (what
+    an approval is bound to). Its name and history link can change without making it another session."""
+    return t.sid, t.pid, t.tty, t.agent, t.root
+
+
 @dataclass
 class Project:
     name: str
@@ -102,6 +109,9 @@ class Card:
     sent_before: list = field(default_factory=list)   # [ts] of prompts with the same text recorded before sending
     sent_floor: float = 0.0            # the session record's latest time just before sending (its own clock)
     log: list[tuple[float, str, str]] = field(default_factory=list)   # (time, state, note)
+    # Why the chosen session can't take the card any more ("" while it can): it closed, or its id now names
+    # another process. Worked out again from the open sessions on every refresh, so it isn't saved.
+    target_lost: ClassVar[str] = ""
 
     def prompt(self) -> str:
         return render(self)
@@ -218,6 +228,8 @@ def check(card: Card):
         card.set_state(NEEDS_INPUT, f"Choose the project for “{card.project or card.source}”.")
     elif not card.target:
         card.set_state(NEEDS_INPUT, card.note if card.state == NEEDS_INPUT and card.note else "Choose a session.")
+    elif card.target_lost and not card.sent_text:     # a typed card keeps its session and its retry
+        card.set_state(NEEDS_INPUT, card.target_lost)
     else:
         if card.sent_text:
             note = ("This card was typed into its session before. Check the session (/focus), then send it "
@@ -272,7 +284,7 @@ def route(card: Card, known: list[Project]):
     """Finds the card's project and session. Several of either, or none, leave a choice to the user."""
     matches = [p for p in known if _key(p.name) == _key(card.project)] if card.project else []
     if len(matches) != 1:
-        card.root, card.target, card.choices = "", None, []
+        card.root, card.target, card.choices, card.target_lost = "", None, [], ""
         card.projects = list(matches or known)
         what = "Several projects are" if matches else "No open project is"
         card.set_state(NEEDS_INPUT, f"{what} called “{card.project or '?'}” — choose one.")
@@ -289,6 +301,7 @@ def place(card: Card, p: Project):
     card.project, card.root, card.projects = p.name, p.root, []
     card.choices = sessions_for(card, p)
     card.target = card.choices[0] if len(card.choices) == 1 else None
+    card.target_lost = ""
     card.approved = ""
     who = AGENT_LABEL.get(card.agent, "Claude Code or Codex")
     nearby = [t for t in p.nearby if not card.agent or t.agent == card.agent]
@@ -308,10 +321,40 @@ def place(card: Card, p: Project):
 
 
 def refresh_choices(card: Card, known: list[Project]):
-    """Updates a card's session list (a session opened or closed) without changing an approved target."""
-    p = next((x for x in known if x.root == card.root), None)
-    if not p:
+    """Rebuilds a card's session list from the open sessions (one opened or closed; none when its project
+    is gone) and checks that its chosen session is still the same one. A chosen session is never swapped
+    for another: one that closed or changed stays on the card, marked unavailable, until the user picks
+    a session. A card that never had one gets its project's only session, as routing would have chosen."""
+    if card.state in IN_FLIGHT or card.state == DELIVERED:
         return
-    card.choices = sessions_for(card, p) or [t for t in p.nearby if not card.agent or t.agent == card.agent]
-    if card.target is None and len(sessions_for(card, p)) == 1 and card.state in (NEEDS_INPUT, WAITING):
-        place(card, p)
+    p = next((x for x in known if x.root == card.root), None) if card.root else None
+    own = sessions_for(card, p) if p else []
+    nearby = [t for t in p.nearby if not card.agent or t.agent == card.agent] if p else []
+    card.choices = own or nearby
+    t = card.target
+    if t is None:
+        if p and len(own) == 1 and card.state in (NEEDS_INPUT, WAITING):
+            place(card, p)
+        return
+    typed = bool(card.sent_text)       # its delivery or retry is about this session: shown, never re-checked
+    same = next((x for x in own + nearby if identity(x) == identity(t)), None)
+    if same:
+        if same not in card.choices:   # a session above the project, chosen before one opened in it, stays
+            card.choices = card.choices + [same]
+        was_lost = card.target_lost
+        card.target, card.target_lost = same, ""      # its name or history link may have changed meanwhile
+        if was_lost and not typed:
+            check(card)
+        return
+    if card.target_lost:
+        return
+    if any(x.sid == t.sid for x in own + nearby):
+        card.target_lost = (f"{t.name} is no longer the session this card was set to (it restarted, or moved "
+                            "to another folder) — choose a session.")
+    elif not p:
+        card.target_lost = f"{t.name} is no longer open in {card.project or 'this project'} — choose a session."
+    else:
+        card.target_lost = f"{t.name} has closed — choose another session."
+    if not typed:
+        card.approved = ""
+        check(card)

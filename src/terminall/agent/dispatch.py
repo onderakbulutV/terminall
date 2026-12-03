@@ -70,6 +70,8 @@ class Dispatcher:
                 return False, card.note or "This card isn't ready."
             if not card.target or not card.goal:
                 return False, "Choose a session first."
+            if card.target_lost and not card.sent_text:   # never another session in its place
+                return False, card.target_lost
             card.approved = card.binding()
             card.set_state(SENDING, "Checking the session…", self.clock())
             return True, ""

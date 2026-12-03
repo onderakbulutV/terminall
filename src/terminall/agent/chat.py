@@ -139,16 +139,24 @@ class AgentChat:
         return {"ok": True}
 
     def choose_target(self, card_id: str, sid: str) -> dict:
+        """The user's choice of session for a card, checked against the sessions open right now. It replaces
+        the automatic one and takes back any approval of the card (and of its chain) for the old one. A
+        card that was typed into a session stays with it: its delivery or retry is about that session."""
         with self.lock, self.store.lock:
             card = self.find(card_id)
             if not card or card.state in IN_FLIGHT or card.state == DELIVERED:
                 return {"error": "Can't change this card's session."}
+            if card.sent_text:
+                name = card.target.name if card.target else "its session"
+                return {"error": f"This card was typed into {name} before, so it stays with that session — retry "
+                                 "it there, or remove it and draft a new card."}
             known = drafts.projects(self.store)
             drafts.refresh_choices(card, known)
             target = next((t for t in card.choices if t.sid == sid), None)
             if not target:
-                return {"error": "That session can't take this card (closed, or in another project)."}
-            card.target = target
+                return {"error": "That session can't take this card any more (it closed, or works in another "
+                                 "project) — the list shows the sessions that can."}
+            card.target, card.target_lost = target, ""
             card.approved = ""
             card.state = NEEDS_INPUT
             drafts.check(card)
@@ -232,7 +240,7 @@ class AgentChat:
             if not cards:
                 return False, "No such chain.", []
             pending = [c for c in cards if c.state not in IN_FLIGHT and c.state != DELIVERED]
-            if any(not c.target for c in pending):
+            if any(not c.target or (c.target_lost and not c.sent_text) for c in pending):
                 return False, "Choose a session for every step first.", []
             rev = self.revision(chain)
             if revision is not None and revision != rev:
@@ -416,6 +424,23 @@ class AgentChat:
                               "questions": r["questions"], "error": r["error"]} for r in self.requests[-8:]],
                 "ready": sum(1 for c in self.cards if c.state == AWAITING and not c.sent_text and (not c.chain or c.chain_mode))}
 
+    @staticmethod
+    def _target_json(c: Card, t) -> dict:
+        """A session to show in a card's selector, with what tells two alike apart (window, folder)."""
+        nearby = bool(c.root) and t.root != c.root               # a session working in a folder above
+        return {"sid": t.sid, "name": t.name, "provider": AGENT_LABEL.get(t.agent, t.agent), "tty": t.tty,
+                "folder": short_path(t.root), "linked": t.linked,
+                "label": t.label + (f" · {short_path(t.root)}" if nearby else "")}
+
+    @staticmethod
+    def _session_hint(c: Card) -> str:
+        """What the user needs to do when no session can take the card ("" when one can)."""
+        if c.choices:
+            return ""
+        if not c.root:
+            return "Choose the project first."
+        return f"Open a {AGENT_LABEL.get(c.agent, 'Claude Code or Codex')} session in {c.project}."
+
     def _card_json(self, c: Card) -> dict:
         t = c.target
         progress = None
@@ -430,9 +455,10 @@ class AgentChat:
             "id": c.id, "project": c.project, "root": short_path(c.root) if c.root else "",
             "goal": c.goal, "changes": c.changes, "constraints": c.constraints, "acceptance": c.acceptance,
             "assumptions": c.assumptions, "source": c.source,
-            "target": {"sid": t.sid, "label": t.label, "provider": AGENT_LABEL.get(t.agent, t.agent),
-                       "linked": t.linked} if t else None,
-            "choices": [{"sid": x.sid, "label": x.label} for x in c.choices],
+            "target": dict(self._target_json(c, t), available=not c.target_lost, lost=c.target_lost) if t else None,
+            "choices": [self._target_json(c, x) for x in c.choices],
+            "retargetable": c.state not in IN_FLIGHT and c.state != DELIVERED and not c.sent_text,
+            "sessionHint": self._session_hint(c),
             "projects": [{"root": p.root, "label": f"{p.name} — {short_path(p.root)}"} for p in c.projects],
             "state": c.state, "note": c.note, "prompt": c.prompt(),
             "sent": c.sent_text,

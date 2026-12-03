@@ -10,7 +10,11 @@ const resetAgentTools = () => { agentTools = null; };
 // ------------------------------------------------------------------ general agent chat
 // One request becomes a task card per project. Cards are drafted, edited and approved here; only an
 // approved card is typed into its session, by the same two-step path as a message typed by hand.
-const agent = { data: null, signature: "", nodes: new Map(), sending: new Set() };
+const agent = { data: null, signature: "", nodes: new Map(), sending: new Set(),
+                retargeting: new Set(),   // cards whose new session is being saved: their approvals wait
+                redraw: new Set(),        // cards to draw again even while focused (after a session change)
+                refocus: null,            // the card whose Session field gets the focus back after that
+                latest: new Map() };      // card id -> its newest data, for a selector left open during a refresh
 const CARD_SECTIONS = [["goal", "Goal", false], ["changes", "Requested changes", true], ["constraints", "Constraints", true],
                        ["acceptance", "Acceptance criteria", true]];
 
@@ -90,6 +94,7 @@ function drawAgent(first) {
   bulk.replaceChildren();
   if (data.ready > 1) {
     bulk.append(button(`Approve and send all ${data.ready} ready cards`, async () => {
+      if (agent.retargeting.size) { notify("A session change is still being saved — approve after it", "warning", 3); return; }
       const shown = data.cards.filter((c) => c.approvable && c.state === "awaiting approval" && c.target)
         .map((c) => [c.id, c.prompt, c.target.sid]);
       const r = await api.agent_approve_ready(shown);
@@ -107,15 +112,27 @@ function drawAgent(first) {
                        sent: Boolean(c.sent) }));
     }
     seen.add(card.id);
+    agent.latest.set(card.id, card);
     let node = agent.nodes.get(card.id);
     const look = JSON.stringify(card);
-    const editing = node && node.li.contains(document.activeElement);
+    const editing = node && node.li.contains(document.activeElement) && !agent.redraw.has(card.id);
     if (!node || (node.look !== look && !editing)) {
       const li = agentCard(card);
       if (node) node.li.replaceWith(li);
       node = { li, look };
       agent.nodes.set(card.id, node);
+      if (agent.refocus === card.id) {            // back to the Session field it was changed with
+        agent.refocus = null;
+        const field = li.querySelector(".agent-session select");
+        if (field && !field.disabled) field.focus();
+      }
+    } else if (node.look !== look && editing) {
+      // a field of this card is being edited: only its sessions are brought up to date (the typing stays),
+      // and not while its selector itself has the focus (that waits until the user leaves it)
+      const route = node.li.querySelector(".agent-route");
+      if (route && !route.contains(document.activeElement)) route.replaceWith(routeSection(card));
     }
+    agent.redraw.delete(card.id);
     const expected = previous ? previous.nextSibling : list.firstChild;
     if (node.li !== expected) list.insertBefore(node.li, expected);
     previous = node.li;
@@ -145,6 +162,8 @@ async function draftAgent() {
 
 function agentCard(card) {
   const box = el("article", "agent-card state-" + card.state.replace(/\s+/g, "-"));
+  // a refresh that came while one of its fields had the focus is drawn once the focus leaves the card
+  box.addEventListener("focusout", (e) => { if (!box.contains(e.relatedTarget)) agent.signature = ""; });
   const head = el("div", "agent-card-head");
   head.append(el("span", "agent-project", card.project || "no project"), el("span", "muted", card.root || ""),
     el("span", "agent-state", card.state));
@@ -157,17 +176,7 @@ function agentCard(card) {
   if (card.chain && (card.step === 1 || (!card.chainMode && firstUnsent && firstUnsent.id === card.id))) box.append(chainApproval(card));
 
   // where it goes
-  const route = el("div", "agent-route");
-  if (card.projects.length) {
-    route.append(el("span", "muted", "Project "), choiceSelect(card.projects.map((p) => [p.root, p.label]), "", "Choose a project…",
-      card.editable, (v) => api.agent_project(card.id, v)));
-  }
-  if (card.choices.length || card.target) {
-    const options = card.choices.map((c) => [c.sid, c.label]);
-    if (card.target && !options.some(([sid]) => sid === card.target.sid)) options.unshift([card.target.sid, card.target.label]);
-    route.append(el("span", "muted", "Session "), choiceSelect(options, card.target ? card.target.sid : "", "Choose a session…",
-      card.editable, (v) => api.agent_target(card.id, v)));
-  }
+  const route = routeSection(card);
   if (route.childElementCount) box.append(route);
 
   // what it says
@@ -225,6 +234,7 @@ function agentCard(card) {
   }
 
   const actions = el("div", "agent-actions");
+  box.dataset.chain = card.chain || "";
   if (card.approvable) {
     actions.append(button(card.state === "awaiting approval" ? "Approve and send" : "Approve again and send",
       (e) => approveCard(card, false, e.target), "primary"));
@@ -233,6 +243,7 @@ function agentCard(card) {
   if (card.target) actions.append(button("Timeline", () => { const key = card.target.sid; closeSheet(); select(key); setTimeout(() => showTimeline(false), 300); }));
   if (card.editable) actions.append(button("Remove", async () => { await api.agent_remove(card.id); loadAgent(); }));
   box.append(actions);
+  if (approvalsWait(card)) for (const b of box.querySelectorAll(".agent-actions button, .agent-chain button")) b.disabled = true;
   if (card.log.length) {
     const log = el("details", "agent-log");
     log.append(el("summary", "muted", "History"));
@@ -263,6 +274,7 @@ function chainApproval(card) {
     return box;
   }
   const approve = (mode) => async () => {
+    if (approvalsWait(card)) { notify("A session change is still being saved — approve after it", "warning", 3); return; }
     const r = await api.agent_approve_chain(card.chain, mode, card.chainRevision);
     if (r.error) notify(r.error, "warning", 5);
     else notify(mode === "auto" ? "Chain approved — step 1 is on its way" : "Chain approved — approve step 1 to send it", "information", 4);
@@ -301,11 +313,94 @@ async function approveCard(card, retry, buttonNode) {
     return;
   }
   if (!card.target) { notify("Choose a session first", "warning", 3); return; }
+  if (approvalsWait(card)) { notify("A session change is still being saved — approve after it", "warning", 3); return; }
   if (buttonNode) buttonNode.disabled = true;
   const r = await api.agent_approve(card.id, card.prompt, card.target.sid, retry);
   if (r.error) notify(r.error, "warning", 5);
   agent.signature = "";
   loadAgent();
+}
+
+/** The project (when it has to be chosen) and the Session field: on every editable card, with the session
+ *  routing chose selected, the other sessions that can take the card, and the chosen one marked
+ *  Unavailable when it closed or changed. With no session to choose, it says what would make one. */
+function routeSection(card) {
+  const route = el("div", "agent-route");
+  if (card.projects.length) {
+    route.append(el("span", "muted", "Project "), choiceSelect(card.projects.map((p) => [p.root, p.label]), "", "Choose a project…",
+      card.editable, (v) => {
+        agent.redraw.add(card.id);                 // its Session field follows the project at once
+        agent.refocus = card.id;
+        return api.agent_project(card.id, v);
+      }));
+  }
+  if (!card.editable && !card.target) return route;
+  const label = el("label", "agent-session");
+  const select = el("select", "agent-select");
+  select.setAttribute("aria-label", "Session");
+  const add = (value, text, disabled = false) => {
+    const o = el("option", "", text);
+    o.value = value;
+    o.disabled = disabled;
+    select.append(o);
+    return o;
+  };
+  const target = card.target;
+  if (!target) add("", card.choices.length ? "Choose a session…" : card.sessionHint || "No session can take it", true);
+  else if (!target.available) add("", `Unavailable — ${target.label}`, true);
+  else if (!card.choices.some((c) => c.sid === target.sid)) add(target.sid, target.label);   // on its way or delivered
+  for (const c of card.choices) add(c.sid, c.label);
+  select.value = target && target.available ? target.sid : "";
+  select.disabled = !card.retargetable || !card.choices.length || agent.retargeting.has(card.id);
+  select.addEventListener("change", () => { if (select.value) chooseSession(card, select.value, select); });
+  select.addEventListener("blur", () => {          // options that changed while it was open come in now
+    const fresh = agent.latest.get(card.id);
+    const old = select.closest(".agent-route");
+    if (fresh && old && !agent.retargeting.has(card.id) && JSON.stringify([fresh.choices, fresh.target, fresh.projects])
+        !== JSON.stringify([card.choices, card.target, card.projects])) {
+      old.replaceWith(routeSection(fresh));
+      agent.signature = "";                         // and the rest of the card at the next refresh
+    }
+  });
+  label.append(el("span", "muted", "Session "), select);
+  route.append(label);
+  const why = target && !target.available ? target.lost : (!card.choices.length && card.editable ? card.sessionHint : "");
+  if (why) route.append(el("span", "agent-session-hint", why));
+  return route;
+}
+
+/** A card's approval, or its chain's, waits while a session change of the card (or of a step of its
+ *  chain) is being saved: it could otherwise approve the old destination. */
+function approvalsWait(card) {
+  if (agent.retargeting.has(card.id)) return true;
+  return Boolean(card.chain) && (card.chainSteps || []).some((s) => agent.retargeting.has(s.id));
+}
+
+async function chooseSession(card, sid, select) {
+  agent.retargeting.add(card.id);
+  select.disabled = true;
+  const box = select.closest(".agent-card");
+  const locked = [...document.querySelectorAll(".agent-bulk button")];
+  if (box) locked.push(...box.querySelectorAll(".agent-actions button, .agent-chain button"));
+  if (card.chain) {
+    for (const other of document.querySelectorAll(".agent-card")) {
+      if (other.dataset.chain === card.chain) locked.push(...other.querySelectorAll(".agent-chain button, .agent-actions button"));
+    }
+  }
+  for (const b of locked) b.disabled = true;
+  let r;
+  try {
+    r = await api.agent_target(card.id, sid);
+  } catch (e) {
+    r = { error: "The session couldn't be changed: " + e };
+  }
+  agent.retargeting.delete(card.id);
+  if (r && r.error) notify(r.error, "warning", 5);
+  agent.signature = "";
+  agent.redraw.add(card.id);                       // drawn again from the server, with its new options
+  if (card.chain) for (const s of card.chainSteps || []) agent.redraw.add(s.id);
+  agent.refocus = card.id;
+  await loadAgent();
 }
 
 function choiceSelect(options, value, placeholder, enabled, onChange) {

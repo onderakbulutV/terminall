@@ -642,6 +642,8 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .state-failed .agent-state { color: var(--err); }
 .agent-card-note { margin: 6px 0; padding: 5px 9px; background: var(--bar); border-radius: var(--radius); color: var(--text); }
 .agent-route { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.agent-session { display: inline-flex; gap: 6px; align-items: center; }
+.agent-session-hint { color: var(--amber); font-size: 12px; }
 .agent-field { display: block; margin: 8px 0 0; }
 .agent-label { display: block; color: var(--muted); font-size: 11.5px; margin: 8px 0 3px; }
 .agent-assumptions ul { margin: 2px 0 0 18px; padding: 0; color: var(--amber); }

@@ -199,3 +199,29 @@ def test_a_test_notification_goes_through_the_gateway(world):
     b, gw = bridge_for(world)
     assert b.test_notification() == {"sent": True, "reason": ""}
     assert gw.notifications[-1][0] == "terminALL · Test notification"
+
+
+def test_the_page_changes_a_cards_session_among_the_open_ones():
+    """--demo: acme-api has a Claude and a Codex session, so a card for it lists both and the page can switch
+    between them; anything else the page sends is refused and changes nothing."""
+    from terminall.demo import build_demo, remove_demo_files
+    store, gw = build_demo()
+    try:
+        store.refresh()
+        bridge = Bridge(store, gw, agent_demo=True)
+        bridge.agent_draft("In acme-api add request logging.")
+        wait_until(lambda: len(bridge.agent_view()["cards"]) == 1)
+        card = bridge.agent_view()["cards"][0]
+        assert card["target"] is None and card["sessionHint"] == "" and card["retargetable"]
+        sids = {c["provider"]: c["sid"] for c in card["choices"]}
+        assert set(sids) == {"Claude", "Codex"} and all(c["tty"] and c["folder"] for c in card["choices"])
+        assert bridge.agent_target(card["id"], sids["Codex"]) == {"ok": True}
+        now = bridge.agent_view()["cards"][0]
+        assert now["target"]["sid"] == sids["Codex"] and now["target"]["available"] and now["approvable"]
+        assert bridge.agent_target(card["id"], sids["Claude"]) == {"ok": True}
+        assert bridge.agent_view()["cards"][0]["target"]["sid"] == sids["Claude"]
+        for bad in ((card["id"], "codex:999999"), (card["id"], ["x"]), ("no-such-card", sids["Codex"]), (None, 7)):
+            assert "error" in bridge.agent_target(*bad)
+        assert bridge.agent_view()["cards"][0]["target"]["sid"] == sids["Claude"]
+    finally:
+        remove_demo_files()
