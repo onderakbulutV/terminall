@@ -6,3 +6,9 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+
+# Local secrets and the README's example report
+.env
+.env.*
+!.env.example
+/today.md

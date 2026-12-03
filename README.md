@@ -10,12 +10,14 @@ All your terminals on one screen: a live terminal dashboard for macOS that shows
 
 - **Monitoring is local.** It reads the local files under `~/.claude` (and `~/.codex`) and never writes to them, and watching your sessions makes no API calls, so it doesn't affect your plan or usage.
 - **Drafting is optional.** General Agent Chat is off by default. When you turn it on, it drafts prompts with your own Claude Code or Codex plan, or with your own Anthropic API key (see [General Agent Chat](#general-agent-chat-in-the-window-off-by-default)).
-- **Types only what you send or approve.** The message field, question answers and approved Agent cards type into Terminal.app tabs; nothing is typed without your Enter or approval. An Agent card can also run in the background without a window, and then every command or file change the agent wants to make waits for your Allow.
+- **Sending and approvals.** Confirm messages and question answers in the dashboard, or approve an Agent card to send it. For background runs, the agent's permission settings determine which commands and file changes prompt for approval.
 - **Try it without your data.** `terminall --demo` (or `terminall --app --demo` for the window) shows made-up sessions and sends nothing to a real terminal.
 - **macOS asks for two permissions.** Automation, to control Terminal (read tabs, send messages), and, for the app, access to the folders your repositories are in. See [Open it like an app](#open-it-like-an-app).
-- **$ values are estimates.** They show what the usage would cost on the API. They come to about 90–97% of Claude Code's own record. A Max plan has no per-token charge, so treat them as a way to compare sessions.
+- **$ values estimate API-equivalent usage.** Use them to compare sessions. Your actual charges depend on your plan and billing arrangement.
 
 terminALL is an independent project. It is not affiliated with, endorsed by or supported by Anthropic or OpenAI. "Claude" and "Claude Code" are Anthropic's names, and "Codex" is OpenAI's name, for their own products; they are used here only to say what this tool works with.
+
+See [Privacy and local data](#privacy-and-local-data) for what leaves your Mac and what to review before sharing a report.
 
 ## Requirements
 
@@ -90,7 +92,7 @@ With `--demo`, all three work but nothing is saved, and presets open nothing.
 
 ### General Agent Chat (in the window, off by default)
 
-Write one request that covers several projects — "Add a command palette to terminall and improve draft search in paperbell" — and terminALL drafts a separate coding prompt for each project, proposes the live Claude Code or Codex session to send it to, and waits for you:
+Write one request that covers several projects — "Add a command palette to terminall and improve draft search in docs-site" — and terminALL drafts a separate coding prompt for each project, proposes the live Claude Code or Codex session to send it to, and waits for you:
 
 - **Review.** Each project gets a card with its folder, provider, target session and the exact outgoing prompt, in editable sections: Goal, Requested changes, Constraints and Acceptance criteria, with the drafter's assumptions listed. When the project or the session isn't clear (two sessions in one project, a name that matches no open project, nothing open there), the card asks you to choose or says what is needed.
 - **Approve.** Approving a card binds its exact text to its exact session; editing either takes the approval back. Approve one card and leave the others pending, or approve all ready cards at once. Drafting and editing never type anything anywhere.
@@ -109,7 +111,7 @@ Write one request that covers several projects — "Add a command palette to ter
 **Background runs (no window).** When no Claude Code or Codex session is open in a card's project, the card goes to a run in the background instead; you can also pick one for any card in its Session field ("Claude · in the background (no window)", or Codex). Nothing starts until you approve the card. Then terminALL starts the agent itself in the project folder (`claude -p` with stream-json, or `codex app-server`), with your plan and without opening a Terminal window, and the run ends by itself when its turn is over.
 
 - **You see it in terminALL.** The card shows what the run does and writes as it goes, and its final answer when it is done; the header counts runs and those waiting for you. A run's answer feeds the next step of a chain like a session's does.
-- **You decide what it may do.** Whatever the agent's own settings don't already allow arrives as **waiting for your answer**, with the full command or change, a macOS notification, and **Allow** / **Deny** on the card. Which actions ask follows your Claude Code permission settings, and for Codex the `untrusted` approval policy in a `workspace-write` sandbox. Questions it would ask you in a dialog are asked in its answer instead.
+- **You decide what it may do.** Actions the agent already has permission to take can run without a separate prompt. When the agent asks for permission, the card shows the command or change with **Allow** and **Deny**, and terminALL sends a macOS notification. Claude Code uses your permission settings. Codex uses the `untrusted` approval policy in a `workspace-write` sandbox. Questions it would ask you in a dialog are asked in its answer instead.
 - **Stop it any time** with **Stop the run**: the agent ends with everything it started, background tasks included. Closing or restarting terminALL stops every run too, and if terminALL itself is killed or crashes, a small watchdog per run ends it within seconds, so nothing works on unseen. A run that was going when terminALL stopped comes back as a card to check and **Retry**, never started again on its own.
 - **One run per project at a time.** A second run for the same folder waits (its card is blocked until the first has finished), since two would edit the same files and switch branches under each other. While it works, Claude's own session is listed in the sessions table without a terminal; nothing is ever typed into it.
 
@@ -119,9 +121,9 @@ Turn it on in **Settings › Agent** and choose who drafts the prompts:
 
 - **Claude Code** or **Codex, with your own plan**: terminALL runs the official `claude` or `codex` command you are already signed in to, once per draft, so no API key is needed and each draft counts toward your plan's usage limits. Each run is non-interactive, saves no session and starts in an empty temporary folder; API keys set in your shell are removed for it, so it uses your plan. Claude Code runs with no tools, no MCP servers and no settings files, so it can't read or change anything. Codex runs in its read-only sandbox, so it can't change anything, and is told to answer without running commands. terminALL never reads either tool's sign-in, and a draft in progress doesn't show up as a session. Settings shows whether each command is installed.
 - **Built-in splitter** (default): splits the request by the project names it mentions. Nothing leaves your Mac.
-- **Claude, with your own Anthropic API key**: paste the key in Settings › Agent; it is kept in the macOS Keychain, never in the settings file, and never shown again. Only your request and the names of the open projects are sent; transcripts, terminal output and code stay on your Mac, and requests are billed to your account. Needs the SDK: `pip install 'terminall[agent]'` (from a clone: `.venv/bin/pip install 'anthropic>=2.0'`).
+- **Claude, with your own Anthropic API key**: paste the key in Settings › Agent; it is kept in the macOS Keychain, never in the settings file, and never shown again. Drafting sends the data listed in [Privacy and local data](#privacy-and-local-data), and requests are billed to your account. Needs the SDK: `pip install 'terminall[agent]'` (from a clone: `.venv/bin/pip install 'anthropic>=2.0'`).
 
-Whoever drafts gets built-in instructions (one task per project mentioned, written in English unless you choose another language, or the request's own, in Settings › Agent › Drafts, with its goal, changes, constraints and acceptance checks, and nothing the request didn't ask for). The request is sent as you wrote it, paragraphs and lists included, up to 4,000 characters (the field counts them). You can read the instructions in Settings › Agent and add your own standing instructions there, such as "add tests for every change"; they are added to every draft. terminALL sends only your request, your instructions and the names of the open projects (Claude Code and Codex add their usual context of their own); transcripts, terminal output and code aren't sent to whoever drafts.
+Whoever drafts gets built-in instructions (one task per project mentioned, written in English unless you choose another language, or the request's own, in Settings › Agent › Drafts, with its goal, changes, constraints and acceptance checks, and nothing the request didn't ask for). The request is sent as you wrote it, paragraphs and lists included, up to 4,000 characters (the field counts them). You can read the instructions in Settings › Agent and add your own standing instructions there, such as "add tests for every change"; they are added to every draft.
 
 Every card also ends with a **Rules** line that the session reads with its task. By default it says how to write commits: one English sentence per message, no `Co-Authored-By` or other trailer lines, and a separate commit for each feature. It also asks for a new branch for each development or new feature instead of working on main. A Rules line you never edited moves to a newer default on its own; one you changed stays as you wrote it. Change or clear it in Settings › Agent › Added to every prompt; you see it in each card before you approve it.
 
@@ -137,10 +139,16 @@ From a clone (the app runs this clone's `./terminall`):
 python3 scripts/make_app.py --desktop
 ```
 
-With pipx (the app runs the `terminall` on your PATH):
+With pipx, the app runs the `terminall` on your PATH. From a clone, check out the release you want to use (see [Releases](https://github.com/onderakbulutV/terminall/releases); the first is `v1.0.0`), then review `scripts/make_app.py` before running it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/onderakbulutV/terminall/main/scripts/make_app.py | python3 - --desktop --command terminall
+git switch --detach v1.0.0
+```
+
+After reviewing the script in that checkout, build the launcher:
+
+```sh
+python3 scripts/make_app.py --desktop --command terminall
 ```
 
 This creates `~/Applications/terminALL.app` and, with `--desktop`, a shortcut to it on the Desktop. Opening it starts the dashboard in its own window (`terminall --app`); opening it again while the window is open brings that window to the front. To open the terminal dashboard in a Terminal window instead, add `--terminal` when you build the app.
@@ -358,6 +366,12 @@ Nothing is sent for what was already true when terminALL started, and `--once`, 
 It reads the same local files as the dashboard, so it doesn't include work from claude.ai or other machines. Save it with `./terminall --report > today.md`.
 
 `./terminall --report today --project terminall` reports one project instead: its Claude Code and Codex sessions (and sessions started in a folder above it that worked in it), what was asked, the failed tool calls, the files changed, the day's commits (each once) and the General Agent Chat cards still open for it right now (labelled as the current state, not that day's). Claude Code usage is shown with its API-equivalent $; Codex usage in tokens.
+
+## Privacy and local data
+
+- **Monitoring and demo.** The dashboard reads session files and terminal contents locally. Use `--demo` for screenshots or recordings you plan to share.
+- **Drafting and agent runs.** The built-in splitter runs locally. If you choose a provider, terminALL passes your request, the names of open projects, and any standing drafting instructions to the selected CLI or Anthropic API. The draft request excludes local transcripts, terminal output, and source files. When you send a task or start a background run, the selected agent may send project content it reads to its provider, subject to your agent settings and permissions.
+- **Local records and exports.** The agent inbox can contain prompts and answers. The optional zsh integration records command lines and working directories. Snapshots and reports can include prompts, paths, commit messages, or tool errors. Review them for sensitive information before sharing or committing them.
 
 ## Settings
 
