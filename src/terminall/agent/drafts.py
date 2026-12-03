@@ -109,6 +109,8 @@ class Card:
     sent_before: list = field(default_factory=list)   # [ts] of prompts with the same text recorded before sending
     sent_floor: float = 0.0            # the session record's latest time just before sending (its own clock)
     log: list[tuple[float, str, str]] = field(default_factory=list)   # (time, state, note)
+    finished: float = 0.0              # a chain's last step: when its session's turn was seen over (saved, so a
+                                       # finished chain stays finished after a restart or once the session closes)
     # Why the chosen session can't take the card any more ("" while it can): it closed, or its id now names
     # another process. Worked out again from the open sessions on every refresh, so it isn't saved.
     target_lost: ClassVar[str] = ""

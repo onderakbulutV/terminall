@@ -31,6 +31,9 @@ def tidy_request(text: str) -> str:
         if line or (lines and lines[-1]):
             lines.append(line)
     return "\n".join(lines).strip()
+# how the turn after a delivered prompt stands in its session (AgentChat._turn)
+DONE, BUSY, UNSEEN, CLOSED, AMBIGUOUS, INTERRUPTED, SILENT = (
+    "done", "busy", "unseen", "closed", "ambiguous", "interrupted", "silent")
 SETTLED = 3.0         # seconds an earlier step's session must stay idle before its answer is taken
 QUIET = 60.0          # seconds idle with no answer before the next step says so
 
@@ -53,6 +56,7 @@ class AgentChat:
         self.requests: list[dict] = []        # {ts, text, questions, error}
         self.drafting = False
         self._idle_since: dict[str, float] = {}   # card id -> when its session was first seen idle after it
+        self._last_turn: dict[str, str] = {}      # a chain's last card id -> how its turn stood when last looked at
         self.inbox = inbox or Inbox(None)
         self.cards, self.requests = self.inbox.load(clock())
         self.dispatcher.on_change = lambda card: self.save()
@@ -315,41 +319,141 @@ class AgentChat:
         """The session's whole answer to the step it was sent, once its turn is over: (text, "") or
         (None, why it isn't there yet). The answer is the assistant text after the recorded prompt,
         up to the next prompt."""
-        name = prev.target.name
+        outcome, texts = self._turn(prev)
+        name, n = prev.target.name, prev.step
+        if outcome == DONE:
+            return "\n\n".join(t.strip() for t in texts if t.strip()), ""
+        return None, {
+            CLOSED: f"{name} closed before it answered step {n} — its answer can't be attached.",
+            AMBIGUOUS: (f"Step {n}'s prompt appears more than once in {name}'s record, so terminALL can't "
+                        "tell which answer belongs to it. Check that session, then remove this step or draft it again."),
+            UNSEEN: f"Waiting to find step {n}'s prompt in {name}'s record.",
+            INTERRUPTED: (f"Step {n} was interrupted in {name}, so its answer may be partial and isn't "
+                          "attached. Remove this step, and draft it again once that session has a complete answer."),
+            SILENT: f"{name} hasn't written an answer to step {n} — nothing to attach yet.",
+        }.get(outcome, f"Waiting for {name} to finish step {n}.")
+
+    def _turn(self, card: Card) -> tuple[str, list[str]]:
+        """How the session's turn after a delivered card's prompt stands, from the session's own record:
+        (outcome, the assistant texts after the prompt, up to the next prompt). DONE needs the turn over
+        (the session idle for SETTLED seconds), not interrupted, and some text written."""
         with self.store.lock:
-            s = self.store.find_session(prev.target.sid)
+            s = self.store.find_session(card.target.sid)
             if not s or not s.live:
-                return None, f"{name} closed before it answered step {prev.step} — its answer can't be attached."
+                return CLOSED, []
             tr = s.main
             turns = [list(t) for t in tr.turns] if tr else []
             # "shell": the turn is over, only a background command still runs
             idle, interrupt = s.status in (RAW_IDLE, RAW_SHELL), tr.last_interrupt if tr else 0.0
-        start, ambiguous = drafts.find_prompt(prev, turns)
+        start, ambiguous = drafts.find_prompt(card, turns)
         if ambiguous:
-            return None, (f"Step {prev.step}'s prompt appears more than once in {name}'s record, so terminALL can't "
-                          "tell which answer belongs to it. Check that session, then remove this step or draft it again.")
+            return AMBIGUOUS, []
         if start is None:
-            return None, f"Waiting to find step {prev.step}'s prompt in {name}'s record."
-        interrupted = interrupt >= turns[start][0]          # both times come from the session's own record
+            return UNSEEN, []
         texts = []
         for ts, role, text in turns[start + 1:]:
             if role == "user":
                 break
             texts.append(text)
-        if interrupted:
-            return None, (f"Step {prev.step} was interrupted in {name}, so its answer may be partial and isn't "
-                          "attached. Remove this step, and draft it again once that session has a complete answer.")
+        if interrupt >= turns[start][0]:                # both times come from the session's own record
+            return INTERRUPTED, texts
         if not idle:
-            self._idle_since.pop(prev.id, None)
-            return None, f"Waiting for {name} to finish step {prev.step}."
-        first = self._idle_since.setdefault(prev.id, self.clock())
+            self._idle_since.pop(card.id, None)
+            return BUSY, texts
+        first = self._idle_since.setdefault(card.id, self.clock())
         if not any(t.strip() for t in texts):          # not started yet, or a turn that wrote nothing
-            if self.clock() - first > QUIET:
-                return None, f"{name} hasn't written an answer to step {prev.step} — nothing to attach yet."
-            return None, f"Waiting for {name} to finish step {prev.step}."
+            return (SILENT if self.clock() - first > QUIET else BUSY), texts
         if self.clock() - first < SETTLED:
-            return None, f"Waiting for {name} to finish step {prev.step}."
-        return "\n\n".join(t.strip() for t in texts if t.strip()), ""
+            return BUSY, texts
+        return DONE, texts
+
+    # ---- chains: under way or finished
+    def _chains(self) -> dict[str, list[Card]]:
+        """Each chain's cards in step order; chains in the order their cards are listed (newest first)."""
+        out: dict[str, list[Card]] = {}
+        for c in self.cards:
+            if c.chain:
+                out.setdefault(c.chain, []).append(c)
+        for cards in out.values():
+            cards.sort(key=lambda c: c.step)
+        return out
+
+    @staticmethod
+    def _whole(cards: list[Card]) -> bool:
+        """Every step of the chain is still kept: one first step, and every other step after a step of the
+        chain, one step further on (two steps can wait for the same answer)."""
+        by_id = {c.id: c for c in cards}
+        first = [c for c in cards if not c.after]
+        return len(first) == 1 and first[0].step == 1 and all(
+            not c.after or (c.after in by_id and c.step == by_id[c.after].step + 1) for c in cards)
+
+    @staticmethod
+    def _ends(cards: list[Card]) -> list[Card]:
+        """A chain's last steps: those no other step waits for (one, unless two steps need the same answer)."""
+        waited = {c.after for c in cards}
+        return [c for c in cards if c.id not in waited]
+
+    def complete(self) -> list[Card]:
+        """Once every step of a chain was delivered, marks each of its last steps finished when its turn is
+        over in its session: the same evidence advance() waits for before it hands an answer on. Kept on
+        those steps, so a finished chain stays finished after a restart and once the session closes. A
+        chain with steps no longer kept is never marked. Reads only; called after advance() on every
+        refresh. Returns the cards marked."""
+        with self.lock:
+            last = [c for cards in self._chains().values()
+                    if self._whole(cards) and all(c.state == DELIVERED for c in cards)
+                    for c in self._ends(cards) if not c.finished and c.target]
+        done = []
+        for card in last:
+            outcome, _ = self._turn(card)
+            with self.lock:
+                self._last_turn[card.id] = outcome
+                if outcome == DONE and card.state == DELIVERED and not card.finished:
+                    card.finished = self.clock()
+                    done.append(card)
+        if done:
+            self.save()
+        return done
+
+    def _chain_json(self, chain: str, cards: list[Card]) -> dict:
+        """A chain for the page's Ongoing and Completed tabs: completed once the turn of each of its last
+        steps was seen over (complete()); anything else is ongoing, with a short reason."""
+        n, ends = len(cards), self._ends(cards)
+        current = next((c for c in cards if c.state != DELIVERED), None)
+        last = next((c for c in ends if not c.finished), ends[-1])         # the last step still to finish
+        name = last.target.name if last.target else "its session"
+        if all(c.finished for c in ends):
+            at = time.strftime('%H:%M', time.localtime(max(c.finished for c in ends)))
+            status, reason = "completed", f"All {n} steps delivered; the last one finished at {at}."
+        elif not self._whole(cards):
+            status, reason = "ongoing", "Some of its steps are no longer kept, so terminALL can't confirm that it finished."
+        elif current is None:
+            status, reason = "ongoing", {
+                CLOSED: f"All {n} steps delivered; {name} closed before its last turn was seen finishing.",
+                INTERRUPTED: f"All {n} steps delivered; the last one was interrupted in {name}.",
+                AMBIGUOUS: f"All {n} steps delivered; the last prompt appears more than once in {name}'s record.",
+                SILENT: f"All {n} steps delivered; {name} hasn't written an answer to the last one.",
+            }.get(self._last_turn.get(last.id, ""), f"All {n} steps delivered; waiting for {name} to finish the last one.")
+        else:
+            k = current.step
+            approved = bool(current.chain_mode) and current.chain_rev == self.revision(chain)
+            if current.state == NEEDS_INPUT:
+                what = "needs input"
+            elif not approved and not current.sent_text and current.state in (AWAITING, WAITING):
+                what = "drafted, approve the chain to start it" if k == 1 else "approve the chain again"
+            elif current.state == WAITING:
+                what = f"waiting for step {k - 1}'s answer"
+            else:
+                what = current.state
+            status, reason = "ongoing", f"Step {k} of {n}: {what}."
+        route = []
+        for c in cards:
+            who = AGENT_LABEL.get(c.agent or (c.target.agent if c.target else ""), "")
+            route.append((c.project or "?") + (f" ({who})" if who else ""))
+        first = cards[0]
+        return {"id": chain, "title": one_line(first.goal or first.source or "Chain", 120), "route": " → ".join(route),
+                "cards": [c.id for c in cards], "steps": n, "status": status, "reason": reason,
+                "step": current.step if current else cards[-1].step}
 
     # ---- approval and dispatch
     def approve(self, card_id: str, retry: bool = False, shown: tuple[str, str] | None = None) -> tuple[bool, str, Card | None]:
@@ -419,7 +523,8 @@ class AgentChat:
                         drafts.route(card, known)
                     drafts.refresh_choices(card, known)
             cards = [self._card_json(c) for c in self.cards]
-        return {"cards": cards, "drafting": self.drafting, "maxRequest": MAX_REQUEST,
+            chains = [self._chain_json(chain, steps) for chain, steps in self._chains().items()]
+        return {"cards": cards, "chains": chains, "drafting": self.drafting, "maxRequest": MAX_REQUEST,
                 "requests": [{"time": time.strftime("%H:%M", time.localtime(r["ts"])), "text": r["text"],
                               "questions": r["questions"], "error": r["error"]} for r in self.requests[-8:]],
                 "ready": sum(1 for c in self.cards if c.state == AWAITING and not c.sent_text and (not c.chain or c.chain_mode))}

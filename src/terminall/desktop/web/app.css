@@ -615,6 +615,25 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agent-note.error { border-left-color: var(--err); }
 .agent-bulk { margin: 6px 0; }
 .agent-cards { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.agent-chains { margin: 10px 0 4px; }
+.agent-chain-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.agent-chain-tab.active { border-color: var(--accent); color: var(--accent); }
+.agent-chain-tab:focus-visible, .agent-chain-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.agent-chain-count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--bar); font-size: 11px; }
+.agent-chain-list { display: flex; flex-direction: column; gap: 8px; }
+.agent-chain-group { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); }
+.agent-chain-group.completed { border-left-color: var(--ok); }
+.agent-chain-summary { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; list-style: none; border-radius: var(--radius); }
+.agent-chain-summary::-webkit-details-marker { display: none; }
+.agent-chain-summary:hover { background: var(--bar); }
+.agent-chain-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.agent-chain-head::before { content: "▸"; color: var(--muted); width: 1ch; }
+.agent-chain-group[open] .agent-chain-head::before { content: "▾"; }
+.agent-chain-title { font-weight: 700; color: var(--bright); }
+.agent-chain-status { margin-left: auto; font-weight: 650; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
+.agent-chain-group.completed .agent-chain-status { color: var(--ok); }
+.agent-chain-route, .agent-chain-reason { font-size: 12px; padding-left: calc(1ch + 10px); }
+.agent-chain-cards { display: flex; flex-direction: column; gap: 14px; padding: 4px 12px 12px; }
 .agent-card { border: 1px solid var(--border); border-left: 3px solid var(--border-focus); border-radius: var(--radius);
   padding: 10px 14px 12px; background: var(--panel); }
 .agent-card.state-awaiting-approval { border-left-color: var(--blue); }

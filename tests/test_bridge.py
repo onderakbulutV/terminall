@@ -225,3 +225,37 @@ def test_the_page_changes_a_cards_session_among_the_open_ones():
         assert bridge.agent_view()["cards"][0]["target"]["sid"] == sids["Claude"]
     finally:
         remove_demo_files()
+
+
+def test_the_page_sees_a_demo_chain_move_from_ongoing_to_completed(monkeypatch):
+    """--demo: a two-step chain approved to run automatically; the window's refresh (agent_tick) sends the
+    second step, and once Claude's last turn is over the chain is listed once, as completed."""
+    from terminall import demo
+    from terminall.agent import chat as chat_module
+    from terminall.agent import dispatch as dispatch_module
+    monkeypatch.setattr(demo, "ANSWER_AFTER", 0.2)
+    monkeypatch.setattr(demo, "CODEX_FINISHES_AFTER", 0)
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    monkeypatch.setattr(dispatch_module, "SETTLE_READS", (0.05,) * 3)
+    monkeypatch.setattr(dispatch_module, "LATE_READS", ())
+    store, gw = demo.build_demo()
+    try:
+        store.refresh()
+        bridge = Bridge(store, gw, agent_demo=True)
+        bridge.agent_draft("In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the "
+                           "retry it recommends.")
+        wait_until(lambda: len(bridge.agent_view()["chains"]) == 1)
+        chain = bridge.agent_view()["chains"][0]
+        assert chain["status"] == "ongoing" and chain["steps"] == 2 and chain["step"] == 1
+        assert bridge.agent_approve_chain(chain["id"], "auto", bridge.agent_view()["cards"][0]["chainRevision"])["ok"]
+
+        def tick():                                   # what the window does on every refresh
+            store.refresh()
+            bridge.agent_tick()
+            return bridge.agent_view()
+        wait_until(lambda: all(c["state"] == "delivered" for c in tick()["cards"]), timeout=15)
+        wait_until(lambda: tick()["chains"][0]["status"] == "completed", timeout=10)
+        chains = bridge.agent_view()["chains"]
+        assert len(chains) == 1 and chains[0]["id"] == chain["id"] and chains[0]["cards"] == chain["cards"]
+    finally:
+        demo.remove_demo_files()

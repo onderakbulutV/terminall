@@ -1220,3 +1220,177 @@ def test_a_typed_card_keeps_its_delivery_flow_when_its_session_restarts(world, m
     record("ttys001", t.sent_text)                                             # the prompt shows up late
     world.store.refresh()
     assert chat.reconcile() == [t] and t.state == DELIVERED
+
+
+# ---------------------------------------------------------------- chains: Ongoing until the last turn is over
+def chain_view(chat):
+    """The chains as the page gets them, by id."""
+    chains = chat.view()["chains"]
+    assert len({c["id"] for c in chains}) == len(chains)                       # each chain once
+    return {c["id"]: c for c in chains}
+
+
+def test_a_chain_is_ongoing_until_its_last_turn_is_over_then_completed(world, chain):
+    chat, first, second = chain
+    world.set_claude_status("idle")
+    seen = lambda: chain_view(chat)[first.chain]
+    c = seen()
+    assert (c["status"], c["steps"], c["cards"], c["step"]) == ("ongoing", 2, [first.id, second.id], 1)
+    assert c["reason"] == "Step 1 of 2: drafted, approve the chain to start it."
+    assert c["title"] == "Write a report of improvements" and c["route"] == "paperbell (Codex) → terminall (Claude)"
+    chat.approve_chain(first.chain, drafts.CHAIN_STEPS, chat.revision(first.chain))
+    assert seen()["reason"] == "Step 1 of 2: awaiting approval."
+    ok, _, card = chat.approve(first.id)
+    assert ok and chat.send(card) == DELIVERED
+    world.store.refresh()
+    chat.advance()
+    assert seen()["reason"] == "Step 2 of 2: waiting for step 1's answer." and chat.complete() == []
+    codex_answers(world, "The report.")
+    world.store.refresh()
+    assert chat.advance() == [(second, False)] and seen()["reason"] == "Step 2 of 2: awaiting approval."
+    world.set_claude_status("busy")                  # read at the next refresh: it starts working once sent
+    ok, _, card = chat.approve(second.id)
+    assert ok and chat.send(card) == DELIVERED
+    world.store.refresh()
+    assert chat.complete() == [] and seen()["status"] == "ongoing"          # delivered, its turn still running
+    assert seen()["reason"] == "All 2 steps delivered; waiting for terminall-7 to finish the last one."
+    world.set_claude_status("idle")
+    world.store.refresh()
+    assert chat.complete() == [] and seen()["status"] == "ongoing"          # idle, but nothing written yet
+    claude_answers(world, "Implemented the report.")
+    world.store.refresh()
+    assert chat.complete() == [second] and second.finished > 0
+    c = seen()
+    assert c["status"] == "completed" and c["reason"].startswith("All 2 steps delivered; the last one finished at ")
+    assert chat.complete() == [] and len(chat.view()["chains"]) == 1
+    assert chat.summary()["chains"] == []                                    # the header is unchanged
+
+
+def test_blocked_uncertain_and_interrupted_chains_stay_ongoing(world, reverse):
+    chat, first, second = reverse                     # Claude's plan, then Codex follows it
+    claude_answers(world, "1. Add an ind", interrupted=True)
+    world.store.refresh()
+    chat.advance()
+    assert chain_view(chat)[first.chain]["reason"] == "Step 2 of 2: waiting for step 1's answer."
+    assert "interrupted" in second.note and chat.complete() == []
+
+    chat2 = world.chat(provider=ReverseProvider())
+    chat2.draft("Plan it in terminall, then follow it in paperbell.")
+    a, b = sorted(chat2.cards, key=lambda x: x.step)
+    chat2.approve_chain(a.chain, drafts.CHAIN_STEPS, None)
+    world.gateway.front["ttys001"] = False                                   # Claude isn't in front: blocked
+    ok, _, card = chat2.approve(a.id)
+    assert ok and chat2.send(card) == BLOCKED
+    assert chain_view(chat2)[a.chain]["reason"] == "Step 1 of 2: blocked."
+    world.gateway.front["ttys001"] = True
+    world.record = lambda tty, text: None                                    # the session never records it
+    ok, _, card = chat2.approve(a.id)
+    assert ok and chat2.send(card) == UNCERTAIN
+    c = chain_view(chat2)[a.chain]
+    assert (c["status"], c["reason"]) == ("ongoing", "Step 1 of 2: delivery uncertain.")
+
+
+def finish_chain(world, chat, first, second):
+    """Both steps delivered and the last one's turn over."""
+    chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))
+    assert chat.send(first) == DELIVERED
+    codex_answers(world, "A report.")
+    world.store.refresh()
+    assert chat.advance() == [(second, True)] and chat.send(second) == DELIVERED
+
+
+def test_an_interrupted_or_closed_last_turn_keeps_the_chain_ongoing(world, chain, monkeypatch):
+    chat, first, second = chain
+    finish_chain(world, chat, first, second)
+    claude_answers(world, "Half don", interrupted=True)
+    world.store.refresh()
+    assert chat.complete() == []
+    assert chain_view(chat)[first.chain]["reason"] == "All 2 steps delivered; the last one was interrupted in terminall-7."
+    monkeypatch.setattr(store_module, "ps_info", lambda pids: {})                # the Claude session closes
+    world.store.refresh()
+    assert chat.complete() == [] and chain_view(chat)[first.chain]["status"] == "ongoing"
+    assert "closed before its last turn" in chain_view(chat)[first.chain]["reason"]
+
+
+def test_a_completed_chain_stays_completed_after_a_restart_and_once_its_session_closes(world, tmp_path, monkeypatch):
+    from terminall.agent import chat as chat_module
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    path = tmp_path / "agent-inbox.json"
+    chat = restart(world, path, ChainProvider())
+    chat.draft("Have Codex write a report for paperbell, then have Claude implement it in terminall.")
+    first, second = sorted(chat.cards, key=lambda x: x.step)
+    finish_chain(world, chat, first, second)
+    claude_answers(world, "Implemented.")
+    world.store.refresh()
+    assert chat.complete() == [second]
+    monkeypatch.setattr(store_module, "ps_info", lambda pids: {})                # Claude closes
+    world.codex_open = False                                                    # and so does Codex
+    world.store.request_terminal_rescan()
+    world.store.refresh()
+    assert chain_view(chat)[first.chain]["status"] == "completed"
+    again = restart(world, path, ChainProvider())
+    world.store.refresh()
+    again.reconcile(); again.advance(); again.complete()
+    assert chain_view(again)[first.chain]["status"] == "completed"
+
+
+def test_a_chain_restored_without_its_earlier_steps_isnt_called_completed(world, tmp_path, monkeypatch):
+    from terminall.agent import chat as chat_module
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    path = tmp_path / "agent-inbox.json"
+    chat = restart(world, path, ChainProvider())
+    chat.draft("Have Codex write a report for paperbell, then have Claude implement it in terminall.")
+    first, second = sorted(chat.cards, key=lambda x: x.step)
+    finish_chain(world, chat, first, second)
+    saved = json.loads(path.read_text())
+    saved["cards"] = [d for d in saved["cards"] if d["id"] != first.id]       # its first step is no longer kept
+    path.write_text(json.dumps(saved))
+    again = restart(world, path, ChainProvider())
+    claude_answers(world, "Implemented.")                                       # the last turn is over now
+    world.store.refresh()
+    assert again.complete() == []
+    c = chain_view(again)[first.chain]
+    assert c["status"] == "ongoing" and "no longer kept" in c["reason"] and c["steps"] == 1
+
+    finished = [dict(d, finished=1234.0) if d["id"] == second.id else d for d in saved["cards"]]
+    path.write_text(json.dumps(dict(saved, cards=finished)))                    # completion was recorded before
+    assert chain_view(restart(world, path, ChainProvider()))[first.chain]["status"] == "completed"
+
+
+def test_cards_on_their_own_are_not_chains(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    assert chat.view()["chains"] == [] and len(chat.view()["cards"]) == 2
+
+
+class FanOutProvider:
+    """Codex writes a report in paperbell; then Claude in terminall and Codex in paperbell both act on it."""
+    def plan(self, request, names):
+        step = lambda project, agent, after, goal: {"project": project, "agent": agent, "after": after, "goal": goal,
+                                                    "changes": [], "constraints": [], "acceptance": [],
+                                                    "assumptions": [], "source": goal}
+        return Plan([step("paperbell", "codex", -1, "Write a report"), step("terminall", "claude", 0, "Implement it here"),
+                     step("paperbell", "codex", 0, "Implement it there")], [])
+
+
+def test_a_chain_whose_steps_share_an_answer_completes_once_each_last_step_has_finished(world, monkeypatch):
+    from terminall.agent import chat as chat_module
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    chat = world.chat(provider=FanOutProvider())
+    chat.draft("Codex reports on paperbell, then Claude and Codex both act on it.")
+    report, here, there = sorted(chat.cards, key=lambda c: (c.step, c.project != "terminall"))
+    assert (here.step, there.step, here.after, there.after) == (2, 2, report.id, report.id)
+    assert chain_view(chat)[report.chain]["reason"] == "Step 1 of 3: drafted, approve the chain to start it."
+    chat.approve_chain(report.chain, drafts.CHAIN_AUTO, chat.revision(report.chain))
+    assert chat.send(report) == DELIVERED
+    codex_answers(world, "The report.")
+    world.store.refresh()
+    ready = chat.advance()
+    assert sorted(c.id for c, auto in ready if auto) == sorted([here.id, there.id])
+    assert chat.send(here) == DELIVERED and chat.send(there) == DELIVERED
+    claude_answers(world, "Done here.")
+    world.store.refresh()
+    assert chat.complete() == [here] and chain_view(chat)[report.chain]["status"] == "ongoing"   # one end still runs
+    codex_answers(world, "Done there.")
+    world.store.refresh()
+    assert chat.complete() == [there] and chain_view(chat)[report.chain]["status"] == "completed"

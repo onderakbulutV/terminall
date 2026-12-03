@@ -2,6 +2,7 @@
 // Text from sessions and terminals is untrusted: it is only ever inserted with textContent.
 
 import { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle } from "./app.js";
+import { CHAIN_TABS, groupChains, shownIn, tabCounts } from "./chains.js";
 import { showTimeline } from "./timeline.js";
 
 let agentTools = null;          // which of claude and codex are installed: asked once per opening of Settings
@@ -14,7 +15,10 @@ const agent = { data: null, signature: "", nodes: new Map(), sending: new Set(),
                 retargeting: new Set(),   // cards whose new session is being saved: their approvals wait
                 redraw: new Set(),        // cards to draw again even while focused (after a session change)
                 refocus: null,            // the card whose Session field gets the focus back after that
-                latest: new Map() };      // card id -> its newest data, for a selector left open during a refresh
+                latest: new Map(),        // card id -> its newest data, for a selector left open during a refresh
+                tab: "ongoing",           // the chains shown: "ongoing" or "completed" (Ongoing each time the chat opens)
+                expanded: new Set(),      // chains opened by the user (all closed each time the chat opens)
+                chains: new Map() };      // chain id -> {details, body, look}: one accordion per chain
 const CARD_SECTIONS = [["goal", "Goal", false], ["changes", "Requested changes", true], ["constraints", "Constraints", true],
                        ["acceptance", "Acceptance criteria", true]];
 
@@ -23,6 +27,9 @@ async function showAgent() {
   openSheet("agent");
   agent.signature = "";
   agent.nodes.clear();
+  agent.chains.clear();
+  agent.expanded.clear();
+  agent.tab = "ongoing";
   sheetBody().replaceChildren(el("div", "agent"));
   await loadAgent(true);
 }
@@ -77,7 +84,7 @@ function drawAgent(first) {
     };
     area.addEventListener("input", recount);
     recount();
-    compose.append(row, count, privacy, el("div", "agent-requests"), el("div", "agent-bulk"), el("div", "agent-cards"));
+    compose.append(row, count, privacy, el("div", "agent-requests"), el("div", "agent-bulk"), chainArea(), el("div", "agent-cards"));
     box.replaceChildren(compose);
     if (first) area.focus();
   }
@@ -102,15 +109,31 @@ function drawAgent(first) {
       loadAgent();
     }));
   }
-  const list = box.querySelector(".agent-cards");
-  const seen = new Set();
-  let previous = null;
   for (const card of data.cards) {
     if (card.chain) {                                 // the whole chain, for the approval on its first step
       card.chainSteps = data.cards.filter((c) => c.chain === card.chain).sort((a, b) => a.step - b.step)
         .map((c) => ({ id: c.id, step: c.step, project: c.project, agent: c.agent, target: c.target, state: c.state,
                        sent: Boolean(c.sent) }));
     }
+  }
+  const groups = groupChains(data.cards, data.chains);
+  const seen = new Set();
+  const list = box.querySelector(".agent-cards");
+  placeCards(list, groups.standalone, seen);
+  drawChains(box, groups.chains, seen);
+  for (const [id, node] of agent.nodes) if (!seen.has(id)) { node.li.remove(); agent.nodes.delete(id); }
+  let empty = list.querySelector(".empty");
+  if (!data.cards.length) {
+    if (!empty) { empty = el("div", "empty"); list.append(empty); }
+    empty.textContent = "No task cards yet — write a request above.";
+  } else if (empty) empty.remove();
+}
+
+/** Puts the cards' nodes into `parent` in the given order, drawing a card again only when it changed and
+ *  none of its fields has the focus (then only its sessions are brought up to date). */
+function placeCards(parent, cards, seen) {
+  let previous = null;
+  for (const card of cards) {
     seen.add(card.id);
     agent.latest.set(card.id, card);
     let node = agent.nodes.get(card.id);
@@ -133,16 +156,122 @@ function drawAgent(first) {
       if (route && !route.contains(document.activeElement)) route.replaceWith(routeSection(card));
     }
     agent.redraw.delete(card.id);
-    const expected = previous ? previous.nextSibling : list.firstChild;
-    if (node.li !== expected) list.insertBefore(node.li, expected);
+    const expected = previous ? previous.nextSibling : parent.firstChild;
+    if (node.li !== expected) parent.insertBefore(node.li, expected);
     previous = node.li;
   }
-  for (const [id, node] of agent.nodes) if (!seen.has(id)) { node.li.remove(); agent.nodes.delete(id); }
-  let empty = list.querySelector(".empty");
-  if (!data.cards.length) {
-    if (!empty) { empty = el("div", "empty"); list.append(empty); }
-    empty.textContent = "No task cards yet — write a request above.";
-  } else if (empty) empty.remove();
+}
+
+// ------------------------------------------------------------------ chains: Ongoing and Completed tabs
+// Each chain is one accordion, closed until the user opens it; its steps are the usual cards. Python says
+// whether a chain is ongoing or completed. Opening or closing one, or switching tabs, sends nothing.
+
+/** The tabs and the panel the accordions go in (made once per opening of the chat). */
+function chainArea() {
+  const area = el("section", "agent-chains");
+  area.hidden = true;
+  area.setAttribute("aria-label", "Chains");
+  const tabs = el("div", "agent-chain-tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Chains");
+  const panel = el("div", "agent-chain-panel");
+  panel.id = "agent-chain-panel";
+  panel.setAttribute("role", "tabpanel");
+  for (const [tab, label] of CHAIN_TABS) {
+    const b = el("button", "btn agent-chain-tab");
+    b.type = "button";
+    b.id = "agent-chain-tab-" + tab;
+    b.dataset.tab = tab;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-controls", panel.id);
+    b.append(el("span", "", label), el("span", "agent-chain-count", "0"));
+    b.addEventListener("click", () => showChainTab(tab));
+    b.addEventListener("keydown", (e) => {          // arrows, Home and End move between the tabs
+      const order = CHAIN_TABS.map(([t]) => t);
+      const i = order.indexOf(tab);
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: order.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      const to = order[(next + order.length) % order.length];
+      showChainTab(to);
+      tabs.querySelector(`[data-tab="${to}"]`).focus();
+    });
+    tabs.append(b);
+  }
+  panel.append(el("div", "agent-chain-list"), el("div", "empty"));
+  area.append(tabs, panel);
+  return area;
+}
+
+function showChainTab(tab) {
+  if (agent.tab === tab) return;
+  agent.tab = tab;
+  if (agent.data) drawAgent(false);
+}
+
+/** One accordion per chain, in the order Python lists them; those of the other tab are kept, hidden, so
+ *  their open state and any edit in them stay. */
+function drawChains(box, chains, seen) {
+  const area = box.querySelector(".agent-chains");
+  area.hidden = !chains.length;
+  const counts = tabCounts(chains);
+  for (const b of area.querySelectorAll(".agent-chain-tab")) {
+    const on = b.dataset.tab === agent.tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+    b.querySelector(".agent-chain-count").textContent = String(counts[b.dataset.tab]);
+  }
+  const panel = area.querySelector(".agent-chain-panel");
+  panel.setAttribute("aria-labelledby", "agent-chain-tab-" + agent.tab);
+  const list = panel.querySelector(".agent-chain-list");
+  const ids = new Set();
+  let previous = null;
+  for (const chain of chains) {
+    ids.add(chain.id);
+    let node = agent.chains.get(chain.id);
+    if (!node) {
+      node = chainGroup(chain.id);
+      agent.chains.set(chain.id, node);
+    }
+    const look = JSON.stringify([chain.title, chain.route, chain.steps, chain.status, chain.reason, chain.step]);
+    if (node.look !== look) { drawChainSummary(node.summary, chain); node.look = look; }
+    node.details.classList.toggle("completed", chain.status === "completed");
+    node.details.hidden = !shownIn(chain, agent.tab);
+    placeCards(node.body, chain.members, seen);
+    const expected = previous ? previous.nextSibling : list.firstChild;
+    if (node.details !== expected) list.insertBefore(node.details, expected);
+    previous = node.details;
+  }
+  for (const [id, node] of agent.chains) {
+    if (!ids.has(id)) { node.details.remove(); agent.chains.delete(id); agent.expanded.delete(id); }
+  }
+  panel.querySelector(".empty").textContent = counts[agent.tab] ? ""
+    : agent.tab === "completed" ? "No completed chains yet — a chain is listed here once its last step's session has finished."
+      : "No chains under way.";
+  panel.querySelector(".empty").hidden = Boolean(counts[agent.tab]);
+}
+
+function chainGroup(id) {
+  const details = el("details", "agent-chain-group");
+  details.dataset.chain = id;
+  details.open = agent.expanded.has(id);
+  const summary = el("summary", "agent-chain-summary");
+  const body = el("div", "agent-chain-cards");
+  details.append(summary, body);
+  details.addEventListener("toggle", () => {
+    if (details.open) agent.expanded.add(id);
+    else agent.expanded.delete(id);
+  });
+  return { details, summary, body, look: "" };
+}
+
+function drawChainSummary(summary, chain) {
+  const head = el("span", "agent-chain-head");
+  head.append(el("span", "agent-chain-title", chain.title),
+    el("span", "agent-step", `${chain.steps} step${chain.steps === 1 ? "" : "s"}`),
+    el("span", "agent-chain-status", chain.status === "completed" ? "completed" : "ongoing"));
+  summary.replaceChildren(head, el("span", "agent-chain-route muted", chain.route), el("span", "agent-chain-reason", chain.reason));
 }
 
 async function draftAgent() {

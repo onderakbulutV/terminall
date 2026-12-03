@@ -500,7 +500,8 @@ class Bridge:
 
     def agent_tick(self) -> None:
         """After each refresh: attaches finished steps' answers to the steps after them. An automatic chain's
-        next step is sent; otherwise the user is told it is ready to approve."""
+        next step is sent; otherwise the user is told it is ready to approve. A chain whose last turn is
+        over is marked completed."""
         self._tell_inbox_problems()
         if not self._agent_settings()["enabled"]:
             return
@@ -515,6 +516,7 @@ class Bridge:
             if config.NOTIFY:
                 threading.Thread(target=self._gateway.notify, args=("terminALL · Next step ready", message,
                                                                      config.NOTIFY_SOUND), daemon=True).start()
+        self._agent.complete()
 
     def _agent_send(self, cards: list) -> None:
         def run():
