@@ -38,6 +38,7 @@ def _from_processes(tty: str, procs: list[dict]) -> dict:
     idle = leader is None or leader["name"] in SHELLS or leader["name"] == "login"
     return dict(tty=tty, idle=idle, cmd="" if idle else short_cmd(leader["args"]),
                 fg_pid=None if idle else leader["pid"], run_sec=0 if idle else leader["sec"],
+                parent=None if idle else leader.get("ppid"),   # the shell that started the command
                 shell_pid=shell["pid"] if shell else (leader["pid"] if leader else 0),
                 open_sec=shell["sec"] if shell else 0, cwd="", title="", window="",
                 screen=[], known=False)

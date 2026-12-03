@@ -23,11 +23,14 @@ from .codex import sessions as codex
 from .codex.rollout import CodexTranscript
 from .filesystem import scan_mtimes
 from .formatting import fmt_dur
-from .system.processes import ps_info, tty_process_table, working_dirs
+from .shell import history_dir
+from .shell.history import Command, HistoryReader, live_shells, pid_alive
+from .system.processes import process_ages, ps_info, tty_process_table, working_dirs
 from .system.terminal_app import TerminalGateway
 from .terminals import scan_terminals
 
 TERM_PREFIX = "term:"
+SHELL_PRUNE_EVERY = 600   # seconds between removals of old zsh record files
 
 
 def terminal_key(tty: str) -> str:
@@ -65,6 +68,13 @@ class Store:
         self.claude_version = ""                   # Claude Code version of the open sessions
         self.questions: dict[str, Question] = {}   # session id -> the question on its screen (waiting sessions)
         self.codex_limits: dict = {}               # Codex's latest usage limits ("primary"/"secondary", "plan", "ts")
+        # Commands recorded by the zsh integration ([shell_history]), oldest first; the shells among them
+        # verified as still open (shell id -> tty); and the project of each command's starting folder
+        self.shell_commands: list[Command] = []
+        self.shell_live: dict[str, str] = {}
+        self.shell_projects: dict[str, str] = {}
+        self._shell_reader: HistoryReader | None = None
+        self._last_shell_prune = 0.0
 
         self._transcripts: dict[str, Transcript] = {}
         self._root_cache: dict = {}
@@ -88,8 +98,10 @@ class Store:
         if time.time() - self._last_terms > config.TERMINAL_RESCAN:
             terms = self._scan_terminals()   # ps/lsof/osascript outside the lock
             procs, screens = self._scan_codex() if self.codex_home else ([], {})
+            shell = self._read_shell_history()   # file reads, ps and git outside the lock too
             with self.lock:
                 self._update_terms(terms, time.time())
+                self.shell_commands, self.shell_live, self.shell_projects = shell
                 self._codex_procs, self._codex_screens = procs, screens   # before the sessions are built
                 self._last_terms = time.time()
         with self.lock:
@@ -144,6 +156,28 @@ class Store:
         self._codex_cwd = {p.pid: p.cwd for p in procs if p.cwd}
         screens = self._question_screens([p.tty for p in procs]) if procs else {}
         return procs, screens
+
+    def shell_history_enabled(self) -> bool:
+        return config.SHELL_HISTORY
+
+    def _read_shell_history(self) -> tuple[list[Command], dict[str, str], dict[str, str]]:
+        """New zsh command records (incremental), which of their shells are still open, and the project
+        of each starting folder. With [shell_history] off, nothing is read."""
+        if not self.shell_history_enabled():
+            self._shell_reader = None
+            return [], {}, {}
+        folder = history_dir()
+        if self._shell_reader is None or self._shell_reader.folder != folder:
+            self._shell_reader = HistoryReader(folder)
+        now = time.time()
+        commands = self._shell_reader.read(now - self.recent_hours * config.HOUR)
+        shells = {c.shell for c in commands}
+        live = live_shells(shells, process_ages(sorted({s.pid for s in shells if s.pid})), now)
+        if now - self._last_shell_prune > SHELL_PRUNE_EVERY:
+            self._shell_reader.prune(lambda shell: shell.id in live or pid_alive(shell), now)
+            self._last_shell_prune = now
+        projects = {cwd: self.project_of(cwd) for cwd in {c.cwd for c in commands} if cwd}
+        return commands, live, projects
 
     def _question_screens(self, ttys: list[str]) -> dict[str, str]:
         """tty -> the visible text of its Terminal tab."""
@@ -320,9 +354,10 @@ class Store:
             return ""
 
     # ------------------------------------------------------------------ feed events
-    def add_flow(self, ts: float, sid: str, name: str, kind: str, text: str = "", color: str = ""):
+    def add_flow(self, ts: float, sid: str, name: str, kind: str, text: str = "", color: str = "", shell: int = 0):
+        """shell: for a terminal command seen by polling, the pid of the shell that started it (0: unknown)."""
         with self.lock:
-            self.flow_extra.append(dict(ts=ts, sid=sid, name=name, kind=kind, text=text, color=color))
+            self.flow_extra.append(dict(ts=ts, sid=sid, name=name, kind=kind, text=text, color=color, shell=shell))
             if len(self.flow_extra) > 300:
                 self.flow_extra = self.flow_extra[-200:]
 
@@ -361,7 +396,9 @@ class Store:
             if not t["idle"] and not t.get("typed") and prev and prev.get("key"):
                 t["cmd"] = prev["cmd"]   # the prompt line scrolled off: the command is still running, keep it
             key = t["cmd"] if not t["idle"] else None
-            start = prev["start"] if prev and prev["key"] == key and key else now - t["run_sec"]
+            same = bool(prev and prev["key"] == key and key)
+            start = prev["start"] if same else now - t["run_sec"]
+            parent = (prev.get("parent") if same else t.get("parent")) or 0
             t["run_sec"] = int(now - start) if key else 0
             name = f"⌨ {t['label']}"
             if self._terms_init:
@@ -370,11 +407,13 @@ class Store:
                 elif prev["key"] != key:
                     if prev["key"]:
                         self.add_flow(now, terminal_key(tty), name, "tdone",
-                                      f"finished: {prev['cmd']} · {fmt_dur(now - prev['start'])}", config.TERMINAL_COLOR)
+                                      f"finished: {prev['cmd']} · {fmt_dur(now - prev['start'])}", config.TERMINAL_COLOR,
+                                      shell=prev.get("parent") or 0)
                     if key:
-                        self.add_flow(start, terminal_key(tty), name, "tstart", f"started: {t['cmd']}", config.TERMINAL_COLOR)
+                        self.add_flow(start, terminal_key(tty), name, "tstart", f"started: {t['cmd']}", config.TERMINAL_COLOR,
+                                      shell=parent)
             self._term_prev[tty] = dict(hash=h, changed=t["changed"], key=key, cmd=t["cmd"],
-                                        start=start, label=t["label"], changes=changes)
+                                        start=start, label=t["label"], changes=changes, parent=parent)
         for tty in list(self._term_prev):
             if tty not in seen:
                 if self._terms_init:

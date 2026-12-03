@@ -358,6 +358,7 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .tl-project { flex: none; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; color: var(--blue); }
 .tl-icon { flex: none; color: var(--muted); }
 .tl-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.tl-folder { flex: none; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; color: var(--faint); }
 .tl-status { flex: none; color: var(--muted); }
 .tl-status.failed, .kind-error .tl-icon { color: var(--err); font-weight: 650; }
 .kind-prompt .tl-icon, .kind-sent .tl-icon { color: var(--pink); }

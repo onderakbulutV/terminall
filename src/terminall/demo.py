@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 
 from . import config
 from .codex import sessions as codex
+from .shell.history import Command, Shell
 from .store import Store
 from .system.terminal_app import TerminalGateway
 
@@ -29,6 +30,7 @@ _FOLDERS: list[str] = []          # temporary folders holding the demo's Claude 
 
 
 ANSWER_AFTER = 4.0         # seconds a simulated session takes to answer
+DEMO_SHELL_PID = 52005     # the zsh of the demo's "shell" terminal (ttys005), which records its commands
 
 
 class DemoGateway(TerminalGateway):
@@ -185,6 +187,20 @@ class DemoStore(Store):
 
     def _question_screens(self, ttys):
         return {tty: DEMO_QUESTION for tty in ttys if tty == "ttys002"}
+
+    def shell_history_enabled(self):
+        return True                        # the demo shows its own made-up records, whatever the setting
+
+    def _read_shell_history(self):
+        """Made-up zsh records for the docs-site shell (ttys005); nothing is read from disk."""
+        shell = Shell(f"{int(self._started) - 2700}-{DEMO_SHELL_PID}-4242", DEMO_SHELL_PID, "ttys005",
+                      self._started - 2700)
+        cwd = os.path.join(DEMO_ROOT, "docs-site")
+        rows = [(1500, 41, "npm ci", 0), (1420, 18, "npm run build", 1),
+                (1380, 22, "npm run build -- --no-minify", 0), (1100, 1, "git diff --stat", 0)]
+        commands = [Command(shell, i + 1, self._started - ago, cwd, text, "-", self._started - ago + took, status)
+                    for i, (ago, took, text, status) in enumerate(rows)]
+        return commands, {shell.id: "ttys005"}, {cwd: "docs-site"}
 
     def _recent_commits(self, repos):
         now = time.time()

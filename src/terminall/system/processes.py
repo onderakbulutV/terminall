@@ -117,22 +117,39 @@ def etime_sec(v: str) -> int:
 
 
 def tty_process_table() -> dict[str, list[dict]]:
-    """Every process attached to a tty, grouped by tty: pid, pgid, tpgid, sec (age), args, name."""
+    """Every process attached to a tty, grouped by tty: pid, ppid, pgid, tpgid, sec (age), args, name."""
     try:
-        out = subprocess.run(["ps", "-ax", "-o", "pid=,pgid=,tpgid=,etime=,tty=,args="],
+        out = subprocess.run(["ps", "-ax", "-o", "pid=,ppid=,pgid=,tpgid=,etime=,tty=,args="],
                              capture_output=True, text=True, timeout=4).stdout
     except Exception:
         return {}
     by_tty: dict[str, list] = {}
     for line in out.splitlines():
-        parts = line.split(None, 5)
-        if len(parts) < 6 or parts[4] in ("??", "-") or not parts[4].startswith("tty"):
+        parts = line.split(None, 6)
+        if len(parts) < 7 or parts[5] in ("??", "-") or not parts[5].startswith("tty"):
             continue
-        pid, pgid, tpgid, et, tty, args = parts
+        pid, ppid, pgid, tpgid, et, tty, args = parts
         name = os.path.basename(args.split()[0]).lstrip("-") if args.split() else ""
-        by_tty.setdefault(tty, []).append(dict(pid=int(pid), pgid=int(pgid), tpgid=int(tpgid),
+        by_tty.setdefault(tty, []).append(dict(pid=int(pid), ppid=int(ppid), pgid=int(pgid), tpgid=int(tpgid),
                                                sec=etime_sec(et), args=args, name=name))
     return by_tty
+
+
+def process_ages(pids: list[int]) -> dict[int, tuple[str, str, int]]:
+    """pid -> (tty, program name, seconds since it started), for the pids still running."""
+    if not pids:
+        return {}
+    try:
+        out = subprocess.run(["ps", "-o", "pid=,etime=,tty=,comm=", "-p", ",".join(map(str, pids))],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return {}
+    res = {}
+    for line in out.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) == 4 and parts[0].isdigit():
+            res[int(parts[0])] = (parts[2], os.path.basename(parts[3].strip()).lstrip("-"), etime_sec(parts[1]))
+    return res
 
 
 def working_dirs(pids: list[int]) -> dict[int, str]:

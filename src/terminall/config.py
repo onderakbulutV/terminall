@@ -47,6 +47,7 @@ STUCK_MINUTES = 10                 # working but nothing written to the transcri
 CONTEXT_WARN_PERCENT = 70          # context usage shown in yellow from here…
 CONTEXT_ALERT_PERCENT = 85         # …and in red from here
 CODEX = True                       # also show OpenAI Codex sessions (from ~/.codex, or $CODEX_HOME)
+SHELL_HISTORY = False              # read the command records of zsh shells that source terminall.zsh
 CONTEXT_WINDOW = 0                 # tokens; 0 = guess from the model and Claude Code's settings
 FORMAT_GRACE = 60                  # seconds a file-format problem must last before the dashboard warns
 
@@ -117,6 +118,9 @@ SETTINGS = {
     },
     "codex": {
         "enabled": ("CODEX", _bool),
+    },
+    "shell_history": {
+        "enabled": ("SHELL_HISTORY", _bool),
     },
     "colors": {
         "terminal": ("TERMINAL_COLOR", _color),

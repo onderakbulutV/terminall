@@ -238,3 +238,87 @@ def test_a_search_sorts_and_filters_outside_the_store_lock(monkeypatch):
         assert [e["id"] for e in result["entries"]] == [e["id"] for e in expected["entries"]] and result["matched"]
     finally:
         remove_demo_files()
+
+
+# ---------------------------------------------------------------- commands recorded by zsh
+def test_the_demo_shows_recorded_commands_in_the_row_and_in_all_sessions(demo):
+    store, _ = demo
+    with store.lock:
+        row = timeline.build(store, "term:ttys005", "is:terminal")
+        everything = timeline.build(store, None, "is:terminal")
+        dev_server = timeline.build(store, "term:ttys004")
+    recorded = [e for e in row["entries"] if e["id"].startswith("zsh|")]
+    assert [(e["title"], e["status"]) for e in recorded] == [
+        ("git diff --stat", "Exit 0 · 1s"), ("npm run build -- --no-minify", "Exit 0 · 22s"),
+        ("npm run build", "Exit 1 · 18s"), ("npm ci", "Exit 0 · 41s")]
+    assert all(e["folder"] == "~/terminall-demo/docs-site" and e["project"] == "docs-site" and e["session"] == "⌨ shell"
+               and e["key"] == "term:ttys005" for e in recorded)
+    assert {e["id"] for e in recorded} <= {e["id"] for e in everything["entries"]}
+    assert any("commands zsh recorded" in n for n in row["notes"])
+    assert any("Only polling data" in n for n in dev_server["notes"])          # the dev server's shell doesn't record
+
+
+def test_failed_command_filter_and_searching_commands_and_folders(demo):
+    store, _ = demo
+    with store.lock:
+        failed = timeline.build(store, None, "is:failed-command")
+        errors = timeline.build(store, None, "is:error")
+        failed_alias = timeline.build(store, None, "is:failed")
+        by_text = timeline.build(store, None, "no-minify")
+        by_folder = timeline.build(store, None, "is:terminal ~/terminall-demo/docs-site")
+    assert [(e["title"], e["failed"], e["kind"]) for e in failed["entries"]] == [("npm run build", True, "terminal")]
+    assert {e["kind"] for e in errors["entries"]} == {"error"} and errors["entries"] == failed_alias["entries"]
+    assert [e["title"] for e in by_text["entries"]] == ["npm run build -- --no-minify"]
+    assert len(by_folder["entries"]) == 4
+
+
+def shell_store(commands, live=None, terms=None):
+    from terminall.shell.history import Command, Shell
+    store = Store(FakeGateway(), claude_dir="/nonexistent")
+    shell = Shell("1-100-1", 100, "ttys004", time.time() - 600)
+    store.shell_commands = [Command(shell, *c) for c in commands]
+    store.shell_live = live if live is not None else {shell.id: "ttys004"}
+    store.terms = terms if terms is not None else [dict(tty="ttys004", label="api", cwd="/tmp", idle=True)]
+    return store
+
+
+def test_a_running_command_keeps_its_id_when_it_finishes():
+    now = time.time()
+    store = shell_store([(1, now - 30, "/tmp", "npm test")])
+    with store.lock:
+        running = timeline.build(store, "term:ttys004", now=now)["entries"]
+    store.shell_commands[0].finished, store.shell_commands[0].status = now - 2, 3
+    with store.lock:
+        done = timeline.build(store, "term:ttys004", now=now)["entries"]
+    assert [(e["status"], e["failed"]) for e in running] == [("running · 30s", False)]
+    assert [(e["status"], e["failed"]) for e in done] == [("Exit 3 · 28s", True)]
+    assert running[0]["id"] == done[0]["id"] == "zsh|1-100-1|1"
+
+
+def test_unknown_statuses_and_records_of_closed_shells():
+    now = time.time()
+    cmds = [(1, now - 90, "/tmp", "ssh box"), (2, now - 60, "/tmp", "ls", "-", now - 59, 0),
+            (3, now - 30, "/tmp", "", "u")]
+    open_store = shell_store(cmds)
+    closed = shell_store(cmds, live={}, terms=[])
+    with open_store.lock:
+        entries = timeline.build(open_store, None, now=now)["entries"]
+    assert [(e["title"], e["status"]) for e in entries] == [
+        ("(zsh didn't pass the command text)", "running · 30s"), ("ls", "Exit 0 · 1s"),
+        ("ssh box", "Exit status unknown")]                     # a later command started: its end was missed
+    with closed.lock:
+        gone = timeline.build(closed, None, now=now)["entries"]
+        row = timeline.build(closed, "term:ttys004", now=now)["entries"]
+    assert [e["status"] for e in gone] == ["Exit status unknown", "Exit 0 · 1s", "Exit status unknown"]
+    assert {e["session"] for e in gone} == {"⌨ zsh · ttys004"} and row == []
+
+
+def test_command_text_is_shown_literally_with_control_characters_neutralised():
+    now = time.time()
+    store = shell_store([(1, now - 5, "/tmp/\x1b[31mred", "echo '\x1b]0;pwned\x07' \u202eevil\nline 2\ttab", "-", now, 0)])
+    with store.lock:
+        (e,) = timeline.build(store, None, now=now)["entries"]
+    assert "\x1b" not in e["title"] + e["detail"] + e["folder"] and "\u202e" not in e["detail"]
+    assert e["detail"] == "echo '\\x1b]0;pwned\\x07' \\u202eevil\nline 2\ttab"
+    assert e["title"] == "echo '\\x1b]0;pwned\\x07' \\u202eevil line 2 tab" and e["folder"] == "/tmp/\\x1b[31mred"
+    assert timeline.literal("plain 'quotes' \"and\" ü") == "plain 'quotes' \"and\" ü"

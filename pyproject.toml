@@ -25,6 +25,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "terminall.desktop" = ["web/*"]
+"terminall.shell" = ["*.zsh"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

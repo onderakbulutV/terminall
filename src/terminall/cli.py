@@ -37,7 +37,14 @@ def main(argv: list[str] | None = None) -> None:
                     help="open the dashboard in its own window instead of the terminal (needs pywebview)")
     ap.add_argument("--demo", action="store_true",
                     help="show made-up sessions instead of yours (nothing is sent to a real terminal)")
+    ap.add_argument("--print-zsh-integration", action="store_true",
+                    help="print the zsh script that records your commands for the timeline, and exit "
+                         "(see README: Shell history)")
     a = ap.parse_args(argv)
+    if a.print_zsh_integration:
+        from .shell import zsh_integration
+        sys.stdout.write(zsh_integration())
+        return
     notify_from_config = config.NOTIFY       # what the window's Settings start from, before --no-notify
     if a.no_notify:
         config.NOTIFY = False

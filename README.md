@@ -60,7 +60,7 @@ terminall --app              # with pipx: pipx install 'terminall[app] @ git+htt
 
 - **Command palette** (⌘K, or ⌕ Search in the header): type a few letters of a project, a Claude or Codex session, a terminal or an action, then Enter. Projects jump to their first row; closed sessions are shown when you pick one. Actions that act on a window (`/focus`, `/interrupt`, `/close`, `/create`) are put in the command field, so Enter, and `/close`'s confirmation, work as always.
 - **Needs attention** (`n`, or the ◆ button with its count): only the sessions waiting for an answer or possibly stuck. A row with a send waiting for its second Enter stays in the list, and the message field says which row the text is waiting for.
-- **Session timeline** (`l`): prompts, replies, tool activity and errors of the selected row, or of every session (Tab), within the history window (`--hours`, 24 by default), newest first. Each entry shows its time, provider, session, project and status; Enter opens it to show the full command or prompt and, for a failed tool, the end of its output. Search matches every word you type; `is:error`, `is:prompt`, `is:reply`, `is:tool` and `is:terminal` narrow it to one kind. Terminals show what terminALL saw since it started (commands starting and finishing, what it sent; status changes and sends are kept the same way), and a session without history says why — for example a Codex window whose thread couldn't be told apart from another one in the same folder.
+- **Session timeline** (`l`): prompts, replies, tool activity and errors of the selected row, or of every session (Tab), within the history window (`--hours`, 24 by default), newest first. Each entry shows its time, provider, session, project and status; Enter opens it to show the full command or prompt and, for a failed tool, the end of its output. Search matches every word you type (folders of recorded shell commands too); `is:error`, `is:prompt`, `is:reply`, `is:tool` and `is:terminal` narrow it to one kind, and `is:failed-command` keeps the shell commands that exited with a nonzero status. Terminals show what terminALL saw since it started (commands starting and finishing, what it sent; status changes and sends are kept the same way), or, in a zsh that records its commands, each command once with its folder, duration and exit status (see [Shell history](#shell-history-zsh-off-by-default)). A session without history says why — for example a Codex window whose thread couldn't be told apart from another one in the same folder.
 
 Open **Settings** with ⌘, (or the ⚙ button) to:
 
@@ -220,6 +220,42 @@ terminALL also shows [OpenAI Codex CLI](https://github.com/openai/codex) session
 - **Command approvals can be answered.** When Codex asks whether it may run a command ("Would you like to run the following command?"), `q` shows the command and its choices, as for Claude. Other Codex prompts are shown in the Details panel; answer those in its window (`/focus`).
 - Turn it off with `enabled = false` under `[codex]` in the [settings file](#settings).
 
+## Shell history (zsh, off by default)
+
+terminALL can show every command you run in an interactive `zsh`, once, with the folder it started in, how long it took and its exit status (`Exit 0`, `Exit 1`, or **Exit status unknown** when the shell couldn't report it), in the session timeline (`l`). Without it, terminALL only sees commands by polling the terminal every few seconds: fast commands are missed and exit statuses aren't known. Terminals without the integration keep working exactly that way.
+
+It takes two steps: a script your shells source (which records), and a setting in terminALL (which reads what was recorded).
+
+1. Install the script at a stable path, and source it from `${ZDOTDIR:-$HOME}/.zshrc` (terminALL never edits your startup files):
+
+   ```sh
+   mkdir -p ~/.config/terminall
+   terminall --print-zsh-integration > ~/.config/terminall/terminall.zsh
+   echo '[[ -r ~/.config/terminall/terminall.zsh ]] && source ~/.config/terminall/terminall.zsh' >> "${ZDOTDIR:-$HOME}/.zshrc"
+   ```
+
+   New shells record from then on (or run `source ~/.config/terminall/terminall.zsh` in an open one). After an update of terminALL, print the script again.
+
+2. Turn reading on in the [settings file](#settings) and restart terminALL:
+
+   ```toml
+   [shell_history]
+   enabled = true
+   ```
+
+**What is recorded.** For each command line you submit: the text as you typed it (not alias-expanded), the folder it started in, when it started and ended, and the status zsh reports for the whole line (with `PIPE_FAIL` on, a failing part of a pipeline counts). A command started in the background (`job &`) ends when the prompt comes back; its status says nothing about how the job ends. Output, environment variables and your history file are not recorded. **Command lines can contain secrets** (a token typed on the command line, for example): pause recording before typing one.
+
+**Where.** `~/.local/state/terminall/shell` (or `$XDG_STATE_HOME/terminall/shell`; `TERMINALL_HISTORY_DIR` overrides both, for the script and terminALL alike), a folder only you can read, with one file per shell. A file is capped at 512 KB, a shell keeps its last three, and files nobody wrote to for 7 days are removed. The script uses zsh builtins only: no program is started per command, and if the folder can't be written your prompt, its `$?` and your other hooks work as before. Only interactive shells with a terminal record; scripts and `zsh -c` don't.
+
+**Stop or delete.**
+
+- `terminall-history-pause` stops recording in the current shell; `terminall-history-resume` starts again; `terminall-history-status` says which.
+- `terminall-history-disable` removes terminALL's hooks from the current shell (your other hooks stay).
+- Remove the `source` line from your `.zshrc` to stop it in new shells, and set `enabled = false` (the default) to stop terminALL reading.
+- `rm -r ~/.local/state/terminall/shell` deletes everything recorded. The timeline drops it at its next refresh, without a restart.
+
+**How it shows up.** A recorded command belongs to a terminal row while terminALL can verify that its shell is still the one open there (same tty, same process, started before the record). Commands of a shell that closed stay in the all-sessions timeline, under `⌨ zsh · ttysNNN`. When polling saw the same run, only the recorded entry is shown; terminALL matches them by the shell that started the command and by time, never by the text. A command whose end wasn't recorded (the window closed, `exec`, the shell was killed) shows **Exit status unknown**: zsh doesn't guarantee a hook runs then. The project is taken from the command's starting folder.
+
 ## Answering Claude's questions (`q`)
 
 When a session stops to ask you something (a permission prompt, a question with choices, or plan approval), its row shows `input?` and the Details panel shows `? Claude is asking: …`. Press `q` to see the question and its choices without leaving terminALL:
@@ -319,6 +355,9 @@ context_window = 0         # tokens; 0 = estimate from the model and Claude Code
 [codex]
 enabled = true             # also show Codex sessions
 
+[shell_history]
+enabled = false            # read the commands recorded by terminALL's zsh script (see Shell history)
+
 [colors]
 terminal = "#56d4dd"
 sessions = ["#f778ba", "#79c0ff", "#56d4dd", "#ffa657", "#d2a8ff", "#7ee787", "#ff7b72", "#e3b341"]
@@ -331,6 +370,7 @@ sessions = ["#f778ba", "#79c0ff", "#56d4dd", "#ffa657", "#d2a8ff", "#7ee787", "#
 
 - **Claude sessions** come from `~/.claude/sessions/*.json`, checked against running processes. Transcripts in `~/.claude/projects/**.jsonl` are tailed incrementally.
 - **Terminals** come from `ps` (every tty without Claude), `lsof` (working directory) and Terminal.app's AppleScript interface (title and screen contents).
+- **Recorded shell commands** (with `[shell_history]` on) come from the files terminALL's zsh script writes, read incrementally on the terminal refresh, outside the lock the dashboard draws with. They are display data only: sending, `/close` and the other checks before acting on a terminal still use `ps` and the screen.
 - **GitHub isn't contacted.** Commit and diff data come from local `git` commands. "Not pushed" is measured against your local remote-tracking branches as of your last fetch or push.
 
 ## Project structure
@@ -348,6 +388,7 @@ src/terminall/
   report.py                   --report: a day's work as Markdown
   demo.py                     --demo: made-up sessions for trying it out and for screenshots
   terminals.py                plain terminals: running command, screen, typed command line
+  shell/                      the zsh integration: terminall.zsh (records commands) and history.py (reads them)
   git.py, changes.py          read-only git queries; which files changed for the diff view
   filesystem.py               files changed on disk under a folder
   messaging.py                two-step sending to a Claude session or a terminal (no UI code)

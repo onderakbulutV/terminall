@@ -5,11 +5,12 @@ import { api, button, closePalette, closeSheet, el, openSheet, palette, setSheet
 
 // ------------------------------------------------------------------ session timeline
 // Prompts, replies, tool activity and errors of the selected row (or every session), searchable.
-// "is:error", "is:prompt", "is:reply", "is:tool", "is:terminal" narrow it to one kind.
+// "is:error", "is:prompt", "is:reply", "is:tool", "is:terminal" narrow it to one kind; "is:failed-command" keeps the
+// shell commands zsh recorded with a nonzero exit status.
 const TIMELINE_RELOAD_MS = 3000;
 const KIND_ICON = { prompt: "✉", reply: "◆", tool: "⌘", error: "✗", terminal: "⌨", status: "●", sent: "↵" };
 const KIND_FILTERS = [["Errors", "is:error"], ["Prompts", "is:prompt"], ["Replies", "is:reply"], ["Tools", "is:tool"],
-                      ["Terminals", "is:terminal"]];
+                      ["Terminals", "is:terminal"], ["Failed commands", "is:failed-command"]];
 const tl = { all: false, query: "", data: null, active: 0, activeId: null, open: new Set(), run: 0, loaded: 0, timer: null,
              signature: "", nodes: new Map() };
 
@@ -29,7 +30,7 @@ function drawTimelineFrame() {
   const search = el("input", "tl-search");
   search.type = "text";
   search.spellcheck = false;
-  search.placeholder = "Search prompts, replies, commands, errors…   is:error · is:prompt · is:reply · is:tool";
+  search.placeholder = "Search prompts, replies, commands, folders, errors…   is:error · is:prompt · is:tool · is:failed-command";
   search.value = tl.query;
   search.addEventListener("input", () => {
     tl.query = search.value;
@@ -138,14 +139,15 @@ function timelineEntry(x) {
   head.append(el("span", "tl-time", x.time), el("span", "tl-provider p-" + (x.provider || "none").toLowerCase(), x.provider || "—"),
     el("span", "tl-session", x.session || "—"), el("span", "tl-project", x.project || "no project"),
     el("span", "tl-icon", KIND_ICON[x.kind] || "•"), el("span", "tl-title", (x.agent ? "⤷ " : "") + x.title));
-  if (x.status) head.append(el("span", "tl-status" + (x.kind === "error" ? " failed" : ""), x.status));
+  if (x.folder) head.append(el("span", "tl-folder", x.folder));
+  if (x.status) head.append(el("span", "tl-status" + (x.kind === "error" || x.failed ? " failed" : ""), x.status));
   li.append(head);
   if (tl.open.has(x.id)) {
     const more = el("div", "tl-more");
     const facts = el("div", "tl-facts");
     for (const [k, v] of [["When", x.stamp], ["Provider", x.provider], ["Session", x.session], ["Project", x.project],
-                          ["Kind", x.kind], ["Tool", x.tool], ["Status", x.status]]) {
-      if (!v && (k === "Tool" || k === "Status")) continue;
+                          ["Folder", x.folder], ["Kind", x.kind], ["Tool", x.tool], ["Status", x.status]]) {
+      if (!v && (k === "Tool" || k === "Status" || k === "Folder")) continue;
       const f = el("span");
       f.append(el("span", "muted", k + " "), el("span", v ? "" : "t-faint", v || "unknown"));
       facts.append(f);
