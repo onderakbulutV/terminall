@@ -4,13 +4,13 @@
 
 All your terminals on one screen: a live terminal dashboard for macOS that shows your open Claude Code and Codex sessions and regular terminals together.
 
-![terminALL showing three Claude Code sessions, two terminals, edited files, the live feed and recent commits](docs/screenshot.svg)
+![The terminALL window showing Claude Code and Codex sessions, a terminal, session details, edited files, the live feed and recent commits](docs/window.png)
 
-<sub>Made-up data from `terminall --demo`.</sub>
+<sub>The desktop window (`terminall --app`), on made-up data from `--demo`.</sub>
 
 - **Monitoring is local.** It reads the local files under `~/.claude` (and `~/.codex`) and never writes to them, and watching your sessions makes no API calls, so it doesn't affect your plan or usage.
 - **Drafting is optional.** General Agent Chat is off by default. When you turn it on, it drafts prompts with your own Claude Code or Codex plan, or with your own Anthropic API key (see [General Agent Chat](#general-agent-chat-in-the-window-off-by-default)).
-- **Types only what you send or approve.** The message field, question answers and approved Agent cards type into Terminal.app tabs; nothing is typed without your Enter or approval.
+- **Types only what you send or approve.** The message field, question answers and approved Agent cards type into Terminal.app tabs; nothing is typed without your Enter or approval. An Agent card can also run in the background without a window, and then every command or file change the agent wants to make waits for your Allow.
 - **Try it without your data.** `terminall --demo` (or `terminall --app --demo` for the window) shows made-up sessions and sends nothing to a real terminal.
 - **macOS asks for two permissions.** Automation, to control Terminal (read tabs, send messages), and, for the app, access to the folders your repositories are in. See [Open it like an app](#open-it-like-an-app).
 - **$ values are estimates.** They show what the usage would cost on the API. They come to about 90–97% of Claude Code's own record. A Max plan has no per-token charge, so treat them as a way to compare sessions.
@@ -22,6 +22,8 @@ terminALL is an independent project. It is not affiliated with, endorsed by or s
 - macOS with **Terminal.app**. Sending messages, creating windows and reading screens only work there.
 - Python 3.11 or later, and [Textual](https://textual.textualize.io/) (installed for you by either way below).
 - `git`, for the commit and diff panels.
+- For the desktop window: [pywebview](https://pywebview.flowrl.com/) (installed with the requirements, or with `terminall[app]`).
+- Optional, for General Agent Chat with your plan and for background runs: the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`) and/or [Codex](https://github.com/openai/codex) (`codex`) command line tools, signed in.
 
 ## Install
 
@@ -43,6 +45,10 @@ cd terminall
 ```
 
 Add `alias terminall='/path/to/terminall/terminall'` to `~/.zshrc` to start a clone from anywhere.
+
+`terminall` on its own is the dashboard inside your terminal:
+
+![The terminal dashboard showing Claude Code and Codex sessions, terminals, edited files, the live feed and recent commits](docs/screenshot.svg)
 
 ### Desktop window (preview)
 
@@ -97,6 +103,8 @@ Write one request that covers several projects — "Add a command palette to ter
 - **Every send is still checked.** An automatic step goes through the same checks as any card. If its session is busy, asking something or has text in its input box, the step is blocked and the chain waits for you. A step that becomes ready for your approval is announced in the window and with a macOS notification.
 - **Ongoing and Completed.** Chains are listed under two tabs, each chain as one line (its first step's goal, the projects and agents in order, and where it stands) that opens to show its step cards and approvals; every chain starts closed, and the window opens on **Ongoing**. Cards on their own stay below, whatever the tab. A chain is **completed** only once every step was delivered and the last step's session has finished its turn with an answer (the same evidence a later step waits for); until then — drafted, waiting for approval, sending, waiting for an answer, blocked, failed, interrupted, delivery uncertain, or a last turn still running — it is **ongoing**. Completion is kept with the chain, so it stays completed after a restart or once the session closes; a chain whose earlier steps are no longer kept isn't called completed unless it already was.
 - "Report only, don't change files" in a step is an instruction to that session, not something terminALL enforces.
+
+![A task card running in the background: Claude asks to run npm test, with Allow and Deny, and what the run did so far](docs/agent-background.png)
 
 **Background runs (no window).** When no Claude Code or Codex session is open in a card's project, the card goes to a run in the background instead; you can also pick one for any card in its Session field ("Claude · in the background (no window)", or Codex). Nothing starts until you approve the card. Then terminALL starts the agent itself in the project folder (`claude -p` with stream-json, or `codex app-server`), with your plan and without opening a Terminal window, and the run ends by itself when its turn is over.
 
@@ -172,6 +180,20 @@ Each key does exactly one thing. While the replies, answer or git diff view is o
 | `f` | Live feed: all ↔ selected only |
 | `a` | Show or hide closed sessions |
 | `Ctrl+C` | Quit |
+
+The desktop window adds these (its footer lists them too):
+
+| Key | Action |
+|---|---|
+| `⌘K` | Command palette: projects, sessions, terminals and actions |
+| `l` | Session timeline |
+| `n` | Needs attention: only the sessions waiting for you or possibly stuck |
+| `g` | General Agent Chat (`⌘Enter` drafts the request) |
+| `s` | Library: saved prompts, commands and chain templates |
+| `p` | Project presets |
+| `c` | Compare two sessions |
+| `⌘,` | Settings |
+| `Esc` | Back: closes the open view |
 
 ## Screen
 
@@ -415,7 +437,7 @@ src/terminall/
   viewmodel.py                the desktop window's data as plain JSON (no UI code)
   desktop/                    the desktop window: bridge.py (calls from the page), settings.py (layout, look), window.py, web/
                               (app.js draws the dashboard; timeline.js and agent.js are the timeline and General Agent Chat)
-scripts/                      make_app.py (the launcher app), screenshot.py (the README screenshot), timeline_bench.py
+scripts/                      make_app.py (the launcher app), screenshot.py and window_screenshots.py (the README pictures), timeline_bench.py
 tests/                        pytest suite with synthetic transcripts and a fake gateway
 ```
 
@@ -434,7 +456,7 @@ Design notes:
 .venv/bin/python -m pytest
 ```
 
-`PYTHONPATH=src .venv/bin/python scripts/screenshot.py` regenerates `docs/screenshot.svg` from the demo data.
+`PYTHONPATH=src .venv/bin/python scripts/screenshot.py` regenerates `docs/screenshot.svg` (the terminal dashboard), and `PYTHONPATH=src .venv/bin/python scripts/window_screenshots.py` regenerates `docs/window.png` and `docs/agent-background.png` (the window; it needs Screen Recording permission for your terminal), all from the demo data.
 
 GitHub Actions runs the same lint and tests on macOS with Python 3.11 and 3.14 for every push to `main` and every pull request.
 
