@@ -11,6 +11,7 @@ from terminall.desktop import settings as desktop_settings
 
 from terminall import store as store_module
 from terminall.agent import drafts
+from terminall.agent.runs import Runner
 from terminall.agent.chat import AgentChat
 from terminall.agent.drafts import AWAITING, BLOCKED, DELIVERED, FAILED, NEEDS_INPUT, UNCERTAIN
 from terminall.agent.keychain import Keychain, MemoryKeychain
@@ -119,10 +120,11 @@ class World:
                 fh.write(json.dumps({"timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
                                      "type": "event_msg", "payload": item}) + "\n")
 
-    def chat(self, provider=None, rules="", inbox=None):
+    def chat(self, provider=None, rules="", inbox=None, runner=None):
+        # no background runs unless a test asks for them: never the agents installed on this machine
         return AgentChat(self.store, self.gateway, ClaudeMessenger(self.store, self.gateway, sleep=lambda s: None),
                          lambda: provider or FakeProvider(), sleep=lambda s: None, confirm_wait=2,
-                         rules=lambda: rules, inbox=inbox)
+                         rules=lambda: rules, inbox=inbox, runner=runner or Runner({}))
 
 
 @pytest.fixture
@@ -365,7 +367,7 @@ def test_memory_keychain():
 # ---------------------------------------------------------------- the window's calls
 def test_a_default_bridge_has_the_chat_off_and_never_reads_a_key(world):
     from terminall.desktop.bridge import Bridge
-    bridge = Bridge(world.store, world.gateway)
+    bridge = Bridge(world.store, world.gateway, runner=Runner({}))
     assert bridge.agent_view() == {"enabled": False, "provider": "fake", "providerLabel": FakeProvider.label,
                                    "model": "", "demo": False}
     assert bridge.agent_key_status() == {"saved": False, "available": False}
@@ -375,7 +377,7 @@ def test_a_default_bridge_has_the_chat_off_and_never_reads_a_key(world):
 def test_the_key_goes_to_the_keychain_and_never_back_to_the_page(world, tmp_path):
     from terminall.desktop.bridge import Bridge
     kc = MemoryKeychain()
-    bridge = Bridge(world.store, world.gateway, settings_path=str(tmp_path / "desktop.json"), keychain=kc)
+    bridge = Bridge(world.store, world.gateway, runner=Runner({}), settings_path=str(tmp_path / "desktop.json"), keychain=kc)
     saved = bridge.save_settings({"agent": {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5"}})
     assert saved["settings"]["agent"] == {"enabled": True, "provider": "anthropic", "model": "claude-sonnet-5-5",
                                        "instructions": "", "rules": desktop_settings.DEFAULT_RULES,
@@ -402,7 +404,7 @@ def test_the_demo_drafts_with_the_built_in_splitter(world):
 def test_sending_through_the_window(world, tmp_path):
     from terminall.desktop.bridge import Bridge
     from test_bridge import wait_until
-    bridge = Bridge(world.store, world.gateway, settings_path=str(tmp_path / "d.json"), keychain=MemoryKeychain())
+    bridge = Bridge(world.store, world.gateway, runner=Runner({}), settings_path=str(tmp_path / "d.json"), keychain=MemoryKeychain())
     bridge.save_settings({"agent": {"enabled": True}})
     bridge._agent.dispatcher.sleep = lambda s: None
     bridge._agent.dispatcher.confirm_wait = 2
@@ -720,7 +722,7 @@ def test_the_demo_runs_a_two_agent_chain_end_to_end(monkeypatch):
     store, gw = demo.build_demo()
     try:
         store.refresh()
-        chat = AgentChat(store, gw, ClaudeMessenger(store, gw), lambda: FakeProvider())
+        chat = AgentChat(store, gw, ClaudeMessenger(store, gw), lambda: FakeProvider(), runner=Runner({}))
         chat.draft("In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends.")
         first, second = sorted(chat.cards, key=lambda c: c.step)
         assert (first.target.tty, second.target.tty) == ("ttys006", "ttys003")
@@ -1076,7 +1078,7 @@ def test_acceptance_switching_the_session_sends_only_to_the_chosen_one(world, mo
     shows, and only that session receives the prompt."""
     from terminall.desktop.bridge import Bridge
     from test_bridge import wait_until
-    bridge = Bridge(world.store, world.gateway, settings_path=str(tmp_path / "d.json"), keychain=MemoryKeychain())
+    bridge = Bridge(world.store, world.gateway, runner=Runner({}), settings_path=str(tmp_path / "d.json"), keychain=MemoryKeychain())
     bridge.save_settings({"agent": {"enabled": True}})
     bridge._agent.dispatcher.sleep = lambda s: None
     bridge._agent.dispatcher.confirm_wait = 2

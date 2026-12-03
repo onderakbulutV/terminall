@@ -21,6 +21,7 @@ from ..agent import drafts as agent_drafts
 from ..agent.chat import AgentChat
 from ..agent.inbox import Inbox
 from ..agent.keychain import Keychain
+from ..agent.runs import Runner, demo_runner
 from ..agent.providers import (AnthropicProvider, ClaudeCodeProvider, CodexProvider, FakeProvider, cli_version,
                                system_prompt)
 from ..answering import Answerer
@@ -44,7 +45,8 @@ class Bridge:
     def __init__(self, store: Store, gateway: TerminalGateway, on_restart: Callable[[], None] | None = None,
                  settings_path: str | None = None, config_base: dict | None = None,
                  locked: dict | None = None, keychain: Keychain | None = None, agent_demo: bool = False,
-                 library_path: str | None = None, presets_path: str | None = None, inbox_path: str | None = None):
+                 library_path: str | None = None, presets_path: str | None = None, inbox_path: str | None = None,
+                 runner: Runner | None = None):
         """settings_path: where the window's settings are saved; None keeps changes until the window closes.
         config_base: the notification and alert settings from config.toml and the command line
         (settings.config_values()), which the window's own changes are applied on top of; None leaves
@@ -59,8 +61,10 @@ class Bridge:
         # always drafts with the built-in splitter.
         self._keychain = keychain
         self._agent_demo = agent_demo
+        # background runs: the demo's are scripted and start nothing
         self._agent = AgentChat(store, gateway, self._claude, self._agent_provider,
-                                rules=lambda: self._agent_settings().get("rules", ""), inbox=Inbox(inbox_path))
+                                rules=lambda: self._agent_settings().get("rules", ""), inbox=Inbox(inbox_path),
+                                runner=demo_runner() if agent_demo else runner)
         self._on_restart = on_restart
         self._lock = threading.Lock()
         self._notices: list[dict] = []
@@ -492,6 +496,37 @@ class Bridge:
             self._agent_send(cards)
         return {"ok": True, "sending": len(cards)}
 
+    def agent_run_answer(self, card_id: str, approval_id: str, allow: bool) -> dict:
+        """Allows or denies what a card's background run asked to do."""
+        return self._agent.answer_run(_text(card_id), _text(approval_id), allow is True)
+
+    def agent_run_stop(self, card_id: str) -> dict:
+        return self._agent.stop_run(_text(card_id))
+
+    def _shutdown(self) -> None:
+        """terminALL is closing (called by the window, never the page): background runs end with it, as
+        nobody would see what they ask."""
+        self._agent.stop_all()
+
+    def _run_sessions(self) -> set[str]:
+        """Sessions that are background runs: their questions and ends are told on their cards, not again."""
+        return self._agent.run_sessions()
+
+    def _tell_runs(self):
+        """What background runs did since the last refresh that the user must hear about."""
+        for kind, card in self._agent.take_notices():
+            if kind == "approval":
+                ask = card.run_approvals[-1]["title"] if card.run_approvals else "do something"
+                title, message, severity = "terminALL · Waiting for your answer", f"[{card.project}] asks to {ask}", "warning"
+            elif card.state == agent_drafts.DELIVERED:
+                title, message, severity = "terminALL · Finished", f"[{card.project}] {card.note}", "information"
+            else:
+                title, message, severity = "terminALL · Background run stopped", f"[{card.project}] {card.note}", "warning"
+            self._notice_text(message, title="Agent", severity=severity, timeout=8)
+            if config.NOTIFY:
+                threading.Thread(target=self._gateway.notify, args=(title, message, config.NOTIFY_SOUND),
+                                 daemon=True).start()
+
     def _tell_inbox_problems(self):
         problems = self._agent.inbox.problems
         for p in problems[self._inbox_told:]:
@@ -503,6 +538,7 @@ class Bridge:
         next step is sent; otherwise the user is told it is ready to approve. A chain whose last turn is
         over is marked completed."""
         self._tell_inbox_problems()
+        self._tell_runs()
         if not self._agent_settings()["enabled"]:
             return
         for card in self._agent.reconcile():
@@ -522,6 +558,8 @@ class Bridge:
         def run():
             for card in cards:
                 state = self._agent.send(card)
+                if state in (agent_drafts.RUNNING, agent_drafts.ASKING):
+                    continue                    # a background run: its progress is on the card, its end is told
                 severity = "information" if state == agent_drafts.DELIVERED else "warning"
                 self._notice_text(f"[{card.project}] {state}: {card.note}", title="Agent", severity=severity, timeout=6)
                 if state != agent_drafts.DELIVERED and card.chain and config.NOTIFY:

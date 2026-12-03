@@ -14,10 +14,11 @@ from ..store import Store
 from ..system.terminal_app import TerminalGateway
 from . import drafts
 from .dispatch import Dispatcher
-from .drafts import (AWAITING, BLOCKED, CHAIN_AUTO, CHAIN_STEPS, DELIVERED, FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN,
-                     WAITING, Card)
+from .drafts import (ASKING, AWAITING, BLOCKED, CHAIN_AUTO, CHAIN_STEPS, DELIVERED, FAILED, IN_FLIGHT, NEEDS_INPUT,
+                     RUNNING, UNCERTAIN, WAITING, Card, is_background)
 from .inbox import Inbox
 from .providers import ProviderError, validate
+from .runs import Activity, Approval, BackgroundRun, Finished, Message, Resolved, RunError, Runner, Started
 
 MAX_REQUEST = 4000
 
@@ -36,16 +37,18 @@ DONE, BUSY, UNSEEN, CLOSED, AMBIGUOUS, INTERRUPTED, SILENT = (
     "done", "busy", "unseen", "closed", "ambiguous", "interrupted", "silent")
 SETTLED = 3.0         # seconds an earlier step's session must stay idle before its answer is taken
 QUIET = 60.0          # seconds idle with no answer before the next step says so
+RUN_LOG = 40          # entries of a background run's activity kept on its card
 
 
 class AgentChat:
     def __init__(self, store: Store, gateway: TerminalGateway, messenger: ClaudeMessenger,
                  provider_factory: Callable[[], object], clock: Callable[[], float] = time.time,
                  sleep: Callable[[float], None] = time.sleep, confirm_wait: float | None = None,
-                 rules: Callable[[], str] = lambda: "", inbox: Inbox | None = None):
+                 rules: Callable[[], str] = lambda: "", inbox: Inbox | None = None, runner: Runner | None = None):
         """provider_factory: returns the provider to draft with (asked again for every request, so a
         changed setting or key applies at once). rules: the text added to every new card's prompt.
-        inbox: where the cards are kept across restarts (None: only until the window closes)."""
+        inbox: where the cards are kept across restarts (None: only until the window closes).
+        runner: starts background runs (the real agents by default; tests and the demo pass fakes)."""
         self.store, self.clock = store, clock
         self.provider_factory = provider_factory
         self.rules = rules
@@ -57,9 +60,17 @@ class AgentChat:
         self.drafting = False
         self._idle_since: dict[str, float] = {}   # card id -> when its session was first seen idle after it
         self._last_turn: dict[str, str] = {}      # a chain's last card id -> how its turn stood when last looked at
+        self.runner = runner or Runner()
+        self.runs: dict[str, BackgroundRun] = {}  # card id -> its background run, while it works
+        self._stopping: set[str] = set()           # card ids whose run the user stopped
+        self.notices: list[tuple[str, Card]] = []  # ("approval" | "finished", card) for the window to tell
         self.inbox = inbox or Inbox(None)
         self.cards, self.requests = self.inbox.load(clock())
         self.dispatcher.on_change = lambda card: self.save()
+
+    def _known(self) -> list[drafts.Project]:
+        """The projects and the sessions that can take a card, background runs included. Store lock held."""
+        return drafts.projects(self.store, self.runner.available())
 
     def save(self):
         with self.lock:
@@ -83,7 +94,7 @@ class AgentChat:
             self.requests.append(entry)
         try:
             with self.store.lock:
-                known = drafts.projects(self.store)
+                known = self._known()
             names = sorted({p.name for p in known})
             try:
                 plan = validate(self.provider_factory().plan(request, names), names)
@@ -133,7 +144,7 @@ class AgentChat:
         """Picks the card's project by its folder (two repositories can share a name)."""
         with self.lock, self.store.lock:
             card = self.find(card_id)
-            known = drafts.projects(self.store)
+            known = self._known()
             project = next((p for p in known if p.root == root), None)
             if not card or not project or card.state in IN_FLIGHT or card.state == DELIVERED:
                 return {"error": "Can't change this card's project."}
@@ -154,7 +165,7 @@ class AgentChat:
                 name = card.target.name if card.target else "its session"
                 return {"error": f"This card was typed into {name} before, so it stays with that session — retry "
                                  "it there, or remove it and draft a new card."}
-            known = drafts.projects(self.store)
+            known = self._known()
             drafts.refresh_choices(card, known)
             target = next((t for t in card.choices if t.sid == sid), None)
             if not target:
@@ -186,7 +197,7 @@ class AgentChat:
         """Fresh cards from a chain template's steps ([{agent, text, after}], filled in), for the project
         at `root`: unapproved, routed like drafted ones. No provider is asked."""
         with self.store.lock:
-            known = drafts.projects(self.store)
+            known = self._known()
         project = next((p for p in known if p.root == root), None)
         if not project:
             return {"error": "That project isn't open any more — choose another."}
@@ -319,6 +330,10 @@ class AgentChat:
         """The session's whole answer to the step it was sent, once its turn is over: (text, "") or
         (None, why it isn't there yet). The answer is the assistant text after the recorded prompt,
         up to the next prompt."""
+        if is_background(prev.target):           # a background run's answer came with its end
+            if prev.run_answer:
+                return prev.run_answer, ""
+            return None, f"Step {prev.step} finished in the background without an answer — nothing to attach."
         outcome, texts = self._turn(prev)
         name, n = prev.target.name, prev.step
         if outcome == DONE:
@@ -336,7 +351,12 @@ class AgentChat:
     def _turn(self, card: Card) -> tuple[str, list[str]]:
         """How the session's turn after a delivered card's prompt stands, from the session's own record:
         (outcome, the assistant texts after the prompt, up to the next prompt). DONE needs the turn over
-        (the session idle for SETTLED seconds), not interrupted, and some text written."""
+        (the session idle for SETTLED seconds), not interrupted, and some text written. A background run's
+        turn is over when the run is: its answer came with its end."""
+        if is_background(card.target):
+            if card.state != DELIVERED:
+                return BUSY, []
+            return (DONE, [card.run_answer]) if card.run_answer.strip() else (SILENT, [])
         with self.store.lock:
             s = self.store.find_session(card.target.sid)
             if not s or not s.live:
@@ -421,7 +441,7 @@ class AgentChat:
         n, ends = len(cards), self._ends(cards)
         current = next((c for c in cards if c.state != DELIVERED), None)
         last = next((c for c in ends if not c.finished), ends[-1])         # the last step still to finish
-        name = last.target.name if last.target else "its session"
+        name = (last.target.label if is_background(last.target) else last.target.name) if last.target else "its session"
         if all(c.finished for c in ends):
             at = time.strftime('%H:%M', time.localtime(max(c.finished for c in ends)))
             status, reason = "completed", f"All {n} steps delivered; the last one finished at {at}."
@@ -485,7 +505,132 @@ class AgentChat:
         return out
 
     def send(self, card: Card) -> str:
+        """Sends an approved card: typed into its session, or given to a new background run."""
+        if is_background(card.target):
+            return self._start_run(card)
         return self.dispatcher.dispatch(card)
+
+    # ---- background runs: no window; terminALL is where the user sees and answers them
+    def _start_run(self, card: Card) -> str:
+        t = card.target
+        with self.lock:
+            if card.approved != card.binding():
+                card.set_state(BLOCKED, "The prompt changed after approval — approve it again.", self.clock())
+                self.save()
+                return card.state
+            busy = next((c for c in self.cards if c.id in self.runs and c.target and c.target.root == t.root), None)
+            if busy:
+                # two runs in one folder would edit the same files and switch branches under each other
+                card.set_state(BLOCKED, f"Another background run is working in {short_path(t.root)} ({busy.project}, "
+                                        "step or card started earlier) — approve this one again when it has finished.",
+                               self.clock())
+                self.save()
+                return card.state
+            card.sent_text, card.sending_text, card.sent_at = card.prompt(), "", self.clock()
+            card.run_session, card.run_answer, card.run_log, card.run_approvals = "", "", [], []
+            card.set_state(RUNNING, f"Starting {AGENT_LABEL.get(t.agent, t.agent)} in the background in "
+                                    f"{short_path(t.root)}…", self.clock())
+        self.save()                               # saved before it starts: a restart then knows it ran
+        try:
+            run = self.runner.create(t.agent, t.root, lambda event: self._on_run(card, event))
+            with self.lock:
+                self.runs[card.id] = run
+            run.start(card.sent_text)
+        except RunError as e:
+            with self.lock:
+                self.runs.pop(card.id, None)
+                card.set_state(FAILED, str(e), self.clock())
+            self.save()
+        return card.state
+
+    def _on_run(self, card: Card, event) -> None:
+        """One event of a card's background run (from the run's own thread)."""
+        name = AGENT_LABEL.get(card.target.agent, card.target.agent) if card.target else "The run"
+        save = False
+        with self.lock:
+            now = self.clock()
+            if isinstance(event, Started):
+                card.run_session = event.session
+                card.set_state(RUNNING, f"{name} is working in the background.", now)
+                save = True
+            elif isinstance(event, Activity):
+                self._log(card, "activity", event.text)
+                if card.state == RUNNING:
+                    card.note = f"{name} is working: {event.text}"
+            elif isinstance(event, Message):
+                self._log(card, "message", event.text)
+            elif isinstance(event, Approval):
+                card.run_approvals = [a for a in card.run_approvals if a["id"] != event.id] + [
+                    {"id": event.id, "kind": event.kind, "title": event.title, "detail": event.detail}]
+                self._log(card, "asks", event.title)
+                card.set_state(ASKING, f"{name} asks to {event.title} — allow or deny it here.", now)
+                self.notices.append(("approval", card))
+                save = True
+            elif isinstance(event, Resolved):
+                card.run_approvals = [a for a in card.run_approvals if a["id"] != event.id]
+                if card.state == ASKING and not card.run_approvals:
+                    card.set_state(RUNNING, f"{name} is working in the background.", now)
+                save = True
+            elif isinstance(event, Finished):
+                self.runs.pop(card.id, None)
+                card.run_approvals = []
+                stopped = card.id in self._stopping
+                self._stopping.discard(card.id)
+                if event.ok:
+                    card.run_answer = event.answer
+                    card.set_state(DELIVERED, f"{name} finished in the background.", now)
+                elif stopped:
+                    card.set_state(FAILED, "You stopped the background run. Check the project, then retry it "
+                                           "or remove the card.", now)
+                else:
+                    card.set_state(FAILED, f"The background run didn't finish: {event.error or 'unknown error'}", now)
+                self.notices.append(("finished", card))
+                save = True
+        if save:
+            self.save()
+
+    def _log(self, card: Card, kind: str, text: str):
+        card.run_log = (card.run_log + [[self.clock(), kind, text]])[-RUN_LOG:]
+
+    def answer_run(self, card_id: str, approval_id: str, allow: bool) -> dict:
+        """The user's decision on what a background run asked to do."""
+        with self.lock:
+            card = self.find(card_id)
+            run = self.runs.get(card_id)
+            asked = next((a for a in card.run_approvals if a["id"] == approval_id), None) if card else None
+            if not card or not run or not asked:
+                return {"error": "That request isn't waiting any more."}
+            self._log(card, "allowed" if allow else "denied", asked["title"])
+        if not run.answer(approval_id, allow):
+            return {"error": "The run no longer waits for that answer."}
+        return {"ok": True}
+
+    def stop_run(self, card_id: str) -> dict:
+        with self.lock:
+            run = self.runs.get(card_id)
+            if not run:
+                return {"error": "This card has no background run."}
+            self._stopping.add(card_id)
+        run.stop()
+        return {"ok": True}
+
+    def stop_all(self):
+        """Ends every background run (terminALL is closing: nobody would see their questions)."""
+        with self.lock:
+            runs = list(self.runs.items())
+            self._stopping.update(cid for cid, _ in runs)
+        for _, run in runs:
+            run.stop()
+
+    def run_sessions(self) -> set[str]:
+        """The agents' own session ids of background runs (the window tells about those itself)."""
+        with self.lock:
+            return {c.run_session for c in self.cards if c.run_session}
+
+    def take_notices(self) -> list[tuple[str, Card]]:
+        with self.lock:
+            out, self.notices = self.notices, []
+        return out
 
     def busy_with(self, sid: str | None) -> bool:
         """A card is being typed into this session (a hand-typed send must wait)."""
@@ -512,11 +657,13 @@ class AgentChat:
                                "state": current.state, "agent": AGENT_LABEL.get(agent, "")})
             ready = sum(1 for c in self.cards if c.state == AWAITING and not c.sent_text
                         and (not c.chain or (c.chain_mode and c.chain_rev == self.revision(c.chain))))
-        return {"chains": active, "ready": ready}
+            runs = [c for c in self.cards if c.id in self.runs]
+        return {"chains": active, "ready": ready, "runs": len(runs),
+                "asking": sum(1 for c in runs if c.state == ASKING)}
 
     def view(self) -> dict:
         with self.lock, self.store.lock:
-            known = drafts.projects(self.store)
+            known = self._known()
             for card in self.cards:
                 if card.state not in IN_FLIGHT and card.state != DELIVERED:
                     if not card.root and not card.projects:       # restored after a restart: route it again
@@ -549,7 +696,13 @@ class AgentChat:
     def _card_json(self, c: Card) -> dict:
         t = c.target
         progress = None
-        if t and c.state in (DELIVERED, UNCERTAIN) + IN_FLIGHT:
+        background = is_background(t)
+        if background and c.sent_text:
+            messages = [x for x in c.run_log if x[1] == "message"]
+            doing = next((x[2] for x in reversed(c.run_log) if x[1] == "activity"), "")
+            progress = {"status": c.state, "doing": one_line(doing, 120), "replies": len(messages),
+                        "last": one_line(messages[-1][2], 200) if messages else ""}
+        elif t and c.state in (DELIVERED, UNCERTAIN) + IN_FLIGHT:
             s = self.store.find_session(t.sid)
             replies = [x for x in (s.main.turns if s and s.main else []) if x[1] == "assistant" and x[0] > c.sent_at]
             progress = {"status": s.activity()[0] if s else "closed",
@@ -577,6 +730,12 @@ class AgentChat:
             "retry": bool(c.sent_text) and c.state in (AWAITING, BLOCKED, FAILED, UNCERTAIN),
             "editable": c.state not in IN_FLIGHT and c.state != DELIVERED,
             "progress": progress,
+            "background": background,
+            "running": c.id in self.runs,
+            "approvals": list(c.run_approvals) if c.id in self.runs else [],
+            "runLog": [{"time": time.strftime("%H:%M:%S", time.localtime(ts)), "kind": kind, "text": text}
+                       for ts, kind, text in c.run_log[-12:]],
+            "answer": c.run_answer,
             "log": [{"time": time.strftime("%H:%M:%S", time.localtime(ts)), "state": st, "note": note}
                     for ts, st, note in c.log[-8:]],
         }

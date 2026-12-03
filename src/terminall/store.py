@@ -233,7 +233,10 @@ class Store:
             pi = info.get(int(d["pid"]))
             alive = pi is not None and ("claude" in pi[1].lower() or "node" in pi[1].lower())
             path = find_transcript(self.projects_dir, sid)
-            sessions.append(self._build(sid, path, d, alive, pi[0] if pi else "-"))
+            # "??": no terminal (claude -p, a background run): shown like a closed tab's "-", so nothing is
+            # ever typed into it or read from a screen it doesn't have
+            tty = pi[0] if pi and pi[0] not in ("", "??") else "-"
+            sessions.append(self._build(sid, path, d, alive, tty))
             seen.add(sid)
         for p in self._recent_paths:
             sid = os.path.basename(p)[:-6]

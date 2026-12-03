@@ -19,7 +19,7 @@ import threading
 import time
 
 from . import drafts
-from .drafts import CHAIN_AUTO, CHAIN_STEPS, DELIVERED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN, Card, Target
+from .drafts import CHAIN_AUTO, CHAIN_STEPS, DELIVERED, FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN, Card, Target
 
 VERSION = 1
 KEEP = 60                 # cards kept (the newest); delivered ones go first
@@ -57,7 +57,13 @@ def card_from_json(d: dict) -> Card | None:
 
 def restored(c: Card, now: float) -> Card:
     """What a saved card becomes after a restart: never approved, never on its way."""
-    if c.state in IN_FLIGHT:
+    c.run_approvals = []
+    if c.state in IN_FLIGHT and drafts.is_background(c.target):
+        # its run ended with terminALL (a run never outlives it): what it did is in the project
+        c.sending_text = ""
+        c.set_state(FAILED, "terminALL stopped while this ran in the background, which stopped the run too. Check "
+                            "the project, then retry it or remove the card.", now)
+    elif c.state in IN_FLIGHT:
         text = c.sent_text or c.sending_text
         c.sent_text, c.sending_text = text, ""
         if text:
