@@ -2151,23 +2151,28 @@ const CHAIN_STATE = {                                    // short: the header ha
   "waiting for the earlier step": ["waiting", "muted"], "needs input": ["needs a session", "warn"],
   "awaiting approval": ["approve", "warn"], sending: ["sending", "accent"], staged: ["sending", "accent"],
   submitted: ["sending", "accent"], blocked: ["blocked", "err"], failed: ["failed", "err"],
-  "delivery uncertain": ["check delivery", "warn"],
+  "delivery uncertain": ["check delivery", "warn"], "running in the background": ["running", "accent"],
+  "waiting for your answer": ["asks you", "warn"],
 };
 
 /** The header's chain tracker: the chains under way, or the cards waiting for an approval. */
 function drawAgentBar(a) {
   const bar = document.getElementById("bar-agent");
   const chains = a ? a.chains : [];
-  if (!a || (!chains.length && !a.ready)) { bar.hidden = true; return; }
+  const runs = a ? a.runs || 0 : 0, asking = a ? a.asking || 0 : 0;
+  if (!a || (!chains.length && !a.ready && !runs)) { bar.hidden = true; return; }
   bar.hidden = false;
   bar.replaceChildren();
-  if (chains.length === 1) {
+  if (!chains.length && runs) {             // background runs on cards of their own
+    bar.append(el("span", "t-accent", "⇉ "), el("span", "t-bright", `${runs} in the background`),
+      el("span", asking ? "t-warn" : "t-muted", asking ? ` · ${asking} ask${asking === 1 ? "s" : ""} you` : " · running"));
+  } else if (chains.length === 1) {
     const c = chains[0];
     const [what, tone] = CHAIN_STATE[c.state] || [c.state, "muted"];
     bar.append(el("span", "t-accent", "⇉ "), el("span", "t-bright", c.project), el("span", "t-muted", ` ${c.step}/${c.steps} `),
       el("span", "t-" + tone, (c.agent ? c.agent + " · " : "") + what));
   } else if (chains.length) {
-    const needs = chains.filter((c) => ["awaiting approval", "needs input", "blocked", "failed", "delivery uncertain"].includes(c.state)).length;
+    const needs = chains.filter((c) => ["awaiting approval", "needs input", "blocked", "failed", "delivery uncertain", "waiting for your answer"].includes(c.state)).length;
     bar.append(el("span", "t-accent", "⇉ "), el("span", "t-bright", `${chains.length} chains`),
       el("span", needs ? "t-warn" : "t-muted", needs ? ` · ${needs} need${needs === 1 ? "s" : ""} you` : " · running"));
   } else {

@@ -672,6 +672,14 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agent-prompt.earlier { color: var(--muted); border-style: dashed; }
 .agent-progress { margin-top: 8px; font-size: 12.5px; }
 .agent-progress .agent-label { display: inline; }
+.agent-run > .agent-label:not(:first-child) { display: block; }
+.agent-run-log { margin-top: 6px; font: 11.5px var(--font-data); max-height: 220px; overflow: auto; }
+.agent-run-log .run-message { color: var(--bright); }
+.agent-run-log .run-asks, .agent-run-log .run-denied { color: var(--amber); }
+.agent-asks { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.agent-ask { padding: 8px 10px; border: 1px solid var(--amber); border-radius: var(--radius); }
+.agent-ask > .agent-label { color: var(--amber); margin-top: 0; }
+.agent-ask .agent-prompt { max-height: 260px; overflow: auto; }
 .agent-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .agent-log { margin-top: 8px; font-size: 11.5px; }
 .agent-key { display: inline-flex; gap: 8px; align-items: center; }

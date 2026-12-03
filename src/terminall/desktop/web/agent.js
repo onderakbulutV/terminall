@@ -138,7 +138,9 @@ function placeCards(parent, cards, seen) {
     agent.latest.set(card.id, card);
     let node = agent.nodes.get(card.id);
     const look = JSON.stringify(card);
-    const editing = node && node.li.contains(document.activeElement) && !agent.redraw.has(card.id);
+    // only a card that can still be edited waits for the focus to leave it: one on its way (a background run
+    // asking something, say) is drawn at once, whatever was focused in it before
+    const editing = node && card.editable && node.li.contains(document.activeElement) && !agent.redraw.has(card.id);
     if (!node || (node.look !== look && !editing)) {
       const li = agentCard(card);
       if (node) node.li.replaceWith(li);
@@ -345,7 +347,9 @@ function agentCard(card) {
   }
   const done = !card.editable;                        // on its way or delivered: only what was sent matters
   if (!done) {
-    box.append(el("div", "agent-label", "Exactly what will be typed (one line; Enter submits it after a check)"));
+    box.append(el("div", "agent-label", card.background
+      ? "Exactly what the background run gets (it starts only after you approve it)"
+      : "Exactly what will be typed (one line; Enter submits it after a check)"));
     box.append(el("pre", "agent-prompt", card.prompt));
   }
   if (card.sent) {
@@ -353,7 +357,9 @@ function agentCard(card) {
     box.append(el("pre", "agent-prompt" + (done ? "" : " earlier"), card.sent));
   }
 
-  if (card.progress) {
+  if (card.approvals.length) box.append(runApprovals(card));
+  if (card.progress && card.background) box.append(runProgress(card));
+  else if (card.progress) {
     const p = card.progress;
     const prog = el("div", "agent-progress");
     prog.append(el("span", "agent-label", "Task progress "),
@@ -365,11 +371,20 @@ function agentCard(card) {
   const actions = el("div", "agent-actions");
   box.dataset.chain = card.chain || "";
   if (card.approvable) {
-    actions.append(button(card.state === "awaiting approval" ? "Approve and send" : "Approve again and send",
-      (e) => approveCard(card, false, e.target), "primary"));
+    const again = card.state !== "awaiting approval";
+    actions.append(button(card.background ? (again ? "Approve again and run in the background" : "Approve and run in the background")
+      : (again ? "Approve again and send" : "Approve and send"), (e) => approveCard(card, false, e.target), "primary"));
   }
-  if (card.retry) actions.append(button("Retry (I checked the session)", (e) => approveCard(card, true, e.target)));
-  if (card.target) actions.append(button("Timeline", () => { const key = card.target.sid; closeSheet(); select(key); setTimeout(() => showTimeline(false), 300); }));
+  if (card.retry) actions.append(button(card.background ? "Retry (I checked the project)" : "Retry (I checked the session)",
+    (e) => approveCard(card, true, e.target)));
+  if (card.running) actions.append(button("Stop the run", async (e) => {
+    e.target.disabled = true;
+    const r = await api.agent_run_stop(card.id);
+    if (r.error) notify(r.error, "warning", 4);
+    agent.signature = "";
+    loadAgent();
+  }));
+  if (card.target && !card.background) actions.append(button("Timeline", () => { const key = card.target.sid; closeSheet(); select(key); setTimeout(() => showTimeline(false), 300); }));
   if (card.editable) actions.append(button("Remove", async () => { await api.agent_remove(card.id); loadAgent(); }));
   box.append(actions);
   if (approvalsWait(card)) for (const b of box.querySelectorAll(".agent-actions button, .agent-chain button")) b.disabled = true;
@@ -379,6 +394,45 @@ function agentCard(card) {
     for (const x of card.log) log.append(el("div", "muted", `${x.time} · ${x.state}${x.note ? " — " + x.note : ""}`));
     box.append(log);
   }
+  return box;
+}
+
+/** What a background run asks to do, each with the full command or change, to allow or deny. */
+function runApprovals(card) {
+  const box = el("div", "agent-asks");
+  for (const a of card.approvals) {
+    const item = el("div", "agent-ask");
+    item.append(el("div", "agent-label", `${card.target.provider} asks to ${a.title}`));
+    if (a.detail) item.append(el("pre", "agent-prompt", a.detail));
+    const decide = (allow) => async (e) => {
+      for (const b of item.querySelectorAll("button")) b.disabled = true;
+      const r = await api.agent_run_answer(card.id, a.id, allow);
+      if (r.error) notify(r.error, "warning", 4);
+      agent.signature = "";
+      loadAgent();
+    };
+    const actions = el("div", "agent-actions");
+    actions.append(button("Allow", decide(true), "primary"), button("Deny", decide(false)));
+    item.append(actions);
+    box.append(item);
+  }
+  return box;
+}
+
+/** A background run as it goes: what it does and writes, and its final answer once it is done. */
+function runProgress(card) {
+  const box = el("div", "agent-progress agent-run");
+  const p = card.progress;
+  box.append(el("span", "agent-label", card.running ? "In the background " : "Background run "),
+    el("span", "", `${p.status === "delivered" ? "finished" : p.status}${p.doing && card.running ? " · " + p.doing : ""}`));
+  if (card.runLog.length) {
+    const log = el("details", "agent-run-log");
+    log.open = card.running;
+    log.append(el("summary", "muted", `What it did (${card.runLog.length})`));
+    for (const x of card.runLog) log.append(el("div", "run-" + x.kind, `${x.time} · ${x.kind} · ${x.text}`));
+    box.append(log);
+  }
+  if (card.answer) box.append(el("div", "agent-label", "Its answer"), el("pre", "agent-prompt", card.answer));
   return box;
 }
 
