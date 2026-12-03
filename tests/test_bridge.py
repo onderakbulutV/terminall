@@ -2,6 +2,7 @@
 import json
 import time
 
+from terminall.agent.runs import Runner
 from terminall.changes import NO_DIFF, ChangedFile
 from terminall.desktop import bridge as bridge_module
 from terminall.desktop.bridge import Bridge
@@ -23,6 +24,7 @@ def bridge_for(world, gw=None, **kw):
     gw = gw or FakeGateway()
     store = Store(gw, claude_dir=world, own_tty="ttys009")
     store.refresh()
+    kw.setdefault("runner", Runner({}))         # never the agents installed on this machine
     return Bridge(store, gw, **kw), gw
 
 
@@ -30,7 +32,8 @@ def test_only_the_page_calls_are_public():
     # pywebview hands every public attribute to the page; the store and gateway must stay out of reach
     assert sorted(n for n in dir(Bridge) if not n.startswith("_")) == [
         "agent_approve", "agent_approve_chain", "agent_approve_ready", "agent_delete_key", "agent_draft", "agent_edit", "agent_instructions", "agent_key_status",
-        "agent_project", "agent_remove", "agent_save_key", "agent_target", "agent_tick", "agent_tools", "agent_view",
+        "agent_project", "agent_remove", "agent_run_answer", "agent_run_stop", "agent_save_key", "agent_target", "agent_tick",
+        "agent_tools", "agent_view",
         "answer", "cancel", "change", "changes", "command", "compare_changes", "compare_replies", "complete",
         "library_delete", "library_launch_chain", "library_preview", "library_save", "library_stage", "library_view", "palette", "play_sound",
         "preset_delete", "preset_from_current", "preset_open", "preset_save", "presets_view", "question",
@@ -213,8 +216,11 @@ def test_the_page_changes_a_cards_session_among_the_open_ones():
         wait_until(lambda: len(bridge.agent_view()["cards"]) == 1)
         card = bridge.agent_view()["cards"][0]
         assert card["target"] is None and card["sessionHint"] == "" and card["retargetable"]
-        sids = {c["provider"]: c["sid"] for c in card["choices"]}
-        assert set(sids) == {"Claude", "Codex"} and all(c["tty"] and c["folder"] for c in card["choices"])
+        open_ones = [c for c in card["choices"] if not c["sid"].startswith("background:")]
+        sids = {c["provider"]: c["sid"] for c in open_ones}
+        assert set(sids) == {"Claude", "Codex"} and all(c["tty"] and c["folder"] for c in open_ones)
+        # and a run without a window, for each agent
+        assert sorted(c["sid"] for c in card["choices"] if c not in open_ones) == ["background:claude", "background:codex"]
         assert bridge.agent_target(card["id"], sids["Codex"]) == {"ok": True}
         now = bridge.agent_view()["cards"][0]
         assert now["target"]["sid"] == sids["Codex"] and now["target"]["available"] and now["approvable"]

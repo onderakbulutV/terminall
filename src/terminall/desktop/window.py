@@ -77,6 +77,7 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
         if restart.is_set():
             return
         restart.set()
+        bridge._shutdown()                  # os._exit below skips every cleanup: background runs end here
         if relaunch is not None:
             relaunch()
         # this process must end even if the window doesn't close cleanly: a window that stayed would be
@@ -103,8 +104,9 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
             try:
                 store.refresh()
                 bridge.agent_tick()             # a chain's step may have answered: prepare the next one
+                runs = bridge._run_sessions()
                 with store.lock:
-                    notices = notifier.check(store.sessions, time.time())
+                    notices = notifier.check([s for s in store.sessions if s.sid not in runs], time.time())
                 if notices:
                     threading.Thread(target=notifier.send, args=(notices,), daemon=True).start()
             except Exception as e:          # keep refreshing: one bad read must not freeze the window
@@ -120,4 +122,5 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
         webview.start(http_server=True, private_mode=True, icon=app_icon())
     finally:
         stop.set()
+        bridge._shutdown()
     return restart.is_set()

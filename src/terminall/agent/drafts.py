@@ -23,13 +23,16 @@ AWAITING = "awaiting approval"
 SENDING = "sending"                  # approved: being checked and typed
 STAGED = "staged"                    # typed into the session's input box, not submitted yet
 SUBMITTED = "submitted"              # Enter sent; waiting to see the prompt in the session's record
+RUNNING = "running in the background"   # a background run is working on it (no window)
+ASKING = "waiting for your answer"   # a background run asks to run a command or change a file
 DELIVERED = "delivered"              # the session recorded exactly this prompt
 UNCERTAIN = "delivery uncertain"     # it may or may not have arrived: review before a retry
 BLOCKED = "blocked"                  # nothing was sent, or the text is still in the box: the note says why
 FAILED = "failed"
-STATES = (WAITING, NEEDS_INPUT, AWAITING, SENDING, STAGED, SUBMITTED, DELIVERED, UNCERTAIN, BLOCKED, FAILED)
+STATES = (WAITING, NEEDS_INPUT, AWAITING, SENDING, STAGED, SUBMITTED, RUNNING, ASKING, DELIVERED, UNCERTAIN, BLOCKED,
+          FAILED)
 APPROVABLE = (AWAITING, BLOCKED, FAILED)          # UNCERTAIN only with an explicit retry
-IN_FLIGHT = (SENDING, STAGED, SUBMITTED)
+IN_FLIGHT = (SENDING, STAGED, SUBMITTED, RUNNING, ASKING)
 
 SECTIONS = ("goal", "changes", "constraints", "acceptance")
 SECTION_TITLES = {"goal": "Goal", "changes": "Requested changes", "constraints": "Constraints",
@@ -42,6 +45,7 @@ MAX_INPUT = 12000     # characters of an earlier step's answer attached to a lat
 # How a chain (steps where one session's answer feeds the next) was approved
 CHAIN_STEPS = "steps"     # each step's prompt still needs its own approval
 CHAIN_AUTO = "auto"       # every step is sent as soon as the earlier one has answered
+BACKGROUND = "background:"     # the id of a "session" that is a background run (no window): background:claude
 
 _ids = itertools.count(1)
 
@@ -59,7 +63,18 @@ class Target:
 
     @property
     def label(self) -> str:
+        if is_background(self):
+            return f"{AGENT_LABEL.get(self.agent, self.agent)} · in the background (no window)"
         return f"{AGENT_LABEL.get(self.agent, self.agent)} · {self.name} ({self.tty})"
+
+
+def is_background(t: Target | None) -> bool:
+    return bool(t) and t.sid.startswith(BACKGROUND)
+
+
+def background_target(agent: str, root: str) -> Target:
+    """A run terminALL starts for the card in `root`, without a window, and that ends when it is done."""
+    return Target(BACKGROUND + agent, "background", agent, None, "", root)
 
 
 def identity(t: Target) -> tuple:
@@ -74,6 +89,7 @@ class Project:
     root: str
     sessions: list[Target] = field(default_factory=list)
     nearby: list[Target] = field(default_factory=list)    # sessions working in a folder that contains it
+    background: list[Target] = field(default_factory=list)  # the agents that can run here without a window
 
 
 @dataclass
@@ -111,6 +127,12 @@ class Card:
     log: list[tuple[float, str, str]] = field(default_factory=list)   # (time, state, note)
     finished: float = 0.0              # a chain's last step: when its session's turn was seen over (saved, so a
                                        # finished chain stays finished after a restart or once the session closes)
+    # a background run's (target is_background): its own session id, its final answer, what it did
+    # ([time, kind, text]) and the approvals it waits for ([{id, kind, title, detail}])
+    run_session: str = ""
+    run_answer: str = ""
+    run_log: list = field(default_factory=list)
+    run_approvals: list = field(default_factory=list)
     # Why the chosen session can't take the card any more ("" while it can): it closed, or its id now names
     # another process. Worked out again from the open sessions on every refresh, so it isn't saved.
     target_lost: ClassVar[str] = ""
@@ -233,9 +255,16 @@ def check(card: Card):
     elif card.target_lost and not card.sent_text:     # a typed card keeps its session and its retry
         card.set_state(NEEDS_INPUT, card.target_lost)
     else:
-        if card.sent_text:
+        if card.sent_text and is_background(card.target):
+            note = ("This card ran in the background before, and may have changed the project already. Check it, "
+                    "then run it again with Retry.")
+        elif card.sent_text:
             note = ("This card was typed into its session before. Check the session (/focus), then send it "
                     "again with Retry.")
+        elif is_background(card.target):
+            note = (f"No window: terminALL starts {AGENT_LABEL.get(card.target.agent, card.target.agent)} in the "
+                    f"background in {card.project or 'the project'} with this prompt. Its progress, and every command "
+                    "or file change it asks to make, show here for you to allow or deny; it ends by itself when done.")
         elif card.target.linked:
             note = ""
         elif card.target.agent == "codex":
@@ -252,9 +281,10 @@ def eligible(s: Session) -> bool:
     return s.live and s.agent in ("claude", "codex") and s.tty not in ("", "-")
 
 
-def projects(store: Store) -> list[Project]:
+def projects(store: Store, background: tuple[str, ...] = ()) -> list[Project]:
     """The repositories the open sessions and terminals work in, with the sessions that can take a task.
-    Call with the store lock held."""
+    background: the agents that can run without a window (offered in every project). Call with the store
+    lock held."""
     roots: dict[str, Project] = {}
 
     def project(folder: str) -> Project | None:
@@ -275,6 +305,7 @@ def projects(store: Store) -> list[Project]:
     every = [t for p in roots.values() for t in p.sessions]
     for p in roots.values():
         p.nearby = [t for t in every if t.root != p.root and p.root.startswith(t.root.rstrip("/") + "/")]
+        p.background = [background_target(agent, p.root) for agent in background]
     return sorted(roots.values(), key=lambda p: p.name.casefold())
 
 
@@ -299,27 +330,48 @@ def sessions_for(card: Card, p: Project) -> list[Target]:
     return [t for t in p.sessions if not card.agent or t.agent == card.agent]
 
 
+def background_for(card: Card, p: Project) -> list[Target]:
+    """The background runs the card can go to: of the agent it named, else Claude Code first."""
+    return [t for t in p.background if not card.agent or t.agent == card.agent]
+
+
+def default_target(card: Card, p: Project) -> Target | None:
+    """What routing picks by itself: the project's only open session, or, with none open, a background
+    run (nothing is started before the card is approved). Several open sessions are the user's choice."""
+    own = sessions_for(card, p)
+    if len(own) == 1:
+        return own[0]
+    if not own:
+        runs = background_for(card, p)
+        return runs[0] if runs else None
+    return None
+
+
 def place(card: Card, p: Project):
     card.project, card.root, card.projects = p.name, p.root, []
-    card.choices = sessions_for(card, p)
-    card.target = card.choices[0] if len(card.choices) == 1 else None
+    own = sessions_for(card, p)
+    runs = background_for(card, p)
+    card.choices = own + runs
+    card.target = default_target(card, p)
     card.target_lost = ""
     card.approved = ""
     who = AGENT_LABEL.get(card.agent, "Claude Code or Codex")
     nearby = [t for t in p.nearby if not card.agent or t.agent == card.agent]
-    if not card.choices and nearby:
+    if not own and nearby:
+        card.choices = nearby + runs
+    if card.target is not None:
+        card.state = NEEDS_INPUT
+        check(card)
+    elif not own and nearby:
         card.choices = nearby
         card.set_state(NEEDS_INPUT, f"No {who} session is open in {p.name} itself. "
                                     f"{'A session' if len(nearby) == 1 else 'Sessions'} working in a folder above it "
                                     f"can take it — choose one if it should do this.")
-    elif not card.choices:
+    elif not own:
         card.set_state(NEEDS_INPUT, f"No {who} session is open in {p.name}. Open one "
                                     f"(/create claude-session {p.root}, or start codex there), then choose it.")
-    elif card.target is None:
-        card.set_state(NEEDS_INPUT, f"{len(card.choices)} {who} sessions are open in {p.name} — choose one.")
     else:
-        card.state = NEEDS_INPUT
-        check(card)
+        card.set_state(NEEDS_INPUT, f"{len(own)} {who} sessions are open in {p.name} — choose one.")
 
 
 def refresh_choices(card: Card, known: list[Project]):
@@ -332,10 +384,12 @@ def refresh_choices(card: Card, known: list[Project]):
     p = next((x for x in known if x.root == card.root), None) if card.root else None
     own = sessions_for(card, p) if p else []
     nearby = [t for t in p.nearby if not card.agent or t.agent == card.agent] if p else []
-    card.choices = own or nearby
+    runs = background_for(card, p) if p else []
+    card.choices = (own or nearby) + runs
+    own = own + runs                   # a background run is the project's own, like an open session
     t = card.target
     if t is None:
-        if p and len(own) == 1 and card.state in (NEEDS_INPUT, WAITING):
+        if p and card.state in (NEEDS_INPUT, WAITING) and default_target(card, p) is not None:
             place(card, p)
         return
     typed = bool(card.sent_text)       # its delivery or retry is about this session: shown, never re-checked
