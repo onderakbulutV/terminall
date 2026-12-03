@@ -132,5 +132,14 @@ def test_the_rules_line_ends_every_prompt_and_can_be_cleared():
     assert card.prompt() == f"{plain} Rules: {DEFAULT_RULES}"
     assert "single English sentence" in DEFAULT_RULES and "Co-Authored-By" in DEFAULT_RULES
     assert clean_agent({})[0]["rules"] == DEFAULT_RULES                      # older settings files get it
+    assert "new branch for each development" in DEFAULT_RULES
+
+
+def test_unedited_old_default_rules_move_to_the_current_default_and_edited_ones_stay():
+    from terminall.desktop.settings import DEFAULT_RULES, OLD_DEFAULT_RULES, clean_agent
+    assert clean_agent({"rules": OLD_DEFAULT_RULES[0]})[0]["rules"] == DEFAULT_RULES
+    edited = OLD_DEFAULT_RULES[0] + " Run the tests first."
+    assert clean_agent({"rules": edited})[0]["rules"] == edited
+    assert clean_agent({"rules": ""})[0]["rules"] == ""                     # cleared on purpose stays cleared
     assert clean_agent({"rules": ""})[0]["rules"] == ""                      # cleared: nothing is added
     assert clean_agent({"rules": "Run the tests.\nThen stop."})[0]["rules"] == "Run the tests. Then stop."
