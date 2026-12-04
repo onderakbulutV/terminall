@@ -466,6 +466,10 @@ class Bridge:
     def agent_remove(self, card_id: str) -> dict:
         return self._agent.remove(_text(card_id))
 
+    def agent_remove_chain(self, chain: str) -> dict:
+        """Takes a whole chain off the list (what was sent stays in its sessions)."""
+        return self._agent.remove_chain(_text(chain))
+
     def agent_approve(self, card_id: str, prompt: str, sid: str, retry: bool = False) -> dict:
         """Approves one card for the prompt and session the page showed, then sends it in the background.
         Refused when the card changed since (an edit that hadn't reached the page yet)."""

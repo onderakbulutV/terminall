@@ -590,6 +590,35 @@ def test_removing_a_step_removes_the_steps_that_need_it(world, chain):
     assert chat.remove(first.id) == {"ok": True, "removed": 2} and chat.cards == []
 
 
+def test_a_whole_chain_comes_off_the_list_once_no_step_is_on_its_way(world, chain):
+    chat, first, second = chain
+    view = lambda: chat.view()
+    listed = lambda: {c["id"]: c for c in view()["chains"]}
+    assert listed()[first.chain]["removable"]
+    assert all(not c["removable"] for c in view()["cards"])           # a step goes with its chain
+    assert chat.approve_chain(first.chain, drafts.CHAIN_STEPS, chat.revision(first.chain))[0]
+    ok, _, card = chat.approve(first.id)
+    assert ok and card.state == drafts.SENDING
+    assert not listed()[first.chain]["removable"]
+    assert "on its way" in chat.remove_chain(first.chain)["error"] and len(chat.cards) == 2
+    assert chat.send(card) == DELIVERED                               # sent: it can go now
+    assert chat.remove_chain(first.chain) == {"ok": True, "removed": 2} and chat.cards == []
+    assert "error" in chat.remove_chain(first.chain)
+
+
+def test_a_sent_card_on_its_own_can_be_removed(world):
+    chat = world.chat()
+    chat.draft("Add a command palette to Terminall.")
+    card = chat.cards[0]
+    ok, _, c = chat.approve(card.id)
+    assert ok
+    assert not next(v for v in chat.view()["cards"] if v["id"] == card.id)["removable"]   # on its way
+    assert chat.send(c) == DELIVERED
+    shown = next(v for v in chat.view()["cards"] if v["id"] == card.id)
+    assert shown["removable"] and not shown["editable"]
+    assert chat.remove(card.id) == {"ok": True, "removed": 1} and chat.cards == []
+
+
 def test_steps_must_point_back_to_a_kept_earlier_task():
     tasks = [{"goal": "a", "after": 1}, {"goal": ""}, {"goal": "c", "after": 0}, {"goal": "d", "after": 1},
              {"goal": "e", "after": True}]
