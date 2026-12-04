@@ -377,7 +377,8 @@ function agentCard(card) {
   }
   if (card.retry) actions.append(button(card.background ? "Retry (I checked the project)" : "Retry (I checked the session)",
     (e) => approveCard(card, true, e.target)));
-  if (card.running) actions.append(button("Stop the run", async (e) => {
+  if (card.stopping) { const b = button("Stopping…", () => {}); b.disabled = true; actions.append(b); }
+  else if (card.running) actions.append(button("Stop the run", async (e) => {
     e.target.disabled = true;
     const r = await api.agent_run_stop(card.id);
     if (r.error) notify(r.error, "warning", 4);
@@ -423,8 +424,10 @@ function runApprovals(card) {
 function runProgress(card) {
   const box = el("div", "agent-progress agent-run");
   const p = card.progress;
-  box.append(el("span", "agent-label", card.running ? "In the background " : "Background run "),
-    el("span", "", `${p.status === "delivered" ? "finished" : p.status}${p.doing && card.running ? " · " + p.doing : ""}`));
+  const status = card.stopping ? "Stopping… (waiting for its processes to end)"
+    : (p.status === "delivered" ? "finished" : p.status) + (p.doing && card.running ? " · " + p.doing : "");
+  box.append(el("span", "agent-label", card.running ? "In the background " : "Background run "), el("span", "", status));
+  if (card.cleanupIncomplete) box.append(el("div", "agent-cleanup", "Cleanup incomplete: some of its processes are still running, so this folder stays reserved until they end."));
   if (card.runLog.length) {
     const log = el("details", "agent-run-log");
     log.open = card.running;

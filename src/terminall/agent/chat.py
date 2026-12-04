@@ -3,8 +3,10 @@ them, and sends approved cards one by one. No UI code: the bridge calls these me
 draws view(). Drafting and editing have no side effects on terminals; only dispatch types."""
 from __future__ import annotations
 
+import os
 import threading
 import time
+from dataclasses import dataclass
 from typing import Callable
 
 from ..claude.session import AGENT_LABEL, RAW_IDLE, RAW_SHELL
@@ -40,6 +42,21 @@ QUIET = 60.0          # seconds idle with no answer before the next step says so
 RUN_LOG = 40          # entries of a background run's activity kept on its card
 
 
+@dataclass
+class Hold:
+    """A project folder held by one background run, from before it starts until its processes have
+    ended: two runs in one folder would edit the same files and switch branches under each other."""
+    card: str                          # the card whose run holds it
+    attempt: int                       # which start of that card (a late event of an earlier one frees nothing)
+    run: BackgroundRun | None = None   # None while it is being created
+    leftover: bool = False             # the run is over but some of its processes outlived being stopped
+
+
+def folder_key(root: str) -> str:
+    """One name per folder, however it was reached (a link, a trailing slash)."""
+    return os.path.realpath(root.rstrip("/") or "/")
+
+
 class AgentChat:
     def __init__(self, store: Store, gateway: TerminalGateway, messenger: ClaudeMessenger,
                  provider_factory: Callable[[], object], clock: Callable[[], float] = time.time,
@@ -63,6 +80,8 @@ class AgentChat:
         self.runner = runner or Runner()
         self.runs: dict[str, BackgroundRun] = {}  # card id -> its background run, while it works
         self._stopping: set[str] = set()           # card ids whose run the user stopped
+        self.held: dict[str, Hold] = {}           # project folder (folder_key) -> the run that holds it
+        self._attempts = 0
         self.notices: list[tuple[str, Card]] = []  # ("approval" | "finished", card) for the window to tell
         self.inbox = inbox or Inbox(None)
         self.cards, self.requests = self.inbox.load(clock())
@@ -513,53 +532,103 @@ class AgentChat:
     # ---- background runs: no window; terminALL is where the user sees and answers them
     def _start_run(self, card: Card) -> str:
         t = card.target
+        name = AGENT_LABEL.get(t.agent, t.agent)
         with self.lock:
             if card.approved != card.binding():
                 card.set_state(BLOCKED, "The prompt changed after approval — approve it again.", self.clock())
                 self.save()
                 return card.state
-            busy = next((c for c in self.cards if c.id in self.runs and c.target and c.target.root == t.root), None)
-            if busy:
-                # two runs in one folder would edit the same files and switch branches under each other
-                card.set_state(BLOCKED, f"Another background run is working in {short_path(t.root)} ({busy.project}, "
-                                        "step or card started earlier) — approve this one again when it has finished.",
-                               self.clock())
+            self._release_ended()
+            key = folder_key(t.root)
+            hold = self.held.get(key)
+            if hold:
+                busy = self.find(hold.card)
+                who = f"{busy.project}, step or card started earlier" if busy else "a card removed since"
+                if hold.leftover:
+                    why = (f"A stopped background run in {short_path(t.root)} ({who}) left processes that are still "
+                           "running — approve this one again once they have ended.")
+                else:
+                    why = (f"Another background run is working in {short_path(t.root)} ({who}) — approve this one "
+                           "again when it has finished.")
+                card.set_state(BLOCKED, why, self.clock())
                 self.save()
                 return card.state
+            # held from here: a second approval for this folder, at the same moment, is blocked above
+            self._attempts += 1
+            attempt = self._attempts
+            self.held[key] = Hold(card.id, attempt)
+            self._stopping.discard(card.id)
             card.sent_text, card.sending_text, card.sent_at = card.prompt(), "", self.clock()
             card.run_session, card.run_answer, card.run_log, card.run_approvals = "", "", [], []
-            card.set_state(RUNNING, f"Starting {AGENT_LABEL.get(t.agent, t.agent)} in the background in "
-                                    f"{short_path(t.root)}…", self.clock())
+            card.set_state(RUNNING, f"Starting {name} in the background in {short_path(t.root)}…", self.clock())
         self.save()                               # saved before it starts: a restart then knows it ran
         try:
-            run = self.runner.create(t.agent, t.root, lambda event: self._on_run(card, event))
+            run = self.runner.create(t.agent, t.root, lambda event: self._on_run(card, event, attempt))
             with self.lock:
-                self.runs[card.id] = run
+                stopped = card.id in self._stopping       # stopped (or terminALL closing) while it was created
+                if not stopped:
+                    self.runs[card.id] = run
+                    self.held[key].run = run
+            if stopped:
+                with self.lock:
+                    self._stopping.discard(card.id)
+                    self._release(key, attempt)
+                    card.set_state(FAILED, "You stopped the background run before it started. Retry it or remove "
+                                           "the card.", self.clock())
+                self.save()
+                return card.state
             run.start(card.sent_text)
         except RunError as e:
-            with self.lock:
-                self.runs.pop(card.id, None)
+            with self.lock:                       # nothing was started: the folder is free again
+                if self._held_by(card.id, attempt):
+                    self.runs.pop(card.id, None)
+                self._release(key, attempt)
+                self._stopping.discard(card.id)
                 card.set_state(FAILED, str(e), self.clock())
             self.save()
         return card.state
 
-    def _on_run(self, card: Card, event) -> None:
-        """One event of a card's background run (from the run's own thread)."""
+    def _held_by(self, card_id: str, attempt: int) -> bool:
+        return any(h.card == card_id and h.attempt == attempt for h in self.held.values())
+
+    def _release(self, key: str, attempt: int) -> None:
+        """Frees a folder, if this start of a run still holds it. Lock held."""
+        hold = self.held.get(key)
+        if hold and hold.attempt == attempt:
+            del self.held[key]
+
+    def _release_ended(self) -> None:
+        """Frees the folders whose stopped runs left processes behind once those have ended. Lock held."""
+        for key, hold in list(self.held.items()):
+            if hold.leftover and hold.run is not None and not hold.run.leftover():
+                del self.held[key]
+                card = self.find(hold.card)
+                if card and card.note.startswith("Cleanup incomplete"):
+                    card.note = "The processes the background run left have ended since; its folder is free again."
+
+    def _on_run(self, card: Card, event, attempt: int = 0) -> None:
+        """One event of a card's background run (from the run's own thread). attempt: which start of the
+        card it belongs to; an event of an earlier start (ended, then retried) changes nothing."""
         name = AGENT_LABEL.get(card.target.agent, card.target.agent) if card.target else "The run"
         save = False
         with self.lock:
             now = self.clock()
+            if attempt and not self._held_by(card.id, attempt):
+                return
             if isinstance(event, Started):
                 card.run_session = event.session
-                card.set_state(RUNNING, f"{name} is working in the background.", now)
+                if card.id not in self._stopping:
+                    card.set_state(RUNNING, f"{name} is working in the background.", now)
                 save = True
             elif isinstance(event, Activity):
                 self._log(card, "activity", event.text)
-                if card.state == RUNNING:
+                if card.state == RUNNING and card.id not in self._stopping:
                     card.note = f"{name} is working: {event.text}"
             elif isinstance(event, Message):
                 self._log(card, "message", event.text)
             elif isinstance(event, Approval):
+                if card.id in self._stopping:
+                    return                        # it is being stopped: nobody is asked any more
                 card.run_approvals = [a for a in card.run_approvals if a["id"] != event.id] + [
                     {"id": event.id, "kind": event.kind, "title": event.title, "detail": event.detail}]
                 self._log(card, "asks", event.title)
@@ -572,18 +641,30 @@ class AgentChat:
                     card.set_state(RUNNING, f"{name} is working in the background.", now)
                 save = True
             elif isinstance(event, Finished):
+                # its processes have ended by now (or are reported as left over): only then is the folder free
                 self.runs.pop(card.id, None)
+                key = next((k for k, h in self.held.items() if h.card == card.id and h.attempt == attempt), None)
+                if key is not None:
+                    if event.leftover:
+                        self.held[key].leftover = True
+                    else:
+                        del self.held[key]
                 card.run_approvals = []
                 stopped = card.id in self._stopping
                 self._stopping.discard(card.id)
+                left = (f"Cleanup incomplete: {len(event.leftover)} process(es) it started (pid "
+                        f"{', '.join(map(str, event.leftover))}) still run after being forced to stop, so "
+                        f"{short_path(card.target.root) if card.target else 'its folder'} stays reserved until "
+                        "they end. ") if event.leftover else ""
                 if event.ok:
                     card.run_answer = event.answer
-                    card.set_state(DELIVERED, f"{name} finished in the background.", now)
+                    card.set_state(DELIVERED, left + f"{name} finished in the background.", now)
                 elif stopped:
-                    card.set_state(FAILED, "You stopped the background run. Check the project, then retry it "
-                                           "or remove the card.", now)
+                    card.set_state(FAILED, left + "You stopped the background run. Check the project, then retry "
+                                                  "it or remove the card.", now)
                 else:
-                    card.set_state(FAILED, f"The background run didn't finish: {event.error or 'unknown error'}", now)
+                    card.set_state(FAILED, left + f"The background run didn't finish: "
+                                                  f"{event.error or 'unknown error'}", now)
                 self.notices.append(("finished", card))
                 save = True
         if save:
@@ -606,21 +687,35 @@ class AgentChat:
         return {"ok": True}
 
     def stop_run(self, card_id: str) -> dict:
+        """Stops a card's background run and returns once its processes have ended (or were forced to):
+        until then the card says it is stopping, and its folder stays held."""
         with self.lock:
             run = self.runs.get(card_id)
-            if not run:
+            starting = any(h.card == card_id and h.run is None for h in self.held.values())
+            if not run and not starting:
                 return {"error": "This card has no background run."}
             self._stopping.add(card_id)
-        run.stop()
+            card = self.find(card_id)
+            if card:
+                card.run_approvals = []
+                card.note = "Stopping the background run: waiting for its processes to end…"
+        if run:
+            run.stop()                            # waits: never with the lock held
         return {"ok": True}
 
-    def stop_all(self):
-        """Ends every background run (terminALL is closing: nobody would see their questions)."""
+    def stop_all(self, wait: float = 10.0):
+        """Ends every background run (terminALL is closing: nobody would see their questions), all at
+        once, and waits up to `wait` seconds for their processes to have ended."""
         with self.lock:
             runs = list(self.runs.items())
+            self._stopping.update(h.card for h in self.held.values() if h.run is None)   # still starting: never will
             self._stopping.update(cid for cid, _ in runs)
-        for _, run in runs:
-            run.stop()
+        threads = [threading.Thread(target=run.stop, daemon=True) for _, run in runs]
+        for t in threads:
+            t.start()
+        end = time.monotonic() + wait
+        for t in threads:
+            t.join(max(0.0, end - time.monotonic()))
 
     def run_sessions(self) -> set[str]:
         """The agents' own session ids of background runs (the window tells about those itself)."""
@@ -663,6 +758,7 @@ class AgentChat:
 
     def view(self) -> dict:
         with self.lock, self.store.lock:
+            self._release_ended()
             known = self._known()
             for card in self.cards:
                 if card.state not in IN_FLIGHT and card.state != DELIVERED:
@@ -732,6 +828,8 @@ class AgentChat:
             "progress": progress,
             "background": background,
             "running": c.id in self.runs,
+            "stopping": c.id in self.runs and c.id in self._stopping,
+            "cleanupIncomplete": any(h.card == c.id and h.leftover for h in self.held.values()),
             "approvals": list(c.run_approvals) if c.id in self.runs else [],
             "runLog": [{"time": time.strftime("%H:%M:%S", time.localtime(ts)), "kind": kind, "text": text}
                        for ts, kind, text in c.run_log[-12:]],

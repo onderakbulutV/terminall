@@ -52,9 +52,12 @@ class Resolved:
 
 @dataclass(frozen=True)
 class Finished:
+    """The run is over, and what it started was ended first (so this comes after the processes, not
+    before). leftover: the processes still alive after it was forced to stop (none, nearly always)."""
     ok: bool                     # its turn completed (not failed, interrupted or stopped)
     answer: str                  # its final answer ("" when there is none)
     error: str = ""
+    leftover: tuple[int, ...] = ()
 
 
 Event = Union[Started, Activity, Message, Approval, Resolved, Finished]
@@ -82,11 +85,18 @@ class BackgroundRun(ABC):
 
     @abstractmethod
     def stop(self) -> None:
-        """Ends the run now (a Finished event with ok=False follows)."""
+        """Ends the run now and returns once its processes have ended or were forced to (the Finished
+        event, ok=False, comes before it returns unless the run was already ending by itself). Safe to
+        call during start(): the process is then never started, or ended at once."""
+
+    def leftover(self) -> list[int]:
+        """The processes of a finished run that are still alive (they outlived even being forced to stop)."""
+        return []
 
 
 # ---------------------------------------------------------------------------- a run over a child process
 STOP_GRACE = 3.0             # seconds between asking the process group to end and forcing it
+KILL_WAIT = 1.0              # seconds a forced process gets to be gone before it counts as left over
 
 
 class ProcessRun(BackgroundRun):
@@ -99,9 +109,12 @@ class ProcessRun(BackgroundRun):
         super().__init__(root, on_event)
         self.proc: subprocess.Popen | None = None
         self._write = threading.Lock()
-        self._finished = threading.Event()
+        self._life = threading.Lock()       # starting the process vs. stopping: one sees the other
+        self._finished = threading.Event()  # the outcome is decided (Finished may still be on its way)
+        self._done = threading.Event()      # Finished was reported: the processes were ended first
         self._stopping = False
         self._stderr: list[str] = []
+        self._tree: list[int] = []          # what it started, as last seen while it was alive
 
     # ---- for subclasses
     @abstractmethod
@@ -125,12 +138,20 @@ class ProcessRun(BackgroundRun):
                 self.proc.stdin.flush()
 
     def finish(self, ok: bool, answer: str, error: str = "") -> None:
-        """Reports the end once, then lets the process go."""
-        if self._finished.is_set():
-            return
-        self._finished.set()
-        self.on_event(Finished(ok, answer, error))
-        self._end_process()
+        """The one way a run ends, whatever ended it (its answer, a failure, its process, stop()): the
+        first outcome wins, the process and what it started are ended, and only then is it reported."""
+        with self._life:
+            if self._finished.is_set():
+                return
+            self._finished.set()
+        left: list[int] = []
+        try:
+            left = self._end_process() or []
+        finally:
+            try:
+                self.on_event(Finished(ok, answer, error, tuple(left)))
+            finally:
+                self._done.set()
 
     # ---- the interface
     def start(self, prompt: str) -> None:
@@ -139,20 +160,23 @@ class ProcessRun(BackgroundRun):
             raise RunError(f"{self.binary} isn't installed (or isn't on PATH), so it can't run in the background.")
         if not os.path.isdir(self.root):
             raise RunError(f"The project folder {self.root} doesn't exist any more.")
-        try:
-            self.proc = subprocess.Popen(self.argv(binary), cwd=self.root, env=cli_env(), text=True, bufsize=1,
-                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                         start_new_session=True)
-        except OSError as e:
-            raise RunError(f"{self.binary} couldn't be started: {e.strerror or e}") from e
+        with self._life:
+            if self._finished.is_set():
+                return                        # stopped before it started: nothing to start
+            try:
+                self.proc = subprocess.Popen(self.argv(binary), cwd=self.root, env=cli_env(), text=True, bufsize=1,
+                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                             start_new_session=True)
+            except OSError as e:
+                raise RunError(f"{self.binary} couldn't be started: {e.strerror or e}") from e
         watch(self.proc.pid)
         threading.Thread(target=self._drain_stderr, daemon=True).start()
         threading.Thread(target=self._read, daemon=True).start()
         try:
             self.begin(prompt)
         except OSError as e:
-            self.stop()
-            raise RunError(f"{self.binary} stopped right after starting: {e.strerror or e}") from e
+            # it runs already: it ends like any run, so its folder is free only once it has
+            self.finish(False, "", f"{self.binary} stopped right after starting: {e.strerror or e}")
 
     def answer(self, approval_id: str, allow: bool) -> bool:
         if self._finished.is_set():
@@ -164,8 +188,11 @@ class ProcessRun(BackgroundRun):
 
     def stop(self) -> None:
         self._stopping = True
-        self._end_process()
         self.finish(False, "", "Stopped.")
+        self._done.wait(STOP_GRACE + KILL_WAIT + 5)     # it was ending already: wait for that instead
+
+    def leftover(self) -> list[int]:
+        return self._remaining() if self.proc else []
 
     # ---- the process
     def _read(self) -> None:
@@ -194,28 +221,44 @@ class ProcessRun(BackgroundRun):
         for line in self.proc.stderr:
             self._stderr = (self._stderr + [line.strip()[:300]])[-20:]
 
-    def _end_process(self) -> None:
+    def _end_process(self) -> list[int]:
+        """Ends the process and everything it started, and waits until they have: asked first (its input
+        closed, then SIGTERM), forced after STOP_GRACE. Returns what is still alive after that."""
         p = self.proc
-        if not p or p.poll() is not None:
-            return
-        # what it started in a session of its own (Claude's background tasks) isn't in its process group
-        tree = descendants(p.pid)
+        if not p:
+            return []
+        # what it started in a session of its own (Claude's background tasks) isn't in its process group,
+        # and can only be found while it runs
+        if p.poll() is None:
+            self._tree = descendants(p.pid)
         with self._write:
             try:
                 if p.stdin and not p.stdin.closed:
                     p.stdin.close()
             except OSError:
                 pass
-        signal_all(p.pid, tree, signal.SIGTERM)
+        signal_all(p.pid, self._tree, signal.SIGTERM)
+        if not self._wait_gone(STOP_GRACE):
+            signal_all(p.pid, self._remaining(), signal.SIGKILL)
+            self._wait_gone(KILL_WAIT)
+        return self._remaining()
 
-        def force():
-            try:
-                p.wait(timeout=STOP_GRACE)
-            except subprocess.TimeoutExpired:
-                pass
-            time.sleep(0.2)
-            signal_all(p.pid, [pid for pid in tree if alive(pid)], signal.SIGKILL)
-        threading.Thread(target=force, daemon=True).start()
+    def _remaining(self) -> list[int]:
+        """The run's processes still alive: its own (or another in its process group) first, then the
+        ones it started elsewhere."""
+        p = self.proc
+        if not p:
+            return []
+        lead = [p.pid] if p.poll() is None or group_alive(p.pid) else []
+        return lead + [pid for pid in self._tree if alive(pid)]
+
+    def _wait_gone(self, seconds: float) -> bool:
+        end = time.monotonic() + seconds
+        while self._remaining():
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.05)
+        return True
 
 
 # A watchdog per run: a tiny process whose parent is terminALL. If terminALL ends without stopping its runs
@@ -292,6 +335,15 @@ def descendants(pid: int) -> list[int]:
 def alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
+        return True
+    except (ProcessLookupError, PermissionError):
+        return False
+
+
+def group_alive(group: int) -> bool:
+    """A process of this process group is still alive."""
+    try:
+        os.killpg(group, 0)
         return True
     except (ProcessLookupError, PermissionError):
         return False
