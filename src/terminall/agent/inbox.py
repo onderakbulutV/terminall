@@ -58,6 +58,10 @@ def card_from_json(d: dict) -> Card | None:
 def restored(c: Card, now: float) -> Card:
     """What a saved card becomes after a restart: never approved, never on its way."""
     c.run_approvals = []
+    if c.run_start and not c.run_changes:
+        # its run was going when terminALL stopped: how the worktree ended was never looked at
+        c.run_changes = {"state": "incomplete", "reason": "terminALL stopped before this run's end was recorded, "
+                                                          "so what it changed in the worktree is unknown."}
     if c.state in IN_FLIGHT and drafts.is_background(c.target):
         # its run ended with terminALL (a run never outlives it): what it did is in the project
         c.sending_text = ""

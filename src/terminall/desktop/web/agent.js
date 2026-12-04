@@ -436,6 +436,46 @@ function runProgress(card) {
     box.append(log);
   }
   if (card.answer) box.append(el("div", "agent-label", "Its answer"), el("pre", "agent-prompt", card.answer));
+  if (card.runChanges) box.append(runChanges(card.runChanges));
+  return box;
+}
+
+/** What the worktree showed changed between the start and the end of the run: read-only, for review. */
+function runChanges(c) {
+  const box = el("div", "agent-run-changes");
+  box.append(el("div", "agent-label", "Changes from this run"));
+  if (c.state !== "complete") {
+    box.append(el("div", "muted", (c.state === "incomplete" ? "Incomplete: " : "Unavailable: ") + c.reason));
+    return box;
+  }
+  box.append(el("div", "muted", "Observed in the worktree between the start and the end of the run."));
+  if (c.mixed && c.mixed.length) {
+    const warn = el("div", "agent-run-mixed");
+    warn.append(el("strong", "", "May include other changes. "), document.createTextNode(c.mixed.join(" ")));
+    box.append(warn);
+  }
+  if (c.ambiguous) box.append(el("div", "agent-run-mixed", c.ambiguous));
+  if (c.partial) box.append(el("div", "muted", "Not every uncommitted file could be compared exactly (too many of them, or git couldn't read them): the list may miss or add a file."));
+  if (!c.commits.length && !c.files.length) {
+    box.append(el("div", "muted", "No changes were observed."));
+    return box;
+  }
+  if (c.commits.length) {
+    const list = el("ul", "agent-run-commits");
+    for (const x of c.commits) list.append(el("li", "", `${x.hash} ${x.subject}`));
+    if (c.moreCommits) list.append(el("li", "muted", `and ${c.moreCommits} more`));
+    box.append(el("div", "muted", `${c.commits.length + c.moreCommits} new commit${c.commits.length + c.moreCommits === 1 ? "" : "s"}`
+      + (c.endBranch ? ` on ${c.endBranch}` : "")), list);
+  }
+  if (c.files.length) {
+    const list = el("ul", "agent-run-files");
+    for (const f of c.files) {
+      const where = f.committed && f.uncommitted ? "committed, then changed again" : f.committed ? "committed" : "uncommitted";
+      list.append(el("li", "", `${f.status} · ${f.old ? f.old + " → " : ""}${f.path} · ${where}`));
+    }
+    if (c.moreFiles) list.append(el("li", "muted", `and ${c.moreFiles} more`));
+    box.append(el("div", "muted", `${c.files.length + c.moreFiles} file${c.files.length + c.moreFiles === 1 ? "" : "s"}`), list);
+  }
   return box;
 }
 

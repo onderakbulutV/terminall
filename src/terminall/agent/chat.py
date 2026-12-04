@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
+from .. import git
 from ..claude.session import AGENT_LABEL, RAW_IDLE, RAW_SHELL
 from ..formatting import one_line, short_path
 from ..messaging import ClaudeMessenger
@@ -560,8 +561,13 @@ class AgentChat:
             self._stopping.discard(card.id)
             card.sent_text, card.sending_text, card.sent_at = card.prompt(), "", self.clock()
             card.run_session, card.run_answer, card.run_log, card.run_approvals = "", "", [], []
+            # a new attempt: the last one's changes make way for this one's (a blocked retry kept them)
+            card.run_start, card.run_changes = {"at": self.clock(), "git": None}, {}
             card.set_state(RUNNING, f"Starting {name} in the background in {short_path(t.root)}…", self.clock())
         self.save()                               # saved before it starts: a restart then knows it ran
+        before = self._snapshot(t.root)           # how the worktree stands before anything starts (outside the lock)
+        with self.lock:
+            card.run_start = {"at": card.run_start.get("at", self.clock()), "git": before}
         try:
             run = self.runner.create(t.agent, t.root, lambda event: self._on_run(card, event, attempt))
             with self.lock:
@@ -573,6 +579,7 @@ class AgentChat:
                 with self.lock:
                     self._stopping.discard(card.id)
                     self._release(key, attempt)
+                    card.run_start, card.run_changes = {}, {}        # nothing ran: nothing to show
                     card.set_state(FAILED, "You stopped the background run before it started. Retry it or remove "
                                            "the card.", self.clock())
                 self.save()
@@ -584,6 +591,7 @@ class AgentChat:
                     self.runs.pop(card.id, None)
                 self._release(key, attempt)
                 self._stopping.discard(card.id)
+                card.run_start, card.run_changes = {}, {}
                 card.set_state(FAILED, str(e), self.clock())
             self.save()
         return card.state
@@ -611,6 +619,13 @@ class AgentChat:
         card it belongs to; an event of an earlier start (ended, then retried) changes nothing."""
         name = AGENT_LABEL.get(card.target.agent, card.target.agent) if card.target else "The run"
         save = False
+        changes = None
+        if isinstance(event, Finished):
+            with self.lock:
+                if attempt and not self._held_by(card.id, attempt):
+                    return
+            # its processes have ended and its folder is still held: how the worktree ended is the run's doing
+            changes = self._run_changes(card)
         with self.lock:
             now = self.clock()
             if attempt and not self._held_by(card.id, attempt):
@@ -650,6 +665,8 @@ class AgentChat:
                     else:
                         del self.held[key]
                 card.run_approvals = []
+                if changes is not None:
+                    card.run_changes = changes
                 stopped = card.id in self._stopping
                 self._stopping.discard(card.id)
                 left = (f"Cleanup incomplete: {len(event.leftover)} process(es) it started (pid "
@@ -669,6 +686,51 @@ class AgentChat:
                 save = True
         if save:
             self.save()
+
+    @staticmethod
+    def _snapshot(root: str) -> dict | None:
+        try:
+            return git.snapshot(root)
+        except Exception:                         # a summary that can't be taken never stops a run
+            return None
+
+    def _run_changes(self, card: Card) -> dict | None:
+        """What the worktree shows changed between the start of a card's run and now (its end), and why
+        that may include more than the run's own work. None when no start was recorded."""
+        if not card.run_start:
+            return None
+        start = card.run_start.get("git")
+        if not start:
+            return {"state": "unavailable", "reason": "The project folder isn't a git worktree (or git couldn't "
+                                                      "read it when the run started), so its changes can't be shown."}
+        try:
+            end = git.snapshot(start["top"])
+            if not end:
+                return {"state": "unavailable", "reason": "git couldn't read the worktree when the run ended."}
+            out = git.run_changes(start, end)
+        except Exception as e:
+            return {"state": "unavailable", "reason": f"git couldn't compare the worktree ({type(e).__name__})."}
+        mixed = []
+        if start.get("dirty"):
+            mixed.append("The worktree already had uncommitted changes when the run started; a file changed "
+                         "again may hold edits of both.")
+        others = self._others_in(start["top"], card.run_start.get("at", card.sent_at), card.run_session)
+        if others:
+            mixed.append(f"Other sessions worked in this repository during the run: {', '.join(others)}.")
+        out.update(state="complete", mixed=mixed)
+        return out
+
+    def _others_in(self, top: str, since: float, own: str) -> list[str]:
+        """The sessions (other than the run's own) active in this repository since the run started."""
+        key = folder_key(top)
+        try:
+            with self.store.lock:
+                sessions = self.store.all_sessions()
+                found = [s.name for s in sessions if s.sid != own and s.cwd and s.last_ts >= since
+                         and folder_key(self.store.git_root(s.cwd) or s.cwd) == key]
+        except Exception:
+            return []
+        return sorted(set(found))[:5]
 
     def _log(self, card: Card, kind: str, text: str):
         card.run_log = (card.run_log + [[self.clock(), kind, text]])[-RUN_LOG:]
@@ -834,6 +896,7 @@ class AgentChat:
             "runLog": [{"time": time.strftime("%H:%M:%S", time.localtime(ts)), "kind": kind, "text": text}
                        for ts, kind, text in c.run_log[-12:]],
             "answer": c.run_answer,
+            "runChanges": c.run_changes or None,
             "log": [{"time": time.strftime("%H:%M:%S", time.localtime(ts)), "state": st, "note": note}
                     for ts, st, note in c.log[-8:]],
         }

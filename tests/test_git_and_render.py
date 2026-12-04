@@ -1,3 +1,5 @@
+import subprocess
+
 from terminall import git
 from terminall.changes import badge_for, diff_lines, file_lines
 from terminall.tui.render import diff_to_text
@@ -43,3 +45,108 @@ def test_file_lines_refuse_binary_and_missing_files(tmp_path):
     assert file_lines(str(tmp_path / "a.txt"), max_lines=2) == (["one", "two"], 1, "")
     assert file_lines(str(tmp_path / "b.bin"))[2].startswith("binary")
     assert file_lines(str(tmp_path / "missing"))[2].startswith("could not read")
+
+
+# ---------------------------------------------------------------------------- what one background run changed
+def g(root, *args):
+    return subprocess.run(["git", "-C", str(root), "-c", "user.name=T", "-c", "user.email=t@example.com", *args],
+                          check=True, capture_output=True, text=True).stdout
+
+
+def clean_repo(tmp_path):
+    root = tmp_path / "r"
+    root.mkdir()
+    g(root, "init", "-q", "-b", "main")
+    (root / "a.py").write_text("a = 1\n")
+    (root / "b.py").write_text("b = 1\n")
+    g(root, "add", "-A")
+    g(root, "commit", "-q", "-m", "init")
+    return root
+
+
+def changed(start, root):
+    return git.run_changes(start, git.snapshot(str(root)))
+
+
+def files(out):
+    return {f["path"]: (f["status"], f["committed"], f["uncommitted"]) for f in out["files"]}
+
+
+def test_a_clean_start_lists_only_what_changed_after_it(tmp_path):
+    root = clean_repo(tmp_path)
+    start = git.snapshot(str(root))
+    assert start["head"] and start["branch"] == "main" and start["dirty"] == {}
+    assert changed(start, root)["files"] == [] and changed(start, root)["commits"] == []
+    (root / "a.py").write_text("a = 2\n")
+    (root / "new.py").write_text("x\n")
+    (root / "b.py").unlink()
+    assert files(changed(start, root)) == {"a.py": ("modified", False, True), "new.py": ("added", False, True),
+                                          "b.py": ("deleted", False, True)}
+
+
+def test_edits_made_before_the_run_are_left_out_unless_changed_again(tmp_path):
+    root = clean_repo(tmp_path)
+    (root / "a.py").write_text("a = 2\n")             # before the run
+    (root / "b.py").write_text("b = 2\n")
+    start = git.snapshot(str(root))
+    assert set(start["dirty"]) == {"a.py", "b.py"}
+    (root / "b.py").write_text("b = 3\n")             # the run edits an already modified file again
+    assert files(changed(start, root)) == {"b.py": ("modified", False, True)}
+    g(root, "checkout", "--", "a.py")                 # and undoes the other
+    assert files(changed(start, root))["a.py"] == ("reverted", False, True)
+
+
+def test_new_commits_and_uncommitted_changes_are_listed_once_each(tmp_path):
+    root = clean_repo(tmp_path)
+    start = git.snapshot(str(root))
+    (root / "a.py").write_text("a = 2\n")
+    g(root, "mv", "b.py", "c.py")
+    g(root, "commit", "-q", "-am", "Change a and rename b")
+    (root / "a.py").write_text("a = 3\n")             # changed again after the commit
+    (root / "d.py").write_text("d\n")
+    out = changed(start, root)
+    assert [c["subject"] for c in out["commits"]] == ["Change a and rename b"] and not out["ambiguous"]
+    assert files(out) == {"a.py": ("modified", True, True), "c.py": ("renamed", True, False),
+                          "d.py": ("added", False, True)}
+    assert next(f for f in out["files"] if f["path"] == "c.py")["old"] == "b.py"
+    assert [f["path"] for f in out["files"]] == ["a.py", "c.py", "d.py"]
+
+
+def test_a_branch_switch_is_said(tmp_path):
+    root = clean_repo(tmp_path)
+    g(root, "checkout", "-q", "-b", "other")
+    (root / "o.py").write_text("o\n")
+    g(root, "add", "-A")
+    g(root, "commit", "-q", "-m", "other work")
+    g(root, "checkout", "-q", "main")
+    start = git.snapshot(str(root))
+    g(root, "checkout", "-q", "other")
+    out = changed(start, root)
+    assert "from main to other" in out["ambiguous"] and [c["subject"] for c in out["commits"]] == ["other work"]
+    assert files(out) == {"o.py": ("added", True, False)}
+
+
+def test_a_reset_or_rebase_away_from_the_start_is_said(tmp_path):
+    root = clean_repo(tmp_path)
+    (root / "a.py").write_text("a = 2\n")
+    g(root, "commit", "-q", "-am", "second")
+    start = git.snapshot(str(root))
+    g(root, "reset", "-q", "--hard", "HEAD~1")
+    out = changed(start, root)
+    assert "doesn't contain the one it started at" in out["ambiguous"]
+
+
+def test_a_folder_outside_git_has_no_snapshot(tmp_path):
+    assert git.snapshot(str(tmp_path)) is None
+
+
+def test_a_file_changed_again_is_still_found_when_git_cant_read_contents(tmp_path, monkeypatch):
+    root = clean_repo(tmp_path)
+    (root / "b.py").write_text("b = 2\n")             # modified before the run
+    real = git._git
+    monkeypatch.setattr(git, "_git", lambda r, *a, **k: (False, "") if a[0] == "hash-object" else real(r, *a, **k))
+    start = git.snapshot(str(root))
+    assert start["partial"]
+    (root / "b.py").write_text("b = 22\n")            # changed again (another size)
+    out = changed(start, root)
+    assert out["partial"] and files(out) == {"b.py": ("modified", False, True)}
