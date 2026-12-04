@@ -4,6 +4,8 @@ the process tests use a small Python script."""
 import json
 import os
 import sys
+import threading
+import time
 
 import pytest
 
@@ -11,8 +13,8 @@ from terminall.agent import drafts
 from terminall.agent.drafts import ASKING, AWAITING, DELIVERED, FAILED, RUNNING, WAITING
 from terminall.agent.inbox import Inbox
 from terminall.agent.runs import (Activity, Approval, ClaudeRun, CodexRun, FakeRun, Finished, Message, Resolved,
-                                  Runner, Started)
-from terminall.agent.runs.base import ProcessRun
+                                  RunError, Runner, Started)
+from terminall.agent.runs.base import ProcessRun, alive
 
 from test_agent import REQUEST, World, cards_by_project
 from test_bridge import wait_until
@@ -414,15 +416,14 @@ class DetachingRun(EchoRun):
 
 
 def test_stop_also_ends_what_the_agent_started_in_a_session_of_its_own(tmp_path):
-    from terminall.agent.runs.base import alive
     run = DetachingRun(str(tmp_path), Recorder())
     run.start("x")
     pid_file = tmp_path / "child.pid"
     wait_until(lambda: pid_file.exists() and pid_file.read_text().strip())
     child = int(pid_file.read_text())
     assert alive(child)
-    run.stop()
-    wait_until(lambda: not alive(child))
+    run.stop()                                             # returns once it has ended too
+    assert not alive(child)
 
 
 def test_a_session_without_a_terminal_is_never_a_place_to_type(world, monkeypatch):
@@ -431,3 +432,301 @@ def test_a_session_without_a_terminal_is_never_a_place_to_type(world, monkeypatc
     world.store.refresh()
     s = world.store.find_session("11111111-1111-4111-8111-111111111111")
     assert s.live and s.tty == "-" and not drafts.eligible(s)
+
+
+# ---------------------------------------------------------------------------- one run per folder, until its processes end
+def two_background_cards(world, runs, same_folder=True):
+    """Two cards that run in the background: both in paperbell, or one in paperbell and one in terminall."""
+    no_codex_window(world)
+    chat = world.chat(runner=runs.runner)
+    if same_folder:
+        chat.draft("In paperbell fix the login bug")
+        chat.draft("In paperbell update the readme")
+        first, second = sorted(chat.cards, key=lambda c: c.id)
+    else:
+        chat.draft(REQUEST)
+        by = cards_by_project(chat)
+        first, second = by["paperbell"], by["terminall"]
+        assert chat.choose_target(second.id, "background:claude") == {"ok": True}
+    return chat, first, second
+
+
+class SlowRuns(Runs):
+    """Runs whose creation waits for `go`: two approvals then meet where a run is set up."""
+
+    def __init__(self):
+        super().__init__()
+        self.go = threading.Event()
+        self.creating = threading.Event()
+        self.runner.create = self._slow(self.runner.create)
+
+    def _slow(self, create):
+        def slow(agent, root, sink):
+            self.creating.set()
+            self.go.wait(2)
+            return create(agent, root, sink)
+        return slow
+
+
+def at_once(*calls):
+    """Runs the calls in threads that start together; returns their results in order."""
+    barrier, out = threading.Barrier(len(calls)), [None] * len(calls)
+
+    def go(i, call):
+        barrier.wait()
+        out[i] = call()
+    threads = [threading.Thread(target=go, args=(i, c)) for i, c in enumerate(calls)]
+    for t in threads:
+        t.start()
+    return threads, out
+
+
+def test_two_approvals_at_the_same_moment_start_one_run_in_a_folder(world):
+    runs = SlowRuns()
+    chat, first, second = two_background_cards(world, runs)
+    a, b = chat.approve(first.id)[2], chat.approve(second.id)[2]
+    threads, states = at_once(lambda: chat.send(a), lambda: chat.send(b))
+    runs.creating.wait(2)
+    runs.go.set()
+    for t in threads:
+        t.join(5)
+    assert sorted(states) == ["blocked", RUNNING] and len(runs.made) == 1
+    blocked = first if first.state == "blocked" else second
+    assert "Another background run is working in" in blocked.note
+
+
+def test_runs_in_two_folders_still_work_side_by_side(world):
+    runs = SlowRuns()
+    chat, first, second = two_background_cards(world, runs, same_folder=False)
+    a, b = chat.approve(first.id)[2], chat.approve(second.id)[2]
+    threads, states = at_once(lambda: chat.send(a), lambda: chat.send(b))
+    runs.go.set()
+    for t in threads:
+        t.join(5)
+    assert states == [RUNNING, RUNNING] and len(runs.made) == 2 and len(chat.held) == 2
+
+
+def test_a_stopping_run_keeps_its_folder_until_its_processes_have_ended(world):
+    runs = Runs()
+    chat, first, second = two_background_cards(world, runs)
+    chat.send(chat.approve(first.id)[2])
+    run = runs.made[0]
+    run.cleanup = threading.Event()                       # its processes take a while to end
+    stopping = threading.Thread(target=chat.stop_run, args=(first.id,))
+    stopping.start()
+    wait_until(lambda: run.stopped)
+    view = next(v for v in chat.view()["cards"] if v["id"] == first.id)
+    assert first.state == RUNNING and "Stopping" in first.note and view["stopping"]
+    assert "You stopped" not in first.note
+    assert chat.send(chat.approve(second.id)[2]) == "blocked" and len(runs.made) == 1
+
+    run.cleanup.set()
+    stopping.join(5)
+    assert first.state == FAILED and "You stopped" in first.note and not chat.held
+    assert chat.send(chat.approve(second.id)[2]) == RUNNING and len(runs.made) == 2
+
+
+def test_processes_that_outlive_being_stopped_keep_the_folder_reserved(world):
+    runs = Runs()
+    chat, first, second = two_background_cards(world, runs)
+    chat.send(chat.approve(first.id)[2])
+    run = runs.made[0]
+    run.left = [4321]
+    chat.stop_run(first.id)
+    view = next(v for v in chat.view()["cards"] if v["id"] == first.id)
+    assert first.state == FAILED and first.note.startswith("Cleanup incomplete") and "4321" in first.note
+    assert view["cleanupIncomplete"] and not view["running"]
+    assert chat.send(chat.approve(second.id)[2]) == "blocked" and "still running" in second.note
+
+    run.left = []                                          # they ended
+    assert not next(v for v in chat.view()["cards"] if v["id"] == first.id)["cleanupIncomplete"]
+    assert "ended since" in first.note
+    assert chat.send(chat.approve(second.id)[2]) == RUNNING
+
+
+def test_a_run_that_cant_start_frees_its_folder_at_once(world):
+    runs = Runs()
+    chat, first, second = two_background_cards(world, runs)
+
+    def refuse(prompt):
+        raise RunError("claude isn't installed")
+    make = runs.runner.adapters["claude"]
+    runs.runner.adapters["claude"] = lambda root, sink: setattr(r := make(root, sink), "start", refuse) or r
+    assert chat.send(chat.approve(first.id)[2]) == FAILED and "isn't installed" in first.note
+    assert not chat.held and not chat.runs
+    runs.runner.adapters["claude"] = make
+    assert chat.send(chat.approve(second.id)[2]) == RUNNING
+
+
+def test_stopping_a_run_while_it_is_set_up_means_it_never_starts(world):
+    runs = SlowRuns()
+    chat, first, second = two_background_cards(world, runs)
+    card = chat.approve(first.id)[2]
+    sending = threading.Thread(target=chat.send, args=(card,))
+    sending.start()
+    runs.creating.wait(2)
+    assert chat.stop_run(first.id) == {"ok": True}
+    runs.go.set()
+    sending.join(5)
+    assert runs.made[0].prompt is None                    # created, never started
+    assert first.state == FAILED and "before it started" in first.note and not chat.held and not chat.runs
+
+
+def test_closing_terminall_stops_a_run_that_is_still_being_set_up(world):
+    runs = SlowRuns()
+    chat, first, _ = two_background_cards(world, runs)
+    sending = threading.Thread(target=chat.send, args=(chat.approve(first.id)[2],))
+    sending.start()
+    runs.creating.wait(2)
+    chat.stop_all()
+    runs.go.set()
+    sending.join(5)
+    assert runs.made[0].prompt is None and first.state == FAILED and not chat.held
+
+
+def test_a_late_event_of_an_earlier_run_changes_nothing_on_the_retry(world):
+    runs = Runs()
+    chat, first, _ = two_background_cards(world, runs)
+    chat.send(chat.approve(first.id)[2])
+    chat.stop_run(first.id)
+    chat.send(chat.approve(first.id, retry=True)[2])
+    old, new = runs.made
+    old.on_event(Finished(False, "", "late"))
+    old.on_event(Message("from the old run"))
+    assert first.state == RUNNING and chat.runs[first.id] is new and chat.held
+    assert not any("from the old run" in x[2] for x in first.run_log)
+
+
+# ---------------------------------------------------------------------------- the process ends before the run does
+class Watched(Recorder):
+    """Records, with each Finished, whether the run's process had ended by then."""
+
+    def __init__(self):
+        super().__init__()
+        self.run = None
+        self.ended_first = []
+
+    def __call__(self, event):
+        if isinstance(event, Finished):
+            self.ended_first.append(self.run.proc is None or self.run.proc.poll() is not None)
+        super().__call__(event)
+
+
+def watched(cls, tmp_path):
+    ev = Watched()
+    run = ev.run = cls(str(tmp_path), ev)
+    return run, ev
+
+
+def test_finished_is_told_only_once_the_process_has_ended(tmp_path):
+    for say in ("done", "hang"):
+        run, ev = watched(EchoRun, tmp_path)
+        run.start(say)
+        if say == "hang":
+            run.stop()                                     # returns once it has ended
+            assert run.proc.poll() is not None
+        wait_until(lambda: ev.of(Finished))
+        assert ev.ended_first == [True] and ev.of(Finished)[0].leftover == ()
+
+
+STUBBORN = """
+import json, signal, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+print(json.dumps({"echo": "ready"}), flush=True)
+time.sleep(60)
+"""
+
+
+class StubbornRun(EchoRun):
+    def argv(self, binary):
+        return [sys.executable, "-c", STUBBORN]
+
+    def begin(self, prompt):
+        pass
+
+
+def test_a_process_that_ignores_being_asked_to_end_is_forced_before_the_run_ends(tmp_path, monkeypatch):
+    import terminall.agent.runs.base as base
+    monkeypatch.setattr(base, "STOP_GRACE", 0.5)
+    run, ev = watched(StubbornRun, tmp_path)
+    run.start("x")
+    wait_until(lambda: ev.of(Message))                     # it ignores SIGTERM from here
+    began = time.monotonic()
+    run.stop()
+    assert time.monotonic() - began >= 0.5                 # asked, waited, then forced
+    assert run.proc.poll() is not None and ev.ended_first == [True] and run.leftover() == []
+
+
+def test_the_process_ending_and_stop_at_once_still_end_the_run_once(tmp_path):
+    for _ in range(5):
+        ev = Recorder()
+        run = EchoRun(str(tmp_path), ev)
+        run.start("bye")                                   # it exits by itself right away
+        threads, _ = at_once(run.stop, run.stop)
+        for t in threads:
+            t.join(10)
+        wait_until(lambda: ev.of(Finished))
+        assert len(ev.of(Finished)) == 1
+
+
+class FailingBegin(EchoRun):
+    def argv(self, binary):
+        return [sys.executable, "-c", "import time; time.sleep(60)"]
+
+    def begin(self, prompt):
+        raise BrokenPipeError(32, "Broken pipe")
+
+
+def test_a_process_that_fails_right_after_starting_is_ended_before_the_run_is(tmp_path):
+    run, ev = watched(FailingBegin, tmp_path)
+    run.start("x")                                         # no RunError: it ends like any run
+    assert ev.ended_first == [True] and "stopped right after starting" in ev.of(Finished)[0].error
+
+
+def test_a_run_stopped_before_it_starts_starts_nothing(tmp_path):
+    ev = Recorder()
+    run = EchoRun(str(tmp_path), ev)
+    run.stop()
+    run.start("hang")
+    assert run.proc is None and ev.of(Finished) == [Finished(False, "", "Stopped.")]
+
+
+def test_with_real_processes_a_folder_takes_a_new_run_only_after_the_stopped_one_has_exited(world, monkeypatch):
+    import terminall.agent.runs.base as base
+    monkeypatch.setattr(base, "STOP_GRACE", 0.5)
+    made = []
+
+    def stubborn(root, sink):
+        made.append(StubbornRun(root, sink))
+        return made[-1]
+    no_codex_window(world)
+    chat = world.chat(runner=Runner({"claude": stubborn}, installed=lambda agent: True))
+    chat.draft("In paperbell fix the login bug")
+    chat.draft("In paperbell update the readme")
+    first, second = sorted(chat.cards, key=lambda c: c.id)
+    assert chat.send(chat.approve(first.id)[2]) == RUNNING
+    wait_until(lambda: any(x[1] == "message" for x in first.run_log))     # it ignores SIGTERM now
+    stopping = threading.Thread(target=chat.stop_run, args=(first.id,))
+    stopping.start()
+    wait_until(lambda: made[0]._stopping)
+    assert chat.send(chat.approve(second.id)[2]) == "blocked"           # still ending
+    stopping.join(10)
+    assert made[0].proc.poll() is not None and first.state == FAILED
+    assert chat.send(chat.approve(second.id)[2]) == RUNNING
+    chat.stop_all()
+    assert all(r.proc.poll() is not None for r in made) and not chat.held
+
+
+def test_a_run_that_fails_right_after_its_process_started_frees_the_folder_once_it_has_ended(world):
+    no_codex_window(world)
+    made = []
+
+    def failing(root, sink):
+        made.append(FailingBegin(root, sink))
+        return made[-1]
+    chat = world.chat(runner=Runner({"claude": failing}, installed=lambda agent: True))
+    chat.draft("In paperbell fix the login bug")
+    card = chat.cards[0]
+    assert chat.send(chat.approve(card.id)[2]) == FAILED
+    assert "stopped right after starting" in card.note and made[0].proc.poll() is not None
+    assert not chat.held and not chat.runs

@@ -10,21 +10,35 @@ DEMO_PACE = 2.5          # seconds between the demo run's steps
 
 
 class FakeRun(BackgroundRun):
+    """cleanup: when set, stop() waits for it before its run is over (its processes still ending);
+    left: the processes it says outlived being stopped, until a test empties the list."""
+
     def __init__(self, root, on_event, agent="claude"):
         super().__init__(root, on_event)
         self.agent = agent
         self.prompt: str | None = None
         self.answers: list[tuple[str, bool]] = []
         self.stopped = False
+        self.over = False
         self.waiting: set[str] = set()
+        self.cleanup: threading.Event | None = None
+        self.left: list[int] = []
 
     def start(self, prompt: str) -> None:
-        self.prompt = prompt
+        if not self.stopped:
+            self.prompt = prompt
 
     def emit(self, event) -> None:
         if isinstance(event, Approval):
             self.waiting.add(event.id)
+        if isinstance(event, Finished):
+            if self.over:
+                return
+            self.over = True
         self.on_event(event)
+
+    def leftover(self) -> list[int]:
+        return list(self.left)
 
     def answer(self, approval_id: str, allow: bool) -> bool:
         if approval_id not in self.waiting:
@@ -36,7 +50,9 @@ class FakeRun(BackgroundRun):
 
     def stop(self) -> None:
         self.stopped = True
-        self.on_event(Finished(False, "", "Stopped."))
+        if self.cleanup is not None:
+            self.cleanup.wait(10)
+        self.emit(Finished(False, "", "Stopped.", tuple(self.left)))
 
 
 class DemoRun(FakeRun):
@@ -58,10 +74,6 @@ class DemoRun(FakeRun):
         else:
             self._later(DEMO_PACE, Finished(True, "Done: the change is in. I didn't run the tests, as you asked."))
         return True
-
-    def stop(self) -> None:
-        self.stopped = True
-        self.on_event(Finished(False, "", "Stopped."))
 
     def _later(self, seconds: float, event) -> None:
         def fire():

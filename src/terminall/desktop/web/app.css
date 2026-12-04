@@ -673,6 +673,7 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agent-progress { margin-top: 8px; font-size: 12.5px; }
 .agent-progress .agent-label { display: inline; }
 .agent-run > .agent-label:not(:first-child) { display: block; }
+.agent-cleanup { margin-top: 6px; color: var(--warn); }
 .agent-run-log { margin-top: 6px; font: 11.5px var(--font-data); max-height: 220px; overflow: auto; }
 .agent-run-log .run-message { color: var(--bright); }
 .agent-run-log .run-asks, .agent-run-log .run-denied { color: var(--amber); }
