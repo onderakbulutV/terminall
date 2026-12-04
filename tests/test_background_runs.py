@@ -370,6 +370,19 @@ def test_after_a_restart_a_run_that_was_going_is_never_started_again(world, tmp_
     assert not again.approve(card.id)[0] and again.approve(card.id, retry=True)[0]
 
 
+def test_a_card_or_chain_running_in_the_background_stays_listed(world):
+    no_codex_window(world)
+    runs = Runs()
+    chat = world.chat(runner=runs.runner)
+    chat.draft("Ask codex to review paperbell, then ask claude to fix what it found in paperbell")
+    first = min((c for c in chat.cards if c.chain), key=lambda c: c.step)
+    chat.approve_chain(first.chain, "auto", chat.revision(first.chain))
+    chat.send(first)
+    assert "on its way" in chat.remove_chain(first.chain)["error"] and len(chat.cards) == 2
+    runs.made[0].emit(Finished(True, "Found two bugs."))
+    assert chat.remove_chain(first.chain)["ok"]
+
+
 def test_closing_terminall_stops_every_run(world):
     no_codex_window(world)
     runs = Runs()

@@ -213,6 +213,26 @@ class AgentChat:
         self.save()
         return {"ok": True, "removed": len(gone)}
 
+    def remove_chain(self, chain: str) -> dict:
+        """Removes a whole chain from the list: every step, sent or not. Only the list changes: what was sent
+        stays in its session. Refused while a step is on its way (being typed, or running in the
+        background), since what becomes of it is still to be seen."""
+        with self.lock:
+            cards = self.chain_cards(chain)
+            if not cards:
+                return {"error": "That chain isn't listed any more."}
+            busy = next((c for c in cards if c.state in IN_FLIGHT or c.id in self.runs), None)
+            if busy:
+                return {"error": f"Step {busy.step} of this chain is on its way — remove the chain once it has "
+                                 "arrived, or stop its run first."}
+            gone = {c.id for c in cards}
+            self.cards = [c for c in self.cards if c.id not in gone]
+            for cid in gone:
+                self._last_turn.pop(cid, None)
+                self._idle_since.pop(cid, None)
+        self.save()
+        return {"ok": True, "removed": len(gone)}
+
     def launch_chain(self, steps: list[dict], root: str, source: str) -> dict:
         """Fresh cards from a chain template's steps ([{agent, text, after}], filled in), for the project
         at `root`: unapproved, routed like drafted ones. No provider is asked."""
@@ -493,6 +513,7 @@ class AgentChat:
         first = cards[0]
         return {"id": chain, "title": one_line(first.goal or first.source or "Chain", 120), "route": " → ".join(route),
                 "cards": [c.id for c in cards], "steps": n, "status": status, "reason": reason,
+                "removable": not any(c.state in IN_FLIGHT or c.id in self.runs for c in cards),
                 "step": current.step if current else cards[-1].step}
 
     # ---- approval and dispatch
@@ -887,6 +908,9 @@ class AgentChat:
                           and (not c.chain or (bool(c.chain_mode) and c.chain_rev == self.revision(c.chain))),
             "retry": bool(c.sent_text) and c.state in (AWAITING, BLOCKED, FAILED, UNCERTAIN),
             "editable": c.state not in IN_FLIGHT and c.state != DELIVERED,
+            # a card on its own can be taken off the list once it is no longer on its way, sent ones too (a
+            # chain's steps go with their chain: Remove chain)
+            "removable": not c.chain and c.state not in IN_FLIGHT and c.id not in self.runs,
             "progress": progress,
             "background": background,
             "running": c.id in self.runs,
