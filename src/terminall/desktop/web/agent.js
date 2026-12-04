@@ -236,7 +236,7 @@ function drawChains(box, chains, seen) {
       node = chainGroup(chain.id);
       agent.chains.set(chain.id, node);
     }
-    const look = JSON.stringify([chain.title, chain.route, chain.steps, chain.status, chain.reason, chain.step]);
+    const look = JSON.stringify([chain.title, chain.route, chain.steps, chain.status, chain.reason, chain.step, chain.removable]);
     if (node.look !== look) { drawChainSummary(node.summary, chain); node.look = look; }
     node.details.classList.toggle("completed", chain.status === "completed");
     node.details.hidden = !shownIn(chain, agent.tab);
@@ -273,7 +273,35 @@ function drawChainSummary(summary, chain) {
   head.append(el("span", "agent-chain-title", chain.title),
     el("span", "agent-step", `${chain.steps} step${chain.steps === 1 ? "" : "s"}`),
     el("span", "agent-chain-status", chain.status === "completed" ? "completed" : "ongoing"));
+  if (chain.removable) head.append(removeChainButton(chain));
   summary.replaceChildren(head, el("span", "agent-chain-route muted", chain.route), el("span", "agent-chain-reason", chain.reason));
+}
+
+/** Takes the whole chain off the list, in two clicks: the first asks, the second removes. Clicking it
+ *  doesn't open or close the chain. What was sent stays in its sessions. */
+function removeChainButton(chain) {
+  const b = el("button", "btn small agent-chain-remove", "Remove chain");
+  b.type = "button";
+  let armed = null;
+  b.addEventListener("click", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!armed) {
+      b.textContent = `Remove all ${chain.steps} step${chain.steps === 1 ? "" : "s"}?`;
+      b.classList.add("armed");
+      armed = setTimeout(() => { armed = null; b.textContent = "Remove chain"; b.classList.remove("armed"); }, 4000);
+      return;
+    }
+    clearTimeout(armed);
+    b.disabled = true;
+    const r = await api.agent_remove_chain(chain.id);
+    if (r && r.error) notify(r.error, "warning", 5);
+    else notify(`Chain removed from the list (${r.removed} card${r.removed === 1 ? "" : "s"})`, "information", 3);
+    agent.signature = "";
+    loadAgent();
+  });
+  b.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") e.stopPropagation(); });
+  return b;
 }
 
 async function draftAgent() {
@@ -386,7 +414,11 @@ function agentCard(card) {
     loadAgent();
   }));
   if (card.target && !card.background) actions.append(button("Timeline", () => { const key = card.target.sid; closeSheet(); select(key); setTimeout(() => showTimeline(false), 300); }));
-  if (card.editable) actions.append(button("Remove", async () => { await api.agent_remove(card.id); loadAgent(); }));
+  if (card.editable || card.removable) actions.append(button("Remove", async () => {
+    const r = await api.agent_remove(card.id);
+    if (r && r.error) notify(r.error, "warning", 4);
+    loadAgent();
+  }));
   box.append(actions);
   if (approvalsWait(card)) for (const b of box.querySelectorAll(".agent-actions button, .agent-chain button")) b.disabled = true;
   if (card.log.length) {

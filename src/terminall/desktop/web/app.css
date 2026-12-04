@@ -628,6 +628,8 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agent-chain-summary:hover { background: var(--bar); }
 .agent-chain-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .agent-chain-head::before { content: "▸"; color: var(--muted); width: 1ch; }
+.agent-chain-remove { margin-left: 4px; }           /* right after its status, which sits on the right */
+.agent-chain-remove.armed { color: var(--err); border-color: currentColor; }
 .agent-chain-group[open] .agent-chain-head::before { content: "▾"; }
 .agent-chain-title { font-weight: 700; color: var(--bright); }
 .agent-chain-status { margin-left: auto; font-weight: 650; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
