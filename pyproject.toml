@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "terminall"
 version = "1.0.0"
-description = "Claude Code sessions and plain terminals in one live terminal dashboard (macOS)"
+description = "Claude Code, Codex and regular terminal sessions in one live dashboard (macOS)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

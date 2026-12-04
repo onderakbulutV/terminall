@@ -27,3 +27,25 @@ jobs:
         run: python -m pyflakes src tests
       - name: Test
         run: python -m pytest -q
+      - name: Install smoke check
+        # what a user installs: the built wheel with the desktop extra, in a fresh environment outside the
+        # checkout, run from elsewhere so the installed package (not src/) is what gets imported
+        if: matrix.python-version == '3.14'
+        run: |
+          set -euo pipefail
+          python -m pip wheel . --no-deps --wheel-dir "$RUNNER_TEMP/dist"
+          wheel=$(ls "$RUNNER_TEMP"/dist/terminall-*.whl)
+          python -m venv "$RUNNER_TEMP/smoke"
+          "$RUNNER_TEMP/smoke/bin/python" -m pip install "${wheel}[app]"
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/smoke/bin/terminall" --demo --json > demo.json
+          "$RUNNER_TEMP/smoke/bin/python" -I -c '
+          import json, os, terminall, webview
+          here = os.path.dirname(terminall.__file__)
+          assert not here.startswith(os.environ["GITHUB_WORKSPACE"]), f"imported from the checkout: {here}"
+          sessions = json.load(open("demo.json"))
+          assert isinstance(sessions, list) and sessions, "the demo snapshot has no sessions"
+          assert all(s.get("sid") and s.get("name") for s in sessions), "a demo session lacks its id or name"
+          assert os.path.isfile(os.path.join(here, "desktop", "web", "index.html")), "the desktop page is missing"
+          print(f"installed {terminall.__name__} from {here}: {len(sessions)} demo sessions, desktop page present")
+          '
