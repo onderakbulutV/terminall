@@ -133,6 +133,11 @@ class Card:
     run_answer: str = ""
     run_log: list = field(default_factory=list)
     run_approvals: list = field(default_factory=list)
+    # what its run changed in the worktree: the snapshot taken before it started (git.snapshot, plus the
+    # other sessions seen there; {} when none was taken) and, once it ended, the summary of the difference
+    # ({state: complete | unavailable | incomplete, ...}; {} while it runs)
+    run_start: dict = field(default_factory=dict)
+    run_changes: dict = field(default_factory=dict)
     # Why the chosen session can't take the card any more ("" while it can): it closed, or its id now names
     # another process. Worked out again from the open sessions on every refresh, so it isn't saved.
     target_lost: ClassVar[str] = ""

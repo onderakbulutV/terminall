@@ -3,6 +3,7 @@ that go to a run instead of a window. No real agent is started: adapters are fed
 the process tests use a small Python script."""
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -730,3 +731,153 @@ def test_a_run_that_fails_right_after_its_process_started_frees_the_folder_once_
     assert chat.send(chat.approve(card.id)[2]) == FAILED
     assert "stopped right after starting" in card.note and made[0].proc.poll() is not None
     assert not chat.held and not chat.runs
+
+
+# ---------------------------------------------------------------------------- what each run changed
+def g(root, *args):
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=T", "-c", "user.email=t@example.com", *args],
+                   check=True, capture_output=True)
+
+
+def changes_of(chat, card):
+    return next(v for v in chat.view()["cards"] if v["id"] == card.id)["runChanges"]
+
+
+def paths(changes):
+    return sorted(f["path"] for f in changes["files"])
+
+
+def test_each_run_shows_what_it_changed_and_a_retry_starts_over(world):
+    runs = Runs()
+    chat, first, second = two_background_cards(world, runs)
+    root = world.roots["paperbell"]
+    g(root, "commit", "-q", "--allow-empty", "-m", "init")
+    chat.send(chat.approve(first.id)[2])
+    assert changes_of(chat, first) is None and first.run_start["git"]["head"]       # recorded before it started
+    open(os.path.join(root, "a.py"), "w").write("a\n")
+    runs.made[0].emit(Finished(False, "", "the turn failed"))
+    c = changes_of(chat, first)
+    assert c["state"] == "complete" and paths(c) == ["a.py"] and c["mixed"] == []
+
+    chat.send(chat.approve(second.id)[2])                                           # holds the folder now
+    open(os.path.join(root, "b.py"), "w").write("b\n")
+    assert chat.send(chat.approve(first.id, retry=True)[2]) == "blocked"
+    assert paths(changes_of(chat, first)) == ["a.py"]                               # kept for review
+    runs.made[1].emit(Finished(True, "ok"))
+    assert second.state == DELIVERED and paths(changes_of(chat, second)) == ["b.py"]
+
+    assert chat.send(chat.approve(first.id, retry=True)[2]) == RUNNING
+    assert first.run_changes == {} and set(first.run_start["git"]["dirty"]) == {"a.py", "b.py"}
+    open(os.path.join(root, "c.py"), "w").write("c\n")
+    chat.stop_run(first.id)
+    c = changes_of(chat, first)
+    assert first.state == FAILED and paths(c) == ["c.py"] and "already had uncommitted changes" in c["mixed"][0]
+
+
+def test_the_end_is_looked_at_only_after_the_runs_processes_have_ended(world):
+    runs = Runs()
+    chat, first, _ = two_background_cards(world, runs)
+    root = world.roots["paperbell"]
+    chat.send(chat.approve(first.id)[2])
+    run = runs.made[0]
+    run.cleanup = threading.Event()
+    stopping = threading.Thread(target=chat.stop_run, args=(first.id,))
+    stopping.start()
+    wait_until(lambda: run.stopped)
+    open(os.path.join(root, "late.py"), "w").write("written while it was ending\n")
+    run.cleanup.set()
+    stopping.join(5)
+    assert paths(changes_of(chat, first)) == ["late.py"]
+
+
+def test_git_failing_at_the_end_still_frees_the_folder(world, monkeypatch):
+    import terminall.git as git_module
+    runs = Runs()
+    chat, first, second = two_background_cards(world, runs)
+    chat.send(chat.approve(first.id)[2])
+
+    def broken(root):
+        raise OSError("git is gone")
+    monkeypatch.setattr(git_module, "snapshot", broken)
+    runs.made[0].emit(Finished(True, "done"))
+    c = changes_of(chat, first)
+    assert first.state == DELIVERED and c["state"] == "unavailable" and "OSError" in c["reason"]
+    assert not chat.held and chat.send(chat.approve(second.id)[2]) == RUNNING
+
+
+def test_a_folder_outside_git_runs_but_shows_no_changes(world):
+    import shutil
+    runs = Runs()
+    chat, first, _ = two_background_cards(world, runs)
+    shutil.rmtree(os.path.join(world.roots["paperbell"], ".git"))
+    assert chat.send(chat.approve(first.id)[2]) == RUNNING
+    runs.made[0].emit(Finished(True, "done"))
+    c = changes_of(chat, first)
+    assert first.state == DELIVERED and c["state"] == "unavailable" and "isn't a git worktree" in c["reason"]
+
+
+def test_other_sessions_in_the_repository_are_said(world, monkeypatch):
+    from terminall.claude.session import Session
+    runs = Runs()
+    chat, first, second = two_background_cards(world, runs, same_folder=False)       # second: terminall
+    chat.send(chat.approve(second.id)[2])
+    monkeypatch.setattr(Session, "last_ts", property(lambda s: time.time() + 60))   # its session works meanwhile
+    runs.made[0].emit(Finished(True, "done"))
+    c = changes_of(chat, second)
+    assert c["state"] == "complete" and any("terminall-7" in m for m in c["mixed"])
+
+
+def test_a_run_going_when_terminall_stopped_has_incomplete_changes_and_old_cards_still_load(world, tmp_path):
+    runs = Runs()
+    no_codex_window(world)
+    inbox_path = tmp_path / "inbox.json"
+    chat = world.chat(runner=runs.runner, inbox=Inbox(str(inbox_path)))
+    chat.draft(REQUEST)
+    card = cards_by_project(chat)["paperbell"]
+    chat.send(chat.approve(card.id)[2])
+    runs.made[0].emit(Activity("Read README.md"))                 # saved while it runs
+    again = world.chat(runner=runs.runner, inbox=Inbox(str(inbox_path)))
+    restored = again.find(card.id)
+    assert restored.run_changes["state"] == "incomplete" and "unknown" in restored.run_changes["reason"]
+
+    saved = json.loads(inbox_path.read_text())
+    for c in saved["cards"]:
+        c.pop("run_start", None)
+        c.pop("run_changes", None)
+    inbox_path.write_text(json.dumps(saved))
+    old = world.chat(runner=runs.runner, inbox=Inbox(str(inbox_path)))
+    assert old.find(card.id).run_changes == {} and changes_of(old, old.find(card.id)) is None
+
+
+WRITER = """
+import json, time
+open("half_done.py", "w").write("work in progress\\n")
+print(json.dumps({"echo": "wrote"}), flush=True)
+time.sleep(60)
+"""
+
+
+class WriterRun(EchoRun):
+    """Changes a file in its folder, then works on (until stopped)."""
+
+    def argv(self, binary):
+        return [sys.executable, "-c", WRITER]
+
+    def begin(self, prompt):
+        pass
+
+
+def test_with_a_real_process_a_stopped_runs_partial_work_is_shown_before_a_retry(world):
+    no_codex_window(world)
+    root = world.roots["paperbell"]
+    g(root, "commit", "-q", "--allow-empty", "-m", "init")
+    open(os.path.join(root, "notes.txt"), "w").write("mine, from before\n")           # a tree that was dirty
+    chat = world.chat(runner=Runner({"claude": WriterRun}, installed=lambda agent: True))
+    chat.draft("In paperbell fix the login bug")
+    card = chat.cards[0]
+    assert chat.send(chat.approve(card.id)[2]) == RUNNING
+    wait_until(lambda: any(x[1] == "message" for x in card.run_log))
+    chat.stop_run(card.id)
+    c = changes_of(chat, card)
+    assert card.state == FAILED and paths(c) == ["half_done.py"] and c["mixed"]
+    assert next(v for v in chat.view()["cards"] if v["id"] == card.id)["retry"]
