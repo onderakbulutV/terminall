@@ -80,8 +80,8 @@ def run(window, bridge, stop) -> None:
         until(window, "!!document.querySelector('.agent-ask')", 30)
         time.sleep(1.0)
         quiet(window)
-        window.evaluate_js("[...document.querySelectorAll('.btn')].find(b => b.textContent === 'Stop the run')"
-                           ".scrollIntoView({block: 'end'})")
+        # to the very end of the chat, so the docked composer below it doesn't cover the card's Stop button
+        window.evaluate_js("const s = document.querySelector('.agent-scroll'); s.scrollTop = s.scrollHeight")
         time.sleep(0.8)
         capture("agent-background.png")
     except Exception as e:                                  # say what went wrong, and still close
