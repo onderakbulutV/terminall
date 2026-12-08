@@ -3,7 +3,8 @@
 
 import { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle } from "./app.js";
 import { CHAIN_TABS, groupChains, shownIn, tabCounts } from "./chains.js";
-import { clearAfter, counter, fitHeight, oneAtATime, requestProblem } from "./composer.js";
+import { clearAfter, counter, fitHeight, insertText, oneAtATime, projectChoices, requestProblem } from "./composer.js";
+import { openPicker } from "./picker.js";
 import { showTimeline } from "./timeline.js";
 
 let agentTools = null;          // which of claude and codex are installed: asked once per opening of Settings
@@ -319,11 +320,15 @@ function composer(data) {
     privacy.hidden = !privacy.hidden;
     provider.setAttribute("aria-expanded", String(!privacy.hidden));
   });
+  const project = button("Project…", () => pickProject(area, box), "small");
+  project.classList.add("agent-pick-project");
+  project.title = "Insert a project into the request (you can still edit it)";
+  project.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") e.stopPropagation(); });
   const count = el("span", "agent-count muted");
   const hint = el("span", "agent-hint muted", "Enter: new line · ⌘Enter: draft");
   const draftButton = button("Draft tasks", () => draftAgent(), "primary");
   draftButton.classList.add("agent-draft");
-  bar.append(provider, hint, count, draftButton);
+  bar.append(provider, project, hint, count, draftButton);
   const grow = () => {
     area.style.height = "auto";
     const fit = fitHeight(area.scrollHeight);
@@ -340,6 +345,25 @@ function composer(data) {
   box.refit = () => { grow(); recount(); };
   requestAnimationFrame(grow);
   return box;
+}
+
+/** The Project picker: the known repositories (two with one name told apart by their folder); the one
+ *  picked is put into the request where the cursor was, as plain text the user can still edit. Routing
+ *  works as always: a name two repositories share still asks which one is meant. */
+async function pickProject(area, box) {
+  const at = [area.selectionStart, area.selectionEnd];
+  const data = await api.library_view();
+  openPicker({
+    anchor: box, title: "Project", restore: area, empty: "No project known yet — open a session in one first",
+    items: projectChoices(data.projects || []),
+    onPick: (p) => {
+      const r = insertText(area.value, at[0], at[1], p.reference);
+      area.value = r.value;
+      area.focus();
+      area.setSelectionRange(r.cursor, r.cursor);
+      box.refit();
+    },
+  });
 }
 
 /** The composer's toolbar from the latest data: who drafts, the limit, whether a draft is under way. */

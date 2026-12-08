@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GROW_CAP, clearAfter, counter, fitHeight, isSubmitKey, oneAtATime, requestProblem } from "../../src/terminall/desktop/web/composer.js";
+import { GROW_CAP, clearAfter, counter, fitHeight, insertText, isSubmitKey, oneAtATime, projectChoices, promptChoices,
+         requestProblem } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
   assert.deepEqual(fitHeight(40), { height: 40, scroll: false });
@@ -44,4 +45,31 @@ test("a second submission while the first is on its way does nothing", async () 
 test("the field is emptied after drafting only if it still holds what was sent", () => {
   assert.ok(clearAfter("fix it", " fix it "));
   assert.ok(!clearAfter("fix it", "fix it, and also the docs"));
+});
+
+test("two repositories with one name are told apart by their folder", () => {
+  const choices = projectChoices([{ name: "api", root: "/a/api", path: "~/a/api" }, { name: "api", root: "/b/api", path: "~/b/api" },
+                                  { name: "docs", root: "/c/docs", path: "~/c/docs" }]);
+  assert.deepEqual(choices.map((c) => c.reference), ["api (~/a/api)", "api (~/b/api)", "docs"]);
+  assert.deepEqual(choices.map((c) => c.duplicate), [true, true, false]);
+  assert.match(choices[0].sub, /^~\/a\/api · same name/);
+  assert.deepEqual(projectChoices(undefined), []);
+});
+
+test("a reference goes in at the cursor with spaces only where they are missing", () => {
+  assert.deepEqual(insertText("", 0, 0, "api"), { value: "api ", cursor: 4 });
+  assert.deepEqual(insertText("In fix it", 3, 3, "api"), { value: "In api fix it", cursor: 7 });
+  assert.deepEqual(insertText("Inapi", 2, 2, "docs"), { value: "In docs api", cursor: 8 });
+  assert.deepEqual(insertText("Fix the bug in .", 15, 15, "api"), { value: "Fix the bug in api.", cursor: 18 });
+  assert.deepEqual(insertText("replace OLD here", 8, 11, "api"), { value: "replace api here", cursor: 11 });
+});
+
+test("only the entries that fit the selected row are offered", () => {
+  const entries = [{ name: "Review", kind: "prompt", params: [], description: "look" },
+                   { name: "Tests", kind: "command", params: [{ name: "path", default: "" }] },
+                   { name: "Flow", kind: "chain", params: [] }];
+  assert.deepEqual(promptChoices(entries, "session").map((e) => e.name), ["Review"]);
+  assert.deepEqual(promptChoices(entries, "terminal").map((e) => e.name), ["Tests"]);
+  assert.deepEqual(promptChoices(entries, undefined).map((e) => e.name), ["Review", "Tests"]);
+  assert.equal(promptChoices(entries, "terminal")[0].sub, "command · asks for path");
 });

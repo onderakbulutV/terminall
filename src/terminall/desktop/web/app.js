@@ -6,7 +6,8 @@ import { rank } from "./fuzzy.js";
 import { add, move, overlaps, split, swap } from "./layout.js";
 import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from "./timeline.js";
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
-import { isSubmitKey } from "./composer.js";
+import { isSubmitKey, promptChoices } from "./composer.js";
+import { openPicker } from "./picker.js";
 
 const POLL_MS = 1000;
 
@@ -349,12 +350,31 @@ function composerSetup() {
   // the buttons do what Enter in their field does
   document.getElementById("message-action").addEventListener("click", () => { message().focus(); sendMessage(); });
   document.getElementById("command-action").addEventListener("click", () => { command().focus(); runCommand(); });
+  document.getElementById("message-saved").addEventListener("click", () => pickSaved());
   // Enter and Space on these buttons press them: the dashboard's own Enter (and other keys) aren't theirs
   for (const b of document.querySelectorAll("#composer button")) {
     b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
   }
 }
 composerSetup();
+
+/** Saved prompts: the Library's entries that fit the selected row. One without parameters is staged
+ *  at once (checked for this row, like the Library does); one with parameters opens in the Library to
+ *  fill them in. Either way it only lands in the message field, bound to this row, for the user to send. */
+async function pickSaved() {
+  const data = await api.library_view();
+  const kind = composer.fields && composer.fields.target ? composer.fields.target.kind : undefined;
+  openPicker({
+    anchor: document.getElementById("composer"), title: "Saved prompts", restore: message(),
+    empty: kind === "terminal" ? "No saved commands — add one in the Library (s)" : "No saved prompts — add one in the Library (s)",
+    items: promptChoices(data.entries || [], kind),
+    onPick: (entry) => {
+      if (entry.params.length) { showLibrary(entry.id); return; }
+      lib.values = {};
+      stageEntry(entry);
+    },
+  });
+}
 
 async function sendMessage() {
   const field = message();
@@ -987,7 +1007,7 @@ function choosePalette() {
 // the message field; the usual two Enters send it.
 const lib = { entries: [], active: 0, query: "", editing: null, values: {} };
 
-async function showLibrary() {
+async function showLibrary(selectId) {
   if (palette.open) closePalette();
   openSheet("library");
   const data = await api.library_view();
@@ -996,7 +1016,12 @@ async function showLibrary() {
   lib.projects = data.projects || [];
   lib.agent = data.agent;
   lib.active = 0; lib.query = ""; lib.editing = null; lib.values = {};
+  if (typeof selectId === "string") lib.active = Math.max(0, libraryRanked().findIndex((x) => x.id === selectId));
   drawLibrary(true);
+  if (typeof selectId === "string") {               // opened to fill in its parameters: start with the first one
+    const first = sheetBody().querySelector(".lib-param");
+    if (first) first.focus();
+  }
 }
 
 function libraryRanked() {
