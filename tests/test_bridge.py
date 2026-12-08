@@ -54,6 +54,46 @@ def test_terminal_command_runs_on_the_second_enter_and_esc_cancels(world):
     assert gw.calls == [("type", "ttys005", "ls")]
 
 
+def test_the_composer_is_told_where_a_message_goes_and_what_its_button_does(world):
+    bridge, gw = bridge_for(world)
+    f = bridge.state({"selected": "s-1"})["fields"]
+    assert f["target"] == {"kind": "session", "name": "demo", "provider": "Claude", "tty": "ttys001",
+                           "project": "tmp", "live": True}
+    assert (f["action"], f["actionable"], f["note"], f["elsewhere"]) == ("Type into session", True, "", "")
+    assert (f["commandAction"], f["commandPending"]) == ("Run", False)
+
+    bridge.send("term:ttys005", "ls")                         # confirmed, waiting for its second Enter
+    f = bridge.state({"selected": "term:ttys005"})["fields"]
+    assert f["target"]["kind"] == "terminal" and f["target"]["name"] == "api"
+    assert f["action"] == "Run" and f["messagePending"] and "“ls”" in f["note"]
+
+    # another row: its own button, and a note that the text waits elsewhere; its Enter never runs that text
+    f = bridge.state({"selected": "s-1"})["fields"]
+    assert f["action"] == "Type into session" and not f["messagePending"] and "api" in f["elsewhere"]
+    bridge.send("s-1", "")
+    time.sleep(0.2)
+    assert gw.calls == [] and bridge.state({"selected": "term:ttys005"})["fields"]["messagePending"]
+    bridge.cancel()
+
+
+def test_the_composer_shows_a_pending_close_as_its_command_button(world):
+    bridge, gw = bridge_for(world)
+    bridge.command("term:ttys005", "/close")
+    f = bridge.state({"selected": "term:ttys005"})["fields"]
+    assert f["commandPending"] and f["commandAction"] == "Confirm close" and "Close ⌨ api?" in f["commandNote"]
+    # another row: its button doesn't offer to confirm, and an empty Enter there closes nothing
+    f = bridge.state({"selected": "s-1"})["fields"]
+    assert f["commandAction"] == "Run" and "select that row to confirm" in f["commandNote"]
+    bridge.command("s-1", "")
+    time.sleep(0.2)
+    assert gw.calls == [] and not bridge.state({"selected": "term:ttys005"})["fields"]["commandPending"]
+
+    bridge.command("term:ttys005", "/close")
+    bridge.cancel()
+    f = bridge.state({"selected": "term:ttys005"})["fields"]
+    assert not f["commandPending"] and f["commandAction"] == "Run" and gw.calls == []
+
+
 def test_notices_are_handed_over_once(world):
     bridge, _ = bridge_for(world)
     bridge.command("s-1", "/help")

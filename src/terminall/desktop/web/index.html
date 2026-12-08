@@ -40,16 +40,35 @@
       <div class="menu-title"></div>
       <ul class="menu-list"></ul>
     </div>
-    <label class="field" id="message-field">
-      <span class="field-title"></span>
-      <input id="message" type="text" autocomplete="off" spellcheck="false"
-             placeholder="Message/command for the selected row — Enter, then Enter on an empty field">
-    </label>
-    <label class="field" id="command-field">
-      <span class="field-title"></span>
-      <input id="command" type="text" autocomplete="off" spellcheck="false"
-             placeholder="/create terminal-session · /close · /help">
-    </label>
+    <!-- one composer, two modes: each keeps its own field (and draft); switching never sends anything -->
+    <section id="composer" class="composer mode-session" aria-label="Composer">
+      <div class="composer-head">
+        <div class="composer-modes" role="tablist" aria-label="Composer mode">
+          <button id="mode-session" class="composer-mode active" type="button" role="tab" data-mode="session"
+                  aria-selected="true" aria-controls="message-field">Write to session <kbd>i</kbd></button>
+          <button id="mode-command" class="composer-mode" type="button" role="tab" data-mode="command"
+                  aria-selected="false" aria-controls="command-field" tabindex="-1">Terminall command <kbd>/</kbd></button>
+        </div>
+        <div id="composer-target" class="composer-target"></div>
+      </div>
+      <label class="field" id="message-field" role="tabpanel" aria-labelledby="mode-session">
+        <span class="field-title"></span>
+        <span class="composer-line">
+          <input id="message" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="Message/command for the selected row — Enter, then Enter on an empty field">
+          <button id="message-action" class="btn primary composer-action" type="button"></button>
+        </span>
+      </label>
+      <label class="field" id="command-field" role="tabpanel" aria-labelledby="mode-command" hidden>
+        <span class="field-title"></span>
+        <span class="composer-line">
+          <input id="command" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="/create terminal-session · /close · /help — Tab completes">
+          <button id="command-action" class="btn primary composer-action" type="button"></button>
+        </span>
+      </label>
+      <div id="composer-note" class="composer-note" aria-live="polite"></div>
+    </section>
   </footer>
   <nav id="keys"></nav>
   <div id="overlay" hidden>

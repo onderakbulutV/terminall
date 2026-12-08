@@ -145,8 +145,30 @@ tbody tr:hover { background: var(--row-hover); }
 .busy .dot-cell span, .running .status span { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 
-/* input fields */
-#inputs { position: relative; display: grid; grid-template-columns: 3fr 2fr; gap: var(--gap); padding: 0 var(--gap) 6px; }
+/* input fields: one composer, two modes (Write to session, Terminall command) */
+#inputs { position: relative; padding: 0 var(--gap) 6px; }
+.composer { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bar); padding: 6px 8px 6px; }
+.composer:focus-within { border-color: var(--border-focus); }
+.composer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 4px; }
+.composer-modes { display: flex; gap: 2px; }
+.composer-mode { font: 11.5px var(--font-ui); padding: 2px 9px; border: 1px solid transparent; border-radius: 999px;
+  background: transparent; color: var(--muted); cursor: pointer; }
+.composer-mode kbd { font: 10.5px var(--font-data); color: var(--faint); margin-left: 4px; }
+.composer-mode.active { color: var(--accent); border-color: var(--accent); }
+.composer.mode-command .composer-mode.active { color: var(--cyan); border-color: var(--cyan); }
+.composer-mode:focus-visible, .composer-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.composer-target { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; font-size: 11.5px; }
+.composer.mode-command .composer-target { opacity: 0.55; }   /* commands act on the selected row too, but quietly */
+.composer-project { font-weight: 650; color: var(--bright); }
+.composer-dest { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-line { display: flex; gap: 6px; align-items: stretch; }
+.composer-line input { flex: 1; min-width: 0; }
+.composer-action { white-space: nowrap; }
+.composer-action.pending { background: var(--warn); border-color: var(--warn); color: var(--bg); }
+.composer-note { font-size: 11.5px; color: var(--muted); padding: 3px 4px 0; }
+.composer-note[hidden] { display: none; }
+.composer-note.pending { color: var(--warn); }
+.field[hidden] { display: none; }
 .field { display: flex; flex-direction: column; min-width: 0; }
 .field-title {
   color: var(--accent); font-size: 11px; padding: 0 4px 2px; white-space: nowrap;
@@ -164,7 +186,7 @@ tbody tr:hover { background: var(--row-hover); }
 
 /* Tab completion list, above the command field */
 .menu {
-  position: absolute; right: var(--gap); bottom: 100%; width: calc(40% - var(--gap));
+  position: absolute; left: var(--gap); bottom: 100%; width: min(560px, calc(100% - 2 * var(--gap)));
   max-height: 260px; display: flex; flex-direction: column;
   background: var(--bar); border: 1px solid var(--cyan); border-radius: var(--radius); overflow: hidden;
 }
