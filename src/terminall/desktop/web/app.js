@@ -242,7 +242,7 @@ function draw(s) {
   codex.hidden = !(s.header.codex || []).length;
   document.getElementById("bar-clock").textContent = new Date().toLocaleTimeString([], { hour12: false });
   const attention = document.getElementById("attention");
-  attention.textContent = s.attention ? `◆ ${s.attention}` : "◆";
+  document.getElementById("attention-count").textContent = s.attention ? String(s.attention) : "";
   attention.classList.toggle("active", view.attention);
   attention.title = view.attention ? "Showing only the rows that need you — show all (n)"
     : `${s.attention} row${s.attention === 1 ? "" : "s"} need${s.attention === 1 ? "s" : ""} you — show only those (n)`;
