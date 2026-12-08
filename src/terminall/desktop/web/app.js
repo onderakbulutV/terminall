@@ -6,6 +6,7 @@ import { rank } from "./fuzzy.js";
 import { add, move, overlaps, split, swap } from "./layout.js";
 import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from "./timeline.js";
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
+import { isSubmitKey } from "./composer.js";
 
 const POLL_MS = 1000;
 
@@ -2086,7 +2087,11 @@ document.addEventListener("keydown", async (e) => {
     return;
   }
   if (e.metaKey && e.key === ",") { e.preventDefault(); openSettings(); return; }     // the macOS Settings key
-  if (sheet.mode === "agent" && e.metaKey && e.key === "Enter") { e.preventDefault(); draftAgent(); return; }
+  if (sheet.mode === "agent" && e.metaKey && e.key === "Enter") {
+    e.preventDefault();
+    if (isSubmitKey(e)) draftAgent();                       // not while an input method composes
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;          // ⌘C, ⌘V, ⌘Q… stay with macOS
   if (editor.on) {
     if (editKey(e)) e.preventDefault();

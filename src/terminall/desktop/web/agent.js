@@ -3,6 +3,7 @@
 
 import { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle } from "./app.js";
 import { CHAIN_TABS, groupChains, shownIn, tabCounts } from "./chains.js";
+import { clearAfter, counter, fitHeight, oneAtATime, requestProblem } from "./composer.js";
 import { showTimeline } from "./timeline.js";
 
 let agentTools = null;          // which of claude and codex are installed: asked once per opening of Settings
@@ -18,7 +19,8 @@ const agent = { data: null, signature: "", nodes: new Map(), sending: new Set(),
                 latest: new Map(),        // card id -> its newest data, for a selector left open during a refresh
                 tab: "ongoing",           // the chains shown: "ongoing" or "completed" (Ongoing each time the chat opens)
                 expanded: new Set(),      // chains opened by the user (all closed each time the chat opens)
-                chains: new Map() };      // chain id -> {details, body, look}: one accordion per chain
+                chains: new Map(),        // chain id -> {details, body, look}: one accordion per chain
+                pending: null };          // the request being drafted: {text, area, before, sawDrafting, since}
 const CARD_SECTIONS = [["goal", "Goal", false], ["changes", "Requested changes", true], ["constraints", "Constraints", true],
                        ["acceptance", "Acceptance criteria", true]];
 
@@ -30,6 +32,7 @@ async function showAgent() {
   agent.chains.clear();
   agent.expanded.clear();
   agent.tab = "ongoing";
+  agent.pending = null;
   sheetBody().replaceChildren(el("div", "agent"));
   await loadAgent(true);
 }
@@ -38,7 +41,10 @@ async function loadAgent(first = false) {
   const data = await api.agent_view();
   if (sheet.mode !== "agent") return;
   const signature = JSON.stringify(data);
-  if (signature === agent.signature) return;
+  if (signature === agent.signature) {
+    if (agent.pending && sheetBody().querySelector(".agent-composer")) updateComposer(sheetBody(), data);
+    return;
+  }
   agent.signature = signature;
   agent.data = data;
   drawAgent(first);
@@ -59,37 +65,15 @@ function drawAgent(first) {
     return;
   }
   if (!box.querySelector(".agent-compose")) {
+    // what was drafted, the chains and the cards scroll above; the composer stays docked below them
     const compose = el("div", "agent-compose");
-    const area = el("textarea", "agent-request");
-    area.rows = 3;
-    area.placeholder = data.demo
-      ? "Try a chain: In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends."
-      : "e.g. Add a command palette to terminall and improve draft search in paperbell";
-    area.spellcheck = true;
-    const draftButton = button("Draft tasks", () => draftAgent(), "primary");
-    draftButton.classList.add("agent-draft");
-    const sends = { anthropic: "the Anthropic API with your key", "claude-code": "Claude Code, with your plan",
-                    codex: "Codex, with your plan" }[data.provider];
-    const privacy = el("div", "agent-privacy", sends
-      ? `Sends your request, your instructions and the names of the open projects to ${sends}. Transcripts, terminal output and code aren't sent. Drafting types nothing anywhere.`
-      : "Drafted on this Mac by splitting the request by project name — nothing leaves it. Drafting types nothing anywhere.");
-    const row = el("div", "agent-row");
-    row.append(area, draftButton);
-    const count = el("div", "agent-count muted");
-    area.dataset.max = String(data.maxRequest || 4000);
-    const recount = () => {
-      const n = area.value.trim().length, max = Number(area.dataset.max);
-      count.textContent = `${n.toLocaleString()} / ${max.toLocaleString()}`;
-      count.classList.toggle("over", n > max);
-    };
-    area.addEventListener("input", recount);
-    recount();
-    compose.append(row, count, privacy, el("div", "agent-requests"), el("div", "agent-bulk"), chainArea(), el("div", "agent-cards"));
+    const scroll = el("div", "agent-scroll");
+    scroll.append(el("div", "agent-requests"), el("div", "agent-bulk"), chainArea(), el("div", "agent-cards"));
+    compose.append(scroll, composer(data));
     box.replaceChildren(compose);
-    if (first) area.focus();
+    if (first) box.querySelector(".agent-request").focus();
   }
-  box.querySelector(".agent-draft").disabled = data.drafting;
-  box.querySelector(".agent-draft").textContent = data.drafting ? "Drafting…" : "Draft tasks";
+  updateComposer(box, data);
   const requests = box.querySelector(".agent-requests");
   requests.replaceChildren(...data.requests.slice(-3).reverse().filter((r) => r.error || r.questions.length).map((r) => {
     const item = el("div", "agent-note" + (r.error ? " error" : ""));
@@ -304,19 +288,127 @@ function removeChainButton(chain) {
   return b;
 }
 
-async function draftAgent() {
-  const area = sheetBody().querySelector(".agent-request");
+// ------------------------------------------------------------------ the composer
+// One bordered field docked under the cards: it grows with the request up to a cap, then scrolls inside.
+// Enter is a new line, ⌘Enter (or Draft tasks) drafts. Drafting only makes cards; sending still waits for
+// each card's approval. A refresh updates its toolbar, never the field itself (the typing and the cursor stay).
+
+const SENDS = { anthropic: "the Anthropic API with your key", "claude-code": "Claude Code, with your plan",
+                codex: "Codex, with your plan" };
+
+function composer(data) {
+  const box = el("div", "agent-composer");
+  const area = el("textarea", "agent-request");
+  area.rows = 1;
+  area.placeholder = data.demo
+    ? "Try a chain: In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends."
+    : "Describe the work, e.g. add a command palette to terminall and improve draft search in paperbell";
+  area.spellcheck = true;
+  area.setAttribute("aria-label", "Request for General Agent Chat");
+  const privacy = el("div", "agent-privacy");
+  privacy.id = "agent-privacy";
+  privacy.hidden = true;
+  area.setAttribute("aria-describedby", privacy.id);
+  const bar = el("div", "agent-composer-bar");
+  const provider = el("button", "btn agent-provider");
+  provider.type = "button";
+  provider.setAttribute("aria-expanded", "false");
+  provider.setAttribute("aria-controls", privacy.id);
+  provider.title = "What drafting sends, and to whom";
+  provider.addEventListener("click", () => {
+    privacy.hidden = !privacy.hidden;
+    provider.setAttribute("aria-expanded", String(!privacy.hidden));
+  });
+  const count = el("span", "agent-count muted");
+  const hint = el("span", "agent-hint muted", "Enter: new line · ⌘Enter: draft");
+  const draftButton = button("Draft tasks", () => draftAgent(), "primary");
+  draftButton.classList.add("agent-draft");
+  bar.append(provider, hint, count, draftButton);
+  const grow = () => {
+    area.style.height = "auto";
+    const fit = fitHeight(area.scrollHeight);
+    area.style.height = fit.height + "px";
+    area.style.overflowY = fit.scroll ? "auto" : "hidden";
+  };
+  const recount = () => {
+    const c = counter(area.value, Number(area.dataset.max) || 4000);
+    count.textContent = c.text;
+    count.classList.toggle("over", c.over);
+  };
+  area.addEventListener("input", () => { grow(); recount(); });
+  box.append(area, bar, privacy);
+  box.refit = () => { grow(); recount(); };
+  requestAnimationFrame(grow);
+  return box;
+}
+
+/** The composer's toolbar from the latest data: who drafts, the limit, whether a draft is under way. */
+function updateComposer(box, data) {
+  if (!data) return;
+  const composerBox = box.querySelector(".agent-composer");
+  const area = composerBox.querySelector(".agent-request");
+  area.dataset.max = String(data.maxRequest || 4000);
+  const sends = SENDS[data.provider];
+  composerBox.querySelector(".agent-provider").textContent = `${data.providerLabel}${data.model ? " · " + data.model : ""} ⓘ`;
+  composerBox.querySelector(".agent-privacy").textContent = sends
+    ? `Drafting sends your request, your instructions and the names of the open projects to ${sends}. Transcripts, terminal output and code aren't sent. Drafting types nothing anywhere: each card is sent only once you approve it.`
+    : "Drafted on this Mac by splitting the request by project name — nothing leaves it. Drafting types nothing anywhere: each card is sent only once you approve it.";
+  settleDraft(data);
+  const busy = data.drafting || Boolean(agent.pending);
+  const draftButton = composerBox.querySelector(".agent-draft");
+  draftButton.disabled = busy;
+  draftButton.textContent = busy ? "Drafting…" : "Draft tasks";
+  composerBox.classList.toggle("busy", busy);
+  composerBox.refit();
+}
+
+// A request is drafted in the background: the field keeps it until the chat says how that went (emptied
+// only if it worked and still holds what was sent), and no other request is let through meanwhile. A
+// request is known by when it was made (ts), so the same text sent twice in a minute is still two.
+const lastRequest = (data) => JSON.stringify((data && data.requests || []).slice(-1)[0] || null);
+
+const submitDraft = oneAtATime(async (area) => {
   const text = area.value.trim();
-  if (!text) { notify("Write a request first", "warning", 2); return; }
-  const max = Number(area.dataset.max) || 4000;
-  if (text.length > max) {
-    notify(`The request is ${text.length.toLocaleString()} characters; the limit is ${max.toLocaleString()}. Shorten it, or split it into two requests.`, "warning", 6);
+  const problem = requestProblem(text, Number(area.dataset.max) || 4000);
+  if (problem) { notify(problem, "warning", text ? 6 : 2); return; }
+  agent.pending = { text, area, before: lastRequest(agent.data), sawDrafting: false, since: Date.now() };
+  updateComposer(sheetBody(), agent.data);
+  let r;
+  try {
+    r = await api.agent_draft(text);
+  } catch (e) {
+    r = { error: "The request couldn't be handed over — try again." };
+  }
+  if (r.error) {
+    agent.pending = null;                            // it never started: the request stays to be fixed
+    notify(r.error, "warning", 5);
+    if (agent.data) updateComposer(sheetBody(), agent.data);
     return;
   }
-  const r = await api.agent_draft(text);
-  if (r.error) { notify(r.error, "warning", 5); return; }
-  area.value = "";
+  agent.signature = "";
   loadAgent();
+});
+
+/** Settles a request being drafted once the chat has finished it: emptied when it worked, kept when not. */
+function settleDraft(data) {
+  const p = agent.pending;
+  if (!p) return;
+  if (data.drafting) { p.sawDrafting = true; return; }
+  const changed = lastRequest(data) !== p.before;
+  if (!p.sawDrafting && !changed && Date.now() - p.since < 15000) return;   // not started yet
+  agent.pending = null;
+  const done = (data.requests || []).slice(-1)[0];
+  if (done && !done.error && (changed || p.sawDrafting) && clearAfter(p.text, p.area.value)) {
+    p.area.value = "";
+    const box = p.area.closest(".agent-composer");
+    if (box) box.refit();
+  }
+}
+
+async function draftAgent() {
+  const area = sheetBody().querySelector(".agent-request");
+  if (!area || agent.pending || (agent.data && agent.data.drafting)) return;
+  await submitDraft(area);
 }
 
 function agentCard(card) {
