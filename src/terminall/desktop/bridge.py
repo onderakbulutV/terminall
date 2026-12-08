@@ -27,7 +27,7 @@ from ..agent.providers import (AnthropicProvider, ClaudeCodeProvider, CodexProvi
 from ..answering import Answerer
 from ..changes import ChangedFile, collect_changes, scope_for
 from ..claude.questions import answerable
-from ..claude.session import RAW_WAITING
+from ..claude.session import AGENT_LABEL, RAW_WAITING
 from ..commands import CommandRunner, Selection
 from ..completion import complete, display_name
 from ..config import HOME
@@ -679,34 +679,56 @@ class Bridge:
         other = next((p for p in (self._claude.pending, self._terminal.pending) if p and p.key != selected), None)
         if other and not out["messagePending"]:
             out["message"] += f"  ·  ↵ text is waiting for {other.name} — select it to submit"
+            out["elsewhere"] = f"Text is waiting for {other.name} — select that row to submit it."
         return out
 
     def _row_field_titles(self, selected: str | None) -> dict:
-        """What the next Enter in each field will do. Call with the store lock held."""
+        """What the next Enter in each field will do, said in full (message, command) and in parts for the
+        composer: where a message goes (target), what its button does (action, actionable) and what waits
+        (note). Call with the store lock held."""
         p = self._commands.pending_close
         out = {"command": f"■ Close {p.name}? Enter on an empty field: confirm · Esc: cancel" if p else COMMAND_HINT,
-               "commandPending": bool(p), "messagePending": False}
+               "commandPending": bool(p), "messagePending": False,
+               # the close is confirmed only on its own row: elsewhere the button runs commands as usual
+               "commandAction": "Confirm close" if p and p.key == selected else "Run",
+               "commandNote": ("" if not p else f"Close {p.name}? Confirm, or Esc to cancel." if p.key == selected
+                               else f"A /close waits for {p.name} — select that row to confirm it, or Esc to cancel."),
+               "target": None, "action": "Send", "actionable": False, "note": "", "elsewhere": ""}
         t = self._store.find_terminal(selected)
         if t:
+            out["target"] = {"kind": "terminal", "name": t["label"], "provider": "Terminal", "tty": t["tty"],
+                             "project": self._store.project_of(t["cwd"]), "live": True}
+            out["actionable"] = True
             if self._terminal.is_pending_for(selected):
                 out["messagePending"] = True
                 out["message"] = (f"⌘ “{one_line(self._terminal.pending.text, 40)}” → ⌨ {t['label']}: press Enter on "
                                   "an empty field to RUN · typing new text replaces it · Esc: cancel")
+                out["action"] = "Run"
+                out["note"] = f"“{one_line(self._terminal.pending.text, 40)}” is ready to run in {t['label']}."
             else:
                 extra = f" · {one_line(t['cmd'], 24)} is running: the text goes to it" if not t["idle"] else ""
                 out["message"] = f"Message → ⌨ {t['label']} ({t['tty']}) · Enter: confirm · 2nd Enter: run{extra}"
+                out["action"] = "Confirm"
             return out
         s = self._store.find_session(selected)
+        if s:
+            out["target"] = {"kind": "session", "name": s.name, "provider": AGENT_LABEL.get(s.agent, s.agent),
+                             "tty": s.tty if s.live and s.tty != "-" else "", "project": self._store.project_of(s.cwd),
+                             "live": bool(s.live)}
         if not s:
             out["message"] = "Message (select a session)"
         elif not s.live:
             out["message"] = f"Message → {s.name} (closed — can't send)"
+            out["action"] = "Closed"
         elif self._claude.is_pending_for(s.sid):
             out["messagePending"] = True
             out["message"] = (f"↵ Text is waiting in {s.name}'s input box — press Enter on an empty field to SUBMIT"
                               " · type to append · Esc: cancel")
+            out["action"], out["actionable"] = "Submit", True
+            out["note"] = f"Text is waiting in {s.name}'s input box: Submit sends it."
         else:
             out["message"] = f"Message → {s.name} ({s.tty}) · Enter: type into session · 2nd Enter: submit"
+            out["action"], out["actionable"] = "Type into session", True
         return out
 
 

@@ -271,14 +271,90 @@ function draw(s) {
 const message = () => document.getElementById("message");
 const command = () => document.getElementById("command");
 
+// One composer at the bottom, in two modes: Write to session (#message) and Terminall command (#command).
+// Each mode keeps its own field, so both drafts survive switching; switching, or selecting another row,
+// never sends, confirms or moves anything: what Enter (or the mode's button) does is decided by Python.
+const composer = { mode: "session", fields: null };
+
+function setInputMode(mode, focus = true) {
+  composer.mode = mode;
+  const box = document.getElementById("composer");
+  box.classList.toggle("mode-session", mode === "session");
+  box.classList.toggle("mode-command", mode === "command");
+  document.getElementById("message-field").hidden = mode !== "session";
+  document.getElementById("command-field").hidden = mode !== "command";
+  for (const tab of box.querySelectorAll(".composer-mode")) {
+    const on = tab.dataset.mode === mode;
+    tab.classList.toggle("active", on);
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+  }
+  if (mode !== "command") menu.close();
+  if (composer.fields) drawFields(composer.fields);
+  if (focus) (mode === "command" ? command() : message()).focus();
+}
+
+const focusMessage = () => setInputMode("session");
+const focusCommand = () => setInputMode("command");
+
 function drawFields(fields) {
+  composer.fields = fields;
   const m = document.getElementById("message-field");
   m.querySelector(".field-title").textContent = fields.message;
   m.classList.toggle("pending", fields.messagePending);
   const c = document.getElementById("command-field");
   c.querySelector(".field-title").textContent = fields.command;
   c.classList.toggle("pending", fields.commandPending);
+
+  // where a message goes: project · provider · destination (from Python, never guessed here)
+  const target = document.getElementById("composer-target");
+  const t = fields.target;
+  target.replaceChildren();
+  if (t) {
+    if (t.project) target.append(el("span", "composer-project", t.project));
+    target.append(el("span", "tl-provider p-" + String(t.provider || "").toLowerCase().replace(/\s+/g, "-"), t.provider || ""),
+      el("span", "composer-dest", t.name + (t.tty ? ` (${t.tty})` : "") + (t.live ? "" : " · closed")));
+  } else target.append(el("span", "muted", "No row selected"));
+
+  const send = document.getElementById("message-action");
+  send.textContent = fields.action || "Send";
+  send.disabled = !fields.actionable;
+  send.classList.toggle("pending", Boolean(fields.messagePending));
+  const run = document.getElementById("command-action");
+  run.textContent = fields.commandAction || "Run";
+  run.classList.toggle("pending", Boolean(fields.commandPending));
+  const note = document.getElementById("composer-note");
+  const text = composer.mode === "command" ? fields.commandNote || "" : fields.note || fields.elsewhere || "";
+  note.textContent = text;
+  note.hidden = !text;
+  note.classList.toggle("pending", composer.mode === "command" ? Boolean(fields.commandPending)
+    : Boolean(fields.messagePending || fields.elsewhere));
 }
+
+function composerSetup() {
+  const tabs = [...document.querySelectorAll(".composer-mode")];
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => setInputMode(tab.dataset.mode));
+    tab.addEventListener("keydown", (e) => {        // ←/→ between the modes; nothing else reaches the dashboard keys
+      const i = tabs.indexOf(tab);
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const to = tabs[(next + tabs.length) % tabs.length];
+      setInputMode(to.dataset.mode, false);
+      to.focus();
+    });
+  }
+  // the buttons do what Enter in their field does
+  document.getElementById("message-action").addEventListener("click", () => { message().focus(); sendMessage(); });
+  document.getElementById("command-action").addEventListener("click", () => { command().focus(); runCommand(); });
+  // Enter and Space on these buttons press them: the dashboard's own Enter (and other keys) aren't theirs
+  for (const b of document.querySelectorAll("#composer button")) {
+    b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
+  }
+}
+composerSetup();
 
 async function sendMessage() {
   const field = message();
@@ -781,7 +857,7 @@ const KIND_LABEL = { project: "Project", claude: "Claude", codex: "Codex", termi
 const palette = { open: false, items: [], ranked: [], active: 0 };
 
 function paletteActions() {
-  const prefill = (text) => () => { const f = command(); f.focus(); fill(text); };
+  const prefill = (text) => () => { focusCommand(); fill(text); };
   return [
     ["Needs attention: " + (view.attention ? "show every row" : "only the rows that need you"), "waiting for an answer or possibly stuck", "n", toggleAttention],
     ["Timeline of the selected row", "prompts, replies, tool activity and errors", "l", () => showTimeline(false)],
@@ -794,7 +870,7 @@ function paletteActions() {
     ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
     ["Answer the selected session's question", "Claude Code questions", "q", () => showQuestion()],
     ["Git changes", "uncommitted changes and edited files", "d", () => showChanges()],
-    ["Write to the selected row", "message field: Enter, then Enter again", "i", () => message().focus()],
+    ["Write to the selected row", "message field: Enter, then Enter again", "i", () => focusMessage()],
     [view.includeClosed ? "Hide closed sessions" : "Show closed sessions", "", "a", toggleClosed],
     ["Recently edited files: all / selected", "", "t", toggleFiles],
     ["Live feed: all / selected", "", "f", toggleFeed],
@@ -1049,7 +1125,7 @@ async function stageEntry(entry) {
   const field = message();
   const replaced = field.value.trim() && field.value !== r.text;
   field.value = r.text;
-  field.focus();
+  focusMessage();
   lib.staged = { key: view.selected, text: r.text, target: r.target };
   notify(`In the message field for ${r.target} — Enter, then Enter again, sends it`
     + (replaced ? " (it replaced the text that was there)" : ""), replaced ? "warning" : "information", 5);
@@ -2117,8 +2193,8 @@ document.addEventListener("keydown", async (e) => {
   }
   const actions = {
     ArrowDown: () => moveSelection(1), ArrowUp: () => moveSelection(-1),
-    Enter: () => message().focus(), i: () => message().focus(),
-    "/": () => { const f = command(); f.focus(); if (!f.value) fill("/"); },
+    Enter: () => focusMessage(), i: () => focusMessage(),
+    "/": () => { focusCommand(); if (!command().value) fill("/"); },
     t: () => toggleFiles(),
     f: () => toggleFeed(),
     a: () => toggleClosed(),
