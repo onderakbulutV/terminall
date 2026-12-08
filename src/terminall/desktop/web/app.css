@@ -602,11 +602,37 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 /* general agent chat */
 .agent { max-width: 1080px; margin: 0 auto; padding: 12px 22px 28px; font-size: 13px; }
 .agent-off p { margin: 0 0 10px; max-width: 70ch; }
-.agent-row { display: flex; gap: 10px; align-items: stretch; }
+/* the chat fills the sheet: the cards scroll, the composer stays docked at the bottom (other sheets scroll as before) */
+.sheet-body:has(> .agent) { display: flex; flex-direction: column; overflow: hidden; }
+.sheet-body > .agent { flex: 1; min-height: 0; width: 100%; max-width: none; box-sizing: border-box; padding: 0;
+  display: flex; flex-direction: column; }
+.agent-off { max-width: 1080px; width: 100%; margin: 0 auto; padding: 12px 22px; box-sizing: border-box; overflow: auto; }
+.agent-compose { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.agent-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px 22px 16px; }
+.agent-scroll > *, .agent-composer { max-width: 1080px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
+.agent-composer { width: calc(100% - 44px); margin-bottom: 14px; flex: none; border: 1px solid var(--border-focus);
+  border-radius: var(--radius); background: var(--bar); box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.18); }
+.agent-composer:focus-within { border-color: var(--accent); }
+.agent-composer.busy { border-style: dashed; }
+.agent-composer .agent-request { display: block; width: 100%; box-sizing: border-box; min-height: 40px; resize: none;
+  border: 0; border-radius: var(--radius) var(--radius) 0 0; background: transparent; padding: 10px 12px 6px;
+  line-height: 1.45; overflow-y: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-composer-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 4px 8px 8px 12px; }
+.agent-provider { font-size: 11.5px; padding: 2px 8px; color: var(--muted); }
+.agent-provider[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+.agent-hint { font-size: 11px; }
+.agent-composer-bar .agent-count { margin: 0 0 0 auto; }
+.agent-composer-bar .agent-draft { white-space: nowrap; }
+.agent-composer .agent-privacy { margin: 0; padding: 0 12px 10px; }
+.agent-provider:focus-visible, .agent-composer-bar .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .agent-scroll { padding: 10px 12px 12px; }
+  .agent-composer { width: calc(100% - 24px); }
+  .agent-hint { display: none; }
+}
 .agent-request, .agent-input, .agent-key-input, .agent-select {
   font: var(--font-size) var(--font-ui); color: var(--bright); background: var(--bar);
   border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 10px; outline: none; }
-.agent-request { flex: 1; resize: vertical; min-height: 54px; border-color: var(--accent); }
 .agent-request:focus, .agent-input:focus { border-color: var(--accent); }
 .agent-input { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-data); font-size: 12.5px; }
 .agent-input:disabled { color: var(--muted); }
@@ -653,7 +679,7 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agent-answer .agent-prompt { max-height: 260px; overflow: auto; }
 .lib-step { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
 .lib-step textarea { flex: 1; }
-.agent-count { text-align: right; font-size: 11px; margin-top: 2px; }
+.agent-count { text-align: right; font-size: 11px; }
 .agent-count.over { color: var(--err); }
 .agent-card-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .agent-project { font-weight: 700; color: var(--bright); font-size: 14px; }

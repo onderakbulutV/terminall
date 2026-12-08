@@ -851,7 +851,7 @@ class AgentChat:
             cards = [self._card_json(c) for c in self.cards]
             chains = [self._chain_json(chain, steps) for chain, steps in self._chains().items()]
         return {"cards": cards, "chains": chains, "drafting": self.drafting, "maxRequest": MAX_REQUEST,
-                "requests": [{"time": time.strftime("%H:%M", time.localtime(r["ts"])), "text": r["text"],
+                "requests": [{"ts": r["ts"], "time": time.strftime("%H:%M", time.localtime(r["ts"])), "text": r["text"],
                               "questions": r["questions"], "error": r["error"]} for r in self.requests[-8:]],
                 "ready": sum(1 for c in self.cards if c.state == AWAITING and not c.sent_text and (not c.chain or c.chain_mode))}
 

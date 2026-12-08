@@ -880,6 +880,15 @@ def test_a_multiline_request_keeps_its_paragraphs_and_lists(world):
     assert sorted(cards_by_project(chat)) == ["paperbell", "terminall"]
 
 
+def test_the_same_request_twice_is_listed_as_two_requests(world):
+    chat = world.chat(provider=Recorder())
+    chat.draft("terminall: add a palette")
+    time.sleep(0.01)
+    chat.draft("terminall: add a palette")
+    first, second = chat.view()["requests"][-2:]
+    assert first["text"] == second["text"] and first["time"] == second["time"] and first["ts"] != second["ts"]
+
+
 def test_a_request_over_the_limit_is_refused_before_drafting(world):
     from terminall.agent.chat import MAX_REQUEST
     rec = Recorder()
