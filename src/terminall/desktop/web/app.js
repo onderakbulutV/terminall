@@ -895,6 +895,7 @@ function paletteActions() {
     ["Recently edited files: all / selected", "", "t", toggleFiles],
     ["Live feed: all / selected", "", "f", toggleFeed],
     ["Settings", "layout, columns, appearance, notifications, alerts", "⌘,", () => openSettings()],
+    ["Keyboard shortcuts", "every key, by where it works — in Settings", "", () => { setSettingsTab("shortcuts"); openSettings(); }],
     ["/focus", "bring the selected row's Terminal window to the front — fills the command field", "", prefill("/focus")],
     ["/interrupt", "send Ctrl+C to the selected row — fills the command field", "", prefill("/interrupt")],
     ["/close", "close the selected row's window (asks to confirm) — fills the command field", "", prefill("/close")],
@@ -1389,6 +1390,53 @@ async function drawCompare() {
   }
 }
 
+// ------------------------------------------------------------------ keyboard shortcuts
+// Every key the window listens to, by where it works. Shown in Settings › Keyboard shortcuts (the
+// dashboard itself doesn't list them); keep it in step with the key handlers below.
+const SHORTCUTS = [
+  ["Dashboard", "With no field or view open.", [
+    ["↑ / ↓", "Select a row"], ["i or Enter", "Write to the selected row"], ["/", "Terminall command"],
+    ["⌘K", "Command palette: projects, sessions, terminals and actions"], ["y", "Replies of the selected session"],
+    ["q", "Answer the selected session's question"], ["d", "Git diff"], ["l", "Timeline of the selected row"],
+    ["n", "Needs attention: only the rows waiting for you or possibly stuck"], ["g", "General Agent Chat"],
+    ["s", "Library of prompts and commands"], ["p", "Project presets"], ["c", "Compare two sessions"],
+    ["t", "Recently edited files: all or the selected row's"], ["f", "Live feed: all or the selected row's"],
+    ["a", "Show or hide closed sessions"], [", or ⌘,", "Settings"], ["Esc", "Back: cancel a pending send or /close"],
+  ]],
+  ["Composer", "The field at the bottom, in either mode.", [
+    ["Enter", "Write to session: type the text into it · Terminall command: run it"],
+    ["Enter on an empty field", "Submit the text waiting in the session, run the confirmed terminal command, or confirm /close"],
+    ["Tab", "Complete a command; again (or ↓ / ↑) moves through the list, Enter picks without running"],
+    ["← / →", "On the mode tabs: switch between Write to session and Terminall command"],
+    ["Esc", "Leave the field (and cancel what waits for a second Enter)"],
+  ]],
+  ["General Agent Chat", "While the chat is open.", [
+    ["⌘Enter", "Draft the request into task cards (nothing is sent)"], ["Enter", "New line in the request"],
+    ["← / → · Home / End", "On the Ongoing and Completed tabs: switch tabs"], ["Esc", "Close the chat"],
+  ]],
+  ["Lists and pickers", "Command palette, Project and Saved prompts.", [
+    ["↑ / ↓", "Choose"], ["Enter", "Pick (it only fills a field: nothing is sent)"], ["Esc", "Close and go back to the field"],
+  ]],
+  ["Views", "Replies, timeline, git diff, Library and the other views.", [
+    ["Esc", "Close the view"], ["Enter or y", "In the git diff: show the whole diff, and back"],
+  ]],
+];
+
+function shortcutSettings(page) {
+  for (const [title, about, keys] of SHORTCUTS) {
+    const list = el("dl", "shortcut-list");
+    for (const [key, what] of keys) {
+      const dt = el("dt");
+      for (const [i, part] of key.split(" or ").entries()) {
+        if (i) dt.append(el("span", "muted", " or "));
+        dt.append(el("kbd", "", part));
+      }
+      list.append(dt, el("dd", "", what));
+    }
+    page.append(group(title, el("p", "settings-group-about", about), list));
+  }
+}
+
 // ------------------------------------------------------------------ settings
 let settingsTab = "layout";
 const setSettingsTab = (id) => { settingsTab = id; };
@@ -1409,6 +1457,9 @@ const SETTINGS_PAGES = [
   ["Agent", [
     ["agent", "General Agent Chat", "Turns one request into a reviewed prompt for each project.", "ai claude codex subscription plan api key model instructions prompt provider"],
   ]],
+  ["Help", [
+    ["shortcuts", "Keyboard shortcuts", "Every key terminALL listens to, by where it works.", "keys keyboard shortcuts hotkeys"],
+  ]],
 ];
 let settingsFilter = "";
 
@@ -1419,7 +1470,8 @@ function settingsInfo(id) {
 
 function settingsMatches(page, words) {
   const [id, title, about, keys] = page;
-  const rows = (config.options[id] || []).map((r) => r.label + " " + (r.help || "")).join(" ");
+  const rows = id === "shortcuts" ? SHORTCUTS.flatMap(([, , list]) => list.map(([k, what]) => k + " " + what)).join(" ")
+    : (config.options[id] || []).map((r) => r.label + " " + (r.help || "")).join(" ");
   const text = `${title} ${about} ${keys} ${rows}`.toLowerCase();
   return words.every((w) => text.includes(w));
 }
@@ -1465,6 +1517,7 @@ function drawSettings() {
   if (id === "agent") ready = agentSettings(page);       // fills in after asking Python: scroll back after it
   else if (id === "columns") columnSettings(page);
   else if (id === "appearance") appearanceSettings(page);
+  else if (id === "shortcuts") shortcutSettings(page);
   else if (config.options[id]) overrideSettings(page, id);
   else layoutSettings(page);
   main.replaceChildren(page);
@@ -2170,17 +2223,6 @@ function moveSelection(step) {
   select(keys[Math.min(keys.length - 1, Math.max(0, (i < 0 ? 0 : i + step)))]);
 }
 
-const KEYS = [
-  ["⌘K", "Search"], ["i", "Write"], ["y", "Replies"], ["q", "Answer"], ["d", "Git diff"], ["l", "Timeline"],
-  ["n", "Needs attention"], ["g", "Agent"], ["s", "Library"], ["p", "Presets"], ["c", "Compare"], ["t", "Files: selected/all"], ["f", "Feed: selected/all"], ["a", "Closed"], ["/", "Command"],
-  [",", "Settings"], ["Esc", "Back"],
-];
-
-function drawKeys() {
-  const nav = document.getElementById("keys");
-  nav.replaceChildren(...KEYS.map(([k, label]) => { const span = el("span"); span.append(el("kbd", "", k), label); return span; }));
-}
-
 document.addEventListener("keydown", async (e) => {
   if (e.metaKey && e.key.toLowerCase() === "k" && !editor.on) { e.preventDefault(); togglePalette(); return; }
   if (palette.open) {                                       // the palette's field handles its own keys
@@ -2323,7 +2365,6 @@ async function start() {
   config = await api.settings();            // before the first build, so the saved layout shows at once
   applyAppearance(config.settings.appearance);
   buildLayout(config.settings.layout);
-  drawKeys();
   refresh();
 }
 

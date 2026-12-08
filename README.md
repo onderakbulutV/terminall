@@ -190,7 +190,7 @@ Each key does exactly one thing. While the replies, answer or git diff view is o
 | `a` | Show or hide closed sessions |
 | `Ctrl+C` | Quit |
 
-The desktop window adds these (its footer lists them too):
+The desktop window adds these (Settings › Keyboard shortcuts lists every key, by where it works):
 
 | Key | Action |
 |---|---|
