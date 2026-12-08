@@ -94,6 +94,17 @@ def test_the_composer_shows_a_pending_close_as_its_command_button(world):
     assert not f["commandPending"] and f["commandAction"] == "Run" and gw.calls == []
 
 
+def test_the_project_picker_gets_each_repository_with_its_name_and_folder(world, monkeypatch):
+    from terminall.agent import drafts
+    bridge, _ = bridge_for(world)
+    known = drafts.projects(bridge._store)
+    twin = drafts.Project(known[0].name, "/elsewhere/" + known[0].name)          # another repository, same name
+    monkeypatch.setattr(bridge_module.agent_drafts, "projects", lambda store: known + [twin])
+    projects = bridge.library_view()["projects"]
+    assert [(p["name"], p["path"]) for p in projects] == [(known[0].name, "/tmp"), (known[0].name, twin.root)]
+    assert all(p["root"] and p["label"] == f"{p['name']} — {p['path']}" for p in projects)
+
+
 def test_notices_are_handed_over_once(world):
     bridge, _ = bridge_for(world)
     bridge.command("s-1", "/help")

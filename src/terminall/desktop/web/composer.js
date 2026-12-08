@@ -47,3 +47,37 @@ export function oneAtATime(fn) {
 /** Whether the field may be emptied after a request was drafted: only if it still holds what was sent
  *  (text typed while the drafting ran stays). */
 export const clearAfter = (sent, now) => String(now || "").trim() === String(sent || "").trim();
+
+// ------------------------------------------------------------------ pickers (projects, saved prompts)
+
+/** Projects for the Project picker: each with the text it puts in a request. Two repositories with the
+ *  same name are told apart by their folder, in the list and in that text; routing still asks which
+ *  one is meant when a request names only the shared name. */
+export function projectChoices(projects) {
+  const names = new Map();
+  for (const p of projects || []) names.set(p.name, (names.get(p.name) || 0) + 1);
+  return (projects || []).map((p) => {
+    const duplicate = names.get(p.name) > 1;
+    return { ...p, label: p.name, sub: p.path + (duplicate ? " · same name as another repository" : ""), duplicate,
+             reference: duplicate ? `${p.name} (${p.path})` : p.name };
+  });
+}
+
+/** `text` put into `value` in place of [start, end), with a space on each side where the neighbours
+ *  aren't one already. Returns the new value and where the cursor goes (after what was put in). */
+export function insertText(value, start, end, text) {
+  const before = value.slice(0, start), after = value.slice(end);
+  const lead = before && !/\s$/.test(before) ? " " : "";
+  const trail = !after || !/^[\s.,;:!?)]/.test(after) ? " " : "";
+  const out = before + lead + text + trail + after;
+  return { value: out, cursor: (before + lead + text + trail).length };
+}
+
+/** The saved entries that fit the selected row: prompts for a Claude Code or Codex session, commands
+ *  for a terminal (both with no row). Chains make cards in General Agent Chat, never a message. */
+export function promptChoices(entries, rowKind) {
+  const fits = rowKind === "terminal" ? ["command"] : rowKind === "session" ? ["prompt"] : ["prompt", "command"];
+  return (entries || []).filter((e) => fits.includes(e.kind)).map((e) => ({
+    ...e, label: e.name, sub: [e.kind, e.params.length ? `asks for ${e.params.map((p) => p.name).join(", ")}` : "", e.description || ""]
+      .filter(Boolean).join(" · ") }));
+}

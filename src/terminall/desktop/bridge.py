@@ -249,7 +249,8 @@ class Bridge:
 
     def library_view(self) -> dict:
         with self._store.lock:
-            projects = [{"root": p.root, "label": f"{p.name} — {short_path(p.root)}"} for p in agent_drafts.projects(self._store)]
+            projects = [{"root": p.root, "name": p.name, "path": short_path(p.root), "label": f"{p.name} — {short_path(p.root)}"}
+                        for p in agent_drafts.projects(self._store)]
         return {"entries": self._library.view(), "saved": bool(self._library.path), "projects": projects,
                 "agent": self._agent_settings()["enabled"]}
 
