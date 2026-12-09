@@ -1,6 +1,8 @@
 # terminALL
 
 [![tests](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml/badge.svg)](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml)
+[![latest release](https://img.shields.io/github/v/release/onderakbulutV/terminall)](https://github.com/onderakbulutV/terminall/releases)
+[![license: MIT](https://img.shields.io/github/license/onderakbulutV/terminall)](LICENSE)
 
 terminALL is an open-source macOS dashboard for Claude Code, Codex and Terminal.app. Track sessions across projects, see what needs your input, and review prompts before sending them.
 
@@ -29,6 +31,8 @@ cd terminall
 ```
 
 The first run creates a virtualenv inside the clone (`.venv`) and installs Textual and pywebview into it, which takes a minute; later runs start at once. Nothing is installed globally.
+
+This runs the current code on `main`. The latest release, [v1.0.1](https://github.com/onderakbulutV/terminall/releases/tag/v1.0.1), doesn't have these yet: the reply field in the replies view, clearing text already in a session's input box before a message or task card is typed, pausing approvals while a chain runs, and answering Codex's file-change and network approvals and its questions with options from `q`.
 
 **The demo uses sample data.** It shows made-up sessions, terminals and commits, doesn't read your own sessions or repositories, and sends nothing to a real terminal. Settings you change are forgotten when the window closes. Things to try:
 
