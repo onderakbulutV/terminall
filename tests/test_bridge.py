@@ -38,7 +38,7 @@ def test_only_the_page_calls_are_public():
         "library_delete", "library_launch_chain", "library_preview", "library_save", "library_stage", "library_view", "palette", "play_sound",
         "preset_delete", "preset_from_current", "preset_open", "preset_save", "presets_view", "question",
         "replies", "reply", "save_settings", "send", "session_tags", "session_tags_save", "settings", "state",
-        "tag_create", "tag_delete", "tag_rename", "tags_view", "test_notification", "timeline"]
+        "tag_assignments", "tag_create", "tag_delete", "tag_rename", "tags_view", "test_notification", "timeline"]
 
 
 def test_terminal_command_runs_on_the_second_enter_and_esc_cancels(world):

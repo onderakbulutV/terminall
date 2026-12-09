@@ -273,6 +273,14 @@ class Bridge:
         out = {"tags": self._catalog()}
         return {**out, "error": why} if why else {**out, "removed": removed}
 
+    def tag_assignments(self, include_closed: bool = False) -> dict:
+        """Settings › Tags: every tag, and every session and terminal with the tags it has (closed sessions
+        too with include_closed). A row's owner goes back with session_tags_save()."""
+        tags = self._tags.chips()
+        with self._store.lock:
+            rows = viewmodel.tag_roster(self._store, tags, include_closed is True)
+        return {"tags": self._catalog(), "rows": rows}
+
     def session_tags(self, key: str | None) -> dict:
         """The tag menu of one row: who its tags belong to (the page sends that back when saving) and every
         tag, checked when the row has it."""

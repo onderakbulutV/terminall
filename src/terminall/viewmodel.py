@@ -156,9 +156,10 @@ def sessions(store: Store, include_closed: bool, now: float, attention: bool = F
              keep: set | frozenset = frozenset(), tags: dict[str, list[list[str]]] | None = None) -> dict:
     """The sessions table. attention: only the rows that need attention, plus the `keep` rows (a send
     waiting for its second Enter stays reachable whatever the filter). tags: owner -> [[tag id, name], …]
-    (Tags.chips()). taggable: the rows the page offers to tag."""
+    (Tags.chips()); the Tags column is left out (unused) while no row has a tag."""
     start = store.window_start(now)
     tags = tags or {}
+    tagged = False
     rows = []
     for key, project, first, live, obj in ordered_rows(store, include_closed):
         if attention and key not in keep and not (isinstance(obj, Session) and needs_attention(obj, now)):
@@ -170,12 +171,14 @@ def sessions(store: Store, include_closed: bool, now: float, attention: bool = F
         cells["project"] = _project_cell(project, first, live)
         owner = store.tag_owner(key)
         cells["tags"] = tag_cell(tags.get(owner[0], []) if owner else [], live)
-        rows.append({"key": key, "busy": busy, "live": live, "cells": cells, "taggable": bool(owner)})
+        tagged = tagged or bool(cells["tags"])
+        rows.append({"key": key, "busy": busy, "live": live, "cells": cells})
+    unused = [] if tagged else ["tags"]
     if attention:
-        return {"columns": SESSION_COLUMNS, "rows": rows,
+        return {"columns": SESSION_COLUMNS, "rows": rows, "unused": unused,
                 "title": f"Sessions · needs attention: {attention_count(store, now)}  (n: show all)",
                 "empty": "" if rows else "Nothing needs your attention right now — n shows every row"}
-    return {"columns": SESSION_COLUMNS, "rows": rows,
+    return {"columns": SESSION_COLUMNS, "rows": rows, "unused": unused,
             "title": f"Sessions · {session_counts(store.snapshot(include_closed))}{len(store.terms)} Terminal"
                      + ("  · incl. closed" if include_closed else "")}
 
@@ -190,6 +193,25 @@ def tag_cell(tags: list[list[str]], live: bool = True) -> list:
     if len(tags) > TAGS_SHOWN:
         cell.append(sp(f"+{len(tags) - TAGS_SHOWN}", "tag-more"))
     return cell
+
+
+def tag_roster(store: Store, tags: dict[str, list[list[str]]], include_closed: bool) -> list[dict]:
+    """Settings › Tags: every row that can have tags, in the dashboard's order, with the ids of its tags.
+    Store lock held."""
+    out = []
+    for key, project, _first, live, obj in ordered_rows(store, include_closed):
+        owner = store.tag_owner(key)
+        if not owner:
+            continue
+        if isinstance(obj, Session):
+            kind, name, where = obj.agent, obj.name, obj.tty if live and obj.tty not in ("", "-") else ""
+            label = AGENT_LABEL.get(obj.agent, obj.agent)
+        else:
+            kind, name, where, label = "terminal", obj["label"], obj["tty"], "Terminal"
+        out.append({"key": key, "owner": owner[0], "durable": owner[1], "name": name, "kind": kind,
+                    "kindLabel": label, "project": project, "where": where, "live": live,
+                    "on": [tag_id for tag_id, _ in tags.get(owner[0], [])]})
+    return out
 
 
 def attention_count(store: Store, now: float) -> int:
@@ -278,8 +300,8 @@ def details(store: Store, selected: str | None, now: float, tags: dict[str, list
     if owner:
         chips = (tags or {}).get(owner[0], [])
         lines.insert(1, [sp("Tags: ", "muted")] + ([tag_chip(tag_id, name) for tag_id, name in chips] if chips
-                                                   else [sp("none yet · press e to give this row a role, such as "
-                                                            "release or developer", "dim")]))
+                                                   else [sp("none yet · give this row a role, such as release or "
+                                                            "developer, in Settings › Tags", "dim")]))
     return {"title": title, "lines": lines, "taggable": bool(owner)}
 
 

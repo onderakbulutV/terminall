@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, pickAnswer, projectChoices, promptChoices,
-         repliesKey, requestProblem, restoredText, keepNewer, sendFrom, stageFor, stagedProblem, tagMenuItems, tagSaveQueue, tagUses } from "../../src/terminall/desktop/web/composer.js";
+         repliesKey, requestProblem, restoredText, keepNewer, sendFrom, stageFor, stagedProblem, tagSaveQueue, tagUses } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
   assert.deepEqual(fitHeight(40), { height: 40, scroll: false });
@@ -192,15 +192,6 @@ test("a tag menu's saves go one at a time, in order, each with the list as it wa
   assert.deepEqual(await failing(["t1"]), { error: "The tags couldn't be saved." });
   const after = tagSaveQueue(async (ids) => ({ on: ids }));
   assert.deepEqual(await after(["t3"]), { on: ["t3"] });
-});
-
-test("the tag menu finds tags by any part of their name and offers to create a new one", () => {
-  const tags = [{ id: "t1", name: "release" }, { id: "t2", name: "developer" }];
-  assert.deepEqual(tagMenuItems(tags, "").map((i) => i.tag.name), ["release", "developer"]);
-  assert.deepEqual(tagMenuItems(tags, "LEA"), [{ kind: "tag", tag: tags[0] }, { kind: "create", name: "LEA" }]);
-  assert.deepEqual(tagMenuItems(tags, "  Release "), [{ kind: "tag", tag: tags[0] }]);   // already a tag, any case
-  assert.deepEqual(tagMenuItems([], "  code   reviewer "), [{ kind: "create", name: "code reviewer" }]);
-  assert.equal(tagMenuItems([], "x".repeat(40))[0].name.length, 32);
 });
 
 test("a tag's use is said in words", () => {
