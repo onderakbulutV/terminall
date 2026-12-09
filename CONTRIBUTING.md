@@ -29,7 +29,7 @@ Questions and ideas that aren't a bug report yet are welcome in [Discussions](ht
 ## Community and behavior
 
 terminALL is maintained in spare time, and everyone who takes part in its issues, discussions and pull
-requests is expected to help keep it a friendly place:
+requests is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md) and help keep it a friendly place:
 
 - Be respectful and patient. Assume good intent, and keep criticism about the work, never the person.
 - Keep feedback specific and checkable: what you did, what happened, and how someone else can see it too.
@@ -38,8 +38,9 @@ requests is expected to help keep it a friendly place:
   accepted. The maintainer may edit or remove such comments, lock conversations and block accounts that
   repeat them.
 
-If something in the project's spaces worries you, contact the maintainer privately through
-[their GitHub profile](https://github.com/onderakbulutV) instead of replying in public.
+If something in the project's spaces worries you, email the maintainer privately at
+[onderakbulut13@gmail.com](mailto:onderakbulut13@gmail.com) instead of replying in public. Reports are kept
+confidential.
 
 ## Report a bug or suggest a feature
 
