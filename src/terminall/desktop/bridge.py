@@ -106,7 +106,7 @@ class Bridge:
         flags = (bool(view.get("includeClosed")), view.get("filesAll", True) is not False,
                  view.get("feedAll", True) is not False)
         attention = view.get("attention") is True
-        tags = self._tags.labels()
+        tags = self._tags.chips()
         with self._store.lock:
             keep = self._pending_keys()
             out = viewmodel.state(self._store, _text(view.get("selected")) or None, *flags,
@@ -249,29 +249,33 @@ class Bridge:
         return {"settings": json_copy(saved), "problems": problems}
 
     # ------------------------------------------------------------------ tags
+    def _catalog(self) -> list[dict]:
+        """Every tag with how many sessions it is on and its colour (tone)."""
+        return [{**t, "tone": viewmodel.tag_tone(t["id"])} for t in self._tags.catalog()]
+
     def tags_view(self) -> dict:
         """Every tag and how many sessions it is on (Settings › Tags)."""
-        return {"tags": self._tags.catalog(), "saved": bool(self._tags.path)}
+        return {"tags": self._catalog(), "saved": bool(self._tags.path)}
 
     def tag_create(self, name: str) -> dict:
         tag, why = self._tags.create(name)
-        out = {"tags": self._tags.catalog()}
+        out = {"tags": self._catalog()}
         return {**out, "error": why} if why else {**out, "id": tag.id}
 
     def tag_rename(self, tag_id: str, name: str) -> dict:
         why = self._tags.rename(_text(tag_id), name)
-        out = {"tags": self._tags.catalog()}
+        out = {"tags": self._catalog()}
         return {**out, "error": why} if why else out
 
     def tag_delete(self, tag_id: str) -> dict:
         """Deletes a tag and takes it off every session it is on, listed on the dashboard or not."""
         removed, why = self._tags.delete(_text(tag_id))
-        out = {"tags": self._tags.catalog()}
+        out = {"tags": self._catalog()}
         return {**out, "error": why} if why else {**out, "removed": removed}
 
     def session_tags(self, key: str | None) -> dict:
-        """The tag picker for one row: who its tags belong to (the page sends that back when saving) and
-        every tag, checked when the row has it."""
+        """The tag menu of one row: who its tags belong to (the page sends that back when saving) and every
+        tag, checked when the row has it."""
         key = _text(key)
         with self._store.lock:
             owner = self._store.tag_owner(key)
@@ -280,7 +284,7 @@ class Bridge:
             return {"error": "Select a Claude Code, Codex or terminal row to tag it."}
         on = set(self._tags.of(owner[0]))
         return {"key": key, "owner": owner[0], "name": name, "durable": owner[1],
-                "tags": [{**t, "on": t["id"] in on} for t in self._tags.catalog()]}
+                "tags": [{**t, "on": t["id"] in on} for t in self._catalog()]}
 
     def session_tags_save(self, key: str | None, owner: str, tag_ids) -> dict:
         """Saves the picker's checklist for the row it was opened for. The owner the picker was given must
@@ -302,7 +306,8 @@ class Bridge:
         if why:
             return {"error": why}
         on = set(self._tags.of(owner))
-        return {"names": [t["name"] for t in self._tags.catalog() if t["id"] in on], "name": name}
+        return {"names": [t["name"] for t in self._tags.catalog() if t["id"] in on], "on": self._tags.of(owner),
+                "name": name}
 
     def _row_name(self, key: str) -> str:
         """A row's name for messages (store lock held)."""

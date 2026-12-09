@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, pickAnswer, projectChoices, promptChoices,
-         repliesKey, requestProblem, restoredText, keepNewer, saveTagsFor, sendFrom, stageFor, stagedProblem, tagUses } from "../../src/terminall/desktop/web/composer.js";
+         repliesKey, requestProblem, restoredText, keepNewer, sendFrom, stageFor, stagedProblem, tagMenuItems, tagSaveQueue, tagUses } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
   assert.deepEqual(fitHeight(40), { height: 40, scroll: false });
@@ -171,24 +171,36 @@ test("nothing is sent again while an answer to the same question is on its way",
   assert.equal(pickAnswer({ armed, sending: "f0" }, pick).action, "send");   // a reply to an older question
 });
 
-test("a tag picker saves for the row and owner it opened with, even if another row is selected meanwhile", async () => {
+test("a tag menu's saves go one at a time, in order, each with the list as it was when it was made", async () => {
   const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
-  const reply = deferred();
+  const replies = [deferred(), deferred()];
   const sent = [];
-  const picker = { key: "s-1", owner: "claude:s-1", token: 3 };
-  const ids = ["t1"];
-  let open = 3;
-  const saving = saveTagsFor(picker, ids, (key, owner, list) => { sent.push([key, owner, list]); return reply.promise; },
-                             (token) => token === open);
-  picker.key = "term:ttys005";                 // what changes after the click must not reach the call
-  picker.owner = "shell:ttys005:1";
-  ids.push("t2");
-  open = 4;                                    // the picker was closed and opened again for another row
-  reply.resolve({ names: ["release"], name: "demo" });
-  assert.deepEqual(await saving, { result: { names: ["release"], name: "demo" }, key: "s-1", shown: false });
-  assert.deepEqual(sent, [["s-1", "claude:s-1", ["t1"]]]);
-  const still = await saveTagsFor({ key: "a", owner: "o", token: 1 }, [], async () => null, () => true);
-  assert.deepEqual(still, { result: { error: "The tags couldn't be saved." }, key: "a", shown: true });
+  const save = tagSaveQueue((ids) => { sent.push(ids); return replies[sent.length - 1].promise; });
+  const on = ["t1"];
+  const first = save(on);
+  on.push("t2");                               // the next click changes the list after the first save started
+  const second = save(on);
+  await Promise.resolve();
+  assert.deepEqual(sent, [["t1"]]);            // the second waits for the first
+  replies[0].resolve({ on: ["t1"] });
+  assert.deepEqual(await first, { on: ["t1"] });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(sent, [["t1"], ["t1", "t2"]]);
+  replies[1].resolve(null);
+  assert.deepEqual(await second, { error: "The tags couldn't be saved." });
+  const failing = tagSaveQueue(async () => { throw new Error("bridge gone"); });
+  assert.deepEqual(await failing(["t1"]), { error: "The tags couldn't be saved." });
+  const after = tagSaveQueue(async (ids) => ({ on: ids }));
+  assert.deepEqual(await after(["t3"]), { on: ["t3"] });
+});
+
+test("the tag menu finds tags by any part of their name and offers to create a new one", () => {
+  const tags = [{ id: "t1", name: "release" }, { id: "t2", name: "developer" }];
+  assert.deepEqual(tagMenuItems(tags, "").map((i) => i.tag.name), ["release", "developer"]);
+  assert.deepEqual(tagMenuItems(tags, "LEA"), [{ kind: "tag", tag: tags[0] }, { kind: "create", name: "LEA" }]);
+  assert.deepEqual(tagMenuItems(tags, "  Release "), [{ kind: "tag", tag: tags[0] }]);   // already a tag, any case
+  assert.deepEqual(tagMenuItems([], "  code   reviewer "), [{ kind: "create", name: "code reviewer" }]);
+  assert.equal(tagMenuItems([], "x".repeat(40))[0].name.length, 32);
 });
 
 test("a tag's use is said in words", () => {

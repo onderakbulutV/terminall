@@ -1,97 +1,244 @@
-// terminALL desktop page: session tags. The tag picker of one row (from the Details panel's Tags button or the
-// command palette) and Settings › Dashboard › Tags. Python checks and saves everything; this only draws and asks.
-// Tag names are typed by the user: they are only ever inserted with textContent.
+// terminALL desktop page: session tags. The tag menu of one row, opened from its Tags cell, the e key, the Details
+// panel or the command palette, and Settings › Dashboard › Tags. Python checks and saves everything; this only
+// draws and asks. Tag names are typed by the user: they are only ever inserted with textContent.
 
-import { api, button, closeSheet, el, field, group, notify, openSettings, openSheet, refresh, setSettingsTab,
-         setSheetTitle, sheet, sheetBody, view } from "./app.js";
-import { saveTagsFor, tagUses } from "./composer.js";
+import { api, button, el, field, group, notify, openSettings, refresh, setSettingsTab, view } from "./app.js";
+import { tagMenuItems, tagSaveQueue, tagUses } from "./composer.js";
 
-// ------------------------------------------------------------------ the picker of one row
-// Its row key and owner are taken when it opens, before anything is awaited: a row selected meanwhile, or a
-// terminal replaced by another on the same tty, never gets these tags (Python checks the owner again).
-const picker = { token: 0, data: null, saving: false, status: null, list: null };
+const SVG = "http://www.w3.org/2000/svg";
 
-export async function showTags() {
-  const key = view.selected;
+/** A tag as a coloured chip (the same look as in the Sessions table). */
+export function tagChip(tag) {
+  return el("span", `t-tag t-tag-${tag.tone || 0}`, tag.name);
+}
+
+function checkIcon() {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("tag-check");
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("d", "M3.5 8.5l3 3 6-7");
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
+}
+
+// ------------------------------------------------------------------ the tag menu of one row
+// Its row key and owner are taken when it opens, before anything is awaited: every save goes to that row, never
+// to the row selected later (and Python checks the owner again, so a terminal replaced meanwhile isn't tagged).
+// A click on a tag puts it on the row or takes it off at once; the saves go one at a time, in order.
+const menu = { token: 0, box: null, data: null, on: new Set(), items: [], active: 0, error: "", save: null,
+               pending: 0, restore: null, outside: null };
+
+/** Opens the menu for a row (the selected one by default), under `anchor` (its Tags cell by default). */
+export async function openTagMenu(key = view.selected, anchor = null) {
   if (!key) { notify("Select a row first", "warning", 3); return; }
-  const token = ++picker.token;
-  const before = sheet.mode;
+  closeTagMenu(false);
+  const token = ++menu.token;
+  const restore = document.activeElement;
   const data = await api.session_tags(key);
-  if (token !== picker.token || sheet.mode !== before) return;      // asked again, or another view opened meanwhile
+  if (token !== menu.token) return;                       // opened again meanwhile
   if (data.error) { notify(data.error, "warning", 5); return; }
-  openSheet("tags", key);
-  picker.data = { ...data, token };
-  picker.saving = false;
-  drawPicker();
+  const owner = data.owner;
+  Object.assign(menu, { data, on: new Set(data.tags.filter((t) => t.on).map((t) => t.id)), active: 0, error: "",
+                        pending: 0, restore, save: tagSaveQueue((ids) => api.session_tags_save(key, owner, ids)) });
+  build(anchor && anchor.isConnected ? anchor : anchorFor(key));
 }
 
-function drawPicker() {
-  const data = picker.data;
-  setSheetTitle(`Tags · ${data.name}`, data.tags.length ? "Space: check · ⌘Enter: save · Esc: close" : "Esc: close");
-  const box = el("div", "tag-picker");
-  if (!data.tags.length) {
-    box.append(el("p", "muted", "There are no tags yet. Create them in Settings › Tags, then come back to put them on this row."),
-               button("Open Tags settings", openTagSettings, "primary"));
-    sheetBody().replaceChildren(box);
-    box.querySelector("button").focus();
+/** Closes the menu; with refocus, the element that had the focus before it opened gets it back. */
+export function closeTagMenu(refocus = true) {
+  if (!menu.box) return false;
+  menu.box.remove();
+  document.removeEventListener("mousedown", menu.outside, true);
+  menu.box = null;
+  menu.data = null;
+  menu.token++;
+  if (refocus && menu.restore && menu.restore.isConnected) menu.restore.focus();
+  return true;
+}
+
+export const tagMenuOpen = () => menu.box !== null;
+
+/** After each redraw of the dashboard: a menu whose row is no longer listed closes. */
+export function keepTagMenu(keys) {
+  if (menu.data && !keys.includes(menu.data.key)) closeTagMenu(false);
+}
+
+function anchorFor(key) {
+  const row = [...document.querySelectorAll("#sessions-table tbody tr")].find((tr) => tr.dataset.key === key);
+  const cell = row && row.querySelector('td[data-col="tags"]');
+  if (cell && !cell.classList.contains("hidden") && cell.getBoundingClientRect().width) return cell;
+  const details = document.querySelector("#panel-details .panel-action");
+  if (details && !details.hidden) return details;
+  return document.querySelector("#panel-sessions .panel-head") || document.body;
+}
+
+function build(anchor) {
+  const data = menu.data;
+  const box = el("div", "tag-menu");
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", `Tags of ${data.name}`);
+  const head = el("div", "tag-menu-head");
+  head.append(el("span", "tag-menu-title", data.name));
+  const manage = button("Manage tags", () => { closeTagMenu(false); setSettingsTab("tags"); openSettings(); }, "small tag-menu-manage");
+  head.append(manage);
+  const input = el("input", "tag-menu-input");
+  input.type = "text";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.maxLength = 32;
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-expanded", "true");
+  input.setAttribute("aria-controls", "tag-menu-list");
+  input.setAttribute("aria-label", "Find or create a tag");
+  const list = el("ul", "tag-menu-list");
+  list.id = "tag-menu-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-multiselectable", "true");
+  list.setAttribute("aria-label", `Tags of ${data.name}`);
+  const error = el("div", "tag-menu-error");
+  error.setAttribute("role", "alert");
+  const foot = el("div", "tag-menu-foot", "↑/↓ choose · Enter: add or remove · Esc: close");
+  if (!data.durable) foot.append(el("div", "tag-menu-note", "This shell can't be recognised after terminALL restarts: its tags last until then."));
+  box.append(head, input, list, error, foot);
+  document.body.append(box);
+  menu.box = box;
+
+  input.addEventListener("input", () => { menu.active = 0; draw(); });
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();                                   // the dashboard's keys wait while the menu is open
+    if (e.isComposing || e.keyCode === 229) return;
+    const n = menu.items.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (n) menu.active = (menu.active + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+      draw();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (menu.items[menu.active]) choose(menu.items[menu.active]);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeTagMenu(true);
+    } else if (e.key === "Tab") {
+      closeTagMenu(false);
+    }
+  });
+  menu.outside = (e) => { if (menu.box && !menu.box.contains(e.target)) closeTagMenu(false); };
+  document.addEventListener("mousedown", menu.outside, true);
+
+  place(box, anchor);
+  draw();
+  input.focus();
+}
+
+function place(box, anchor) {
+  const r = anchor.getBoundingClientRect();
+  const width = Math.min(300, window.innerWidth - 16);
+  box.style.width = width + "px";
+  box.style.left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) + "px";
+  const below = window.innerHeight - r.bottom;
+  if (below >= 260 || below >= r.top) {
+    box.style.top = Math.round(r.bottom + 4) + "px";
+    box.style.maxHeight = Math.max(160, below - 16) + "px";
+  } else {
+    box.style.bottom = Math.round(window.innerHeight - r.top + 4) + "px";
+    box.style.maxHeight = Math.max(160, r.top - 16) + "px";
+  }
+}
+
+function draw() {
+  if (!menu.box) return;
+  const input = menu.box.querySelector(".tag-menu-input");
+  const list = menu.box.querySelector(".tag-menu-list");
+  input.placeholder = menu.data.tags.length ? "Find or create a tag…" : "Name a role, e.g. release or developer";
+  menu.items = tagMenuItems(menu.data.tags, input.value);
+  menu.active = Math.min(menu.active, Math.max(0, menu.items.length - 1));
+  list.replaceChildren(...menu.items.map((item, i) => {
+    const li = el("li", "tag-menu-item" + (i === menu.active ? " active" : ""));
+    li.id = "tag-menu-item-" + i;
+    li.setAttribute("role", "option");
+    if (item.kind === "tag") {
+      const on = menu.on.has(item.tag.id);
+      li.classList.toggle("on", on);
+      li.setAttribute("aria-selected", String(on));
+      const mark = el("span", "tag-menu-mark");
+      if (on) mark.append(checkIcon());
+      li.append(mark, tagChip(item.tag), el("span", "tag-menu-count", item.tag.count ? String(item.tag.count) : ""));
+      li.title = `${item.tag.name}: ${tagUses(item.tag.count)}`;
+    } else {
+      li.classList.add("create");
+      li.setAttribute("aria-selected", "false");
+      li.append(el("span", "tag-menu-mark", "+"), el("span", "tag-menu-create", "Create "), tagChip({ name: item.name, tone: 0 }));
+    }
+    li.addEventListener("mousedown", (e) => { e.preventDefault(); menu.active = i; choose(item); });
+    return li;
+  }));
+  if (!menu.items.length) {
+    list.append(el("li", "tag-menu-empty", menu.data.tags.length ? "No tag matches"
+      : "No tags yet. Give this row a role: type a name such as release or developer, then press Enter."));
+  }
+  input.setAttribute("aria-activedescendant", menu.items.length ? "tag-menu-item-" + menu.active : "");
+  const active = list.querySelector(".active");
+  if (active) active.scrollIntoView({ block: "nearest" });
+  const error = menu.box.querySelector(".tag-menu-error");
+  error.textContent = menu.error;
+  error.hidden = !menu.error;
+}
+
+async function choose(item) {
+  if (item.kind === "create") { await create(item.name); return; }
+  const next = new Set(menu.on);
+  if (next.has(item.tag.id)) next.delete(item.tag.id);
+  else next.add(item.tag.id);
+  await save(next);
+}
+
+/** Puts the new list on the row at once (drawn right away), then saves it after the saves before it. */
+async function save(next, failed = "") {
+  const token = menu.token;
+  for (const tag of menu.data.tags) {                      // its count follows at once, like its check mark
+    tag.count = Math.max(0, (tag.count || 0) + (next.has(tag.id) ? 1 : 0) - (menu.on.has(tag.id) ? 1 : 0));
+  }
+  menu.on = next;
+  menu.error = "";
+  menu.pending++;
+  draw();
+  const result = await menu.save([...next]);
+  if (token !== menu.token) {                              // the menu closed meanwhile: the save still happened
+    if (result.error) notify(failed + result.error, "warning", 6);
+    else refresh();
     return;
   }
-  const list = el("fieldset", "tag-checklist");
-  list.append(el("legend", "", `Tags on ${data.name}`));
-  for (const tag of data.tags) {
-    const row = el("label", "tag-option");
-    const box = el("input");
-    box.type = "checkbox";
-    box.value = tag.id;
-    box.checked = tag.on;
-    row.append(box, el("span", "tag-chip", tag.name));
-    list.append(row);
-  }
-  const status = el("div", "tag-status");
-  status.setAttribute("aria-live", "polite");
-  const actions = el("div", "tag-actions");
-  actions.append(button("Save", () => savePicker(), "primary"), button("Cancel", () => closeSheet()),
-                 button("Manage tags…", openTagSettings, "tag-manage"));
-  box.append(list);
-  if (!data.durable) {
-    box.append(el("p", "settings-note", "terminALL can't recognise this shell or Codex window again after it restarts, "
-                                        + "so its tags last until terminALL closes."));
-  }
-  box.append(status, actions);
-  sheetBody().replaceChildren(box);
-  picker.list = list;
-  picker.status = status;
-  list.querySelector("input").focus();
-}
-
-function openTagSettings() {
-  closeSheet();
-  setSettingsTab("tags");
-  openSettings();
-}
-
-export async function savePicker() {
-  if (sheet.mode !== "tags" || !picker.data || picker.saving) return;
-  const ids = [...picker.list.querySelectorAll("input:checked")].map((box) => box.value);
-  picker.saving = true;
-  picker.status.textContent = "Saving…";
-  const { result, shown } = await saveTagsFor(picker.data, ids, (key, owner, list) => api.session_tags_save(key, owner, list),
-                                              (token) => sheet.mode === "tags" && picker.data && picker.data.token === token);
-  if (shown) picker.saving = false;
+  menu.pending--;
   if (result.error) {
-    if (shown) picker.status.textContent = result.error;
-    else notify(result.error, "warning", 6);
-    return;
+    menu.error = failed + result.error;
+    const fresh = await api.session_tags(menu.data.key);   // show what is really saved
+    if (token === menu.token && !fresh.error) {
+      menu.data.tags = fresh.tags;
+      menu.on = new Set(fresh.tags.filter((t) => t.on).map((t) => t.id));
+    }
+  } else if (!menu.pending) {
+    menu.on = new Set(result.on);                          // the last save's answer is what the row has now
   }
-  notify(`${result.name}: ${result.names.length ? "tagged " + result.names.join(", ") : "no tags"}`, "information", 3);
-  if (shown) closeSheet();
+  draw();
   refresh();
 }
 
-/** Keys while the picker is open: checkboxes and buttons keep theirs (Space checks, Tab moves). */
-export function tagsKey(e) {
-  if (e.key === "Escape") { closeSheet(); return true; }
-  return false;
+async function create(name) {
+  const token = menu.token;
+  const result = await api.tag_create(name);
+  if (token !== menu.token) return;
+  if (result.error) { menu.error = result.error; draw(); return; }
+  const on = new Set(menu.data.tags.filter((t) => menu.on.has(t.id)).map((t) => t.id));
+  menu.data.tags = result.tags.map((t) => ({ ...t, on: on.has(t.id) }));
+  menu.box.querySelector(".tag-menu-input").value = "";
+  menu.active = Math.max(0, menu.data.tags.findIndex((t) => t.id === result.id));
+  await save(new Set([...menu.on, result.id]), `“${name}” was created, but it couldn't be put on this row: `);
 }
 
 // ------------------------------------------------------------------ Settings › Tags
@@ -126,10 +273,12 @@ function drawTagSettings(box, tags) {
   const list = rows.length ? group(`Tags (${tags.length})`, ...rows)
     : group("Tags", Object.assign(el("div", "group-wide muted"), { textContent: "No tags yet. Add one above." }));
   box.replaceChildren(
+    el("p", "settings-callout", "Tags give each session a role, such as release, developer or reviewer, so you can tell "
+                                + "your agents apart at a glance. Put one on a row by clicking its Tags cell in the Sessions "
+                                + "table, or select the row and press e: you can create tags there too."),
     group("New tag", field("Name", "Up to 32 characters. Names are unique, whatever their case.", create, add)),
     error, list,
-    el("p", "settings-note", "Put tags on a row from the Details panel's Tags button, or with “Tags of the selected row” "
-                             + "in the command palette (⌘K). Renaming or deleting a tag here changes every session it is on."));
+    el("p", "settings-note", "Renaming or deleting a tag here changes every session it is on."));
   const focus = page.focus === "create" ? create : page.focus ? box.querySelector(page.focus) : null;
   if (focus) focus.focus();
   page.focus = null;
@@ -170,6 +319,7 @@ function tagRow(box, tag) {
   const del = button("Delete", () => { page.confirming = tag.id; page.editing = null; page.error = ""; reload(box); }, "small tag-delete");
   del.setAttribute("aria-label", `Delete ${tag.name}`);
   const row = field(tag.name, help, rename, del);
+  row.querySelector(".pref-name").replaceChildren(tagChip(tag));
   row.dataset.tag = tag.id;
   return row;
 }
