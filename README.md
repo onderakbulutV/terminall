@@ -475,6 +475,8 @@ Design notes:
 
 ## Development
 
+To report a problem or open a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ```sh
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m pyflakes src tests
