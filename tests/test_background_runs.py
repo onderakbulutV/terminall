@@ -350,6 +350,29 @@ def test_a_chain_takes_a_background_steps_answer_from_the_run(world):
     assert [c.id for c in chat.complete()] == [second.id] and second.finished
 
 
+def test_a_chain_running_in_the_background_pauses_approvals_but_not_its_own_answers(world):
+    no_codex_window(world)
+    runs = Runs()
+    chat = world.chat(runner=runs.runner)
+    chat.draft("Ask codex to review paperbell, then ask claude to fix what it found in paperbell")
+    first, second = sorted((c for c in chat.cards if c.chain), key=lambda c: c.step)
+    chat.draft(REQUEST)
+    other = cards_by_project(chat)["terminall"]
+    chat.approve_chain(first.chain, "auto", chat.revision(first.chain))
+    chat.send(first)
+    runs.made[0].emit(Approval("a1", "command", "run make", "make"))
+    assert first.state == ASKING and chat.paused()["step"] == 1
+    assert not chat.approve(other.id)[0] and other.state == AWAITING            # nothing else starts meanwhile
+    assert chat.answer_run(first.id, "a1", True) == {"ok": True}                # its question is still answered
+    assert chat.paused()["step"] == 1
+    runs.made[0].emit(Finished(True, "Found two bugs."))
+    assert chat.advance() == [(second, True)] and chat.paused()["step"] == 2   # handed on, no gap
+    assert chat.send(second) == RUNNING and chat.stop_run(second.id).get("ok")  # Stop works too
+    runs.made[1].emit(Finished(False, "", "stopped"))
+    assert second.state == FAILED and chat.paused() is None
+    assert chat.approve(other.id)[0]
+
+
 def test_after_a_restart_a_run_that_was_going_is_never_started_again(world, tmp_path):
     no_codex_window(world)
     runs = Runs()
