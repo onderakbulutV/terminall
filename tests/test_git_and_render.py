@@ -150,3 +150,38 @@ def test_a_file_changed_again_is_still_found_when_git_cant_read_contents(tmp_pat
     (root / "b.py").write_text("b = 22\n")            # changed again (another size)
     out = changed(start, root)
     assert out["partial"] and files(out) == {"b.py": ("modified", False, True)}
+
+
+def test_a_file_staged_again_is_found_though_its_worktree_content_is_the_same(tmp_path):
+    root = clean_repo(tmp_path)
+    (root / "a.py").write_text("a = 2\n")
+    g(root, "add", "a.py")
+    (root / "a.py").write_text("a = 3\n")             # staged and unstaged changes before the run
+    start = git.snapshot(str(root))
+    (root / "a.py").write_text("a = 4\n")
+    g(root, "add", "a.py")                            # the run stages something else...
+    (root / "a.py").write_text("a = 3\n")             # ...and leaves the worktree as it was
+    assert files(changed(start, root)) == {"a.py": ("modified", False, True)}
+
+
+def test_staged_changes_are_found_before_the_first_commit(tmp_path):
+    root = tmp_path / "r"
+    root.mkdir()
+    g(root, "init", "-q", "-b", "main")
+    (root / "a.py").write_text("a = 1\n")
+    g(root, "add", "a.py")
+    (root / "a.py").write_text("a = 2\n")
+    start = git.snapshot(str(root))
+    assert not start["head"] and not start["partial"]
+    (root / "a.py").write_text("a = 3\n")
+    g(root, "add", "a.py")
+    (root / "a.py").write_text("a = 2\n")
+    assert files(changed(start, root)) == {"a.py": ("modified", False, True)}
+
+
+def test_staged_contents_that_cant_be_read_make_the_snapshot_partial(tmp_path, monkeypatch):
+    root = clean_repo(tmp_path)
+    (root / "a.py").write_text("a = 2\n")
+    real = git._git
+    monkeypatch.setattr(git, "_git", lambda r, *a, **k: (False, "") if a[0] == "diff-index" else real(r, *a, **k))
+    assert git.snapshot(str(root))["partial"]
