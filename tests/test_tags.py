@@ -325,12 +325,14 @@ def test_a_made_up_owner_is_refused(world):
 def test_tags_show_next_to_the_session_and_follow_renames_and_deletes(world):
     b, _ = bridge_for(world)
     state = b.state({})
-    assert all(r["taggable"] and r["cells"]["tags"] == [] for r in state["sessions"]["rows"])   # offered on every row
+    assert state["sessions"]["unused"] == ["tags"]               # nothing tagged yet: the column stays hidden
     assert ["tags", "Tags", "left"] in state["sessions"]["columns"]
     ids = [b.tag_create(n)["id"] for n in ("release", "developer", "qa")]
     b.session_tags_save("s-1", "claude:s-1", ids)
     b.session_tags_save("term:ttys005", b.session_tags("term:ttys005")["owner"], [ids[1]])
-    rows = {r["key"]: r["cells"]["tags"] for r in b.state({})["sessions"]["rows"]}
+    state = b.state({})
+    assert state["sessions"]["unused"] == []
+    rows = {r["key"]: r["cells"]["tags"] for r in state["sessions"]["rows"]}
     assert rows == {"s-1": [chip(ids[0], "release"), chip(ids[1], "developer"), ["+1", "tag-more"]],
                     "term:ttys005": [chip(ids[1], "developer")]}
     details = b.state({"selected": "s-1"})["details"]
@@ -356,9 +358,9 @@ def test_rows_without_tags_and_closed_rows(world):
     assert viewmodel.tag_cell([]) == []
     assert viewmodel.tag_cell([["t00000001", "release"]], live=False) == [chip("t00000001", "release", " dim")]
     assert viewmodel.tag_tone("t00000001") == viewmodel.tag_tone("t00000001") in range(viewmodel.TAG_TONES)
-    assert all(r["taggable"] for r in viewmodel.sessions(store, False, time.time())["rows"])
+    assert viewmodel.sessions(store, False, time.time())["unused"] == ["tags"]
     details = viewmodel.details(store, "s-1", time.time())
-    assert details["lines"][1][1][0].startswith("none yet · press e")
+    assert details["lines"][1][1][0] == "none yet · give this row a role, such as release or developer, in Settings › Tags"
 
 
 def test_a_new_thread_in_the_same_codex_window_ends_the_old_threads_hold(tmp_path, monkeypatch, thread):
@@ -402,3 +404,32 @@ def test_ps_start_times_are_read_in_any_language():
     assert _lstart(["Wed", "Dec", "9", "17:30:54", "2026"]) == "20261209173054"
     assert _lstart(["Çar", "9", "Ara", "17:30:54", "2026"]) == ""       # not the C locale's shape: unknown
     assert _lstart(["Wed", "Dec", "9", "17:30", "2026"]) == ""
+
+
+def test_settings_lists_every_row_with_its_tags_and_saves_a_click_for_that_row(world):
+    b, _ = bridge_for(world)
+    release = b.tag_create("release")["id"]
+    dev = b.tag_create("developer")["id"]
+    data = b.tag_assignments()
+    assert [t["name"] for t in data["tags"]] == ["release", "developer"]
+    rows = {r["key"]: r for r in data["rows"]}
+    assert set(rows) == {"s-1", "term:ttys005"}
+    assert {k: (r["kind"], r["kindLabel"], r["name"], r["where"], r["live"], r["on"]) for k, r in rows.items()} == {
+        "s-1": ("claude", "Claude", "demo", "ttys001", True, []),
+        "term:ttys005": ("terminal", "Terminal", "api", "ttys005", True, [])}
+    shell = rows["term:ttys005"]
+    assert b.session_tags_save(shell["key"], shell["owner"], [dev, release])["on"] == [release, dev]
+    assert {r["key"]: r["on"] for r in b.tag_assignments()["rows"]} == {"s-1": [], "term:ttys005": [release, dev]}
+    assert [t["count"] for t in b.tag_assignments()["tags"]] == [1, 1]
+
+
+def test_closed_sessions_are_listed_only_when_asked(world, tmp_path):
+    projects = tmp_path / "projects" / "-tmp"
+    projects.mkdir(parents=True)
+    from conftest import assistant, user
+    (projects / "old-1.jsonl").write_text(user(time.time() - 600, "hello") + "\n"
+                                          + assistant(time.time() - 590, "m1", [{"type": "text", "text": "hi"}], stop="end_turn") + "\n")
+    b, _ = bridge_for(world)
+    assert "old-1" not in {r["key"] for r in b.tag_assignments()["rows"]}
+    old = next(r for r in b.tag_assignments(True)["rows"] if r["key"] == "old-1")
+    assert (old["live"], old["owner"], old["where"]) == (False, "claude:old-1", "")

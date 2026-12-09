@@ -836,51 +836,61 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .t-tag.t-tag-6 { --tag: var(--warn); } .t-tag.t-tag-7 { --tag: var(--model); }
 .t-tag.t-dim { opacity: .55; }
 .t-tag-more { color: var(--muted); font: 500 11px/14px var(--font-ui); vertical-align: middle; }
-td[data-col="tags"] { padding-top: 0; padding-bottom: 0; }
-.tag-cell {
-  display: inline-flex; align-items: center; gap: 0; height: 18px; margin: 0; padding: 0; vertical-align: middle;
-  border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
-}
-.tag-cell .t-tag:last-of-type { margin-right: 4px; }
-.tag-add {
-  display: inline-flex; align-items: center; box-sizing: border-box; height: 16px; padding: 0 7px; opacity: 0;
-  border: 1px dashed var(--border-focus); border-radius: 999px; color: var(--muted); font: 500 11px/14px var(--font-ui);
-  transition: opacity .12s;
-}
-.tag-add.more { width: 16px; padding: 0; justify-content: center; }
-tbody tr:hover .tag-add, tbody tr.selected .tag-add { opacity: 1; }
-.tag-cell:hover .tag-add { border-style: solid; border-color: var(--accent); color: var(--bright); }
-@media (prefers-reduced-motion: reduce) { .tag-add { transition: none; } }
 .panel-head .panel-action { margin-left: 4px; padding: 0 8px; font-weight: 500; color: var(--muted); align-self: center; }
 .panel-head .panel-action:hover, .panel-head .panel-action:focus-visible { color: var(--bright); }
 .panel-head .panel-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.tag-menu {
-  position: fixed; z-index: 30; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
-  border: 1px solid var(--border); border-radius: 10px; background: var(--bar); font-family: var(--font-ui);
-  box-shadow: 0 10px 30px rgba(1, 4, 9, 0.45);
+/* Settings › Tags: the tags, then "who has which": a row per session or terminal, a toggle per tag. A toggle
+   that is off is an outline in its tag's colour; on, it fills with that colour and shows a check. */
+.tag-adder { display: flex; gap: 8px; padding: 12px 16px; }
+.tag-settings .tag-adder input.tag-name { flex: 1; width: auto; }
+.tag-part-roster { margin-top: 8px; }
+.tag-roster-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 10px; }
+.tag-filter {
+  flex: 1; min-width: 200px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--bright); font: 12.5px var(--font-ui);
 }
-.tag-menu-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 0 12px; }
-.tag-menu-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bright); font-weight: 650; }
-.tag-menu-manage:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.tag-menu-input {
-  margin: 8px 10px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--panel); color: var(--bright); font: 12.5px var(--font-ui); outline: none;
+.tag-filter:focus { border-color: var(--accent); }
+.tag-closed { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.tag-roster { border: 1px solid var(--border); border-radius: 10px; background: var(--bar); overflow: hidden; }
+.tag-roster-row {
+  display: grid; grid-template-columns: minmax(170px, 34%) 1fr; align-items: center; gap: 6px 18px;
+  padding: 10px 16px; border-top: 1px solid var(--border);
 }
-.tag-menu-input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.tag-menu-list { list-style: none; margin: 0; padding: 0 4px 4px; overflow: auto; flex: 1; min-height: 0; }
-.tag-menu-item { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 8px; border-radius: 6px; cursor: pointer; }
-.tag-menu-item.active { background: var(--row-selected); }
-.tag-menu-item .t-tag { margin-right: 0; max-width: 16em; }
-.tag-menu-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; color: var(--accent); }
-.tag-check { width: 14px; height: 14px; }
-.tag-menu-count { margin-left: auto; color: var(--faint); font: 11px var(--font-data); }
-.tag-menu-item.create .tag-menu-mark { color: var(--muted); font-weight: 650; }
-.tag-menu-create { color: var(--muted); }
-.tag-menu-empty { padding: 6px 10px 10px; color: var(--muted); line-height: 1.45; }
-.tag-menu-error { margin: 0 12px 6px; color: var(--err); font-size: 12px; }
-.tag-menu-foot { padding: 6px 12px 8px; border-top: 1px solid var(--border); color: var(--faint); font-size: 10.5px; }
-.tag-menu-note { margin-top: 3px; color: var(--muted); }
+.tag-roster-row:first-child { border-top: 0; }
+.tag-roster-row.spot { background: var(--row-selected); box-shadow: inset 3px 0 0 var(--accent); }
+.tag-roster-row.closed .tag-who-title { color: var(--muted); }
+.tag-who { min-width: 0; }
+.tag-who-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.tag-who-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bright); font: 600 12.5px var(--font-data); }
+.tag-kind { flex: none; font: 600 10.5px var(--font-ui); }
+.tag-kind.k-claude { color: var(--accent); } .tag-kind.k-codex { color: var(--ok2); } .tag-kind.k-terminal { color: var(--cyan); }
+.tag-who-sub { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+.tag-who-note { margin-top: 3px; color: var(--faint); font-size: 11px; line-height: 1.4; }
+.tag-row-error { margin-top: 4px; color: var(--err); font-size: 11.5px; line-height: 1.4; }
+.tag-pills { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.tag-pills-empty { color: var(--faint); font-size: 11.5px; }
+.tag-toggle {
+  --tag: var(--muted);
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed color-mix(in srgb, var(--tag) 45%, transparent); background: transparent;
+  color: var(--muted); font: 500 12px var(--font-ui);
+}
+.tag-toggle:hover { color: var(--tag); border-style: solid; }
+.tag-toggle.on {
+  border: 1px solid color-mix(in srgb, var(--tag) 55%, transparent);
+  background: color-mix(in srgb, var(--tag) 18%, transparent); color: var(--tag); font-weight: 600; padding-left: 7px;
+}
+.tag-toggle:focus-visible { outline: 2px solid var(--tag); outline-offset: 2px; }
+.tag-toggle .tag-check { width: 13px; height: 13px; }
+.tag-toggle.t-tag-0 { --tag: var(--blue); } .tag-toggle.t-tag-1 { --tag: var(--ok2); } .tag-toggle.t-tag-2 { --tag: var(--orange); }
+.tag-toggle.t-tag-3 { --tag: var(--pink); } .tag-toggle.t-tag-4 { --tag: var(--cyan); } .tag-toggle.t-tag-5 { --tag: var(--accent); }
+.tag-toggle.t-tag-6 { --tag: var(--warn); } .tag-toggle.t-tag-7 { --tag: var(--model); }
+.tag-roster-empty { padding: 14px 16px; color: var(--muted); }
+@media (max-width: 720px) {
+  .tag-roster-row { grid-template-columns: 1fr; }
+  .tag-pills { justify-content: flex-start; }
+}
 .tag-settings input.tag-name {
   width: 200px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border);
   background: var(--panel); color: var(--bright); font: 12px var(--font-ui);

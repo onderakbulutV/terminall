@@ -176,15 +176,5 @@ export function tagSaveQueue(save) {
   };
 }
 
-/** What the tag menu lists for what was typed: the tags whose name contains it (all of them when nothing is
- *  typed), then "Create" when the text, trimmed, isn't already a tag's name in any case. */
-export function tagMenuItems(tags, query) {
-  const text = String(query || "").replace(/\s+/g, " ").trim();
-  const low = text.toLowerCase();
-  const items = tags.filter((t) => !low || t.name.toLowerCase().includes(low)).map((t) => ({ kind: "tag", tag: t }));
-  if (text && !tags.some((t) => t.name.toLowerCase() === low)) items.push({ kind: "create", name: text.slice(0, 32) });
-  return items;
-}
-
 /** How many sessions a tag is on, in words ("on 2 sessions", "not on any session"). */
 export const tagUses = (count) => (count > 0 ? `on ${count} session${count === 1 ? "" : "s"}` : "not on any session");

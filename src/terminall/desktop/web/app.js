@@ -6,7 +6,7 @@ import { rank } from "./fuzzy.js";
 import { add, move, overlaps, split, swap } from "./layout.js";
 import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from "./timeline.js";
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
-import { closeTagMenu, keepTagMenu, openTagMenu, tagSettings } from "./tags.js";
+import { openTagSettings, tagSettings } from "./tags.js";
 import { clearAfter, fitHeight, isSubmitKey, keepNewer, oneAtATime, pickAnswer, promptChoices, repliesKey, restoredText, sendFrom,
          stageFor, stagedProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
@@ -108,10 +108,10 @@ function buildLayout(layout) {
     const title = el("span", "title", def.title);
     head.append(title, el("span", "sub", def.sub || ""));
     // the Details panel's tag button: shown while the selected row can have tags (built once, so it keeps focus)
-    const tags = def.tags ? button("Edit tags", () => openTagMenu(view.selected, tagsButton()), "small panel-action") : null;
+    const tags = def.tags ? button("Edit tags", () => openTagSettings(view.selected), "small panel-action") : null;
     if (tags) {
-      tags.title = "Give this row a role, such as release or developer (e)";
-      tags.setAttribute("aria-label", "Edit the selected row's tags");
+      tags.title = "Choose this row's tags in Settings › Tags";
+      tags.setAttribute("aria-label", "Edit the selected row's tags in Settings");
       tags.hidden = true;
       // Enter and Space press the button: they never reach the dashboard's keys (Enter would go to the message field)
       tags.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
@@ -145,9 +145,10 @@ function drawTable(node, def, data) {
     thead.append(head);
     table.append(thead, el("tbody"));
     node.body.replaceChildren(table);
-    node.table = { table, tbody: table.tBodies[0], rows: new Map(), cells: new Map(), empty: null };
+    node.table = { table, tbody: table.tBodies[0], rows: new Map(), cells: new Map(), empty: null, unused: [] };
   }
   const t = node.table;
+  t.unused = data.unused || [];
   const seen = new Set();
   let previous = null;
   for (const row of data.rows) {
@@ -168,13 +169,11 @@ function drawTable(node, def, data) {
     if (def.selectable) tr.classList.toggle("selected", row.key === view.selected);
     for (const td of tr.children) {
       const value = row.cells[td.dataset.col];
-      const tags = td.dataset.col === "tags" && def.selectable;
-      const json = JSON.stringify(tags ? [value, !!row.taggable] : value);
+      const json = JSON.stringify(value);
       const id = row.key + "\u0000" + td.dataset.col;
       if (t.cells.get(id) !== json) {
         t.cells.set(id, json);
-        if (tags) tagCell(td, value, row);
-        else if (value && value.bars) sparkline(td, value);
+        if (value && value.bars) sparkline(td, value);
         else spans(td, value);
         if (td.classList.contains("flex")) td.title = td.textContent;
       }
@@ -197,34 +196,11 @@ function drawTable(node, def, data) {
   fitColumns(node, def);
 }
 
-/** A row's Tags cell: its tags as chips, and a quiet "+ Tag" (shown on the hovered and the selected row) that
- *  opens the row's tag menu. The keyboard way to the same menu is e, so the button doesn't add a tab stop
- *  per row. */
-function tagCell(td, value, row) {
-  if (!row.taggable) { spans(td, value); return; }
-  const has = Boolean(value && value.length);
-  const b = el("button", "tag-cell" + (has ? "" : " empty"));
-  b.type = "button";
-  b.tabIndex = -1;
-  b.title = has ? "Edit this row's tags (e)" : "Give this row a role, such as release or developer (e)";
-  b.setAttribute("aria-label", has ? "Edit this row's tags" : "Add a tag to this row");
-  spans(b, value);
-  b.append(el("span", has ? "tag-add more" : "tag-add", has ? "+" : "+ Tag"));
-  b.addEventListener("click", (e) => {
-    e.stopPropagation();                       // the row's own click would select it a second time
-    if (view.selected !== row.key) select(row.key);
-    openTagMenu(row.key, td);
-  });
-  td.replaceChildren(b);
-}
-
-const tagsButton = () => document.querySelector("#panel-details .panel-action");
-
-/** Hides the columns turned off in Settings, then the least useful ones, in `drop` order, while the
- *  table is wider than its panel. */
+/** Hides the columns turned off in Settings and those no row uses (Tags while nothing is tagged), then the
+ *  least useful ones, in `drop` order, while the table is wider than its panel. */
 function fitColumns(node, def) {
   const { table } = node.table;
-  const off = new Set(config.settings.hidden_columns[node.panel.dataset.panel] || []);
+  const off = new Set([...(config.settings.hidden_columns[node.panel.dataset.panel] || []), ...node.table.unused]);
   const setHidden = (col, hidden) => {
     for (const cell of table.querySelectorAll(`[data-col="${col}"]`)) cell.classList.toggle("hidden", hidden);
   };
@@ -301,7 +277,6 @@ function draw(s) {
     else drawText(node, data);
     if (node.tags) node.tags.hidden = !data.taggable;
   }
-  keepTagMenu(s.sessions.rows.map((r) => r.key));          // a row that left the table takes its tag menu along
   drawFields(s.fields);
   for (const n of s.notices) toast(n);
   s.notices = [];            // a redraw of this state (after a layout change) must not show them again
@@ -612,7 +587,6 @@ function setSheetTitle(title, sub) {
 
 function openSheet(mode, key = view.selected) {
   menu.close();
-  closeTagMenu(false);
   sheet.mode = mode;
   sheet.key = key;
   sheet.signature = "";
@@ -1102,7 +1076,7 @@ function paletteActions() {
     ["Failed tools in the timeline", "every session's recorded tool failures", "", () => showTimeline(true, "is:error")],
     ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
     ["Answer the selected session's question", "Claude Code and Codex questions", "q", () => showQuestion()],
-    ["Tags of the selected row", "give it a role such as release or developer, or take one off", "e", () => openTagMenu(view.selected)],
+    ["Tags of the selected row", "choose its roles, such as release or developer — in Settings", "", () => openTagSettings(view.selected)],
     ["Manage tags", "create, rename and delete tags — in Settings", "", () => { setSettingsTab("tags"); openSettings(); }],
     ["Git changes", "uncommitted changes and edited files", "d", () => showChanges()],
     ["Write to the selected row", "message field: Enter, then Enter again", "i", () => focusMessage()],
@@ -1124,7 +1098,6 @@ function paletteActions() {
 async function togglePalette() {
   if (palette.open) { closePalette(); return; }
   menu.close();
-  closeTagMenu(false);
   // open at once (keys typed meanwhile go to the palette, not to the dashboard), then add the rows
   palette.items = paletteActions();
   palette.active = 0;
@@ -1619,7 +1592,6 @@ const SHORTCUTS = [
     ["q", "Answer the selected session's question"], ["d", "Git diff"], ["l", "Timeline of the selected row"],
     ["n", "Needs attention: only the rows waiting for you or possibly stuck"], ["g", "General Agent Chat"],
     ["s", "Library of prompts and commands"], ["p", "Project presets"], ["c", "Compare two sessions"],
-    ["e", "Tags of the selected row: give it a role such as release or developer"],
     ["t", "Recently edited files: all or the selected row's"], ["f", "Live feed: all or the selected row's"],
     ["a", "Show or hide closed sessions"], [", or ⌘,", "Settings"], ["Esc", "Back: cancel a pending send or /close"],
   ]],
@@ -1633,10 +1605,6 @@ const SHORTCUTS = [
   ["General Agent Chat", "While the chat is open.", [
     ["⌘Enter", "Draft the request into task cards (nothing is sent)"], ["Enter", "New line in the request"],
     ["← / → · Home / End", "On the Ongoing and Completed tabs: switch tabs"], ["Esc", "Close the chat"],
-  ]],
-  ["Tag menu", "A row's tags, from its Tags cell or e.", [
-    ["Type", "Find a tag, or name a new one"], ["↑ / ↓", "Choose"], ["Enter", "Put the tag on the row or take it off; on Create, make it and put it on"],
-    ["Esc", "Close"],
   ]],
   ["Lists and pickers", "Command palette, Project and Saved prompts.", [
     ["↑ / ↓", "Choose"], ["Enter", "Pick (it only fills a field: nothing is sent)"], ["Esc", "Close and go back to the field"],
@@ -1673,7 +1641,7 @@ const SETTINGS_PAGES = [
     ["layout", "Layout", "Which panels the dashboard shows and where they sit.", "panels grid move resize hide"],
     ["columns", "Columns", "Which columns each table shows.", "table sessions files commits hide"],
     ["appearance", "Appearance", "Theme, accent colour, text size and the font for data.", "theme dark light dimmed colour color accent font size"],
-    ["tags", "Tags", "Names you can put on sessions and terminals, such as release or developer.", "tag tags label labels session release developer rename delete create"],
+    ["tags", "Tags", "Create tags, then choose which sessions and terminals have them.", "tag tags label labels role roles session terminal release developer rename delete create assign"],
   ]],
   ["Attention", [
     ["notifications", "Notifications", "macOS notifications when a session needs you. Nothing leaves your Mac.", "sound banner notify"],
@@ -2504,7 +2472,6 @@ document.addEventListener("keydown", async (e) => {
     s: () => showLibrary(),
     p: () => showPresets(),
     c: () => showCompare(),
-    e: () => openTagMenu(view.selected),
     y: () => showReplies(),
     q: () => showQuestion(),
     ",": () => openSettings(),
