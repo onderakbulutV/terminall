@@ -6,7 +6,8 @@ import { rank } from "./fuzzy.js";
 import { add, move, overlaps, split, swap } from "./layout.js";
 import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from "./timeline.js";
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
-import { isSubmitKey, promptChoices, sendFrom, stageFor, stagedProblem } from "./composer.js";
+import { clearAfter, fitHeight, isSubmitKey, keepNewer, oneAtATime, promptChoices, repliesKey, restoredText, sendFrom, stageFor,
+         stagedProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
 
 const POLL_MS = 1000;
@@ -440,7 +441,9 @@ function commonPrefix(list) {
 
 // ------------------------------------------------------------------ notices
 function toast(n) {
-  if (n.restore && !message().value) message().value = n.restore;
+  // text that couldn't be sent goes back where it was written: a replies view's draft, or the message field
+  if (n.origin) restoreReply(n.origin, n.restore);
+  else if (n.restore && !message().value) message().value = n.restore;
   if (!n.message) return;
   const box = el("div", "toast " + (n.severity || ""));
   if (n.title) box.append(el("div", "toast-title", n.title));
@@ -450,6 +453,14 @@ function toast(n) {
 }
 
 function notify(message, severity = "information", timeout = 3) { toast({ message, severity, timeout }); }
+
+/** A composer's textarea grows with its text up to a cap, then scrolls inside. */
+function growField(area) {
+  area.style.height = "auto";
+  const fit = fitHeight(area.scrollHeight);
+  area.style.height = fit.height + "px";
+  area.style.overflowY = fit.scroll ? "auto" : "hidden";
+}
 
 // ------------------------------------------------------------------ Markdown, as DOM nodes
 // A small subset (headings, lists, quotes, code blocks, tables, rules, **bold**, *italic*, `code`,
@@ -561,10 +572,10 @@ function setSheetTitle(title, sub) {
   document.getElementById("sheet-sub").textContent = sub;
 }
 
-function openSheet(mode) {
+function openSheet(mode, key = view.selected) {
   menu.close();
   sheet.mode = mode;
-  sheet.key = view.selected;
+  sheet.key = key;
   sheet.signature = "";
   sheet.full = false;
   sheet.files = [];
@@ -576,6 +587,7 @@ function openSheet(mode) {
 }
 
 function closeSheet() {
+  if (sheet.mode === "replies") closeReplies();
   sheet.mode = null;
   sheet.files = [];
   sheet.wanted = null;
@@ -583,29 +595,67 @@ function closeSheet() {
   sheetBody().replaceChildren();
 }
 
+// The replies view of one session, with a composer docked under the history that sends to that session
+// only. Its key is taken when y is pressed, before anything is awaited, so a row selected meanwhile never
+// gets its history or its messages. A token tells this opening of the view from a later one (closing and
+// opening the same session again), so a late answer is dropped. Unsent text is kept per session until the
+// window closes; text that couldn't be sent comes back to the draft it was written in.
+const reply = { token: 0, key: null, area: null, composer: null, drafts: new Map(), sent: new Map() };
+
 async function showReplies() {
-  const data = await api.replies(view.selected);
+  const key = view.selected;
+  const token = ++reply.token;
+  const data = await api.replies(key);
+  if (token !== reply.token || sheet.mode) return;        // another y, or another view opened meanwhile
   if (data.error) { notify(data.error, "information", 4); return; }
-  openSheet("replies");
+  openSheet("replies", key);
+  reply.key = key;
+  reply.token = token;
+  mountReplies(data);
   drawReplies(data, true);
+  updateReplyComposer(data.composer);
+  sheetBody().querySelector(".replies-scroll").focus();    // arrows and page keys scroll the history; Tab reaches the reply
 }
 
-/** Called on every refresh while the replies view is open: redraws only when a message changed. */
+/** Called on every refresh while the replies view is open: redraws only what changed. */
 async function reloadReplies() {
-  const key = sheet.key;
+  const key = sheet.key, token = reply.token;
   const data = await api.replies(key);
-  if (sheet.mode !== "replies" || sheet.key !== key) return;
-  if (data.error) closeSheet();
-  else drawReplies(data, false);
+  if (sheet.mode !== "replies" || sheet.key !== key || token !== reply.token) return;
+  if (data.error) {                                        // gone from the list: the history and the draft stay
+    updateReplyComposer({ target: reply.composer && reply.composer.target, action: "Unavailable", actionable: false,
+                          pending: false, note: "This session is no longer listed, so nothing can be sent. Your text is kept." });
+    return;
+  }
+  drawReplies(data, false);
+  updateReplyComposer(data.composer);
+}
+
+function closeReplies() {
+  if (reply.area && reply.key) reply.drafts.set(reply.key, reply.area.value);
+  reply.area = null;
+  reply.composer = null;
+  reply.token++;                                           // anything still on its way belongs to a closed view
+}
+
+function mountReplies(data) {
+  const scroll = el("div", "replies-scroll");
+  scroll.tabIndex = -1;
+  scroll.append(el("div", "replies"));
+  const view = el("div", "replies-view");
+  view.append(scroll, replyComposer(data));
+  sheetBody().replaceChildren(view);
 }
 
 function drawReplies(data, toEnd) {
-  const signature = JSON.stringify(data);
+  const { composer: _, ...shown } = data;                  // the composer is updated on its own
+  const signature = JSON.stringify(shown);
   if (signature === sheet.signature) return;
   sheet.signature = signature;
-  const body = sheetBody();
-  const atEnd = toEnd || body.scrollTop >= body.scrollHeight - body.clientHeight - 24;
-  setSheetTitle(data.title, data.sub + " · Esc/y: close");
+  const scroll = sheetBody().querySelector(".replies-scroll");
+  if (!scroll) return;
+  const atEnd = toEnd || scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 24;
+  setSheetTitle(data.title, data.sub + " · Tab: reply · Esc: close");
   const box = el("div", "replies");
   for (const turn of data.turns) {
     const you = turn.role === "you";
@@ -619,8 +669,117 @@ function drawReplies(data, toEnd) {
   }
   if (data.working) box.append(el("div", "turn-working", `… ${data.agent || "Claude"} is working — the reply will appear here as it arrives`));
   else if (!data.turns.length) box.append(el("div", "empty", "No replies in this session yet"));
-  body.replaceChildren(box);
-  if (atEnd) body.scrollTop = body.scrollHeight;
+  scroll.replaceChildren(box);
+  if (atEnd) scroll.scrollTop = scroll.scrollHeight;
+}
+
+/** The composer under the history: built once per opening, so a refresh never touches the text, the
+ *  cursor or an open Info section. */
+function replyComposer(data) {
+  const key = reply.key;
+  const name = data.composer && data.composer.target ? data.composer.target.name : "this session";
+  const box = el("div", "reply-composer");
+  const area = el("textarea", "reply-text");
+  area.rows = 1;
+  area.spellcheck = true;
+  area.placeholder = `Reply to ${name}`;
+  area.setAttribute("aria-label", `Reply to ${name}`);
+  area.value = reply.drafts.get(key) || "";
+  const info = el("ul", "reply-info");
+  info.id = "reply-info";
+  info.hidden = true;
+  info.append(
+    el("li", "", `Sends to ${name}, the session whose replies are shown here, whichever row is selected on the dashboard.`),
+    el("li", "", "Two steps, as in the message field: the text is typed into the session's input box, then sending again with an empty field submits it. Claude Code may submit a short message at once."),
+    el("li", "", "Line breaks become spaces: the text is typed as one line."),
+    el("li", "", "Before typing, terminALL checks that the session's agent owns its terminal and that no menu or prompt is open. Text waiting in the input box is submitted only within 2 minutes."),
+    el("li", "", "Esc closes this view without sending anything. Unsent text is kept for this session until the window closes."));
+  area.setAttribute("aria-describedby", info.id);
+  const toggle = el("button", "btn reply-info-toggle", "Info ⓘ");
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", info.id);
+  toggle.title = "Where this goes and how it is sent";
+  toggle.addEventListener("click", () => {
+    info.hidden = !info.hidden;
+    toggle.setAttribute("aria-expanded", String(!info.hidden));
+  });
+  const bar = el("div", "reply-composer-bar");
+  const send = button("Type into session", () => sendReply(), "primary");
+  send.classList.add("reply-send");
+  bar.append(toggle, el("span", "reply-target"), el("span", "reply-hint muted", "Enter: new line · ⌘Enter: send"),
+             el("span", "reply-note"), send);
+  area.addEventListener("input", () => { growField(area); reply.drafts.set(key, area.value); });
+  box.append(area, bar, info);
+  reply.area = area;
+  requestAnimationFrame(() => growField(area));
+  return box;
+}
+
+/** The composer's bar from the bridge: where it sends, what its button does, and why it can't. */
+function updateReplyComposer(c) {
+  if (!c || !reply.area) return;
+  reply.composer = c;
+  const box = reply.area.closest(".reply-composer");
+  const target = box.querySelector(".reply-target");
+  target.replaceChildren();
+  if (c.target) {
+    target.append("→ ", el("b", "", c.target.name), ` · ${c.target.provider}${c.target.tty ? " · " + c.target.tty : ""}`);
+  }
+  box.querySelector(".reply-note").textContent = c.note || "";
+  const send = box.querySelector(".reply-send");
+  send.textContent = c.action;
+  send.disabled = !c.actionable || sendReply.busy();
+  box.classList.toggle("pending", Boolean(c.pending));
+  box.classList.toggle("busy", Boolean(c.sending) || sendReply.busy());
+}
+
+const sendReply = oneAtATime(async () => {
+  const area = reply.area, key = reply.key, c = reply.composer;
+  if (!area || !key) return;
+  if (c && !c.actionable) { if (c.note) notify(c.note, "warning", 5); return; }
+  const text = area.value;
+  if (!text.trim() && !(c && c.pending)) { notify("Write a reply first", "information", 2); area.focus(); return; }
+  if (text.trim()) reply.sent.set(key, text);              // the original, line breaks and all, in case it comes back
+  if (c) updateReplyComposer(c);                           // the button waits while this one is on its way
+  let r;
+  try {
+    r = await sendFrom(area, key, (k, t) => api.reply(k, t));
+  } catch (e) {
+    notify("The reply couldn't be handed over — try again.", "warning", 5);
+  }
+  if (reply.area === area) {
+    reply.drafts.set(key, area.value);                     // emptied only if it still held what was sent
+    growField(area);
+    const at = document.activeElement;                     // a button that went disabled drops the focus to
+    if (!at || at === document.body || at.disabled) area.focus();   // the page, where the next "y" would close the view
+  } else if (r && r.clear && clearAfter(text, reply.drafts.get(key))) {
+    reply.drafts.delete(key);                              // the view closed meanwhile: its kept text was sent
+  }
+  refresh();                                               // the button (Submit), and the replies as they come
+});
+
+/** Text a reply couldn't send, back in that session's draft: the open view's field, or the kept draft. */
+function restoreReply(key, restored) {
+  if (!restored) return;
+  const text = restoredText(reply.sent.get(key), restored);
+  if (reply.area && reply.key === key) {
+    reply.area.value = keepNewer(reply.area.value, text);
+    reply.drafts.set(key, reply.area.value);
+    growField(reply.area);
+  } else {
+    reply.drafts.set(key, keepNewer(reply.drafts.get(key), text));
+  }
+}
+
+/** Tab and Shift+Tab inside a view: the focus goes round its own controls, never to the dashboard behind it. */
+function cycleFocus(root, back) {
+  const items = [...root.querySelectorAll(".replies-scroll, textarea, button, input, select")]
+    .filter((x) => !x.disabled && x.offsetParent !== null);
+  if (!items.length) return;
+  const at = items.indexOf(document.activeElement);
+  const next = at < 0 ? (back ? items.length - 1 : 0) : (at + (back ? -1 : 1) + items.length) % items.length;
+  items[next].focus();
 }
 
 // ------------------------------------------------------------------ answer view
@@ -832,11 +991,13 @@ function sheetKey(key, e) {
     if (key === "Escape") { closeSheet(); return true; }
     return false;
   }
-  if (key === "Tab") return true;                  // focus stays inside the view, not on the fields behind it
-  if (sheet.mode === "replies") {
-    if (key === "Escape" || key === "y") { closeSheet(); return true; }
-    return false;                                  // arrows and page keys scroll the view
+  if (sheet.mode === "replies") {                  // typing in the reply never closes or scrolls the view
+    const action = repliesKey(e, Boolean(e.target.closest && e.target.closest(".reply-composer")));
+    if (action === "close") { closeSheet(); return true; }
+    if (action === "tab") { cycleFocus(sheetBody(), e.shiftKey); return true; }
+    return false;                                  // arrows and page keys scroll the history
   }
+  if (key === "Tab") return true;                  // focus stays inside the view, not on the fields behind it
   if (key === "Escape") { if (sheet.full) toggleFull(); else closeSheet(); return true; }
   if (key === "Enter" || key === "y") { toggleFull(); return true; }
   if (key === "d") { closeSheet(); return true; }
@@ -2230,6 +2391,13 @@ document.addEventListener("keydown", async (e) => {
     return;
   }
   if (e.metaKey && e.key === ",") { e.preventDefault(); openSettings(); return; }     // the macOS Settings key
+  if (sheet.mode === "replies" && e.metaKey && e.key === "Enter") {
+    if (e.target.closest && e.target.closest(".reply-composer")) {     // only from the reply itself
+      e.preventDefault();
+      if (isSubmitKey(e)) sendReply();
+    }
+    return;
+  }
   if (sheet.mode === "agent" && e.metaKey && e.key === "Enter") {
     e.preventDefault();
     if (isSubmitKey(e)) draftAgent();                       // not while an input method composes
@@ -2377,4 +2545,4 @@ startOnce();
 // for timeline.js and agent.js
 
 // for timeline.js and agent.js
-export { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle };
+export { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, growField, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle };

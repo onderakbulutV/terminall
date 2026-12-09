@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, projectChoices, promptChoices,
-         requestProblem, sendFrom, stageFor, stagedProblem } from "../../src/terminall/desktop/web/composer.js";
+         repliesKey, requestProblem, restoredText, keepNewer, sendFrom, stageFor, stagedProblem } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
   assert.deepEqual(fitHeight(40), { height: 40, scroll: false });
@@ -125,4 +125,29 @@ test("a message sent keeps a new draft typed while it was on its way", async () 
   const kept = { value: "hello" };
   await sendFrom(kept, "A", async () => ({ clear: false }));
   assert.equal(kept.value, "hello");
+});
+
+test("in the replies view, typing a reply never closes or scrolls the view; the history keeps its keys", () => {
+  const key = (k, more = {}) => ({ key: k, ...more });
+  // in the composer: y, Enter and the arrows are the field's
+  for (const k of ["y", "Y", "Enter", "ArrowUp", "ArrowDown", "PageDown", " ", "n"]) assert.equal(repliesKey(key(k), true), "pass");
+  assert.equal(repliesKey(key("Escape"), true), "close");
+  assert.equal(repliesKey(key("Tab"), true), "tab");
+  // in the history: y closes as before, arrows and pages scroll
+  assert.equal(repliesKey(key("y"), false), "close");
+  assert.equal(repliesKey(key("Escape"), false), "close");
+  for (const k of ["ArrowDown", "PageUp", "Home", "Enter"]) assert.equal(repliesKey(key(k), false), "pass");
+  // an input method composing keeps every key, Escape too
+  assert.equal(repliesKey(key("Escape", { isComposing: true }), true), "pass");
+  assert.equal(repliesKey(key("y", { keyCode: 229 }), false), "pass");
+});
+
+test("a reply that couldn't be sent comes back with its line breaks, and never over newer text", () => {
+  assert.equal(restoredText("first\nsecond", "first second"), "first\nsecond");
+  assert.equal(restoredText("first\nsecond", "something else"), "something else");
+  assert.equal(restoredText(undefined, "hello"), "hello");
+  assert.equal(keepNewer("", "hello"), "hello");
+  assert.equal(keepNewer("   ", "hello"), "hello");
+  assert.equal(keepNewer("typed meanwhile", "hello"), "typed meanwhile");
+  assert.equal(keepNewer(undefined, "hello"), "hello");
 });

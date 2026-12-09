@@ -1,9 +1,9 @@
 // terminALL desktop page: General Agent Chat (g) and Settings › Agent. Cards, chains and their approvals; Python decides, this only draws and asks.
 // Text from sessions and terminals is untrusted: it is only ever inserted with textContent.
 
-import { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle } from "./app.js";
+import { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, growField, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle } from "./app.js";
 import { CHAIN_TABS, groupChains, shownIn, tabCounts } from "./chains.js";
-import { counter, draftSettlement, fitHeight, insertText, oneAtATime, projectChoices, requestProblem } from "./composer.js";
+import { counter, draftSettlement, insertText, oneAtATime, projectChoices, requestProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
 import { showTimeline } from "./timeline.js";
 
@@ -329,12 +329,7 @@ function composer(data) {
   const draftButton = button("Draft tasks", () => draftAgent(), "primary");
   draftButton.classList.add("agent-draft");
   bar.append(provider, project, hint, count, draftButton);
-  const grow = () => {
-    area.style.height = "auto";
-    const fit = fitHeight(area.scrollHeight);
-    area.style.height = fit.height + "px";
-    area.style.overflowY = fit.scroll ? "auto" : "hidden";
-  };
+  const grow = () => growField(area);
   const recount = () => {
     const c = counter(area.value, Number(area.dataset.max) || 4000);
     count.textContent = c.text;

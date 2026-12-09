@@ -658,27 +658,46 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
    column's right edge lines up with the composer's whether the list scrolls or not. */
 .agent-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: scroll;
   padding: 12px max(12px, calc((100% - 1080px) / 2 - 10px)) 16px max(22px, calc((100% - 1080px) / 2)); }
-.agent-composer { max-width: 1080px; margin-left: auto; margin-right: auto; box-sizing: border-box;
+.agent-composer, .reply-composer { max-width: 1080px; margin-left: auto; margin-right: auto; box-sizing: border-box;
   width: calc(100% - 44px); margin-bottom: 14px; flex: none; border: 1px solid var(--border-focus);
   border-radius: var(--radius); background: var(--bar); box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.18); }
-.agent-composer:focus-within { border-color: var(--accent); }
-.agent-composer.busy { border-style: dashed; }
-.agent-composer .agent-request { display: block; width: 100%; box-sizing: border-box; min-height: 40px; resize: none;
+.agent-composer:focus-within, .reply-composer:focus-within { border-color: var(--accent); }
+.agent-composer.busy, .reply-composer.busy { border-style: dashed; }
+.agent-composer .agent-request, .reply-composer .reply-text { display: block; width: 100%; box-sizing: border-box; min-height: 40px; resize: none;
   border: 0; border-radius: var(--radius) var(--radius) 0 0; background: transparent; padding: 10px 12px 6px;
   line-height: 1.45; overflow-y: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.agent-composer-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 4px 8px 8px 12px; }
-.agent-provider { font-size: 11.5px; padding: 2px 8px; color: var(--muted); }
-.agent-provider[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
-.agent-hint { font-size: 11px; }
+.agent-composer-bar, .reply-composer-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 4px 8px 8px 12px; }
+.agent-provider, .reply-info-toggle { font-size: 11.5px; padding: 2px 8px; color: var(--muted); }
+.agent-provider[aria-expanded="true"], .reply-info-toggle[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+.agent-hint, .reply-hint { font-size: 11px; }
 .agent-composer-bar .agent-count { margin: 0 0 0 auto; }
 .agent-composer-bar .agent-draft { white-space: nowrap; }
 .agent-composer .agent-privacy { margin: 0; padding: 0 12px 10px; }
-.agent-provider:focus-visible, .agent-composer-bar .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.agent-provider:focus-visible, .agent-composer-bar .btn:focus-visible,
+.reply-info-toggle:focus-visible, .reply-composer-bar .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 640px) {
   .agent-scroll { padding: 10px 2px 12px 12px; }   /* narrower than the column anyway; 10px more on the right is the scrollbar */
   .agent-composer { width: calc(100% - 24px); }
-  .agent-hint { display: none; }
+  .agent-hint, .reply-hint { display: none; }
 }
+
+/* the replies view: the history scrolls, the reply composer stays docked under it. Both are one centred
+   column: the history's 980px box (24px inside padding) is centred by the scroll area's own padding, with
+   the scrollbar's 10px always kept (overflow-y: scroll), so the composer lines up with the text */
+.sheet-body:has(> .replies-view) { display: flex; flex-direction: column; overflow: hidden; }
+.replies-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.replies-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: scroll; outline: none;
+  padding: 0 max(0px, calc((100% - 980px) / 2 - 10px)) 0 max(10px, calc((100% - 980px) / 2)); }
+.replies-scroll > .replies { max-width: none; margin: 0; }
+.reply-composer { max-width: 932px; width: calc(100% - 68px); }
+.reply-composer .reply-text { font: var(--font-size) var(--font-ui); color: var(--bright); outline: none; }
+.reply-composer.pending { border-color: var(--amber); }
+.reply-target { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.reply-target b { color: var(--bright); font-weight: 600; }
+.reply-note { font-size: 11.5px; color: var(--amber); flex: 1 1 200px; min-width: 0; }
+.reply-composer-bar .reply-send { margin-left: auto; white-space: nowrap; }
+.reply-info { color: var(--faint); font-size: 11.5px; margin: 0; padding: 0 12px 10px 28px; }
+.reply-info li { margin: 2px 0; }
 .agent-request, .agent-input, .agent-key-input, .agent-select {
   font: var(--font-size) var(--font-ui); color: var(--bright); background: var(--bar);
   border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 10px; outline: none; }
