@@ -51,6 +51,7 @@ class Hold:
     attempt: int                       # which start of that card (a late event of an earlier one frees nothing)
     run: BackgroundRun | None = None   # None while it is being created
     leftover: bool = False             # the run is over but some of its processes outlived being stopped
+    unverified: bool = False           # ...or whether they all ended couldn't be checked (held while terminALL runs)
 
 
 def folder_key(root: str) -> str:
@@ -566,7 +567,10 @@ class AgentChat:
             if hold:
                 busy = self.find(hold.card)
                 who = f"{busy.project}, step or card started earlier" if busy else "a card removed since"
-                if hold.leftover:
+                if hold.unverified:
+                    why = (f"terminALL couldn't check that the processes a background run in {short_path(t.root)} "
+                           f"({who}) started have all ended, so the folder stays reserved while terminALL runs.")
+                elif hold.leftover:
                     why = (f"A stopped background run in {short_path(t.root)} ({who}) left processes that are still "
                            "running — approve this one again once they have ended.")
                 else:
@@ -627,9 +631,11 @@ class AgentChat:
             del self.held[key]
 
     def _release_ended(self) -> None:
-        """Frees the folders whose stopped runs left processes behind once those have ended. Lock held."""
+        """Frees the folders whose stopped runs left processes behind once those have ended (never one whose
+        cleanup couldn't be checked: what such a run left is unknown). Lock held."""
         for key, hold in list(self.held.items()):
-            if hold.leftover and hold.run is not None and not hold.run.leftover():
+            if (hold.leftover and hold.run is not None and not hold.run.unverified()
+                    and not hold.run.leftover()):
                 del self.held[key]
                 card = self.find(hold.card)
                 if card and card.note.startswith("Cleanup incomplete"):
@@ -681,8 +687,9 @@ class AgentChat:
                 self.runs.pop(card.id, None)
                 key = next((k for k, h in self.held.items() if h.card == card.id and h.attempt == attempt), None)
                 if key is not None:
-                    if event.leftover:
+                    if event.leftover or event.unverified:
                         self.held[key].leftover = True
+                        self.held[key].unverified = event.unverified
                     else:
                         del self.held[key]
                 card.run_approvals = []
@@ -690,10 +697,16 @@ class AgentChat:
                     card.run_changes = changes
                 stopped = card.id in self._stopping
                 self._stopping.discard(card.id)
-                left = (f"Cleanup incomplete: {len(event.leftover)} process(es) it started (pid "
-                        f"{', '.join(map(str, event.leftover))}) still run after being forced to stop, so "
-                        f"{short_path(card.target.root) if card.target else 'its folder'} stays reserved until "
-                        "they end. ") if event.leftover else ""
+                folder = short_path(card.target.root) if card.target else "its folder"
+                if event.unverified:
+                    left = ("Cleanup unverified: terminALL couldn't list the processes it started, so it can't tell "
+                            f"whether they all ended; {folder} stays reserved while terminALL runs. ")
+                elif event.leftover:
+                    left = (f"Cleanup incomplete: {len(event.leftover)} process(es) it started (pid "
+                            f"{', '.join(map(str, event.leftover))}) still run after being forced to stop, so "
+                            f"{folder} stays reserved until they end. ")
+                else:
+                    left = ""
                 if event.ok:
                     card.run_answer = event.answer
                     card.set_state(DELIVERED, left + f"{name} finished in the background.", now)
@@ -916,6 +929,7 @@ class AgentChat:
             "running": c.id in self.runs,
             "stopping": c.id in self.runs and c.id in self._stopping,
             "cleanupIncomplete": any(h.card == c.id and h.leftover for h in self.held.values()),
+            "cleanupUnverified": any(h.card == c.id and h.unverified for h in self.held.values()),
             "approvals": list(c.run_approvals) if c.id in self.runs else [],
             "runLog": [{"time": time.strftime("%H:%M:%S", time.localtime(ts)), "kind": kind, "text": text}
                        for ts, kind, text in c.run_log[-12:]],

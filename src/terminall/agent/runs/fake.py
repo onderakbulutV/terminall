@@ -11,7 +11,8 @@ DEMO_PACE = 2.5          # seconds between the demo run's steps
 
 class FakeRun(BackgroundRun):
     """cleanup: when set, stop() waits for it before its run is over (its processes still ending);
-    left: the processes it says outlived being stopped, until a test empties the list."""
+    left: the processes it says outlived being stopped, until a test empties the list; unsure: that
+    what it started couldn't be listed when it was stopped."""
 
     def __init__(self, root, on_event, agent="claude"):
         super().__init__(root, on_event)
@@ -23,6 +24,7 @@ class FakeRun(BackgroundRun):
         self.waiting: set[str] = set()
         self.cleanup: threading.Event | None = None
         self.left: list[int] = []
+        self.unsure = False
 
     def start(self, prompt: str) -> None:
         if not self.stopped:
@@ -40,6 +42,9 @@ class FakeRun(BackgroundRun):
     def leftover(self) -> list[int]:
         return list(self.left)
 
+    def unverified(self) -> bool:
+        return self.unsure
+
     def answer(self, approval_id: str, allow: bool) -> bool:
         if approval_id not in self.waiting:
             return False
@@ -52,7 +57,7 @@ class FakeRun(BackgroundRun):
         self.stopped = True
         if self.cleanup is not None:
             self.cleanup.wait(10)
-        self.emit(Finished(False, "", "Stopped.", tuple(self.left)))
+        self.emit(Finished(False, "", "Stopped.", tuple(self.left), self.unsure))
 
 
 class DemoRun(FakeRun):
