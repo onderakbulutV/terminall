@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/onderakbulutV/terminall/discussions
+    about: Ask a question or talk through an idea that isn't a bug report yet.
+  - name: Security problem
+    url: https://github.com/onderakbulutV/terminall/security/advisories/new
+    about: Report a vulnerability privately instead of in a public issue.

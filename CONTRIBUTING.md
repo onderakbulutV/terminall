@@ -44,6 +44,8 @@ If something in the project's spaces worries you, contact the maintainer private
 ## Report a bug or suggest a feature
 
 Search the [existing issues](https://github.com/onderakbulutV/terminall/issues) first: your problem may already be reported or fixed.
+Then open a [new issue](https://github.com/onderakbulutV/terminall/issues/new/choose) and choose **Bug report** or
+**Feature request**: the form asks for what is needed.
 
 A bug report is easiest to act on when it includes:
 
@@ -115,7 +117,7 @@ A bug fix should come with a test that fails without the fix and passes with it.
    co-wrote the change with you, you can credit them with a `Co-authored-by:` line; otherwise, please leave
    out trailer lines, so the history stays one sentence per change.
 3. Run the lint and the tests above, and check the change on the demo data.
-4. Open the pull request against `main`. In its description, say:
+4. Open the pull request against `main`. The pull request template has these headings. In its description, say:
    - why the change is needed, and the issue it fixes if there is one;
    - what it changes for users;
    - which checks you ran and their result. If you couldn't run something (for example a manual check in the
