@@ -3,7 +3,7 @@
 
 import { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle } from "./app.js";
 import { CHAIN_TABS, groupChains, shownIn, tabCounts } from "./chains.js";
-import { clearAfter, counter, fitHeight, insertText, oneAtATime, projectChoices, requestProblem } from "./composer.js";
+import { counter, draftSettlement, fitHeight, insertText, oneAtATime, projectChoices, requestProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
 import { showTimeline } from "./timeline.js";
 
@@ -21,7 +21,7 @@ const agent = { data: null, signature: "", nodes: new Map(), sending: new Set(),
                 tab: "ongoing",           // the chains shown: "ongoing" or "completed" (Ongoing each time the chat opens)
                 expanded: new Set(),      // chains opened by the user (all closed each time the chat opens)
                 chains: new Map(),        // chain id -> {details, body, look}: one accordion per chain
-                pending: null };          // the request being drafted: {text, area, before, sawDrafting, since}
+                pending: null };          // the request being drafted: {id (null until handed over), text, area, since}
 const CARD_SECTIONS = [["goal", "Goal", false], ["changes", "Requested changes", true], ["constraints", "Constraints", true],
                        ["acceptance", "Acceptance criteria", true]];
 
@@ -388,14 +388,13 @@ function updateComposer(box, data) {
 
 // A request is drafted in the background: the field keeps it until the chat says how that went (emptied
 // only if it worked and still holds what was sent), and no other request is let through meanwhile. A
-// request is known by when it was made (ts), so the same text sent twice in a minute is still two.
-const lastRequest = (data) => JSON.stringify((data && data.requests || []).slice(-1)[0] || null);
-
+// request is known by the id the bridge gave it, so the same text sent twice is still two, and another
+// request's outcome is never taken for its own.
 const submitDraft = oneAtATime(async (area) => {
   const text = area.value.trim();
   const problem = requestProblem(text, Number(area.dataset.max) || 4000);
   if (problem) { notify(problem, "warning", text ? 6 : 2); return; }
-  agent.pending = { text, area, before: lastRequest(agent.data), sawDrafting: false, since: Date.now() };
+  const pending = agent.pending = { id: null, text, area, since: Date.now() };
   updateComposer(sheetBody(), agent.data);
   let r;
   try {
@@ -409,6 +408,7 @@ const submitDraft = oneAtATime(async (area) => {
     if (agent.data) updateComposer(sheetBody(), agent.data);
     return;
   }
+  pending.id = r.id || "";
   agent.signature = "";
   loadAgent();
 });
@@ -417,12 +417,10 @@ const submitDraft = oneAtATime(async (area) => {
 function settleDraft(data) {
   const p = agent.pending;
   if (!p) return;
-  if (data.drafting) { p.sawDrafting = true; return; }
-  const changed = lastRequest(data) !== p.before;
-  if (!p.sawDrafting && !changed && Date.now() - p.since < 15000) return;   // not started yet
+  const how = draftSettlement(p, data, p.area.value, Date.now());
+  if (how === "wait") return;
   agent.pending = null;
-  const done = (data.requests || []).slice(-1)[0];
-  if (done && !done.error && (changed || p.sawDrafting) && clearAfter(p.text, p.area.value)) {
+  if (how === "clear") {
     p.area.value = "";
     const box = p.area.closest(".agent-composer");
     if (box) box.refit();

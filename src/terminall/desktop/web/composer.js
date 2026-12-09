@@ -48,6 +48,22 @@ export function oneAtATime(fn) {
  *  (text typed while the drafting ran stays). */
 export const clearAfter = (sent, now) => String(now || "").trim() === String(sent || "").trim();
 
+export const DRAFT_PATIENCE = 30000;  // ms: a request whose drafting stopped without an outcome is let go then
+
+/** What a request being drafted ({id, text, since}; id null until the bridge has taken it) comes to by
+ *  the chat's latest data: "wait" while its own outcome (data.drafted[id]) isn't known, "clear" when it
+ *  worked and the field still holds what was sent (`current`), "keep" when it failed, the field changed
+ *  meanwhile, or drafting stopped and no outcome came within `patience` of sending (the request then
+ *  stays to be sent again). */
+export function draftSettlement(pending, data, current, now, patience = DRAFT_PATIENCE) {
+  const outcome = pending.id && data && data.drafted ? data.drafted[pending.id] : null;
+  if (!outcome) {
+    if (pending.id === null || (data && data.drafting) || now - pending.since < patience) return "wait";
+    return "keep";
+  }
+  return outcome.ok && clearAfter(pending.text, current) ? "clear" : "keep";
+}
+
 // ------------------------------------------------------------------ pickers (projects, saved prompts)
 
 /** Projects for the Project picker: each with the text it puts in a request. Two repositories with the
