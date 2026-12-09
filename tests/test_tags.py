@@ -22,6 +22,15 @@ from test_codex_sessions import T1, T2, write_rollout
 START = "20260101090000"
 
 
+def chip_names(cell):
+    """The text of a Tags cell's chips (each chip's class also carries its colour, tag-0 … tag-7)."""
+    return [text for text, *_ in cell]
+
+
+def chip(tag_id, name, more=""):
+    return [name, f"tag tag-{viewmodel.tag_tone(tag_id)}{more}"]
+
+
 # ---------------------------------------------------------------------------- the tag file
 def test_tags_are_created_renamed_and_deleted_and_names_stay_unique(tmp_path):
     t = Tags(str(tmp_path / "session-tags.json"))
@@ -169,11 +178,13 @@ def test_a_new_shell_on_an_old_tty_starts_without_the_old_shells_tags(world, mon
     b, _ = bridge_for(world)
     tag = b.tag_create("release")["id"]
     picker = b.session_tags("term:ttys005")
-    assert b.session_tags_save("term:ttys005", picker["owner"], [tag]) == {"names": ["release"], "name": "⌨ api"}
+    assert b.session_tags_save("term:ttys005", picker["owner"], [tag]) == {"names": ["release"], "on": [tag],
+                                                                             "name": "⌨ api"}
     monkeypatch.setattr(store_module, "scan_terminals", lambda gateway, exclude_tty=None: [dict(TERMINAL, shell_pid=77)])
     b._store.request_terminal_rescan()
     b._store.refresh()
-    assert b.session_tags("term:ttys005")["tags"] == [{"id": tag, "name": "release", "count": 1, "on": False}]
+    assert b.session_tags("term:ttys005")["tags"] == [{"id": tag, "name": "release", "count": 1, "on": False,
+                                                       "tone": viewmodel.tag_tone(tag)}]
     # the picker opened for the old shell can't put its tags on the new one
     assert "nothing was saved" in b.session_tags_save("term:ttys005", picker["owner"], [tag])["error"]
 
@@ -271,7 +282,7 @@ def test_a_window_tagged_before_its_thread_was_known_hands_its_tags_to_the_threa
     assert b._tags.labels() == {f"codex:{T1}": ["release"]}
     state = b.state({"selected": "codex:4100"})
     row = next(r for r in state["sessions"]["rows"] if r["key"] == "codex:4100")
-    assert row["cells"]["tags"] == [["release", "tag"]]
+    assert chip_names(row["cells"]["tags"]) == ["release"]
 
 
 def test_tags_of_exited_processes_go_but_a_failed_ps_drops_nothing(world, monkeypatch):
@@ -298,7 +309,7 @@ def test_the_picker_saves_for_the_row_it_opened_for_whatever_is_selected_now(wor
     assert [t["on"] for t in picker["tags"]] == [False, False]
     b.state({"selected": "term:ttys005"})                         # another row is selected meanwhile
     assert b.session_tags_save("s-1", picker["owner"], [release, dev]) == {"names": ["release", "developer"],
-                                                                           "name": "demo"}
+                                                                           "on": [release, dev], "name": "demo"}
     assert b._tags.labels() == {"claude:s-1": ["release", "developer"]}
     assert "nothing was saved" in b.session_tags_save("s-1", "", [release])["error"]
     assert b.session_tags("gone") == {"error": "Select a Claude Code, Codex or terminal row to tag it."}
@@ -314,21 +325,23 @@ def test_a_made_up_owner_is_refused(world):
 def test_tags_show_next_to_the_session_and_follow_renames_and_deletes(world):
     b, _ = bridge_for(world)
     state = b.state({})
-    assert state["sessions"]["unused"] == ["tags"]               # no tags yet: the column stays hidden
+    assert all(r["taggable"] and r["cells"]["tags"] == [] for r in state["sessions"]["rows"])   # offered on every row
     assert ["tags", "Tags", "left"] in state["sessions"]["columns"]
     ids = [b.tag_create(n)["id"] for n in ("release", "developer", "qa")]
     b.session_tags_save("s-1", "claude:s-1", ids)
     b.session_tags_save("term:ttys005", b.session_tags("term:ttys005")["owner"], [ids[1]])
     rows = {r["key"]: r["cells"]["tags"] for r in b.state({})["sessions"]["rows"]}
-    assert rows == {"s-1": [["release", "tag"], ["developer", "tag"], ["+1", "tag-more"]],
-                    "term:ttys005": [["developer", "tag"]]}
+    assert rows == {"s-1": [chip(ids[0], "release"), chip(ids[1], "developer"), ["+1", "tag-more"]],
+                    "term:ttys005": [chip(ids[1], "developer")]}
     details = b.state({"selected": "s-1"})["details"]
-    assert details["taggable"] and [["Tags: ", "muted"], ["release", "tag"], ["developer", "tag"], ["qa", "tag"]] in details["lines"]
+    assert details["taggable"] and [["Tags: ", "muted"], chip(ids[0], "release"), chip(ids[1], "developer"),
+                                    chip(ids[2], "qa")] in details["lines"]
     assert b.tag_rename(ids[1], "dev")["tags"][1]["name"] == "dev"
     assert b.tag_delete(ids[0])["removed"] == 1
     rows = {r["key"]: r["cells"]["tags"] for r in b.state({})["sessions"]["rows"]}
-    assert rows == {"s-1": [["dev", "tag"], ["qa", "tag"]], "term:ttys005": [["dev", "tag"]]}
-    assert b.tags_view()["tags"] == [{"id": ids[1], "name": "dev", "count": 2}, {"id": ids[2], "name": "qa", "count": 1}]
+    assert rows == {"s-1": [chip(ids[1], "dev"), chip(ids[2], "qa")], "term:ttys005": [chip(ids[1], "dev")]}
+    assert b.tags_view()["tags"] == [{"id": ids[1], "name": "dev", "count": 2, "tone": viewmodel.tag_tone(ids[1])},
+                                     {"id": ids[2], "name": "qa", "count": 1, "tone": viewmodel.tag_tone(ids[2])}]
 
 
 def test_the_tags_column_can_be_hidden_like_any_other(world, tmp_path):
@@ -341,8 +354,11 @@ def test_rows_without_tags_and_closed_rows(world):
     store = Store(FakeGateway(), claude_dir=world, own_tty="ttys009")
     store.refresh()
     assert viewmodel.tag_cell([]) == []
-    assert viewmodel.tag_cell(["release"], live=False) == [["release", "tag dim"]]
-    assert viewmodel.sessions(store, False, time.time())["unused"] == ["tags"]
+    assert viewmodel.tag_cell([["t00000001", "release"]], live=False) == [chip("t00000001", "release", " dim")]
+    assert viewmodel.tag_tone("t00000001") == viewmodel.tag_tone("t00000001") in range(viewmodel.TAG_TONES)
+    assert all(r["taggable"] for r in viewmodel.sessions(store, False, time.time())["rows"])
+    details = viewmodel.details(store, "s-1", time.time())
+    assert details["lines"][1][1][0].startswith("none yet · press e")
 
 
 def test_a_new_thread_in_the_same_codex_window_ends_the_old_threads_hold(tmp_path, monkeypatch, thread):
@@ -367,7 +383,7 @@ def test_a_failed_ps_keeps_the_rows_owners(world, monkeypatch):
     b._store.request_terminal_rescan()
     b._store.refresh()
     assert b._store.tag_owner("term:ttys005") == (owner, True)
-    assert b.state({})["sessions"]["rows"][-1]["cells"]["tags"] == [["release", "tag"]]
+    assert chip_names(b.state({})["sessions"]["rows"][-1]["cells"]["tags"]) == ["release"]
 
 
 def test_tags_are_still_on_their_rows_after_a_restart(world, tmp_path):
@@ -377,8 +393,8 @@ def test_tags_are_still_on_their_rows_after_a_restart(world, tmp_path):
     b.session_tags_save("s-1", "claude:s-1", [tag])
     b.session_tags_save("term:ttys005", b.session_tags("term:ttys005")["owner"], [tag])
     again, _ = bridge_for(world, tags_path=path)                  # terminALL started again: same shell, same session
-    rows = {r["key"]: r["cells"]["tags"] for r in again.state({})["sessions"]["rows"]}
-    assert rows == {"s-1": [["release", "tag"]], "term:ttys005": [["release", "tag"]]}
+    rows = {r["key"]: chip_names(r["cells"]["tags"]) for r in again.state({})["sessions"]["rows"]}
+    assert rows == {"s-1": ["release"], "term:ttys005": ["release"]}
 
 
 def test_ps_start_times_are_read_in_any_language():

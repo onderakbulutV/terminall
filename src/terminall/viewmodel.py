@@ -144,16 +144,21 @@ def needs_attention(s: Session, now: float) -> bool:
 
 
 TAGS_SHOWN = 2          # chips in a row's Tags cell; the rest are counted ("+2"), and listed in Details
+TAG_TONES = 8           # tag colours: the page maps tag-0 … tag-7 to its theme's colours
+
+
+def tag_tone(tag_id: str) -> int:
+    """A tag's colour, from its id: it stays the same when the tag is renamed."""
+    return zlib.crc32(tag_id.encode()) % TAG_TONES
 
 
 def sessions(store: Store, include_closed: bool, now: float, attention: bool = False,
-             keep: set | frozenset = frozenset(), tags: dict[str, list[str]] | None = None) -> dict:
+             keep: set | frozenset = frozenset(), tags: dict[str, list[list[str]]] | None = None) -> dict:
     """The sessions table. attention: only the rows that need attention, plus the `keep` rows (a send
-    waiting for its second Enter stays reachable whatever the filter). tags: owner -> tag names
-    (Tags.labels()); the Tags column is left out while no row has a tag."""
+    waiting for its second Enter stays reachable whatever the filter). tags: owner -> [[tag id, name], …]
+    (Tags.chips()). taggable: the rows the page offers to tag."""
     start = store.window_start(now)
     tags = tags or {}
-    tagged = False
     rows = []
     for key, project, first, live, obj in ordered_rows(store, include_closed):
         if attention and key not in keep and not (isinstance(obj, Session) and needs_attention(obj, now)):
@@ -163,31 +168,27 @@ def sessions(store: Store, include_closed: bool, now: float, attention: bool = F
         else:
             cells, busy = terminal_cells(obj, now), False
         cells["project"] = _project_cell(project, first, live)
-        names = row_tags(store, key, tags)
-        cells["tags"] = tag_cell(names, live)
-        tagged = tagged or bool(names)
-        rows.append({"key": key, "busy": busy, "live": live, "cells": cells})
-    unused = [] if tagged else ["tags"]
+        owner = store.tag_owner(key)
+        cells["tags"] = tag_cell(tags.get(owner[0], []) if owner else [], live)
+        rows.append({"key": key, "busy": busy, "live": live, "cells": cells, "taggable": bool(owner)})
     if attention:
-        return {"columns": SESSION_COLUMNS, "rows": rows, "unused": unused,
+        return {"columns": SESSION_COLUMNS, "rows": rows,
                 "title": f"Sessions · needs attention: {attention_count(store, now)}  (n: show all)",
                 "empty": "" if rows else "Nothing needs your attention right now — n shows every row"}
-    return {"columns": SESSION_COLUMNS, "rows": rows, "unused": unused,
+    return {"columns": SESSION_COLUMNS, "rows": rows,
             "title": f"Sessions · {session_counts(store.snapshot(include_closed))}{len(store.terms)} Terminal"
                      + ("  · incl. closed" if include_closed else "")}
 
 
-def row_tags(store: Store, key: str, tags: dict[str, list[str]]) -> list[str]:
-    owner = store.tag_owner(key)
-    return list(tags.get(owner[0], [])) if owner else []
+def tag_chip(tag_id: str, name: str, live: bool = True, n: int = 24) -> list:
+    return sp(one_line(name, n), f"tag tag-{tag_tone(tag_id)}" + ("" if live else " dim"))
 
 
-def tag_cell(names: list[str], live: bool = True) -> list:
-    """A row's tags as chips: the first TAGS_SHOWN, then how many more."""
-    tone = "tag" if live else "tag dim"
-    cell = [sp(one_line(n, 18), tone) for n in names[:TAGS_SHOWN]]
-    if len(names) > TAGS_SHOWN:
-        cell.append(sp(f"+{len(names) - TAGS_SHOWN}", "tag-more"))
+def tag_cell(tags: list[list[str]], live: bool = True) -> list:
+    """A row's tags ([[id, name], …]) as coloured chips: the first TAGS_SHOWN, then how many more."""
+    cell = [tag_chip(tag_id, name, live, 18) for tag_id, name in tags[:TAGS_SHOWN]]
+    if len(tags) > TAGS_SHOWN:
+        cell.append(sp(f"+{len(tags) - TAGS_SHOWN}", "tag-more"))
     return cell
 
 
@@ -263,7 +264,7 @@ def _project_cell(project: str, first: bool, live: bool) -> list:
 
 
 # ---------------------------------------------------------------------------- details
-def details(store: Store, selected: str | None, now: float, tags: dict[str, list[str]] | None = None) -> dict:
+def details(store: Store, selected: str | None, now: float, tags: dict[str, list[list[str]]] | None = None) -> dict:
     """The selected row as lines of spans. taggable: whether the row can have tags (its Manage tags button)."""
     owner = store.tag_owner(selected) if selected else None
     if is_terminal_key(selected):
@@ -275,9 +276,10 @@ def details(store: Store, selected: str | None, now: float, tags: dict[str, list
         lines = claude_details(s, store, now) if s else [[sp("Select a session", "dim")]]
         title = f"Details · {AGENT_LABEL.get(s.agent, s.agent) if s else 'Claude'}"
     if owner:
-        names = (tags or {}).get(owner[0], [])
-        lines.insert(1, [sp("Tags: ", "muted")] + ([sp(n, "tag") for n in names] if names
-                                                   else [sp("none", "dim")]))
+        chips = (tags or {}).get(owner[0], [])
+        lines.insert(1, [sp("Tags: ", "muted")] + ([tag_chip(tag_id, name) for tag_id, name in chips] if chips
+                                                   else [sp("none yet · press e to give this row a role, such as "
+                                                            "release or developer", "dim")]))
     return {"title": title, "lines": lines, "taggable": bool(owner)}
 
 
@@ -490,9 +492,9 @@ def feed_line(item: tuple, now: float, selected: str | None) -> dict:
 # ---------------------------------------------------------------------------- everything
 def state(store: Store, selected: str | None, include_closed: bool, files_all: bool, feed_all: bool,
           now: float | None = None, attention: bool = False, keep: set | frozenset = frozenset(),
-          tags: dict[str, list[str]] | None = None) -> dict:
+          tags: dict[str, list[list[str]]] | None = None) -> dict:
     """The whole dashboard. `selected` falls back to the first row when it is gone (or filtered out).
-    tags: owner -> tag names (Tags.labels())."""
+    tags: owner -> [[tag id, name], …] (Tags.chips())."""
     now = time.time() if now is None else now
     table = sessions(store, include_closed, now, attention, keep, tags)
     keys = [r["key"] for r in table["rows"]]

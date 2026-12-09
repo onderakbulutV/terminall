@@ -141,6 +141,12 @@ class Tags:
             names = {t.id: t.name for t in self._tags}
             return {owner: [names[i] for i in ids] for owner, ids in {**self._saved, **self._memory}.items() if ids}
 
+    def chips(self) -> dict[str, list[list[str]]]:
+        """owner -> [[tag id, name], …] of its tags, for drawing the dashboard (the id gives a tag its colour)."""
+        with self._lock:
+            names = {t.id: t.name for t in self._tags}
+            return {owner: [[i, names[i]] for i in ids] for owner, ids in {**self._saved, **self._memory}.items() if ids}
+
     def owners(self) -> list[str]:
         with self._lock:
             return list({**self._saved, **self._memory})

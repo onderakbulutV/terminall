@@ -162,14 +162,28 @@ export function pickAnswer(state, pick) {
   return { action: "arm", armed: { row: pick.row, text: pick.text, fingerprint: pick.fingerprint } };
 }
 
-/** Saves a tag picker's checklist for the row and owner it was opened with, never the row selected now.
- *  `picker`: { key, owner, token }, taken when the picker opened; `save(key, owner, ids)`: the bridge call;
- *  `stillOpen(token)`: whether that same picker is still on screen. Returns { result, key, shown }: the
- *  caller shows an error in the picker only when `shown`, and as a notice otherwise. */
-export async function saveTagsFor(picker, ids, save, stillOpen) {
-  const { key, owner, token } = picker;
-  const result = await save(key, owner, [...ids]);
-  return { result: result || { error: "The tags couldn't be saved." }, key, shown: Boolean(stillOpen(token)) };
+/** The saves of one tag menu, one at a time and in the order they were made: each sends the whole list of
+ *  tags as it was right after that click, so a slow earlier save can't land after a later one. `save(ids)`
+ *  is the bridge call with the row and owner taken when the menu opened. Returns enqueue(ids) -> promise. */
+export function tagSaveQueue(save) {
+  let last = Promise.resolve();
+  return (ids) => {
+    const list = [...ids];
+    const run = last.then(() => save(list)).then((r) => r || { error: "The tags couldn't be saved." },
+                                                 () => ({ error: "The tags couldn't be saved." }));
+    last = run;
+    return run;
+  };
+}
+
+/** What the tag menu lists for what was typed: the tags whose name contains it (all of them when nothing is
+ *  typed), then "Create" when the text, trimmed, isn't already a tag's name in any case. */
+export function tagMenuItems(tags, query) {
+  const text = String(query || "").replace(/\s+/g, " ").trim();
+  const low = text.toLowerCase();
+  const items = tags.filter((t) => !low || t.name.toLowerCase().includes(low)).map((t) => ({ kind: "tag", tag: t }));
+  if (text && !tags.some((t) => t.name.toLowerCase() === low)) items.push({ kind: "create", name: text.slice(0, 32) });
+  return items;
 }
 
 /** How many sessions a tag is on, in words ("on 2 sessions", "not on any session"). */
