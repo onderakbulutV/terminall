@@ -52,6 +52,13 @@ terminALL is an independent project. It is not affiliated with, endorsed by or s
 
 See [Privacy and local data](#privacy-and-local-data) for what leaves your Mac and what to review before sharing a report.
 
+## Get involved
+
+- **Questions, ideas and how you use it:** [Discussions](https://github.com/onderakbulutV/terminall/discussions).
+- **Something doesn't work, or a feature you need:** [open an issue](https://github.com/onderakbulutV/terminall/issues/new/choose) with the bug report, feature request or accessibility barrier form ([ACCESSIBILITY.md](ACCESSIBILITY.md) lists what is supported and the known barriers). Take screenshots and recordings with `--demo`, and remove private details from any output you paste.
+- **Fixes, tests and documentation:** see [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+- **A security problem:** don't open an issue; [report it privately](https://github.com/onderakbulutV/terminall/security/advisories/new), as the [security policy](SECURITY.md) describes.
+
 ## Requirements
 
 - macOS with **Terminal.app**. Sending messages, creating windows and reading screens only work there.
