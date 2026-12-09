@@ -32,7 +32,7 @@ cd terminall
 
 The first run creates a virtualenv inside the clone (`.venv`) and installs Textual and pywebview into it, which takes a minute; later runs start at once. Nothing is installed globally.
 
-This runs the current code on `main`. The latest release, [v1.0.1](https://github.com/onderakbulutV/terminall/releases/tag/v1.0.1), doesn't have these yet: the reply field in the replies view, clearing text already in a session's input box before a message or task card is typed, pausing approvals while a chain runs, and answering Codex's file-change and network approvals and its questions with options from `q`.
+This runs the current code on `main`. The latest release, [v1.0.1](https://github.com/onderakbulutV/terminall/releases/tag/v1.0.1), doesn't have these yet: the reply field in the replies view, clearing text already in a session's input box before a message or task card is typed, pausing approvals while a chain runs, answering Codex's file-change and network approvals and its questions with options from `q`, and session tags.
 
 **The demo uses sample data.** It shows made-up sessions, terminals and commits, doesn't read your own sessions or repositories, and sends nothing to a real terminal. Settings you change are forgotten when the window closes. Things to try:
 
@@ -121,6 +121,7 @@ Open **Settings** with ⌘, (or the ⚙ button) to:
 - **Layout:** edit the panels right on the dashboard. Drop a panel on the middle of another to swap them, or on one of its edges to split its space; a preview shows the result before you let go. Drag a corner to resize, hide panels and add them back (into free space, or by splitting the largest panel), or reset to the default
 - **Columns:** turn table columns off
 - **Appearance:** pick a theme (dark, dimmed or light), an accent colour, the text size and the data font
+- **Tags:** create, rename and delete tags such as `release` or `developer`. Each tag says how many sessions it is on; renaming it renames it on all of them, and deleting it (after a confirmation) takes it off all of them
 - **Notifications:** choose which events notify you, the shortest turn that counts as "finished" and the sound (pick one to hear it), and send a test notification
 - **Alerts:** when a session counts as stuck, the context usage that turns yellow and red, and the context window size
 
@@ -133,8 +134,9 @@ Notifications and Alerts start from your [config file](#settings). Only the valu
 - **Library** (`s`): named prompts for Claude Code and Codex sessions and commands for terminals, with parameters written `{{name}}` or `{{name:default}}`. Search it, fill in the parameters and check the preview — exactly the line that goes out — then put it in the message field, where the usual two Enters send it. A prompt can only be put in the field for a Claude Code or Codex row and a command only for a terminal row, and the field won't send it to a different row than the one it was prepared for, so a prompt isn't run by a shell. It also holds **chain templates** for General Agent Chat: ordered steps, each for Codex, Claude or either, each getting the previous step's answer — "Codex reviews → Claude implements → Codex verifies" is one of the examples. Choose a project and the template makes fresh, unapproved task cards there; a template keeps only its steps, never approvals, sessions or answers. A few examples are there to start with; add, edit, duplicate and delete entries in the view. Kept in `~/.config/terminall/library.json`.
 - **Project presets** (`p`): the windows a piece of work needs — folders, and whether each runs Claude Code, Codex or a shell — plus, optionally, the dashboard layout. Save what is open as a preset, and opening it later shows first what will happen to each window: reuse the matching session or terminal that is already open, open a new one, or skip a folder that is gone. Each window then opens on its own, and a failure is reported for that window without stopping the others. Kept in `~/.config/terminall/presets.json`.
 - **Compare** (`c`): two sessions side by side, their latest replies or their git changes (click a file to see its diff in that column).
+- **Session tags:** put one or more tags on a Claude Code session, a Codex session or a terminal with the **Tags** button in the Details panel, or "Tags of the selected row" in the command palette (⌘K); one tag can be on any number of rows. Tags show in the Sessions table's **Tags** column, next to the session's name, and in Details. A Claude Code session keeps its tags by its session id, also once it is closed; a Codex thread keeps them by its thread id, also when it is opened again with `codex resume`; a Codex window whose thread terminALL can't tell for sure keeps them until it exits, and hands them to its thread once it can. A terminal's tags belong to its shell: a new shell in the same tab starts without them. Kept in `~/.config/terminall/session-tags.json`; a shell whose start time can't be read keeps its tags until terminALL closes.
 
-With `--demo`, all three work but nothing is saved, and presets open nothing.
+With `--demo`, all of these work but nothing is saved, and presets open nothing.
 
 ### General Agent Chat (in the window, off by default)
 
@@ -504,8 +506,9 @@ src/terminall/
   tui/command_bar.py          message and command fields
   tui/screens/                replies, answer and git diff views
   viewmodel.py                the desktop window's data as plain JSON (no UI code)
-  desktop/                    the desktop window: bridge.py (calls from the page), settings.py (layout, look), window.py, web/
-                              (app.js draws the dashboard; timeline.js and agent.js are the timeline and General Agent Chat)
+  desktop/                    the desktop window: bridge.py (calls from the page), settings.py (layout, look), tags.py (session
+                              tags, no UI code), window.py, web/ (app.js draws the dashboard; timeline.js, agent.js and tags.js
+                              are the timeline, General Agent Chat and the tag picker and Settings › Tags)
 scripts/                      make_app.py (the launcher app), screenshot.py and window_screenshots.py (the README pictures), timeline_bench.py
 tests/                        pytest suite with synthetic transcripts and a fake gateway
 ```

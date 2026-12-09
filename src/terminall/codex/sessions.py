@@ -129,8 +129,14 @@ def footer_title(screen: str, cwd: str) -> str:
     return ""
 
 
-def match(procs: list[CodexProcess], threads: list[Thread], footers: dict[str, str]) -> dict[int, str]:
-    """pid -> thread id, for the processes whose thread can be told for sure."""
+VERIFIED = ("id", "title")        # how a process was linked to its thread for sure; "folder" is a likely guess
+
+
+def match(procs: list[CodexProcess], threads: list[Thread], footers: dict[str, str],
+          how: dict[int, str] | None = None) -> dict[int, str]:
+    """pid -> thread id, for the processes whose thread can be told. how, when given, gets pid -> the rule
+    that linked it: "id" (its command line), "title" (its footer) or "folder" (the only codex there)."""
+    how = {} if how is None else how
     by_id = {t.id: t for t in threads}
     out: dict[int, str] = {}
     taken: set[str] = set()
@@ -138,6 +144,7 @@ def match(procs: list[CodexProcess], threads: list[Thread], footers: dict[str, s
         m = THREAD_ID.search(p.args)
         if m and m.group(0) in by_id:
             out[p.pid] = m.group(0)
+            how[p.pid] = "id"
             taken.add(m.group(0))
     rest = [p for p in procs if p.pid not in out]
     for p in rest:
@@ -146,9 +153,9 @@ def match(procs: list[CodexProcess], threads: list[Thread], footers: dict[str, s
         title = footers.get(p.tty, "")
         named = [t for t in cands if title and t.name == title]
         if len(named) == 1:                             # 2. the title in the footer
-            pick = named[0]
+            pick, how[p.pid] = named[0], "title"
         elif cands and sum(1 for q in rest if _same_dir(q.cwd, p.cwd)) == 1:
-            pick = max(cands, key=lambda t: t.attached)  # 3. the only codex in this folder
+            pick, how[p.pid] = max(cands, key=lambda t: t.attached), "folder"   # 3. the only codex in this folder
         else:
             continue
         out[p.pid] = pick.id

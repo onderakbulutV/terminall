@@ -115,6 +115,13 @@ def user(ts, content):
     return line(type="user", timestamp=iso(ts), message=dict(role="user", content=content))
 
 
+@pytest.fixture(autouse=True)
+def made_up_process_starts(monkeypatch):
+    """No test asks the real ps when a process started: every one (a terminal's shell, a codex process,
+    terminALL itself) started at the same made-up second."""
+    monkeypatch.setattr(store_module, "process_starts", lambda pids: {p: "20260101090000" for p in pids})
+
+
 @pytest.fixture
 def gateway():
     return FakeGateway()

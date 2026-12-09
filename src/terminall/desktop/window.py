@@ -15,6 +15,7 @@ from ..notifications import Notifier
 from ..store import Store
 from ..system.terminal_app import TerminalGateway
 from .bridge import Bridge
+from .tags import FILE_NAME as TAGS_FILE
 
 WINDOW_SIZE = (1440, 900)
 MIN_SIZE = (900, 560)
@@ -92,7 +93,8 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
                     config_base=config_base, locked=locked, keychain=None if demo else Keychain(), agent_demo=demo,
                     library_path=os.path.join(folder, "library.json") if folder else None,
                     presets_path=os.path.join(folder, "presets.json") if folder else None,
-                    inbox_path=os.path.join(folder, "agent-inbox.json") if folder else None)
+                    inbox_path=os.path.join(folder, "agent-inbox.json") if folder else None,
+                    tags_path=os.path.join(folder, TAGS_FILE) if folder else None)
     for w in warnings or []:
         bridge._notice_text(w, title="Config file", severity="warning", timeout=12)
 
@@ -103,6 +105,7 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
             started = time.time()
             try:
                 store.refresh()
+                bridge._tags_tick()             # a Codex window's tags move to its thread; exited shells' go
                 bridge.agent_tick()             # a chain's step may have answered: prepare the next one
                 runs = bridge._run_sessions()
                 with store.lock:

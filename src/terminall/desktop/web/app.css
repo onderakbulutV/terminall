@@ -820,3 +820,35 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .cmp-col { overflow: auto; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; font-size: 13px; }
 .cmp-col.replies .turn-text { font-size: 13px; }
 .cmp-diff { margin-top: 8px; }
+
+/* session tags: chips in the Sessions table and Details, the picker of one row, Settings › Tags */
+.t-tag, .tag-chip {
+  display: inline-block; max-width: 14em; margin-right: 4px; padding: 0 6px; overflow: hidden; vertical-align: baseline;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--bar); color: var(--text);
+  font: 11px/1.5 var(--font-ui); text-overflow: ellipsis; white-space: nowrap;
+}
+.t-tag.t-dim { color: var(--dim); }
+.t-tag-more { color: var(--muted); font: 11px var(--font-ui); }
+.panel-head .panel-action { margin-left: 4px; padding: 0 8px; font-weight: 500; color: var(--muted); align-self: center; }
+.panel-head .panel-action:hover, .panel-head .panel-action:focus-visible { color: var(--bright); }
+.panel-head .panel-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tag-picker { max-width: 560px; margin: 0 auto; padding: 18px 24px 24px; font-family: var(--font-ui); }
+.tag-checklist { margin: 0 0 12px; padding: 4px 0; border: 1px solid var(--border); border-radius: 10px; background: var(--bar); }
+.tag-checklist legend { padding: 0 6px; margin-left: 10px; color: var(--muted); font-size: 11.5px; }
+.tag-option { display: flex; align-items: center; gap: 10px; padding: 6px 14px; cursor: pointer; }
+.tag-option:hover { background: var(--row-hover); }
+.tag-option input { accent-color: var(--accent); }
+.tag-option input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tag-status { min-height: 1.4em; margin: 0 0 8px; color: var(--warn); font-size: 12px; }
+.tag-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag-actions .tag-manage { margin-left: auto; }
+.tag-actions .btn:focus-visible, .tag-picker > .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tag-settings input.tag-name {
+  width: 200px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--bright); font: 12px var(--font-ui);
+}
+.tag-settings input.tag-name:focus { border-color: var(--accent); }
+.tag-error { margin: -10px 0 14px; color: var(--err); font-size: 12px; }
+.pref.confirming { background: var(--row-hover); }
+.pref.confirming .pref-help { color: var(--warn); }
+.btn.danger { border-color: var(--err); color: var(--err); }
