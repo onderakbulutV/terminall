@@ -67,6 +67,18 @@ def agent_in_foreground(tty: str, agent: str) -> bool:
 SHELL_NAMES = {"zsh", "bash", "fish", "sh", "tcsh", "nu", "dash", "login"}
 
 
+def shell_in_foreground(tty: str) -> bool:
+    """Is a shell the foreground process of the tty, waiting at its prompt (no program running there)?"""
+    try:
+        out = subprocess.run(["ps", "-o", "stat=,comm=", "-t", tty.replace("/dev/", "")],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return False
+    front = [os.path.basename(p[1].strip()).lstrip("-") for p in (ln.split(None, 1) for ln in out.splitlines())
+             if len(p) == 2 and "+" in p[0]]
+    return bool(front) and all(name in SHELL_NAMES - {"login"} for name in front)
+
+
 def stop_tty_processes(tty: str, grace: float = 3.0) -> int:
     """Ends every process on the tty except its shell and login (SIGTERM, then SIGKILL after `grace`
     seconds). Returns how many were signalled. Used before closing a window so Terminal.app doesn't

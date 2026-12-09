@@ -46,12 +46,12 @@ def test_terminal_command_runs_on_the_second_enter_and_esc_cancels(world):
     assert gw.calls == []
     assert bridge.state({"selected": "term:ttys005"})["fields"]["messagePending"]
     bridge.send("term:ttys005", "")
-    wait_until(lambda: gw.calls == [("type", "ttys005", "ls")])
+    wait_until(lambda: gw.calls == [("command", "ttys005", "ls")])
 
     bridge.send("term:ttys005", "pwd")
     bridge.cancel()
     assert not bridge.state({"selected": "term:ttys005"})["fields"]["messagePending"]
-    assert gw.calls == [("type", "ttys005", "ls")]
+    assert gw.calls == [("command", "ttys005", "ls")]
 
 
 def test_the_composer_is_told_where_a_message_goes_and_what_its_button_does(world):
@@ -359,7 +359,7 @@ def test_the_replies_view_says_where_its_composer_sends(world):
 
 
 def test_a_reply_goes_to_the_viewed_session_and_waits_for_its_submit(world):
-    bridge, gw = reply_bridge(world, FakeGateway(screen="❯ first line second line"))    # it stays in the box
+    bridge, gw = reply_bridge(world, FakeGateway(screen="❯ first line second line", before="❯ "))  # it stays in the box
     assert bridge.reply("s-1", "first line\nsecond line") == {"clear": True}
     wait_until(lambda: gw.calls)
     assert gw.calls == [("type", "ttys001", "first line second line")]    # one line, to the viewed session
@@ -370,6 +370,15 @@ def test_a_reply_goes_to_the_viewed_session_and_waits_for_its_submit(world):
     bridge.reply("s-1", "")                                               # an empty send submits it
     wait_until(lambda: len(gw.calls) == 2)
     assert gw.calls[1] == ("type", "ttys001", "")
+
+
+def test_a_reply_replaces_a_draft_left_in_the_sessions_box(world):
+    bridge, gw = reply_bridge(world, FakeGateway(screen="❯ new words", before="❯ an old draft"))
+    assert bridge.reply("s-1", "new words") == {"clear": True}
+    wait_until(lambda: len(gw.calls) == 2)
+    assert gw.calls == [("clear", "ttys001"), ("type", "ttys001", "new words")]
+    wait_until(lambda: bridge.replies("s-1")["composer"]["pending"])
+    assert any("cleared first" in n["message"] for n in notices(bridge))
 
 
 def test_a_reply_that_cant_be_typed_comes_back_to_its_view(world):

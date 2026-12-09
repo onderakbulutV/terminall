@@ -10,15 +10,27 @@ import pytest
 
 from terminall import store as store_module
 from terminall.store import Store
+from terminall.system import terminal_app
 from terminall.system.terminal_app import TerminalGateway
+
+
+@pytest.fixture(autouse=True)
+def no_real_terminal(monkeypatch):
+    """No test reaches Terminal.app, whatever a fake gateway forgets to override: every AppleScript call
+    fails the test instead of typing into a real tab."""
+    def refuse(script, *args, **kw):
+        raise AssertionError("a test tried to run AppleScript against Terminal.app: " + " ".join(map(repr, args[:1])))
+    monkeypatch.setattr(terminal_app, "_osascript", refuse)
 
 
 class FakeGateway(TerminalGateway):
     """Records what would have been sent to Terminal.app instead of sending it."""
 
-    def __init__(self, screen: str = "", foreground_claude: bool = True, tty_commands: list[str] | None = None):
+    def __init__(self, screen: str = "", foreground_claude: bool = True, tty_commands: list[str] | None = None,
+                 before: str | None = None):
         self.calls: list[tuple] = []
         self.screen = screen
+        self.before = before                     # what the screen shows until something is typed (None: `screen`)
         self.foreground_claude = foreground_claude
         self.commands = tty_commands if tty_commands is not None else ["-zsh"]
         self.notifications: list[tuple] = []     # kept apart from `calls`: they never touch a terminal
@@ -29,7 +41,22 @@ class FakeGateway(TerminalGateway):
         return True, "ok"
 
     def read_screen(self, tty):
+        if self.before is not None and not any(c[0] == "type" for c in self.calls):
+            return self.before
         return self.screen
+
+    def clear_input(self, tty):
+        self.calls.append(("clear", tty))
+        if self.before is not None:
+            self.before = "─────\n❯ \n─────"     # the box is empty now
+        return True, "ok"
+
+    def type_command(self, tty, text):
+        self.calls.append(("command", tty, text))
+        return True, "ok"
+
+    def shell_in_foreground(self, tty):
+        return all(c.split()[0].rsplit("/", 1)[-1].lstrip("-") in ("zsh", "bash", "login") for c in self.commands)
 
     def read_tabs(self, ttys):
         return {}

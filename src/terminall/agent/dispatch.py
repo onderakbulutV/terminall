@@ -1,12 +1,12 @@
 """Sends an approved card to its session, with the same safeguards as a message typed by hand, and
 reports where it got to. No UI code.
 
-One card at a time (a lock), and never to a session where a hand-typed message is waiting. Right
-before the text is typed, and again before the Enter that submits it, the session must still be the
-approved one (pid, tty, provider, repository), its agent must own the terminal, no menu may be open
-and the input box must be empty. A card is "delivered" only once the session's own record shows a
-prompt equal to the card's text; anything less is "delivery uncertain", for the user to review
-before trying again."""
+One card at a time (a lock). Right before the text is typed, and again before the Enter that submits
+it, the session must still be the approved one (pid, tty, provider, repository), its agent must own the
+terminal and no menu may be open. Text already in its input box (a draft, or a hand-typed message
+waiting for its second Enter) is cleared first, so the card is sent alone. A card is "delivered" only
+once the session's own record shows a prompt equal to the card's text; anything less is "delivery
+uncertain", for the user to review before trying again."""
 from __future__ import annotations
 
 import threading
@@ -15,7 +15,7 @@ from typing import Callable
 
 from ..claude.questions import parse_question
 from ..claude.session import INPUT, WORKING
-from ..messaging import ClaudeMessenger, input_line_has, read_input_line
+from ..messaging import ClaudeMessenger, input_line_has, input_line_starts_with, read_input_line
 from ..store import Store
 from ..system.terminal_app import TerminalGateway
 from .drafts import (APPROVABLE, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, SENDING, STAGED, SUBMITTED, UNCERTAIN,
@@ -118,11 +118,8 @@ class Dispatcher:
             return problem
         with self.store.lock:
             s = self.store.find_session(t.sid)
-            waiting = self.messenger.is_pending_for(t.sid)
             if not s:
                 return f"{t.name} has closed."
-            if waiting:
-                return f"A message you typed is waiting in {t.name}'s input box — submit or cancel it first."
             status, doing = s.activity()
         if status == INPUT:
             return f"{t.name} is asking something ({doing}) — answer it first (q, or /focus)."
@@ -143,22 +140,36 @@ class Dispatcher:
         if parse_question(screen):
             return self._set(card, BLOCKED, f"A menu is open in {t.name} — answer it first. Nothing was sent.")
         state, shown = read_input_line(screen)
-        if state != "empty":
-            why = {"none": "terminALL can't find its input line",
-                   "menu": "a menu is open",
-                   "text": "its input box already shows text (a draft or a suggestion) — clear it there"}[state]
+        if state in ("none", "menu"):
+            why = "terminALL can't find its input line" if state == "none" else "a menu is open"
             return self._set(card, BLOCKED, f"In {t.name}, {why}. Nothing was sent.")
 
         text = card.prompt()
-        self._mark(card, text)
-        card.sending_text = text
-        self.on_change(card)                         # on disk before anything reaches the terminal
-        ok, msg = self.gateway.type_text(t.tty, text)
+        with self.messenger.input_lock:              # a hand-typed send to it waits until this one is typed
+            r = self.messenger.replace_draft(t.tty, t.agent, screen)
+            if not r.ok:
+                return self._set(card, BLOCKED, f"{t.name}'s input box already had text, which couldn't be cleared "
+                                                f"({r.why}). Nothing was sent.")
+            if r.cleared:
+                if self.messenger.is_pending_for(t.sid):
+                    self.messenger.pending = None    # the hand-typed text it was waiting for was cleared with the rest
+                problem = self._identity_problem(card)
+                if not problem and not self.gateway.agent_in_foreground(t.tty, t.agent):
+                    problem = f"{t.agent} left the foreground."
+                if problem:
+                    return self._set(card, BLOCKED, f"{problem} The text that was in {t.name}'s input box was "
+                                                     "cleared; nothing was sent.")
+            self._mark(card, text)
+            card.sending_text = text
+            self.on_change(card)                     # on disk before anything reaches the terminal
+            ok, msg = self.gateway.type_text(t.tty, text)
         if not ok:
             card.sending_text = ""
-            return self._set(card, FAILED, f"Couldn't type into {t.name}: {msg}")
+            cleared = " The text that was in its input box was cleared." if r.cleared else ""
+            return self._set(card, FAILED, f"Couldn't type into {t.name}: {msg}.{cleared}")
         card.sent_text, card.sent_at, card.sending_text = text, self.clock(), ""
-        self._set(card, STAGED, f"Typed into {t.name}'s input box.")
+        self._set(card, STAGED, f"Typed into {t.name}'s input box" + (", in place of the text that was there."
+                                                                       if r.cleared else "."))
         self.store.add_flow(self.clock(), t.sid, t.name, "dash", f"[{card.project}] {card.goal}"[:80])
 
         # Wait for the text to settle in the input box: the same on two reads in a row. An empty box is a
@@ -200,6 +211,8 @@ class Dispatcher:
                 problem = "A menu opened."
             if not problem and not input_line_has(screen, text)[0]:
                 problem = "The input line changed."
+            if not problem and r.kept and not input_line_starts_with(screen, text):
+                problem = "The input line holds other text as well."
             if problem:
                 return self._set(card, BLOCKED, f"{problem} Not submitted — the text is in {t.name}'s input box.")
             ok, msg = self.gateway.type_text(t.tty, "")

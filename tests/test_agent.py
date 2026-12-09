@@ -50,6 +50,11 @@ class Sessions(FakeGateway):
             self.input[tty] = ""
         return True, "ok"
 
+    def clear_input(self, tty):
+        self.calls.append(("clear", tty))
+        self.input[tty] = ""
+        return True, "ok"
+
     def read_screen(self, tty):
         if self.menu[tty]:
             return CODEX_APPROVAL
@@ -101,6 +106,7 @@ class World:
         monkeypatch.setattr(store_module, "working_dirs", lambda pids: {5100: self.roots["paperbell"]})
         monkeypatch.setattr(store_module, "ps_info", lambda pids: {4242: ("ttys001", "claude")})
         monkeypatch.setattr(store_module, "scan_terminals", lambda gateway, exclude_tty=None: [])
+        self.recorded: dict[str, list[str]] = {}
         self.gateway = Sessions(self)
         self.store = Store(self.gateway, claude_dir=str(claude), own_tty="ttys009", codex_home=str(home))
         self.store.refresh()
@@ -111,6 +117,7 @@ class World:
             startedAt=int((time.time() - 900) * 1000), statusUpdatedAt=int(time.time() * 1000))))
 
     def record(self, tty, text):
+        self.recorded.setdefault(tty, []).append(text)          # every prompt a session took, in order
         if tty == "ttys001":
             with open(self.claude_transcript, "a") as fh:
                 fh.write(user(time.time(), text) + "\n")
@@ -243,18 +250,85 @@ def test_a_busy_or_asking_claude_session_blocks(world):
     assert world.gateway.calls == []
 
 
-def test_text_already_in_the_box_or_a_hand_typed_send_blocks(world):
+def test_a_draft_in_the_box_is_cleared_and_the_card_is_sent_alone(world):
     chat = world.chat()
     chat.draft(REQUEST)
     t = cards_by_project(chat)["terminall"]
     world.gateway.input["ttys001"] = "half-written draft"
     ok, _, card = chat.approve(t.id)
-    assert ok and chat.send(card) == BLOCKED and "already shows text" in t.note
-    world.gateway.input["ttys001"] = ""
-    chat.dispatcher.messenger.submit(world.store.find_session(CLAUDE_SID), "my own message").work()
+    assert ok and chat.send(card) == DELIVERED
+    assert world.gateway.calls[:3] == [("clear", "ttys001"), ("type", "ttys001", t.prompt()), ("type", "ttys001", "")]
+    assert world.recorded["ttys001"] == [t.prompt()]                         # the draft never went out
+    assert any("in place of the text that was there" in note for _, _, note in t.log)
+
+
+def test_a_hand_typed_message_waiting_in_the_box_is_replaced_by_the_card(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    messenger = chat.dispatcher.messenger
+    messenger.submit(world.store.find_session(CLAUDE_SID), "my own message").work()
+    assert messenger.is_pending_for(CLAUDE_SID) and world.gateway.input["ttys001"] == "my own message"
     ok, _, card = chat.approve(t.id)
-    assert ok and chat.send(card) == BLOCKED and "A message you typed" in t.note
-    assert world.gateway.calls == [("type", "ttys001", "my own message")]
+    assert ok and chat.send(card) == DELIVERED
+    assert not messenger.is_pending_for(CLAUDE_SID)                            # its text was cleared with the rest
+    assert world.recorded["ttys001"] == [t.prompt()]
+
+
+class StuckDraft(Sessions):
+    """An input box whose text the clear only shortens."""
+
+    def clear_input(self, tty):
+        self.calls.append(("clear", tty))
+        self.input[tty] = self.input[tty][:5]
+        return True, "ok"
+
+
+def test_a_draft_that_cant_be_cleared_blocks_and_nothing_is_typed(world):
+    world.gateway.__class__ = StuckDraft
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    world.gateway.input["ttys001"] = "half-written draft"
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == BLOCKED and "couldn't be cleared" in t.note and "Nothing was sent" in t.note
+    assert world.gateway.calls == [("clear", "ttys001")]
+
+
+def test_a_session_that_changes_while_its_box_is_cleared_gets_nothing(world):
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    world.gateway.input["ttys001"] = "half-written draft"
+    real_clear = world.gateway.clear_input
+
+    def clear_then_leave(tty):
+        world.gateway.front[tty] = False                    # the agent left the foreground meanwhile
+        return real_clear(tty)
+    world.gateway.clear_input = clear_then_leave
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == BLOCKED and "left the foreground" in t.note and "was cleared" in t.note
+    assert world.gateway.calls == [("clear", "ttys001")]
+
+
+def test_a_suggestion_the_clear_cant_remove_is_replaced_by_typing(world):
+    class Suggesting(Sessions):
+        """Shows a suggestion while its box is empty; typing replaces it, deleting keys don't touch it."""
+
+        def read_screen(self, tty):
+            if tty == "ttys001" and not self.input[tty]:
+                return "⏺ Done.\n\n─────\n❯ run the tests next\n─────\n  ⏵⏵ auto mode on"
+            return super().read_screen(tty)
+
+        def clear_input(self, tty):
+            self.calls.append(("clear", tty))
+            return True, "ok"
+    world.gateway.__class__ = Suggesting
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == DELIVERED and world.recorded["ttys001"] == [t.prompt()]
 
 
 def test_a_menu_that_opens_after_typing_stops_the_enter(world):

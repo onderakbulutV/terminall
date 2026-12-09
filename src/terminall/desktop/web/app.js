@@ -692,7 +692,7 @@ function replyComposer(data) {
     el("li", "", `Sends to ${name}, the session whose replies are shown here, whichever row is selected on the dashboard.`),
     el("li", "", "Two steps, as in the message field: the text is typed into the session's input box, then sending again with an empty field submits it. Claude Code may submit a short message at once."),
     el("li", "", "Line breaks become spaces: the text is typed as one line."),
-    el("li", "", "Before typing, terminALL checks that the session's agent owns its terminal and that no menu or prompt is open. Text waiting in the input box is submitted only within 2 minutes."),
+    el("li", "", "Before typing, terminALL checks that the session's agent owns its terminal and that no menu or prompt is open. Text already in the session's input box is cleared first, so your message goes out alone. Text waiting in the input box is submitted only within 2 minutes."),
     el("li", "", "Esc closes this view without sending anything. Unsent text is kept for this session until the window closes."));
   area.setAttribute("aria-describedby", info.id);
   const toggle = el("button", "btn reply-info-toggle", "Info ⓘ");

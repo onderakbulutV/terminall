@@ -55,6 +55,20 @@ class DemoGateway(TerminalGateway):
             threading.Timer(ANSWER_AFTER, _sim_answer, args=(s, prompt)).start()
         return True, "ok"
 
+    def clear_input(self, tty):
+        s = self.sim.get(tty)
+        if not s:
+            return REFUSED
+        with self.lock:
+            s["input"] = ""
+        return True, "ok"
+
+    def type_command(self, tty, text):
+        return REFUSED
+
+    def shell_in_foreground(self, tty):
+        return False
+
     def read_screen(self, tty):
         s = self.sim.get(tty)
         if not s:

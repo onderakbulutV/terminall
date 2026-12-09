@@ -1,15 +1,18 @@
 """Two-step sending from the message field, without any UI code.
 
 Claude row:   1st Enter types the text into the session's input box (Claude treats it as a paste and
-              doesn't submit it). 2nd Enter, on an empty field, sends a lone Enter after checking the
-              screen shows the text on Claude's input line.
-Terminal row: 1st Enter only stages the command. 2nd Enter types it at the shell prompt, which runs it.
+              doesn't submit it). Text already in the box (a draft, or text an earlier send typed) is
+              cleared first, so the new text is sent alone. 2nd Enter, on an empty field, sends a lone
+              Enter after checking the screen shows the text on Claude's input line.
+Terminal row: 1st Enter only stages the command. 2nd Enter types it at the shell prompt, in place of
+              anything already typed there, which runs it.
 
 Every public method returns a `Step`: a notice to show at once and/or blocking work for a background
 thread. The UI shows the notices and runs the work; this module never touches the UI."""
 from __future__ import annotations
 
 import re
+import threading
 import time
 from dataclasses import dataclass
 from typing import Callable
@@ -20,7 +23,7 @@ from .claude.session import INPUT, Session
 from .formatting import one_line
 from .store import Store
 from .system.processes import AGENTS
-from .system.terminal_app import TerminalGateway
+from .system.terminal_app import CLEAR_LINES, TerminalGateway
 
 PROMPT_CONFIRM_WINDOW = 8   # seconds within which a repeated Enter confirms sending to a session showing a prompt
 SETTLE_READS = (0.4, 0.5, 0.6)  # after typing: pauses before each screen read that checks where the text went
@@ -30,7 +33,9 @@ LONG_TEXT = 800                 # characters from which a typed text arrives as 
 # instead of the text itself, so the text can't be found on screen
 PASTE_PILL = re.compile(r"\[Pasted (?:text #\d+(?: \+\d+ lines?)?|Content \d+ chars)\]")   # Claude · Codex
 INPUT_MARKS = ("❯", "›")              # the start of Claude Code's and Codex's input line
-EMPTY_HINTS = ("Ask Codex to do anything",)   # what an empty Codex input line shows
+# what an empty input line shows: Codex's placeholder, and Claude's while messages wait in its queue
+EMPTY_HINTS = ("Ask Codex to do anything", "Press up to edit queued messages")
+CLEAR_READS = (0.3, 0.5, 0.8)   # after clearing the input box: pauses before each read that checks it is empty
 
 
 @dataclass
@@ -82,6 +87,20 @@ def read_input_line(screen: str) -> tuple[str, str]:
     return "text", text
 
 
+def input_box_lines(screen: str) -> int:
+    """How many lines the input box at the bottom of a Claude Code or Codex screen shows (0: none found)."""
+    lines = [ln for ln in screen.splitlines()[-80:] if ln.strip()]
+    idx = max((i for i, ln in enumerate(lines) if ln.lstrip().startswith(INPUT_MARKS)), default=-1)
+    if idx < 0:
+        return 0
+    n = 0
+    for ln in lines[idx:]:
+        if ln.strip().startswith(("⏵", "───")) or set(ln.strip()) <= set("─ ") or (n and " · " in ln):
+            break
+        n += 1
+    return n
+
+
 def input_line_has(screen: str, text: str) -> tuple[bool, str]:
     """Is `text` waiting on the last '❯' line (Claude's input line) of the screen? -> (yes, reason if not).
 
@@ -111,6 +130,29 @@ def input_line_has(screen: str, text: str) -> tuple[bool, str]:
     return False, "the input line holds different text"
 
 
+def input_line_starts_with(screen: str, text: str) -> bool:
+    """Does the input line begin with `text` (or show it as a paste pill)? Stricter than input_line_has:
+    other text in front of it fails."""
+    state, shown = read_input_line(screen)
+    if state != "text":
+        return False
+    if PASTE_PILL.fullmatch(shown):
+        return True
+    want = "".join(text.split())[:200]
+    return bool(want) and "".join(shown.split()).startswith(want)
+
+
+@dataclass
+class Replaced:
+    """What clearing an input box before typing came to. ok: the new text can be typed. cleared: text that
+    was in the box is gone. kept: the box showed text that the clear didn't change — a suggestion or a
+    hint, which typing replaces; the Enter then needs the line to begin with the new text."""
+    ok: bool
+    why: str = ""
+    cleared: bool = False
+    kept: bool = False
+
+
 @dataclass
 class _Pending:
     key: str      # row key (session id or terminal key)
@@ -118,6 +160,7 @@ class _Pending:
     name: str
     text: str
     ts: float
+    strict: bool = False   # the Enter needs the input line to begin with the text (input_line_starts_with)
 
 
 class ClaudeMessenger:
@@ -126,6 +169,8 @@ class ClaudeMessenger:
         self.store, self.gateway, self.clock, self.sleep = store, gateway, clock, sleep
         self.pending: _Pending | None = None              # text typed into a session, waiting for the 2nd Enter
         self._confirm: tuple[str, str, float] | None = None  # (sid, text, time) of a send needing confirmation
+        # held from reading an input box to typing into it, by hand-typed sends and task cards alike
+        self.input_lock = threading.Lock()
 
     def is_pending_for(self, key: str | None) -> bool:
         return bool(self.pending) and self.pending.key == key
@@ -158,19 +203,32 @@ class ClaudeMessenger:
         sid, tty, name, color, agent = session.sid, session.tty, session.name, session.color, session.agent
 
         def work() -> Outcome:
-            if agent != "claude" and parse_question(self.gateway.read_screen(tty)):
-                # Codex's menus pick an option on a single letter ("y" runs the command): never type into one
-                return Outcome(f"{name}: a menu is open on screen — not sent. Answer it in its window first (/focus).",
-                               severity="warning", timeout=8, restore_text=text)
-            ok, msg = self._type(tty, text, agent)
+            with self.input_lock:
+                screen = self.gateway.read_screen(tty)
+                if agent != "claude" and parse_question(screen):
+                    # Codex's menus pick an option on a single letter ("y" runs the command): never type into one
+                    return Outcome(f"{name}: a menu is open on screen — not sent. Answer it in its window first (/focus).",
+                                   severity="warning", timeout=8, restore_text=text)
+                r = self.replace_draft(tty, agent, screen)
+                if not r.ok:
+                    return Outcome(f"{name}: its input box already had text, which couldn't be cleared ({r.why}) — "
+                                   "nothing was sent.", severity="error", timeout=8, restore_text=text)
+                if r.cleared and self.pending and self.pending.key == sid:
+                    self.pending = None              # the text it was waiting to submit was cleared with the rest
+                ok, msg = self._type(tty, text, agent)
             if not ok:
+                if r.cleared:
+                    msg = f"The text that was in {name}'s input box was cleared, but your message couldn't be typed: {msg}"
                 return Outcome(msg, severity="error", timeout=8, restore_text=text)
+            replaced = " The text that was in its input box was cleared first." if r.cleared else ""
             self.store.add_flow(self.clock(), sid, name, "dash", one_line(text, 80), color)
             if not (self.pending and self.pending.key == sid) and self._submitted_at_once(tty, text):
                 self.store.add_flow(self.clock(), sid, name, "enter", "", color)
-                return Outcome(f"↵ {name}: submitted right away (Claude runs short messages on the first Enter)")
-            self._arm(sid, tty, name, text)
-            return Outcome(f"→ {name}: typed into the input box — press Enter again to submit", timeout=5)
+                return Outcome(f"↵ {name}: submitted right away (Claude runs short messages on the first Enter).{replaced}",
+                               timeout=6 if replaced else 4)
+            self._arm(sid, tty, name, text, strict=r.kept)
+            return Outcome(f"→ {name}: typed into the input box — press Enter again to submit.{replaced}",
+                           timeout=6 if replaced else 5)
 
         return Step(Outcome(f"→ {name} ({tty}) sending…", timeout=2), work, clear_input=True)
 
@@ -197,7 +255,10 @@ class ClaudeMessenger:
         agent = session.agent
 
         def work() -> Outcome:
-            ready, why = input_line_has(self.gateway.read_screen(tty), text)
+            screen = self.gateway.read_screen(tty)
+            ready, why = input_line_has(screen, text)
+            if ready and a.strict and not input_line_starts_with(screen, text):
+                ready, why = False, "the input line holds other text as well"
             if not ready:
                 return Outcome(f"{name}: Enter not sent — {why}.", severity="warning", timeout=7)
             ok, msg = self._type(tty, "", agent)
@@ -231,6 +292,37 @@ class ClaudeMessenger:
         return any(e.kind == "prompt" and not e.agent and e.ts >= a.ts - 1 and e.text == want
                    for e in session.main.events[-20:])
 
+    def replace_draft(self, tty: str, agent: str, screen: str | None = None) -> Replaced:
+        """Empties the session's input box when it shows text, before a new message is typed there: a
+        draft, a paste or text an earlier send typed would otherwise go out with it. Nothing is submitted,
+        and the box is read again until it shows empty. Hold input_lock from the read to the typing."""
+        screen = self.gateway.read_screen(tty) if screen is None else screen
+        state, before = read_input_line(screen)
+        if state != "text":
+            return Replaced(True)                # empty, a menu or no input line: the caller's checks decide
+        if input_box_lines(screen) > CLEAR_LINES:
+            return Replaced(False, f"it shows more than {CLEAR_LINES} lines, more than terminALL clears safely; "
+                                   "clear it there")
+        if not self.gateway.agent_in_foreground(tty, agent):
+            return Replaced(False, f"{agent} is not in the foreground")
+        ok, msg = self.gateway.clear_input(tty)
+        if not ok:
+            return Replaced(False, msg)
+        shown = before
+        for pause in CLEAR_READS:
+            self.sleep(pause)
+            screen = self.gateway.read_screen(tty)
+            if parse_question(screen):
+                return Replaced(False, "a menu opened")
+            state, shown = read_input_line(screen)
+            if state == "empty":
+                return Replaced(True, cleared=True)
+            if state != "text":
+                return Replaced(False, "a menu opened" if state == "menu" else "its input line can't be found")
+        if shown == before:
+            return Replaced(True, kept=True)     # nothing in it could be deleted: a suggestion, which typing replaces
+        return Replaced(False, "some of it is still there")
+
     def _type(self, tty: str, text: str, agent: str = "claude") -> tuple[bool, str]:
         """Types into a session's tab, but only while its agent (claude, codex) owns the foreground (never the shell)."""
         if not tty or tty == "-":
@@ -240,10 +332,9 @@ class ClaudeMessenger:
         ok, msg = self.gateway.type_text(tty, text)
         return (True, "sent") if ok else (False, msg)
 
-    def _arm(self, sid: str, tty: str, name: str, text: str):
-        if self.pending and self.pending.key == sid:
-            text = self.pending.text + " " + text   # appending: the screen check looks for the original text
-        self.pending = _Pending(sid, tty, name, text, self.clock())
+    def _arm(self, sid: str, tty: str, name: str, text: str, strict: bool = False):
+        # the new text replaced whatever an earlier send left in the box (replace_draft)
+        self.pending = _Pending(sid, tty, name, text, self.clock(), strict)
 
 
 class TerminalMessenger:
@@ -294,8 +385,8 @@ class TerminalMessenger:
         return Step(work=work)
 
     def run(self, tty: str, text: str) -> tuple[bool, str]:
-        """Types a command at the terminal's prompt and runs it, unless it is terminALL's own window
-        or a Claude session."""
+        """Types a command at the terminal's prompt, in place of anything already typed there, and runs it,
+        unless it is terminALL's own window or a Claude Code or Codex session."""
         procs = self.gateway.tty_commands(tty)
         if not procs:
             return False, f"{tty} is no longer open"
@@ -304,5 +395,8 @@ class TerminalMessenger:
         agent = next((n for a in procs for n in AGENTS if a.split()[0].rsplit("/", 1)[-1].lstrip("-") == n), None)
         if agent:
             return False, f"{agent.capitalize()} is now running in this terminal — select its row in the table"
-        ok, msg = self.gateway.type_text(tty, text)
+        if self.gateway.shell_in_foreground(tty):
+            ok, msg = self.gateway.type_command(tty, text)   # in place of anything already typed at the prompt
+        else:
+            ok, msg = self.gateway.type_text(tty, text)      # a program is running there: the text goes to it
         return (True, "ran") if ok else (False, msg)
