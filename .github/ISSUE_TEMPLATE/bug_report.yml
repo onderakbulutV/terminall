@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in terminALL doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please search the [existing issues](https://github.com/onderakbulutV/terminall/issues) first: it may already be reported or fixed.
+
+        **Keep your data private.** Before you paste output, screenshots or recordings, remove prompts, transcripts, terminal history, API keys, file paths and names you don't want to publish. For screenshots, use the made-up demo data: `./terminall --demo` or `./terminall --app --demo`.
+
+        For a security problem, don't open an issue: follow the [security policy](https://github.com/onderakbulutV/terminall/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected to happen, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest steps that make it happen.
+      placeholder: |
+        1. Run `./terminall --app`
+        2. Select a Codex session that is asking a question
+        3. Press q
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Where does it happen?
+      options:
+        - Terminal dashboard (./terminall)
+        - Desktop window (./terminall --app)
+        - Both
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: terminALL version
+      description: The release you installed, or the commit of your checkout (`git rev-parse --short HEAD`).
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: macOS and Python versions
+      placeholder: macOS 15.5, Python 3.13.3
+    validations:
+      required: true
+  - type: input
+    id: agents
+    attributes:
+      label: Claude Code or Codex version
+      description: If the problem involves one of them (`claude --version`, `codex --version`).
+  - type: textarea
+    id: output
+    attributes:
+      label: Error output
+      description: Any error output, with personal details removed.
+      render: text

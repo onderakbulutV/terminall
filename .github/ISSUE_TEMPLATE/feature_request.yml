@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest an improvement or a new feature.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Please search the [existing issues](https://github.com/onderakbulutV/terminall/issues) first, and see [how to contribute](https://github.com/onderakbulutV/terminall/blob/main/CONTRIBUTING.md) if you'd like to build it yourself.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: A concrete situation helps more than a proposed solution.
+    validations:
+      required: true
+  - type: textarea
+    id: obstacle
+    attributes:
+      label: What gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: wish
+    attributes:
+      label: What would you like to happen?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything else you tried?
+      description: Workarounds or other tools you looked at.
