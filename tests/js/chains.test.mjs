@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CHAIN_TABS, groupChains, shownIn, tabCounts } from "../../src/terminall/desktop/web/chains.js";
+import { CHAIN_TABS, gateApprovals, groupChains, shownIn, tabCounts } from "../../src/terminall/desktop/web/chains.js";
 
 // newest first, as the page gets them: a three-step chain listed out of step order, a standalone draft,
 // a finished two-step chain and another ongoing one
@@ -44,4 +44,19 @@ test("a chain that completes moves tabs once, and a card whose chain isn't liste
   const partial = groupChains(cards, chains.slice(0, 2));
   assert.deepEqual(partial.standalone.map((c) => c.id), ["c-4", "c-8", "c-9"]);
   assert.deepEqual(groupChains(cards, undefined).standalone.length, cards.length);
+});
+
+test("a chain under way disables the approval buttons, and only those it disabled come back", () => {
+  const free = { disabled: false, dataset: {} };
+  const clicked = { disabled: true, dataset: {} };            // disabled by a click on its way
+  const retargeting = { disabled: false, dataset: { card: "c-1" } };
+  gateApprovals([free, clicked, retargeting], { chain: "chain-c-5", reason: "…" });
+  assert.deepEqual([free.disabled, clicked.disabled, retargeting.disabled], [true, true, true]);
+  gateApprovals([free, clicked, retargeting], { chain: "chain-c-5" });   // a refresh while it still runs
+  assert.equal(free.dataset.paused, "1");
+  gateApprovals([free, clicked, retargeting], null, (b) => b.dataset.card === "c-1");
+  assert.deepEqual([free.disabled, clicked.disabled, retargeting.disabled], [false, true, true]);
+  assert.deepEqual([free.dataset.paused, retargeting.dataset.paused], [undefined, undefined]);
+  gateApprovals([free], null);                                 // no pause: nothing changes
+  assert.equal(free.disabled, false);
 });

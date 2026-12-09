@@ -38,6 +38,9 @@ def tidy_request(text: str) -> str:
 # how the turn after a delivered prompt stands in its session (AgentChat._turn)
 DONE, BUSY, UNSEEN, CLOSED, AMBIGUOUS, INTERRUPTED, SILENT = (
     "done", "busy", "unseen", "closed", "ambiguous", "interrupted", "silent")
+# a turn that won't go on by itself, so the chain waits for you. A delivered step's prompt that its session's
+# record no longer shows (unseen) is one too: nothing would ever end that wait.
+STOPPED = (CLOSED, AMBIGUOUS, INTERRUPTED, SILENT, UNSEEN)
 SETTLED = 3.0         # seconds an earlier step's session must stay idle before its answer is taken
 QUIET = 60.0          # seconds idle with no answer before the next step says so
 RUN_LOG = 40          # entries of a background run's activity kept on its card
@@ -316,6 +319,9 @@ class AgentChat:
             cards = self.chain_cards(chain)
             if not cards:
                 return False, "No such chain.", []
+            executing = self._executing()
+            if executing:
+                return False, executing["reason"], []
             pending = [c for c in cards if c.state not in IN_FLIGHT and c.state != DELIVERED]
             if any(not c.target or (c.target_lost and not c.sent_text) for c in pending):
                 return False, "Choose a session for every step first.", []
@@ -393,10 +399,12 @@ class AgentChat:
         (None, why it isn't there yet). The answer is the assistant text after the recorded prompt,
         up to the next prompt."""
         if is_background(prev.target):           # a background run's answer came with its end
+            self._last_turn[prev.id] = DONE if prev.run_answer else SILENT
             if prev.run_answer:
                 return prev.run_answer, ""
             return None, f"Step {prev.step} finished in the background without an answer — nothing to attach."
         outcome, texts = self._turn(prev)
+        self._last_turn[prev.id] = outcome
         name, n = prev.target.name, prev.step
         if outcome == DONE:
             return "\n\n".join(t.strip() for t in texts if t.strip()), ""
@@ -538,6 +546,38 @@ class AgentChat:
                 "removable": not any(c.state in IN_FLIGHT or c.id in self.runs for c in cards),
                 "step": current.step if current else cards[-1].step}
 
+    # ---- approvals pause while a chain is executing
+    def _executing(self) -> dict | None:
+        """The chain under way right now, if one is: while it is, no card or chain is approved (approve(),
+        approve_ready(), approve_chain()), so nothing else is started in the middle of it. A chain is under
+        way while one of its steps is being sent or runs in the background, and while the turn after a
+        delivered step is still going, until its answer has been handed to the next step (an automatic
+        chain sends that step at once) or its last turn is over. A chain waiting for you (an approval, a
+        retry, a closed or interrupted session, a removed step) is not. Lock held."""
+        for chain, cards in self._chains().items():
+            ends = self._whole(cards) and all(c.state == DELIVERED for c in cards)
+            for c in cards:
+                if c.state in IN_FLIGHT or c.id in self.runs:
+                    busy = c
+                elif c.state == DELIVERED and c.target and not c.finished and self._last_turn.get(c.id) not in STOPPED:
+                    nxt = [w for w in cards if w.after == c.id]
+                    handing_on = any(w.state == WAITING and w.chain_mode and not w.input for w in nxt)
+                    if not (handing_on or (ends and not nxt)):
+                        continue
+                    busy = c
+                else:
+                    continue
+                where = busy.project or (busy.target.name if busy.target else "a project")
+                return {"chain": chain, "step": busy.step, "steps": len(cards),
+                        "reason": f"Approvals are paused while step {busy.step} of {len(cards)} of the chain for "
+                                  f"{where} is running. They come back once it has finished or needs you."}
+        return None
+
+    def paused(self) -> dict | None:
+        """Why approvals are paused right now (a chain is under way), or None."""
+        with self.lock:
+            return self._executing()
+
     # ---- approval and dispatch
     def approve(self, card_id: str, retry: bool = False, shown: tuple[str, str] | None = None) -> tuple[bool, str, Card | None]:
         """Marks one card for sending. shown: (prompt, session id) as the page showed them; a card that
@@ -546,6 +586,9 @@ class AgentChat:
             card = self.find(card_id)
             if not card:
                 return False, "No such card.", None
+            executing = self._executing()
+            if executing:
+                return False, executing["reason"], None
             ok, why = self._approve(card, retry=retry, shown=shown)
         if ok:
             self.save()
@@ -561,6 +604,8 @@ class AgentChat:
                     continue
                 if shown is not None and card.id not in shown:
                     continue
+                if self._executing():                # a chain step approved just now: the rest wait for it
+                    break
                 if self._approve(card, shown=shown.get(card.id) if shown is not None else None)[0]:
                     out.append(card)
         if out:
@@ -884,7 +929,9 @@ class AgentChat:
                     drafts.refresh_choices(card, known)
             cards = [self._card_json(c) for c in self.cards]
             chains = [self._chain_json(chain, steps) for chain, steps in self._chains().items()]
+            paused = self._executing()
         return {"cards": cards, "chains": chains, "drafting": self.drafting, "drafted": dict(self.drafted),
+                "paused": paused,
                 "maxRequest": MAX_REQUEST,
                 "requests": [{"ts": r["ts"], "time": time.strftime("%H:%M", time.localtime(r["ts"])), "text": r["text"],
                               "questions": r["questions"], "error": r["error"]} for r in self.requests[-8:]],

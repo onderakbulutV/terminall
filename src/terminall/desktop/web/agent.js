@@ -2,7 +2,7 @@
 // Text from sessions and terminals is untrusted: it is only ever inserted with textContent.
 
 import { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, growField, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle } from "./app.js";
-import { CHAIN_TABS, groupChains, shownIn, tabCounts } from "./chains.js";
+import { CHAIN_TABS, gateApprovals, groupChains, shownIn, tabCounts } from "./chains.js";
 import { counter, draftSettlement, insertText, oneAtATime, projectChoices, requestProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
 import { showTimeline } from "./timeline.js";
@@ -84,15 +84,18 @@ function drawAgent(first) {
   }));
   const bulk = box.querySelector(".agent-bulk");
   bulk.replaceChildren();
+  if (data.paused) bulk.append(el("div", "agent-note agent-paused", data.paused.reason));
   if (data.ready > 1) {
-    bulk.append(button(`Approve and send all ${data.ready} ready cards`, async () => {
+    bulk.append(approval(button(`Approve and send all ${data.ready} ready cards`, async () => {
+      if (pausedNow()) return;
       if (agent.retargeting.size) { notify("A session change is still being saved — approve after it", "warning", 3); return; }
       const shown = data.cards.filter((c) => c.approvable && c.state === "awaiting approval" && c.target)
         .map((c) => [c.id, c.prompt, c.target.sid]);
       const r = await api.agent_approve_ready(shown);
-      notify(`${r.approved} card(s) approved — sending one after another`, "information", 3);
+      if (r.error && !r.approved) notify(r.error, "warning", 5);
+      else notify(`${r.approved} card(s) approved — sending one after another`, "information", 3);
       loadAgent();
-    }));
+    })));
   }
   for (const card of data.cards) {
     if (card.chain) {                                 // the whole chain, for the approval on its first step
@@ -112,6 +115,32 @@ function drawAgent(first) {
     if (!empty) { empty = el("div", "empty"); list.append(empty); }
     empty.textContent = "No task cards yet — write a request above.";
   } else if (empty) empty.remove();
+  gateAgentApprovals();
+}
+
+/** Marks a button as an approval (approve, approve again, retry, the chain's two approvals, approve all):
+ *  those wait while a chain is under way. Stop, Allow, Deny, Timeline and Remove are never marked. */
+function approval(b, card = null) {
+  b.dataset.approval = "1";
+  if (card) b.dataset.card = card.id;
+  return b;
+}
+
+/** Applies the server's pause to every approval button on every refresh, cards whose redraw waits for a
+ *  focused field included; when it lifts, a button keeps waiting while its card's session change is saved. */
+function gateAgentApprovals() {
+  const buttons = sheetBody().querySelectorAll("button[data-approval]");
+  gateApprovals(buttons, agent.data && agent.data.paused, (b) => {
+    const card = b.dataset.card && agent.latest.get(b.dataset.card);
+    return b.dataset.card ? Boolean(card && approvalsWait(card)) : agent.retargeting.size > 0;
+  });
+}
+
+/** True, with the reason shown, when a click on an approval comes while a chain is under way. */
+function pausedNow() {
+  const paused = agent.data && agent.data.paused;
+  if (paused) notify(paused.reason, "warning", 5);
+  return Boolean(paused);
 }
 
 /** Puts the cards' nodes into `parent` in the given order, drawing a card again only when it changed and
@@ -509,11 +538,11 @@ function agentCard(card) {
   box.dataset.chain = card.chain || "";
   if (card.approvable) {
     const again = card.state !== "awaiting approval";
-    actions.append(button(card.background ? (again ? "Approve again and run in the background" : "Approve and run in the background")
-      : (again ? "Approve again and send" : "Approve and send"), (e) => approveCard(card, false, e.target), "primary"));
+    actions.append(approval(button(card.background ? (again ? "Approve again and run in the background" : "Approve and run in the background")
+      : (again ? "Approve again and send" : "Approve and send"), (e) => approveCard(card, false, e.target), "primary"), card));
   }
-  if (card.retry) actions.append(button(card.background ? "Retry (I checked the project)" : "Retry (I checked the session)",
-    (e) => approveCard(card, true, e.target)));
+  if (card.retry) actions.append(approval(button(card.background ? "Retry (I checked the project)" : "Retry (I checked the session)",
+    (e) => approveCard(card, true, e.target)), card));
   if (card.stopping) { const b = button("Stopping…", () => {}); b.disabled = true; actions.append(b); }
   else if (card.running) actions.append(button("Stop the run", async (e) => {
     e.target.disabled = true;
@@ -642,6 +671,7 @@ function chainApproval(card) {
     return box;
   }
   const approve = (mode) => async () => {
+    if (pausedNow()) return;
     if (approvalsWait(card)) { notify("A session change is still being saved — approve after it", "warning", 3); return; }
     const r = await api.agent_approve_chain(card.chain, mode, card.chainRevision);
     if (r.error) notify(r.error, "warning", 5);
@@ -650,8 +680,8 @@ function chainApproval(card) {
     loadAgent();
   };
   const actions = el("div", "agent-actions");
-  actions.append(button("Approve chain", approve("steps"), "primary"),
-    button("Approve all and run automatically", approve("auto")));
+  actions.append(approval(button("Approve chain", approve("steps"), "primary"), card),
+    approval(button("Approve all and run automatically", approve("auto")), card));
   const forwards = steps.filter((s) => s.step > 1).map((s) => {
     const before = steps.find((x) => x.step === s.step - 1);
     return `${before && before.target ? before.target.label : "step " + (s.step - 1)}'s answer goes to ${s.target ? s.target.label : "step " + s.step}`;
@@ -681,6 +711,7 @@ async function approveCard(card, retry, buttonNode) {
     return;
   }
   if (!card.target) { notify("Choose a session first", "warning", 3); return; }
+  if (pausedNow()) return;
   if (approvalsWait(card)) { notify("A session change is still being saved — approve after it", "warning", 3); return; }
   if (buttonNode) buttonNode.disabled = true;
   const r = await api.agent_approve(card.id, card.prompt, card.target.sid, retry);

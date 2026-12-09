@@ -1537,3 +1537,109 @@ def test_a_chain_whose_steps_share_an_answer_completes_once_each_last_step_has_f
     codex_answers(world, "Done there.")
     world.store.refresh()
     assert chat.complete() == [there] and chain_view(chat)[report.chain]["status"] == "completed"
+
+
+# ---------------------------------------------------------------- approvals pause while a chain is under way
+def second_chain(chat, first):
+    """Another chain like the fixture's, drafted after it: what a second approval would start."""
+    chat.draft("Have Codex write a report for paperbell, then have Claude implement it in terminall.")
+    return sorted((c for c in chat.cards if c.chain and c.chain != first.chain), key=lambda c: c.step)
+
+
+def paused(chat):
+    return chat.view()["paused"]
+
+
+def test_approvals_pause_while_a_step_runs_and_come_back_when_the_chain_needs_you(world, chain):
+    chat, first, second = chain
+    other, _ = second_chain(chat, first)
+    assert paused(chat) is None                                                  # drafted, approved: not under way
+    assert chat.approve_chain(first.chain, drafts.CHAIN_STEPS, chat.revision(first.chain))[0]
+    assert paused(chat) is None
+    ok, _, card = chat.approve(first.id)
+    p = paused(chat)
+    assert ok and (p["chain"], p["step"], p["steps"]) == (first.chain, 1, 2) and "step 1 of 2" in p["reason"]
+    ok, why, _ = chat.approve_chain(other.chain, drafts.CHAIN_AUTO, chat.revision(other.chain))   # a stale click
+    assert not ok and why == p["reason"] and other.chain_mode == ""
+    assert chat.send(card) == DELIVERED
+    world.store.refresh()
+    assert chat.advance() == [] and paused(chat)["step"] == 1                    # its turn is still going
+    assert not chat.approve_chain(other.chain, drafts.CHAIN_STEPS, chat.revision(other.chain))[0]
+    codex_answers(world, "The report.")
+    world.store.refresh()
+    assert chat.advance() == [(second, False)] and paused(chat) is None          # step 2 waits for your approval
+    world.set_claude_status("busy")
+    ok, _, card = chat.approve(second.id)
+    assert ok and chat.send(card) == DELIVERED and paused(chat)["step"] == 2     # the last turn is going
+    world.store.refresh()
+    chat.complete()
+    assert paused(chat)["step"] == 2
+    world.set_claude_status("idle")
+    claude_answers(world, "Implemented the report.")
+    world.store.refresh()
+    assert chat.complete() == [second] and paused(chat) is None                  # finished
+    assert chat.approve_chain(other.chain, drafts.CHAIN_AUTO, chat.revision(other.chain))[0]
+
+
+def test_an_automatic_chain_keeps_approvals_paused_through_its_handoff(world, chain):
+    chat, first, second = chain
+    other, _ = second_chain(chat, first)
+    chat.approve_chain(other.chain, drafts.CHAIN_STEPS, chat.revision(other.chain))
+    ok, _, now = chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))
+    assert ok and now == [first] and paused(chat)["step"] == 1
+    assert chat.send(first) == DELIVERED and paused(chat)["step"] == 1
+    codex_answers(world, "A short report.")
+    world.store.refresh()
+    assert paused(chat)["step"] == 1                         # answered, not handed on yet: no gap to slip into
+    assert not chat.approve(other.id)[0] and other.state == AWAITING
+    assert chat.advance() == [(second, True)] and paused(chat)["step"] == 2
+    assert chat.approve_ready() == [] and other.state == AWAITING
+
+
+def test_a_chain_that_stops_for_you_doesnt_keep_approvals_paused(world, chain):
+    chat, first, second = chain
+    chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))
+    world.gateway.menu["ttys002"] = True                     # Codex asks something: step 1 is blocked
+    assert chat.send(first) == BLOCKED and paused(chat) is None
+    world.gateway.menu["ttys002"] = False
+    first.state = AWAITING
+    ok, _, card = chat.approve(first.id)
+    assert ok and chat.send(card) == DELIVERED and paused(chat) is not None
+    codex_answers(world, "Half a rep", aborted=True)
+    world.store.refresh()
+    assert chat.advance() == [] and "interrupted" in second.note and paused(chat) is None
+
+
+def test_a_step_whose_prompt_left_its_sessions_record_doesnt_keep_approvals_paused(world, chain):
+    chat, first, second = chain
+    chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))
+    assert chat.send(first) == DELIVERED and paused(chat) is not None
+    kept = [ln for ln in world.rollout.read_text().splitlines() if "UserMessage" not in ln]
+    world.rollout.write_text("\n".join(kept) + "\n")         # the record was rewritten without the prompt
+    world.store.request_history_rescan()
+    world.store.refresh()
+    assert chat.advance() == [] and "Waiting to find step 1's prompt" in second.note and paused(chat) is None
+
+
+def test_approve_all_admits_one_chain_step_and_stops_there(world, chain):
+    chat, first, second = chain
+    other, _ = second_chain(chat, first)
+    for c in (first, other):
+        chat.approve_chain(c.chain, drafts.CHAIN_STEPS, chat.revision(c.chain))
+    approved = chat.approve_ready()
+    assert len(approved) == 1 and {first.state, other.state} == {drafts.SENDING, AWAITING}
+    assert chat.paused()["chain"] == approved[0].chain
+
+
+def test_the_window_gets_the_pause_and_a_bulk_approval_says_why_nothing_went(world, tmp_path, chain):
+    chat, first, second = chain
+    other, _ = second_chain(chat, first)
+    chat.approve_chain(other.chain, drafts.CHAIN_STEPS, chat.revision(other.chain))
+    chat.approve_chain(first.chain, drafts.CHAIN_AUTO, chat.revision(first.chain))   # step 1 now on its way
+    from terminall.desktop.bridge import Bridge
+    bridge = Bridge(world.store, world.gateway, runner=Runner({}), settings_path=str(tmp_path / "d.json"),
+                    keychain=MemoryKeychain())
+    bridge._agent = chat
+    r = bridge.agent_approve_ready([[other.id, other.prompt(), other.target.sid]])
+    assert r["approved"] == 0 and r["error"].startswith("Approvals are paused while step 1 of 2")
+    assert bridge.agent_approve(other.id, other.prompt(), other.target.sid)["error"] == r["error"]

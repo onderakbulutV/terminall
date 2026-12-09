@@ -498,7 +498,9 @@ class Bridge:
                                            if isinstance(r, list) and len(r) == 3})
         if cards:
             self._agent_send(cards)
-        return {"approved": len(cards)}
+            return {"approved": len(cards)}
+        paused = self._agent.paused()
+        return {"approved": 0, "error": paused["reason"]} if paused else {"approved": 0}
 
     def agent_approve_chain(self, chain: str, mode: str, revision: str) -> dict:
         """Approves a chain as the page showed it (its revision: every step's text and session). mode "steps":
