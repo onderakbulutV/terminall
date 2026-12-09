@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GROW_CAP, clearAfter, counter, fitHeight, insertText, isSubmitKey, oneAtATime, projectChoices, promptChoices,
+import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, projectChoices, promptChoices,
          requestProblem } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
@@ -72,4 +72,20 @@ test("only the entries that fit the selected row are offered", () => {
   assert.deepEqual(promptChoices(entries, "terminal").map((e) => e.name), ["Tests"]);
   assert.deepEqual(promptChoices(entries, undefined).map((e) => e.name), ["Review", "Tests"]);
   assert.equal(promptChoices(entries, "terminal")[0].sub, "command · asks for path");
+});
+
+test("a request being drafted settles only on its own outcome, and is emptied only if it worked", () => {
+  const sent = { id: "a1", text: "fix it", since: 0 };
+  // another request's outcome, or none yet: wait
+  assert.equal(draftSettlement(sent, { drafting: false, drafted: { b2: { ok: true, error: "" } } }, "fix it", 1000), "wait");
+  assert.equal(draftSettlement({ ...sent, id: null }, { drafting: false, drafted: {} }, "fix it", DRAFT_PATIENCE * 2), "wait");
+  // it worked: emptied, unless something else was typed meanwhile
+  assert.equal(draftSettlement(sent, { drafted: { a1: { ok: true, error: "" } } }, "fix it", 1000), "clear");
+  assert.equal(draftSettlement(sent, { drafted: { a1: { ok: true, error: "" } } }, "fix it, and the docs", 1000), "keep");
+  // it failed (an unexpected error looks like an empty request otherwise): the request stays
+  assert.equal(draftSettlement(sent, { drafting: false, drafted: { a1: { ok: false, error: "RuntimeError" } } }, "fix it", 1000), "keep");
+  // drafting stopped and no outcome ever came: let go after a while, keeping the text
+  assert.equal(draftSettlement(sent, { drafting: true, drafted: {} }, "fix it", DRAFT_PATIENCE * 2), "wait");
+  assert.equal(draftSettlement(sent, { drafting: false, drafted: {} }, "fix it", DRAFT_PATIENCE - 1), "wait");
+  assert.equal(draftSettlement(sent, { drafting: false }, "fix it", DRAFT_PATIENCE + 1), "keep");
 });

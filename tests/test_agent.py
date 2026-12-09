@@ -397,7 +397,8 @@ def test_the_demo_drafts_with_the_built_in_splitter(world):
     bridge = Bridge(world.store, world.gateway, agent_demo=True)
     bridge.save_settings({"agent": {"enabled": False, "provider": "anthropic"}})      # the demo ignores this
     assert bridge.agent_view()["enabled"] and bridge.agent_view()["provider"] == "fake"
-    assert bridge.agent_draft(REQUEST) == {"started": True}
+    r = bridge.agent_draft(REQUEST)
+    assert r["started"] and r["id"]
     wait_until(lambda: len(bridge.agent_view()["cards"]) == 2)
 
 
@@ -896,6 +897,34 @@ def test_a_request_over_the_limit_is_refused_before_drafting(world):
     assert "error" not in chat.draft("terminall " + "x" * (MAX_REQUEST - 10))           # at the limit
     r = chat.draft("terminall " + "x" * MAX_REQUEST)
     assert "the limit is 4,000" in r["error"] and len(rec.seen) == 1
+
+
+
+class Broken:
+    """A provider that fails in a way drafting doesn't expect."""
+
+    def plan(self, request, names):
+        raise RuntimeError("secret detail that isn't saved")
+
+
+def test_an_unexpected_drafting_failure_is_a_failure_and_says_so(world):
+    chat = world.chat(provider=Broken())
+    r = chat.draft("In terminall add a palette", "req-1")
+    view = chat.view()
+    assert "RuntimeError" in r["error"] and "secret" not in r["error"]
+    assert view["drafted"]["req-1"] == {"ok": False, "error": r["error"]} and not view["drafting"]
+    assert view["requests"][-1]["error"] == r["error"] and not view["cards"]
+
+
+def test_each_request_ends_with_its_own_outcome(world):
+    chat = world.chat()
+    assert chat.draft("In terminall add a palette", "ok-1") == {"cards": 1, "questions": []}
+    chat.draft("   ", "empty-1")
+    drafted = chat.view()["drafted"]
+    assert drafted["ok-1"] == {"ok": True, "error": ""} and drafted["empty-1"]["ok"] is False
+    for i in range(12):
+        chat.draft("   ", f"r{i}")
+    assert list(chat.view()["drafted"]) == [f"r{i}" for i in range(4, 12)]       # only the latest few
 
 
 # ---------------------------------------------------------------- the inbox: cards across restarts

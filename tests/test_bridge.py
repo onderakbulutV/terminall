@@ -316,3 +316,24 @@ def test_the_page_sees_a_demo_chain_move_from_ongoing_to_completed(monkeypatch):
         assert len(chains) == 1 and chains[0]["id"] == chain["id"] and chains[0]["cards"] == chain["cards"]
     finally:
         demo.remove_demo_files()
+
+
+def test_a_draft_that_fails_unexpectedly_is_reported_under_its_own_id(monkeypatch):
+    from terminall.demo import build_demo, remove_demo_files
+    from terminall.agent import providers as providers_module
+    store, gw = build_demo()
+    try:
+        store.refresh()
+        bridge = Bridge(store, gw, agent_demo=True)
+
+        def broken(self, request, names):
+            raise RuntimeError("boom")
+        monkeypatch.setattr(providers_module.FakeProvider, "plan", broken)
+        r = bridge.agent_draft("In acme-api add request logging.")
+        assert r["started"] and r["id"]
+        wait_until(lambda: r["id"] in bridge.agent_view()["drafted"])
+        view = bridge.agent_view()
+        assert view["drafted"][r["id"]]["ok"] is False and "RuntimeError" in view["drafted"][r["id"]]["error"]
+        assert not view["cards"] and not view["drafting"]
+    finally:
+        remove_demo_files()

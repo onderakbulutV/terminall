@@ -77,6 +77,7 @@ class AgentChat:
         self.cards: list[Card] = []
         self.requests: list[dict] = []        # {ts, text, questions, error}
         self.drafting = False
+        self.drafted: dict[str, dict] = {}     # request id -> how its drafting ended (the latest few)
         self._idle_since: dict[str, float] = {}   # card id -> when its session was first seen idle after it
         self._last_turn: dict[str, str] = {}      # a chain's last card id -> how its turn stood when last looked at
         self.runner = runner or Runner()
@@ -99,20 +100,23 @@ class AgentChat:
         self.inbox.save(cards, requests)
 
     # ---- drafting (no side effects on terminals)
-    def draft(self, request: str) -> dict:
-        """Asks the provider for tasks and adds a card per task. Blocking: run it off the UI thread."""
+    def draft(self, request: str, rid: str = "") -> dict:
+        """Asks the provider for tasks and adds a card per task. Blocking: run it off the UI thread. rid:
+        the window's id for this request; how it ended (worked or not) is kept under it in `drafted`, set
+        before `drafting` turns off, whatever ended it."""
         request = tidy_request(request)
         if not request:
-            return {"error": "Write a request first."}
+            return self._drafted(rid, {"error": "Write a request first."})
         if len(request) > MAX_REQUEST:
-            return {"error": f"The request is {len(request):,} characters; the limit is {MAX_REQUEST:,}. Shorten it, "
-                             "or split it into two requests."}
+            return self._drafted(rid, {"error": f"The request is {len(request):,} characters; the limit is "
+                                                f"{MAX_REQUEST:,}. Shorten it, or split it into two requests."})
         with self.lock:
             if self.drafting:
-                return {"error": "Still drafting the previous request."}
+                return self._drafted(rid, {"error": "Still drafting the previous request."})
             self.drafting = True
             entry = {"ts": self.clock(), "text": request, "questions": [], "error": ""}
             self.requests.append(entry)
+        result: dict = {"error": "Drafting stopped unexpectedly."}
         try:
             with self.store.lock:
                 known = self._known()
@@ -121,7 +125,8 @@ class AgentChat:
                 plan = validate(self.provider_factory().plan(request, names), names)
             except ProviderError as e:
                 entry["error"] = str(e)
-                return {"error": str(e)}
+                result = {"error": str(e)}
+                return result
             cards = []
             rules = drafts.one(self.rules())
             for t in plan.tasks:
@@ -140,10 +145,26 @@ class AgentChat:
             with self.lock:
                 self.cards = cards + self.cards
                 entry["questions"] = plan.questions
-            return {"cards": len(cards), "questions": plan.questions}
+            result = {"cards": len(cards), "questions": plan.questions}
+            return result
+        except Exception as e:                       # (only its type is kept: requests are saved)
+            entry["error"] = (f"Drafting failed unexpectedly ({type(e).__name__}). Your request is still in the "
+                              "field: try again, or check the drafting settings in Settings › Agent.")
+            result = {"error": entry["error"]}
+            return result
         finally:
+            self._drafted(rid, result)
             self.drafting = False
             self.save()
+
+    def _drafted(self, rid: str, result: dict) -> dict:
+        """Keeps how the request `rid` ended, for the window to match with the request it sent."""
+        if rid:
+            with self.lock:
+                self.drafted[rid] = {"ok": not result.get("error"), "error": result.get("error", "")}
+                for old in list(self.drafted)[:-8]:
+                    del self.drafted[old]
+        return result
 
     # ---- review
     def find(self, card_id: str) -> Card | None:
@@ -863,7 +884,8 @@ class AgentChat:
                     drafts.refresh_choices(card, known)
             cards = [self._card_json(c) for c in self.cards]
             chains = [self._chain_json(chain, steps) for chain, steps in self._chains().items()]
-        return {"cards": cards, "chains": chains, "drafting": self.drafting, "maxRequest": MAX_REQUEST,
+        return {"cards": cards, "chains": chains, "drafting": self.drafting, "drafted": dict(self.drafted),
+                "maxRequest": MAX_REQUEST,
                 "requests": [{"ts": r["ts"], "time": time.strftime("%H:%M", time.localtime(r["ts"])), "text": r["text"],
                               "questions": r["questions"], "error": r["error"]} for r in self.requests[-8:]],
                 "ready": sum(1 for c in self.cards if c.state == AWAITING and not c.sent_text and (not c.chain or c.chain_mode))}

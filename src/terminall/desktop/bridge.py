@@ -13,6 +13,7 @@ import os
 import subprocess
 import threading
 import time
+import uuid
 from typing import Callable
 
 from .. import config, presets as presets_module, timeline, viewmodel
@@ -442,9 +443,14 @@ class Bridge:
             return {"error": "Write a request first."}
         if self._agent.drafting:
             return {"error": "Still drafting the previous request."}
+        rid = uuid.uuid4().hex[:12]
 
         def run():
-            result = self._agent.draft(request)
+            try:
+                result = self._agent.draft(request, rid)
+            except Exception as e:                     # draft() records its own failures: this is a last resort
+                result = {"error": f"Drafting failed unexpectedly ({type(e).__name__}). Your request is still in "
+                                   "the field: try again."}
             if result.get("error"):
                 self._notice_text(result["error"], title="Agent", severity="warning", timeout=8)
             else:
@@ -453,7 +459,7 @@ class Bridge:
                                   + (f" {len(result['questions'])} question(s) need you." if result["questions"] else ""),
                                   title="Agent", timeout=5)
         threading.Thread(target=run, daemon=True).start()
-        return {"started": True}
+        return {"started": True, "id": rid}
 
     def agent_edit(self, card_id: str, fields) -> dict:
         return self._agent.edit(_text(card_id), fields if isinstance(fields, dict) else {})
