@@ -53,11 +53,14 @@ class Resolved:
 @dataclass(frozen=True)
 class Finished:
     """The run is over, and what it started was ended first (so this comes after the processes, not
-    before). leftover: the processes still alive after it was forced to stop (none, nearly always)."""
+    before). leftover: the processes still alive after it was forced to stop (none, nearly always).
+    unverified: the processes it started couldn't be listed when it ended, so whether they all have is
+    unknown (leftover then holds only the ones that were known)."""
     ok: bool                     # its turn completed (not failed, interrupted or stopped)
     answer: str                  # its final answer ("" when there is none)
     error: str = ""
     leftover: tuple[int, ...] = ()
+    unverified: bool = False
 
 
 Event = Union[Started, Activity, Message, Approval, Resolved, Finished]
@@ -93,10 +96,17 @@ class BackgroundRun(ABC):
         """The processes of a finished run that are still alive (they outlived even being forced to stop)."""
         return []
 
+    def unverified(self) -> bool:
+        """Whether the processes a finished run started couldn't be listed when it ended: what it left
+        running is then unknown, and stays so (once it has ended, what it started is no longer below it)."""
+        return False
+
 
 # ---------------------------------------------------------------------------- a run over a child process
 STOP_GRACE = 3.0             # seconds between asking the process group to end and forcing it
 KILL_WAIT = 1.0              # seconds a forced process gets to be gone before it counts as left over
+TRACK_EVERY = 1.0            # seconds between looks at what a running agent has started
+END_LOOKS = 3                # tries at listing what it started once more, when it is ended while it runs
 
 
 class ProcessRun(BackgroundRun):
@@ -114,7 +124,10 @@ class ProcessRun(BackgroundRun):
         self._done = threading.Event()      # Finished was reported: the processes were ended first
         self._stopping = False
         self._stderr: list[str] = []
-        self._tree: list[int] = []          # what it started, as last seen while it was alive
+        self._tree: list[int] = []          # what it started, as seen while it was alive (and still alive)
+        self._tree_lock = threading.Lock()
+        self._look_failed = False           # the latest listing of what it started failed
+        self._unverified = False            # ...and it ended while that was so: what it left is unknown
 
     # ---- for subclasses
     @abstractmethod
@@ -149,7 +162,7 @@ class ProcessRun(BackgroundRun):
             left = self._end_process() or []
         finally:
             try:
-                self.on_event(Finished(ok, answer, error, tuple(left)))
+                self.on_event(Finished(ok, answer, error, tuple(left), self._unverified))
             finally:
                 self._done.set()
 
@@ -170,6 +183,7 @@ class ProcessRun(BackgroundRun):
             except OSError as e:
                 raise RunError(f"{self.binary} couldn't be started: {e.strerror or e}") from e
         watch(self.proc.pid)
+        threading.Thread(target=self._track, daemon=True).start()
         threading.Thread(target=self._drain_stderr, daemon=True).start()
         threading.Thread(target=self._read, daemon=True).start()
         try:
@@ -194,7 +208,33 @@ class ProcessRun(BackgroundRun):
     def leftover(self) -> list[int]:
         return self._remaining() if self.proc else []
 
+    def unverified(self) -> bool:
+        return self._unverified
+
     # ---- the process
+    def _track(self) -> None:
+        """Keeps what the agent starts known while it runs: something it started in a session of its own
+        can only be found below it, and not once the agent has exited (it is no longer below anything)."""
+        p = self.proc
+        assert p
+        while not self._finished.is_set() and p.poll() is None:
+            self._look()
+            self._finished.wait(TRACK_EVERY)
+
+    def _look(self) -> bool:
+        """Lists what the agent has started, keeping what was found before that is still alive (a child
+        whose parent ended is no longer below the agent, but still the run's). False when the processes
+        couldn't be listed; what was known stays."""
+        assert self.proc
+        found = descendants(self.proc.pid)
+        with self._tree_lock:
+            if found is None:
+                self._look_failed = True
+                return False
+            self._look_failed = False
+            self._tree = found + [pid for pid in self._tree if pid not in found and alive(pid)]
+            return True
+
     def _read(self) -> None:
         assert self.proc and self.proc.stdout
         for line in self.proc.stdout:
@@ -228,16 +268,21 @@ class ProcessRun(BackgroundRun):
         if not p:
             return []
         # what it started in a session of its own (Claude's background tasks) isn't in its process group,
-        # and can only be found while it runs
+        # and can only be found while it runs: looked at once more now, or as last tracked if it has exited
         if p.poll() is None:
-            self._tree = descendants(p.pid)
+            if not any(self._look() for _ in range(END_LOOKS)):
+                self._unverified = True
+        elif self._look_failed:
+            self._unverified = True          # it exited while its processes couldn't be listed
         with self._write:
             try:
                 if p.stdin and not p.stdin.closed:
                     p.stdin.close()
             except OSError:
                 pass
-        signal_all(p.pid, self._tree, signal.SIGTERM)
+        with self._tree_lock:
+            tree = list(self._tree)
+        signal_all(p.pid, tree, signal.SIGTERM)
         if not self._wait_gone(STOP_GRACE):
             signal_all(p.pid, self._remaining(), signal.SIGKILL)
             self._wait_gone(KILL_WAIT)
@@ -250,7 +295,9 @@ class ProcessRun(BackgroundRun):
         if not p:
             return []
         lead = [p.pid] if p.poll() is None or group_alive(p.pid) else []
-        return lead + [pid for pid in self._tree if alive(pid)]
+        with self._tree_lock:
+            tree = list(self._tree)
+        return lead + [pid for pid in tree if alive(pid)]
 
     def _wait_gone(self, seconds: float) -> bool:
         end = time.monotonic() + seconds
@@ -313,12 +360,16 @@ def watch(pid: int) -> None:
         pass
 
 
-def descendants(pid: int) -> list[int]:
-    """Every process below `pid` (children, theirs, …), from one ps listing."""
+def descendants(pid: int) -> list[int] | None:
+    """Every process below `pid` (children, theirs, …), from one ps listing. None when the processes
+    couldn't be listed: that isn't the same as finding none."""
     try:
-        out = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5).stdout
+        done = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
-        return []
+        return None
+    out = done.stdout
+    if done.returncode != 0 or not out.strip():
+        return None
     children: dict[int, list[int]] = {}
     for line in out.splitlines():
         parts = line.split()

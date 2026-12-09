@@ -440,6 +440,81 @@ def test_stop_also_ends_what_the_agent_started_in_a_session_of_its_own(tmp_path)
     assert not alive(child)
 
 
+DETACH_THEN_EXIT = """
+import os, subprocess, sys, time
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+open(sys.argv[1], "w").write(str(child.pid))
+while not os.path.exists(sys.argv[1] + ".go"):
+    time.sleep(0.05)
+"""
+
+
+class DetachThenExitRun(DetachingRun):
+    """Starts a child in a session of its own, then exits (when told to) and leaves it running."""
+
+    def argv(self, binary):
+        return [sys.executable, "-c", DETACH_THEN_EXIT, os.path.join(self.root, "child.pid")]
+
+
+def end(pid):
+    try:
+        os.kill(pid, 9)
+    except OSError:
+        pass
+
+
+def test_what_the_agent_started_is_ended_even_when_the_agent_exited_first(tmp_path):
+    ev = Recorder()
+    run = DetachThenExitRun(str(tmp_path), ev)
+    run.start("x")
+    pid_file = tmp_path / "child.pid"
+    wait_until(lambda: pid_file.exists() and pid_file.read_text().strip())
+    child = int(pid_file.read_text())
+    try:
+        wait_until(lambda: child in run._tree)                 # tracked while the agent runs
+        (tmp_path / "child.pid.go").write_text("")             # the agent exits; its child is no longer below it
+        wait_until(lambda: ev.of(Finished), 10)
+        assert not alive(child) and ev.of(Finished)[0].leftover == () and not ev.of(Finished)[0].unverified
+    finally:
+        end(child)
+
+
+def test_processes_that_cant_be_listed_are_not_taken_for_none(monkeypatch):
+    import terminall.agent.runs.base as base
+
+    class Done:
+        def __init__(self, code, out):
+            self.returncode, self.stdout = code, out
+    monkeypatch.setattr(base.subprocess, "run", lambda *a, **k: Done(1, ""))
+    assert base.descendants(os.getpid()) is None
+    monkeypatch.setattr(base.subprocess, "run", lambda *a, **k: Done(0, "  "))
+    assert base.descendants(os.getpid()) is None
+
+    def broken(*a, **k):
+        raise OSError("no ps")
+    monkeypatch.setattr(base.subprocess, "run", broken)
+    assert base.descendants(os.getpid()) is None
+    monkeypatch.setattr(base.subprocess, "run", lambda *a, **k: Done(0, "100 1\n200 100\n300 200\n400 1\n"))
+    assert sorted(base.descendants(100)) == [200, 300] and base.descendants(400) == []
+
+
+def test_a_run_whose_processes_cant_be_listed_says_its_cleanup_is_unverified(tmp_path, monkeypatch):
+    import terminall.agent.runs.base as base
+    monkeypatch.setattr(base, "descendants", lambda pid: None)
+    ev = Recorder()
+    run = DetachingRun(str(tmp_path), ev)
+    run.start("x")
+    pid_file = tmp_path / "child.pid"
+    wait_until(lambda: pid_file.exists() and pid_file.read_text().strip())
+    child = int(pid_file.read_text())
+    try:
+        run.stop()
+        assert ev.of(Finished)[0].unverified and run.unverified() and run.proc.poll() is not None
+    finally:
+        end(child)
+
+
 def test_a_session_without_a_terminal_is_never_a_place_to_type(world, monkeypatch):
     import terminall.store as store_module
     monkeypatch.setattr(store_module, "ps_info", lambda pids: {4242: ("??", "claude")})   # claude -p, say
@@ -556,6 +631,21 @@ def test_processes_that_outlive_being_stopped_keep_the_folder_reserved(world):
     assert not next(v for v in chat.view()["cards"] if v["id"] == first.id)["cleanupIncomplete"]
     assert "ended since" in first.note
     assert chat.send(chat.approve(second.id)[2]) == RUNNING
+
+
+def test_a_run_whose_cleanup_couldnt_be_checked_keeps_its_folder_reserved(world):
+    runs = Runs()
+    chat, first, second = two_background_cards(world, runs)
+    chat.send(chat.approve(first.id)[2])
+    run = runs.made[0]
+    run.unsure = True                                      # what it started couldn't be listed
+    chat.stop_run(first.id)
+    view = next(v for v in chat.view()["cards"] if v["id"] == first.id)
+    assert first.state == FAILED and first.note.startswith("Cleanup unverified")
+    assert view["cleanupIncomplete"] and view["cleanupUnverified"]
+    assert chat.send(chat.approve(second.id)[2]) == "blocked" and "couldn't check" in second.note
+    assert chat.send(chat.approve(second.id)[2]) == "blocked"          # nothing known left, still unknown
+    assert len(runs.made) == 1
 
 
 def test_a_run_that_cant_start_frees_its_folder_at_once(world):

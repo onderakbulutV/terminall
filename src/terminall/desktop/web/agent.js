@@ -575,7 +575,8 @@ function runProgress(card) {
   const status = card.stopping ? "Stopping… (waiting for its processes to end)"
     : (p.status === "delivered" ? "finished" : p.status) + (p.doing && card.running ? " · " + p.doing : "");
   box.append(el("span", "agent-label", card.running ? "In the background " : "Background run "), el("span", "", status));
-  if (card.cleanupIncomplete) box.append(el("div", "agent-cleanup", "Cleanup incomplete: some of its processes are still running, so this folder stays reserved until they end."));
+  if (card.cleanupUnverified) box.append(el("div", "agent-cleanup", "Cleanup unverified: terminALL couldn't list the processes it started, so this folder stays reserved while terminALL runs."));
+  else if (card.cleanupIncomplete) box.append(el("div", "agent-cleanup", "Cleanup incomplete: some of its processes are still running, so this folder stays reserved until they end."));
   if (card.runLog.length) {
     const log = el("details", "agent-run-log");
     log.open = card.running;
