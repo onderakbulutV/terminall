@@ -64,6 +64,25 @@ export function draftSettlement(pending, data, current, now, patience = DRAFT_PA
   return outcome.ok && clearAfter(pending.text, current) ? "clear" : "keep";
 }
 
+// ------------------------------------------------------------------ the message field (a row's session or terminal)
+
+/** Stages a saved entry for the row `key` (the one selected when it was asked for, not whichever is
+ *  selected once the check comes back) and binds what comes back to that same row: {error} or
+ *  {key, text, target}. */
+export async function stageFor(key, stage) {
+  const r = await stage(key);
+  return r && r.error ? r : { ...r, key };
+}
+
+/** Why the message field can't be sent to `selected` ("" when it can): text staged from the Library
+ *  goes only to the row it was checked for, while it is still in the field as it was put there. */
+export function stagedProblem(staged, value, selected) {
+  if (staged && value === staged.text && selected !== staged.key) {
+    return `This was prepared for ${staged.target} — select that row again, or clear the field`;
+  }
+  return "";
+}
+
 // ------------------------------------------------------------------ pickers (projects, saved prompts)
 
 /** Projects for the Project picker: each with the text it puts in a request. Two repositories with the

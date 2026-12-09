@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, projectChoices, promptChoices,
-         requestProblem } from "../../src/terminall/desktop/web/composer.js";
+         requestProblem, stageFor, stagedProblem } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
   assert.deepEqual(fitHeight(40), { height: 40, scroll: false });
@@ -88,4 +88,22 @@ test("a request being drafted settles only on its own outcome, and is emptied on
   assert.equal(draftSettlement(sent, { drafting: true, drafted: {} }, "fix it", DRAFT_PATIENCE * 2), "wait");
   assert.equal(draftSettlement(sent, { drafting: false, drafted: {} }, "fix it", DRAFT_PATIENCE - 1), "wait");
   assert.equal(draftSettlement(sent, { drafting: false }, "fix it", DRAFT_PATIENCE + 1), "keep");
+});
+
+const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
+
+test("a saved prompt stays bound to the row it was staged for, though another row was selected meanwhile", async () => {
+  const view = { selected: "A" };
+  const asked = [];
+  const reply = deferred();
+  const staging = stageFor(view.selected, (key) => { asked.push(key); return reply.promise; });
+  view.selected = "B";                                  // selected before the library's check came back
+  reply.resolve({ text: "run the tests", target: "api-refactor" });
+  const r = await staging;
+  assert.deepEqual(asked, ["A"]);
+  assert.equal(r.key, "A");
+  assert.match(stagedProblem(r, "run the tests", view.selected), /prepared for api-refactor/);   // not sent to B
+  assert.equal(stagedProblem(r, "run the tests", "A"), "");
+  assert.equal(stagedProblem(r, "run the tests, then lint", "B"), "");           // changed by hand: the user's own
+  assert.deepEqual(await stageFor("A", async () => ({ error: "No such entry" })), { error: "No such entry" });
 });
