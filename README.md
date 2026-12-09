@@ -2,11 +2,23 @@
 
 [![tests](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml/badge.svg)](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml)
 
-All your terminals on one screen: a live terminal dashboard for macOS that shows your open Claude Code and Codex sessions and regular terminals together.
+terminALL is an open-source macOS dashboard for Claude Code, Codex and Terminal.app. Track sessions across projects, see what needs your input, and review prompts before sending them.
 
 ![The terminALL window showing Claude Code and Codex sessions, a terminal, session details, edited files, the live feed and recent commits](docs/window.png)
 
 <sub>The desktop window (`terminall --app`), on made-up data from `--demo`.</sub>
+
+**Try the demo** on made-up sessions, without touching your own: clone the repository and run `./terminall --app --demo` (see [Install](#install)). terminALL runs on macOS and works with the Claude Code and Codex sessions and the plain terminals open in **Terminal.app**.
+
+## What you can do with it
+
+**See which session needs you.** Every Claude Code and Codex session and every terminal is one row, grouped by project, with its status, what it is doing and how full its context is. **Needs attention** (`n` in the window) keeps only the sessions waiting for an answer or possibly stuck, a macOS notification tells you when one starts waiting, and `q` answers a supported question or permission prompt without leaving terminALL.
+
+**Inspect replies and git changes.** `y` opens a session's replies with Markdown formatting (in the window, with a reply field under them) and `d` shows the uncommitted changes and the files that session edited. In the window, `l` is a searchable timeline of prompts, replies, tool calls and errors, and **Compare** (`c`) puts two sessions side by side.
+
+**Review cross-project task cards before they go out.** In the window, **General Agent Chat** (off by default) turns one request that covers several projects into a task card per project, each with its destination session and the exact outgoing prompt. Nothing is typed into a session and no background run starts until you approve a card, and a chain of steps ("Codex reviews, then Claude implements") hands each answer to the next step only as far as you approved it. See [General Agent Chat](#general-agent-chat-in-the-window-off-by-default).
+
+## Good to know
 
 - **Monitoring is local.** It reads the local files under `~/.claude` (and `~/.codex`) and never writes to them, and watching your sessions makes no API calls, so it doesn't affect your plan or usage.
 - **Drafting is optional.** General Agent Chat is off by default. When you turn it on, it drafts prompts with your own Claude Code or Codex plan, or with your own Anthropic API key (see [General Agent Chat](#general-agent-chat-in-the-window-off-by-default)).
