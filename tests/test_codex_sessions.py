@@ -7,14 +7,16 @@ import time
 import pytest
 
 from terminall import store as store_module, terminals
-from terminall.answering import Answerer
+from terminall.answering import DOWN, UP, Answerer
 from terminall.claude.session import RAW_BUSY, RAW_IDLE, RAW_WAITING
 from terminall.codex import sessions as codex
+from terminall.codex.questions import parse_codex_question
 from terminall.store import Store
 
 from conftest import FakeGateway
 from test_codex_rollout import PAGINATED
-from test_questions import CODEX_APPROVAL
+from test_codex_questions import EDITS, NETWORK, PERMISSIONS, QUESTION, TWO_QUESTIONS, TYPED
+from test_questions import CODEX_APPROVAL, CODEX_IDLE
 
 T1 = "00000000-0000-7000-8000-00000000aaa1"
 T2 = "00000000-0000-7000-8000-00000000aaa2"
@@ -206,33 +208,68 @@ def test_a_codex_row_without_history_draws(tmp_path, monkeypatch, home):
     asyncio.run(run())
 
 
-# ---------------------------------------------------------------- answering Codex's command approval
-def asking_store(tmp_path, monkeypatch, home):
-    write_rollout(home, T1, PAGINATED[:7])
+# ---------------------------------------------------------------- answering Codex's prompts
+def asking_store(tmp_path, monkeypatch, home, screen=CODEX_APPROVAL, history=True):
+    if history:
+        write_rollout(home, T1, PAGINATED[:7])
     store, gw = make_store(tmp_path, monkeypatch, [(4100, "ttys007", 60, "codex")])
-    gw.screens["ttys007"] = CODEX_APPROVAL
-    gw.screen = CODEX_APPROVAL                                  # what read_screen gives right before answering
+    gw.screens["ttys007"] = screen
+    gw.screen = screen                                          # what read_screen gives right before answering
     store.request_terminal_rescan()
     store.refresh()
     return store, gw, store.find_session("codex:4100"), store.find_question("codex:4100")
 
 
-def test_codex_command_approval_is_answered_only_after_confirmation(tmp_path, monkeypatch, home):
-    from terminall.answering import DOWN
-    store, gw, s, q = asking_store(tmp_path, monkeypatch, home)
-    step = Answerer(store, gw, sleep=lambda x: None).answer(s, q, 0)          # "Yes, proceed"
-    assert gw.calls == []                                                     # nothing until the work runs
-    step.work()
-    assert gw.calls == [("type", "ttys007", "")]                              # Enter on the row it is on
-    other = Answerer(store, gw).answer(s, q, 2)                               # "No, and tell Codex…": its window
-    assert other.work is None and "/focus" in other.notice.message and DOWN not in "".join(c[2] for c in gw.calls)
+def answered(store, gw, s, q, row, screen_now=None):
+    """Sends `row` of `q`; screen_now: what the tab shows by the time the answer goes out."""
+    step = Answerer(store, gw, sleep=lambda x: None).answer(s, q, row)
+    assert step.work is not None and gw.calls == []                           # nothing until it is confirmed and run
+    if screen_now is not None:
+        gw.screens["ttys007"] = screen_now
+    return step.work()
 
 
-def test_an_unknown_codex_prompt_is_left_to_its_window(tmp_path, monkeypatch, home):
-    store, gw, s, q = asking_store(tmp_path, monkeypatch, home)
-    q.context[0] = "Allow Codex to edit files outside the workspace?"
+@pytest.mark.parametrize("screen, row, keys", [
+    (CODEX_APPROVAL, 0, ""),                          # "Yes, proceed": Enter on the row it is on
+    (CODEX_APPROVAL, 2, DOWN * 2),                    # "No, and tell Codex what to do differently"
+    (EDITS, 0, ""), (EDITS, 2, DOWN * 2),
+    (NETWORK, 0, ""), (NETWORK, 3, DOWN * 3),
+    (QUESTION, 1, DOWN),                              # "Green"
+])
+def test_each_supported_codex_choice_sends_arrows_and_one_enter(tmp_path, monkeypatch, home, screen, row, keys):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, screen)
+    assert s.status == RAW_WAITING
+    out = answered(store, gw, s, q, row)
+    assert gw.calls == [("type", "ttys007", keys)] and "still on screen" in out.message   # the fake screen stays
+
+
+def test_the_arrows_count_from_where_codex_has_its_cursor_now(tmp_path, monkeypatch, home):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, QUESTION)
+    moved = QUESTION.replace("  › 1. Red", "    1. Red").replace("    3. Blue", "  › 3. Blue")
+    answered(store, gw, s, q, 0, screen_now=moved)                           # moved in Codex's own window meanwhile
+    assert gw.calls == [("type", "ttys007", UP * 2)]
+
+
+@pytest.mark.parametrize("screen, row", [(CODEX_APPROVAL, 1), (QUESTION, 3)])
+def test_a_choice_terminall_cant_pick_is_never_sent(tmp_path, monkeypatch, home, screen, row):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, screen)
+    step = Answerer(store, gw).answer(s, q, row)       # "don't ask again", "None of the above"
+    assert step.work is None and "/focus" in step.notice.message and gw.calls == []
+
+
+@pytest.mark.parametrize("screen", [PERMISSIONS, TWO_QUESTIONS, TYPED])
+def test_a_prompt_terminall_cant_answer_is_waiting_but_left_to_its_window(tmp_path, monkeypatch, home, screen):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, screen)
+    assert s.status == RAW_WAITING and q is not None
     step = Answerer(store, gw).answer(s, q, 0)
     assert step.work is None and "/focus" in step.notice.message and gw.calls == []
+
+
+def test_a_codex_prompt_without_history_can_be_answered(tmp_path, monkeypatch, home):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, QUESTION, history=False)
+    assert s.main is None and s.status == RAW_WAITING
+    answered(store, gw, s, q, 2)
+    assert gw.calls == [("type", "ttys007", DOWN * 2)]
 
 
 def test_a_changed_or_moved_codex_prompt_sends_nothing(tmp_path, monkeypatch, home):
@@ -240,11 +277,116 @@ def test_a_changed_or_moved_codex_prompt_sends_nothing(tmp_path, monkeypatch, ho
     step = Answerer(store, gw, sleep=lambda x: None).answer(s, q, 0)
     gw.screens["ttys007"] = CODEX_APPROVAL.replace("example.com?", "example.org?")   # another command now
     assert "changed" in step.work().message and gw.calls == []
+    gw.screens["ttys007"] = ""                                                 # the prompt is gone
+    assert "changed" in step.work().message and gw.calls == []
     gw.screens["ttys007"] = CODEX_APPROVAL
     gw.foreground_claude = False                                               # the shell is in front, not codex
     assert "not in the foreground" in step.work().message and gw.calls == []
     gw.foreground_claude = True
+    monkeypatch.setattr(store_module, "tty_process_table", lambda: {"ttys007": [dict(
+        pid=4200, pgid=4200, tpgid=4200, sec=5, args="codex", name="codex")]})  # another codex in the same tab
+    store.request_terminal_rescan()
+    store.refresh()
+    assert "closed" in step.work().message and gw.calls == []
     monkeypatch.setattr(store_module, "tty_process_table", lambda: {})         # the session closed
     store.request_terminal_rescan()
     store.refresh()
     assert "closed" in step.work().message and gw.calls == []
+
+
+def test_a_second_confirmation_while_the_first_is_on_its_way_sends_nothing(tmp_path, monkeypatch, home):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, QUESTION)
+    seen = []
+    answerer = Answerer(store, gw, sleep=lambda x: seen.append(second.work()))   # runs while the first is sending
+    first, second = answerer.answer(s, q, 1), answerer.answer(s, q, 1)
+    first.work()
+    assert gw.calls == [("type", "ttys007", DOWN)] and "already on its way" in seen[0].message
+
+
+def test_the_next_prompt_can_be_answered_while_the_first_answer_is_still_checked(tmp_path, monkeypatch, home):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, QUESTION)
+    following = QUESTION.replace("Which colour do you prefer?", "Which shape do you prefer?")
+    nxt = parse_codex_question(following)
+    seen = []
+
+    def next_prompt_appears(_):                          # during the first answer's wait before its after-read
+        if gw.screens["ttys007"] != following:
+            gw.screens["ttys007"] = following
+            seen.append(answerer.answer(s, nxt, 2).work())
+
+    answerer = Answerer(store, gw, sleep=next_prompt_appears)
+    answerer.answer(s, q, 1).work()
+    assert gw.calls == [("type", "ttys007", DOWN), ("type", "ttys007", DOWN * 2)] and "3. Blue" in seen[0].message
+
+
+def test_the_next_question_replaces_the_answered_one(tmp_path, monkeypatch, home):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, QUESTION)
+    following = QUESTION.replace("Which colour do you prefer?", "Which shape do you prefer?")
+    out = answered(store, gw, s, q, 1, screen_now=QUESTION)
+    gw.screens["ttys007"] = following                         # Codex asks again right after the answer
+    store.refresh()                                           # the answer asked for a fresh read of the screen
+    now = store.find_question("codex:4100")
+    assert "still on screen" in out.message and now.context[1] == "Which shape do you prefer?"
+    assert now.fingerprint != q.fingerprint
+    gw.screens["ttys007"] = CODEX_IDLE                        # answered: Codex is back at its input box
+    store.request_question_rescan()
+    store.refresh()
+    assert store.find_question("codex:4100") is None                      # the question goes at once,
+    store.refresh()
+    assert store.find_session("codex:4100").status != RAW_WAITING         # the row's status on the next refresh
+
+
+def test_an_unreadable_tab_keeps_the_prompt_but_an_answer_needs_a_fresh_read(tmp_path, monkeypatch, home):
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, QUESTION)
+    monkeypatch.setattr(gw, "read_tabs", lambda ttys: {})     # Terminal didn't answer this time
+    store.request_terminal_rescan()
+    store.request_question_rescan()
+    store.refresh()
+    assert store.find_session("codex:4100").status == RAW_WAITING and store.find_question("codex:4100") is not None
+    step = Answerer(store, gw, sleep=lambda x: None).answer(store.find_session("codex:4100"), q, 1)
+    assert "changed" in step.work().message and gw.calls == []
+
+
+def test_the_window_shows_codex_choices_and_sends_only_pickable_ones(tmp_path, monkeypatch, home):
+    from test_bridge import wait_until
+    from terminall.desktop.bridge import Bridge
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, CODEX_APPROVAL)
+    bridge = Bridge(store, gw)
+    data = bridge.question("codex:4100")
+    assert data["title"] == "Codex is asking · proj" and (data["agent"], data["kind"]) == ("codex", "command")
+    assert [r["available"] for r in data["rows"]] == [True, False, True] and "from now on" in data["rows"][1]["note"]
+    assert bridge.answer("codex:4100", data["fingerprint"], 1) == {"ok": True}   # refused with a notice: nothing typed
+    assert gw.calls == []
+    assert bridge.answer("codex:4100", data["fingerprint"], 2) == {"ok": True}
+    wait_until(lambda: gw.calls == [("type", "ttys007", DOWN * 2)])
+    gw.screens["ttys007"] = PERMISSIONS
+    store.request_question_rescan()
+    store.refresh()
+    assert "/focus" in bridge.question("codex:4100")["error"]                     # nothing in it can be picked
+
+
+def test_the_dashboard_answers_a_codex_question_and_skips_unpickable_rows(tmp_path, monkeypatch, home):
+    from test_app import run, select, wait_for
+    from terminall.tui.app import TerminallApp
+    from terminall.tui.screens.answer import AnswerScreen
+    store, gw, s, q = asking_store(tmp_path, monkeypatch, home, QUESTION)
+
+    async def scenario(app, pilot):
+        await select(app, pilot, "codex:4100")
+        await pilot.press("q")
+        await pilot.pause(0.2)
+        assert isinstance(app.screen, AnswerScreen)
+        assert app.screen.query_one("#abox").border_title == "Codex is asking · proj"
+        await pilot.press("4", "enter", "enter")          # "None of the above": never armed
+        await pilot.pause(0.2)
+        assert gw.calls == []
+        await pilot.press("2", "enter")
+        await pilot.pause(0.2)
+        assert gw.calls == []                             # the first Enter only arms it
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: gw.calls == [("type", "ttys007", DOWN)])
+        await pilot.press("enter", "enter")               # again while that answer is on its way: nothing more
+        await pilot.pause(0.3)
+        assert gw.calls == [("type", "ttys007", DOWN)]
+
+    run(TerminallApp(store, gw), scenario)

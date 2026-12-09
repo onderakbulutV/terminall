@@ -186,7 +186,7 @@ Each key does exactly one thing. While the replies, answer or git diff view is o
 | `i`, or `Enter` on a row | Go to the message field (`Esc` goes back to the table) |
 | `/` | Command field |
 | `y` | Replies of the selected Claude session |
-| `q` | Answer the question the selected Claude session is asking, or a Codex session's command approval |
+| `q` | Answer the question the selected Claude or Codex session is asking |
 | `d` | Git diff |
 | `t` | Recently edited files: all ↔ selected only |
 | `f` | Live feed: all ↔ selected only |
@@ -255,11 +255,16 @@ Only single lines are sent.
 
 ## Codex sessions
 
-terminALL also shows [OpenAI Codex CLI](https://github.com/openai/codex) sessions running in Terminal.app, as rows of type `Codex`. They work like Claude rows: status (`working`, `idle`, `input?` while Codex asks to run something), what it is doing, context use, the live feed, edited files, replies (`y`), notifications, `/interrupt`, `/close` and the message field with its two steps.
+terminALL also shows [OpenAI Codex CLI](https://github.com/openai/codex) sessions running in Terminal.app, as rows of type `Codex`. They work like Claude rows: status (`working`, `idle`, `input?` while Codex asks for an approval or an answer), what it is doing, context use, the live feed, edited files, replies (`y`), notifications, `/interrupt`, `/close` and the message field with its two steps.
 
 - **Where it comes from.** Codex's rollout files in `~/.codex/sessions` (or `$CODEX_HOME`), read like Claude's transcripts, plus the `codex` processes in your terminals. A row appears as soon as `codex` starts and gets its history with the first message.
 - **No cost estimate.** The `$` columns stay empty for Codex. Codex is paid through a ChatGPT plan, and it records its own usage limits, which the header shows (`Codex 5h 18% · week 6%`; the reset times are in the Details panel).
-- **Command approvals can be answered.** When Codex asks whether it may run a command ("Would you like to run the following command?"), `q` shows the command and its choices, as for Claude. Other Codex prompts are shown in the Details panel; answer those in its window (`/focus`).
+- **Approvals and questions can be answered.** `q` shows what Codex is asking and its choices, as for Claude:
+  - a command approval ("Would you like to run the following command?") or a network approval: the one-time choices ("Yes, proceed", "Yes, just this once", "No, continue without running it", "No, and tell Codex what to do differently");
+  - a file-change approval ("Would you like to make the following edits?"): "Yes, proceed" and "No, and tell Codex what to do differently";
+  - a question with numbered options ("Question 1/1"): any option except "None of the above", which opens a notes field in Codex.
+
+  Choices that change what Codex asks from now on ("Yes, and don't ask again…", "…for this session"), forms with several questions, questions that want a typed answer and any other Codex prompt are shown greyed out or in the Details panel; answer those in its window (`/focus`). Tried with Codex 0.174.0 in Terminal.app: command approvals (accept and cancel) and a question with options. The file-change and network approvals use the same menu and were checked against that version's source only.
 - Turn it off with `enabled = false` under `[codex]` in the [settings file](#settings).
 
 ## Shell history (zsh, off by default)
@@ -308,7 +313,7 @@ When a session stops to ask you something (a permission prompt, a question with 
 
 Claude Code doesn't write a pending question anywhere but the screen, so terminALL reads it from the session's Terminal.app tab. It answers with the keys you would press: arrow keys to the choice, then Enter. Your text goes in as a paste, so it can't press keys. Right before sending, it reads the screen again, and it sends nothing if the question there is no longer the one you saw. Anything it doesn't recognise as a question is left alone: answer that one in Terminal (`/focus` opens the window).
 
-Codex's command approval works the same way. Right before the keys go, terminALL checks that the same Codex process is still in the same window and in its foreground, and that the screen still shows the same command and choices. Only that prompt is answered from terminALL; any other Codex prompt is left to its window. A session's permission prompts are always answered one by one: approving a General Agent Chat chain doesn't answer them.
+Codex's prompts work the same way. Each is recognised by its own title and the keys hint below it, and a choice is picked by its label, never by its position. terminALL sends only arrow keys and one Enter; it never presses Codex's shortcut letters or numbers, which pick a choice at once. Right before the keys go, it checks that the same Codex process is still in the same window and in its foreground, and that the screen still shows the same prompt and choices. A session's permission prompts are always answered one by one: approving a General Agent Chat chain doesn't answer them.
 
 ## Git diff (`d`)
 
@@ -431,7 +436,8 @@ src/terminall/
   formatting.py               durations, token counts, short paths
   store.py                    collects and refreshes everything the dashboard shows
   claude/                     transcript parsing, session status, context size, pricing, the 5h window, format check
-  codex/                      Codex rollouts (rollout.py) and which codex process runs which thread (sessions.py)
+  codex/                      Codex rollouts (rollout.py), which codex process runs which thread (sessions.py)
+                              and the prompts on its screen (questions.py)
   notifications.py            which status changes become macOS notifications (no UI code)
   report.py                   --report: a day's work as Markdown
   demo.py                     --demo: made-up sessions for trying it out and for screenshots
@@ -444,7 +450,8 @@ src/terminall/
   library.py, presets.py      saved prompts and commands; project presets (no UI code)
   agent/                      General Agent Chat: cards and routing, providers, Keychain, dispatch (no UI code)
     runs/                     background runs: one interface and its events (base.py), an adapter per agent
-  answering.py                answers the question on a session's screen (no UI code); claude/questions.py reads it
+  answering.py                answers the question on a session's screen (no UI code); claude/questions.py and
+                              codex/questions.py read it
   commands.py, completion.py  /create, /close, /interrupt, /focus, /help and Tab completion (no UI code)
   system/terminal_app.py      TerminalGateway: the only code that acts on Terminal.app
   system/processes.py         ps / lsof queries
@@ -485,7 +492,7 @@ GitHub Actions runs the same lint and tests on macOS with Python 3.11 and 3.14 f
 - The context window size is an estimate (see **Ctx**). Set `context_window` in the settings file if it's wrong for your model.
 - In Terminal.app each tab of a window is its own scriptable window, so `/close` on a tab closes just that tab and leaves the others open.
 - `input?` means Claude Code is in its `waiting` state (a question or permission menu is open), or that it's idle while its last tool call hasn't returned.
-- Questions are read from the screen, so `q` works only for sessions in Terminal.app tabs, and a future change to how Claude Code draws its menus can stop terminALL from recognising them. It then shows nothing to answer rather than guessing.
+- Questions are read from the screen, so `q` works only for sessions in Terminal.app tabs, and a future change to how Claude Code or Codex draws its menus can stop terminALL from recognising them. It then shows nothing to answer rather than guessing.
 - A Codex row is linked to its history by the thread id on its command line (`codex resume <id>`), the thread title Codex shows under its input line, or, when it is the only `codex` in that folder, the thread it opened last. With two `codex` windows in one folder and no title on screen, the rows show without their history rather than guess. `--report` covers Claude Code only.
 - `disk` rows are assigned to the session whose tool calls touched that folder most specifically. If several sessions work in the same folder, a row can be assigned to the wrong one. Hidden folders, `node_modules`, build folders and files such as `.log` and `.db` aren't scanned.
 - Claude Code's session and transcript files are internal and can change between versions. terminALL checks the open sessions' files as it reads them: if messages stop parsing, fields it relies on disappear or a session reports an unknown status for more than a minute (a single odd read is usually a file caught mid-write), the header turns into a yellow warning naming the Claude Code version, and `--once`, `--json` and `--report` print the warning to stderr. Please open an issue when you see it.

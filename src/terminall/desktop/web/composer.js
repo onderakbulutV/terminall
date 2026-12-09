@@ -149,3 +149,15 @@ export function promptChoices(entries, rowKind) {
     ...e, label: e.name, sub: [e.kind, e.params.length ? `asks for ${e.params.map((p) => p.name).join(", ")}` : "", e.description || ""]
       .filter(Boolean).join(" · ") }));
 }
+
+/** The answer view's two steps: the first pick of a choice arms it, the same pick again (same choice, text
+ *  and question) sends it. A choice terminALL can't pick (some Codex choices) is never armed, and nothing is
+ *  sent again while an answer to the same question is on its way. `state`: { armed, sending }; `pick`:
+ *  { row, text, fingerprint, available }. Returns { action: "unavailable" | "sending" | "arm" | "send", armed }. */
+export function pickAnswer(state, pick) {
+  if (!pick.available) return { action: "unavailable", armed: null };
+  if (state.sending && state.sending === pick.fingerprint) return { action: "sending", armed: null };
+  const a = state.armed;
+  if (a && a.row === pick.row && a.text === pick.text && a.fingerprint === pick.fingerprint) return { action: "send", armed: null };
+  return { action: "arm", armed: { row: pick.row, text: pick.text, fingerprint: pick.fingerprint } };
+}

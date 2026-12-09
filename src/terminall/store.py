@@ -15,7 +15,7 @@ import time
 from . import config, git
 from .agent.providers import is_draft_dir
 from .claude.format_check import FormatWatch, format_issues
-from .claude.questions import Question, parse_question
+from .claude.questions import Question, parse_for
 from .claude.session import RAW_BUSY, RAW_IDLE, RAW_WAITING, STATUS_ORDER, Session, find_transcript
 from .claude.transcript import Transcript
 from .claude.usage import current_window
@@ -118,15 +118,19 @@ class Store:
     def _refresh_questions(self):
         """Reads the screens of the sessions waiting for an answer, outside the lock."""
         with self.lock:
-            waiting = {s.sid: s.tty for s in self.sessions
+            waiting = {s.sid: (s.tty, s.agent) for s in self.sessions
                        if s.live and s.status == RAW_WAITING and s.tty not in ("", "-")}
-        screens = self._question_screens(sorted(set(waiting.values()))) if waiting else {}
-        found = {sid: parse_question(screens[tty]) for sid, tty in waiting.items() if tty in screens}
+        screens = self._question_screens(sorted({tty for tty, _ in waiting.values()})) if waiting else {}
+        found = {sid: parse_for(agent, screens[tty]) for sid, (tty, agent) in waiting.items() if tty in screens}
         with self.lock:
             # a tab that couldn't be read keeps its last question (answering reads the screen again anyway)
-            kept = {sid: self.questions[sid] for sid, tty in waiting.items()
+            kept = {sid: self.questions[sid] for sid, (tty, _) in waiting.items()
                     if tty not in screens and sid in self.questions}
             self.questions = {**kept, **{sid: q for sid, q in found.items() if q}}
+            # a Codex row's status comes from its screen: the fresh read shows an answered prompt gone sooner
+            for tty, agent in waiting.values():
+                if agent == "codex" and tty in screens:
+                    self._codex_screens[tty] = screens[tty]
             self._last_questions = time.time()
 
     def refresh_sessions(self):
@@ -326,12 +330,19 @@ class Store:
         for p in self._codex_procs:
             tr = transcripts.get(pairs.get(p.pid, ""))
             busy = bool(tr and tr.busy)
-            question = parse_question(self._codex_screens.get(p.tty, ""))
+            sid = f"codex:{p.pid}"
+            screen = self._codex_screens.get(p.tty)
+            if screen is None:              # the tab couldn't be read this time: keep what the last read showed
+                question = self.questions.get(sid)
+            else:
+                question = parse_for("codex", screen)
+                if question:
+                    self.questions[sid] = question
+                else:
+                    self.questions.pop(sid, None)
             asking = question is not None
-            if question:
-                self.questions[f"codex:{p.pid}"] = question
             out.append(Session(
-                sid=f"codex:{p.pid}", name=self._codex_name(tr, p.cwd), cwd=p.cwd or (tr.cwd if tr else ""),
+                sid=sid, name=self._codex_name(tr, p.cwd), cwd=p.cwd or (tr.cwd if tr else ""),
                 live=True, status=RAW_WAITING if asking else RAW_BUSY if busy else RAW_IDLE, pid=p.pid, tty=p.tty,
                 started=p.started, status_since=(tr.busy_since if tr and tr.busy_since else p.started),
                 main=tr, agents=[], agent="codex"))

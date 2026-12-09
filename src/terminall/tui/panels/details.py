@@ -8,6 +8,7 @@ from textual.containers import VerticalScroll
 from textual.widgets import Static
 
 from ... import config
+from ...claude.questions import answerable
 from ...claude.session import AGENT_LABEL, Session
 from ...codex.rollout import limits_summary
 from ...formatting import ago, fmt_dur, fmt_tok, one_line, short_path
@@ -23,7 +24,7 @@ def claude_details(s: Session, store: Store, now: float) -> Text:
     t.append(f"{s.title or s.name}\n", style=f"bold {s.color}")
     q = store.find_question(s.sid)
     if q:
-        how = "q: answer" if s.is_claude else "answer it in its window: /focus"
+        how = "q: answer" if answerable(s.agent, q) else "answer it in its window: /focus"
         t.append(f"? {AGENT_LABEL.get(s.agent, s.agent)} is asking: ", style="bold #ffa657")
         t.append(q.prompt or q.title, style="#ffa657")
         t.append(f"  ({len(q.rows)} choices · {how})\n", style="#8b949e")

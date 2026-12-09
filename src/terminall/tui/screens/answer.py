@@ -1,5 +1,6 @@
-"""Answer view: the question a Claude session shows on screen, with its choices. Picking a choice
-takes two Enters, like sending a message: the first one arms it, the second one answers."""
+"""Answer view: the question a Claude or Codex session shows on screen, with its choices. Picking a choice
+takes two Enters, like sending a message: the first one arms it, the second one answers. A Codex choice that
+terminALL can't pick is shown greyed out with the reason, and can't be armed."""
 from __future__ import annotations
 
 from rich.text import Text
@@ -11,6 +12,7 @@ from textual.widgets import Footer, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from ...claude.questions import Question
+from ...claude.session import AGENT_LABEL
 
 HELP = "↑/↓ or 1–9: choose · Enter: pick · Enter again: answer · Esc: close"
 
@@ -24,6 +26,10 @@ def question_text(q: Question) -> Text:
 
 
 def choice_text(row) -> Text:
+    if row.unavailable:
+        t = Text(row.title, style="#6e7681")
+        t.append(f"  in its window (/focus): {row.unavailable}", style="italic #6e7681")
+        return t
     t = Text(row.title, style="bold #c9d1d9")
     if row.detail:
         t.append("  " + " ".join(row.detail), style="#8b949e")
@@ -51,6 +57,7 @@ class AnswerScreen(ModalScreen):
         self.question: Question | None = None
         self.armed: tuple | None = None     # (fingerprint, row, text) waiting for the second Enter
         self.sent = False                   # an answer went out: close quietly once the question is gone
+        self.sending: str | None = None     # fingerprint of the question an answer is on its way to
 
     def compose(self) -> ComposeResult:
         with Vertical(id="abox"):
@@ -79,14 +86,14 @@ class AnswerScreen(ModalScreen):
             return
         if self.question and q.fingerprint == self.question.fingerprint:
             return
-        self.question, self.armed = q, None
+        self.question, self.armed, self.sending = q, None, None   # a new question: confirm again
         self.query_one("#aq Static", Static).update(question_text(q))
         choices = self.query_one(OptionList)
         choices.clear_options()
         choices.add_options([Option(choice_text(r)) for r in q.rows])
         choices.highlighted = q.cursor
         box = self.query_one("#abox")
-        box.border_title = f"Claude is asking · {name}"
+        box.border_title = f"{AGENT_LABEL.get(q.agent, q.agent)} is asking · {name}"
         box.border_subtitle = HELP
         self._show_text_field()
 
@@ -104,6 +111,10 @@ class AnswerScreen(ModalScreen):
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected):
         row = self.question.rows[event.option_index]
+        if row.unavailable:
+            self.armed = None
+            self.query_one("#abox").border_subtitle = f"Can't be picked here: {row.unavailable} — /focus opens its window"
+            return
         if row.takes_text:
             self.query_one(Input).focus()
             return
@@ -119,9 +130,15 @@ class AnswerScreen(ModalScreen):
 
     def _pick(self, index: int, text: str):
         q = self.question
+        if q.rows[index].unavailable:
+            return
+        if self.sending == q.fingerprint:
+            self.query_one("#abox").border_subtitle = "answering… (already sent)"
+            return
         if self.armed == (q.fingerprint, index, text):
             self.armed = None
             self.sent = True
+            self.sending = q.fingerprint
             with self.app.store.lock:
                 session = self.app.store.find_session(self.sid)
             self.query_one("#abox").border_subtitle = "answering…"
@@ -132,6 +149,7 @@ class AnswerScreen(ModalScreen):
         self.query_one("#abox").border_subtitle = f"Enter again: answer “{q.rows[index].title}”"
 
     def _reset_subtitle(self):
+        self.sending = None                 # the answer was refused or didn't take: it may be picked again
         if not self.armed:
             self.query_one("#abox").border_subtitle = HELP
 
@@ -139,7 +157,7 @@ class AnswerScreen(ModalScreen):
         if not self.question:
             return
         index = self.query_one(OptionList).highlighted
-        takes = index is not None and self.question.rows[index].takes_text
+        takes = index is not None and self.question.rows[index].takes_text and not self.question.rows[index].unavailable
         self.query_one(Input).set_class(takes, "shown")
 
     def action_back(self):

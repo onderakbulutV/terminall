@@ -13,7 +13,7 @@ import threading
 import time
 from typing import Callable
 
-from ..claude.questions import parse_question
+from ..claude.questions import parse_for
 from ..claude.session import INPUT, WORKING
 from ..messaging import ClaudeMessenger, input_line_has, input_line_starts_with, read_input_line
 from ..store import Store
@@ -137,7 +137,7 @@ class Dispatcher:
         if problem:
             return self._set(card, BLOCKED, problem + " Nothing was sent.")
         screen = self.gateway.read_screen(t.tty)
-        if parse_question(screen):
+        if parse_for(t.agent, screen):
             return self._set(card, BLOCKED, f"A menu is open in {t.name} — answer it first. Nothing was sent.")
         state, shown = read_input_line(screen)
         if state in ("none", "menu"):
@@ -179,7 +179,7 @@ class Dispatcher:
         for pause in SETTLE_READS + LATE_READS:
             self.sleep(pause)
             screen = self.gateway.read_screen(t.tty)
-            if parse_question(screen):
+            if parse_for(t.agent, screen):
                 return self._set(card, BLOCKED, f"A menu opened in {t.name} right after typing — nothing was "
                                                 "submitted; the text may still be in its input box.")
             ready, why = input_line_has(screen, text)
@@ -207,7 +207,7 @@ class Dispatcher:
             if not problem and not self.gateway.agent_in_foreground(t.tty, t.agent):
                 problem = f"{t.agent} left the foreground."
             screen = self.gateway.read_screen(t.tty)
-            if not problem and parse_question(screen):
+            if not problem and parse_for(t.agent, screen):
                 problem = "A menu opened."
             if not problem and not input_line_has(screen, text)[0]:
                 problem = "The input line changed."
@@ -224,7 +224,7 @@ class Dispatcher:
             for pause in ENTER_RECHECKS:
                 self.sleep(pause)
                 screen = self.gateway.read_screen(t.tty)
-                if parse_question(screen) or not input_line_has(screen, text)[0]:
+                if parse_for(t.agent, screen) or not input_line_has(screen, text)[0]:
                     break                                    # submitted (or something else is on screen now)
                 if self._identity_problem(card) or not self.gateway.agent_in_foreground(t.tty, t.agent):
                     break

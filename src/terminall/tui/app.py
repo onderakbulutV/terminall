@@ -18,7 +18,7 @@ from .. import config
 from ..answering import Answerer
 from ..claude.format_check import warning_text
 from ..claude.questions import answerable
-from ..claude.session import RAW_WAITING
+from ..claude.session import AGENT_LABEL, RAW_WAITING
 from ..commands import CommandRunner
 from ..messaging import ClaudeMessenger, Outcome, Step, TerminalMessenger
 from ..notifications import Notifier
@@ -285,14 +285,16 @@ class TerminallApp(App):
 
     def action_answer(self):
         if not self.selected or is_terminal_key(self.selected):
-            self.notify("Select a Claude session that is asking something", timeout=4)
+            self.notify("Select a Claude or Codex session that is asking something", timeout=4)
             return
         with self.store.lock:
             s = self.store.find_session(self.selected)
             q = self.store.find_question(self.selected)
         if q and not answerable(s.agent, q):
-            self.notify(f"{s.name} is asking: {q.prompt or q.title} — terminALL can't answer this Codex prompt yet; "
-                        "/focus opens its window", severity="warning", timeout=8)
+            why = f" ({q.note})" if q.note else ""
+            self.notify(f"{s.name} is asking: {q.prompt or q.title} — terminALL can't answer this "
+                        f"{AGENT_LABEL.get(s.agent, s.agent)} prompt{why}; /focus opens its window",
+                        severity="warning", timeout=8)
         elif q:
             self.push_screen(AnswerScreen(self.selected))
         elif s and s.live and s.status == RAW_WAITING:
