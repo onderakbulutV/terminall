@@ -168,8 +168,9 @@ def _porcelain(out: str) -> list[tuple[str, str, str | None]]:
 
 def snapshot(root: str) -> dict | None:
     """The worktree as it stands, read-only: HEAD, its branch ("" when detached) and every uncommitted
-    path with a fingerprint of its status and content, so a file that was already modified and is changed
-    again tells. None when `root` isn't in a git worktree (or git can't read it)."""
+    path with a fingerprint of its status, its content in the worktree and its staged content, so a file
+    that was already modified and is changed again (or staged again) tells. None when `root` isn't in a
+    git worktree (or git can't read it)."""
     ok, top = _git(root, "rev-parse", "--show-toplevel")
     if not ok or not top.strip():
         return None
@@ -198,8 +199,38 @@ def snapshot(root: str) -> dict | None:
                     hashes[p] = f"stat-{st.st_size}-{st.st_mtime_ns}"
                 except OSError:
                     pass
-    dirty = {p: f"{xy}:{hashes.get(p, '-')}" + (f":{old}" if old else "") for xy, p, old in entries}
+    staged = _staged(top, head)
+    if staged is None:
+        partial, staged = True, {}               # the staged contents couldn't be read: changes to them may go unseen
+    # status:worktree/staged[:old path] (run_changes reads the status and the old path from it)
+    dirty = {p: f"{xy}:{hashes.get(p, '-')}/{staged.get(p, '-')}" + (f":{old}" if old else "")
+             for xy, p, old in entries}
     return {"top": top, "head": head, "branch": branch, "dirty": dirty, "partial": partial}
+
+
+def _staged(top: str, head: str) -> dict[str, str] | None:
+    """The staged content (blob id) of every path whose staged version differs from HEAD (every staged
+    path before the first commit). None when git couldn't tell."""
+    if head:
+        ok, out = _git(top, "diff-index", "--cached", "-z", "--no-renames", head)
+        if not ok:
+            return None
+        parts, found = out.split("\0"), {}
+        for meta, path in zip(parts[0::2], parts[1::2]):
+            fields = meta.split()
+            if len(fields) >= 4 and path:
+                found[path] = fields[3]
+        return found
+    ok, out = _git(top, "ls-files", "--stage", "-z")
+    if not ok:
+        return None
+    found = {}
+    for entry in out.split("\0"):
+        info, _, path = entry.partition("\t")
+        fields = info.split()
+        if len(fields) >= 2 and path:
+            found[path] = fields[1]
+    return found
 
 
 _STATUS = {"A": "added", "M": "modified", "D": "deleted", "R": "renamed", "C": "copied", "T": "modified"}
