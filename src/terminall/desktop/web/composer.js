@@ -66,6 +66,15 @@ export function draftSettlement(pending, data, current, now, patience = DRAFT_PA
 
 // ------------------------------------------------------------------ the message field (a row's session or terminal)
 
+/** Sends the field's text to the row `key`, and empties the field afterwards only if the bridge says so
+ *  and the field still holds what was sent (a draft typed while it was on its way stays). */
+export async function sendFrom(field, key, send) {
+  const text = field.value;
+  const result = await send(key, text);
+  if (result && result.clear && clearAfter(text, field.value)) field.value = "";
+  return result;
+}
+
 /** Stages a saved entry for the row `key` (the one selected when it was asked for, not whichever is
  *  selected once the check comes back) and binds what comes back to that same row: {error} or
  *  {key, text, target}. */

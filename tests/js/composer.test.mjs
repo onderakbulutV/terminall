@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, projectChoices, promptChoices,
-         requestProblem, stageFor, stagedProblem } from "../../src/terminall/desktop/web/composer.js";
+         requestProblem, sendFrom, stageFor, stagedProblem } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
   assert.deepEqual(fitHeight(40), { height: 40, scroll: false });
@@ -106,4 +106,23 @@ test("a saved prompt stays bound to the row it was staged for, though another ro
   assert.equal(stagedProblem(r, "run the tests", "A"), "");
   assert.equal(stagedProblem(r, "run the tests, then lint", "B"), "");           // changed by hand: the user's own
   assert.deepEqual(await stageFor("A", async () => ({ error: "No such entry" })), { error: "No such entry" });
+});
+
+test("a message sent keeps a new draft typed while it was on its way", async () => {
+  const field = { value: "first message" };
+  const reply = deferred();
+  const sent = [];
+  const sending = sendFrom(field, "A", (key, text) => { sent.push([key, text]); return reply.promise; });
+  field.value = "second draft";                          // typed before the answer came
+  reply.resolve({ clear: true });
+  await sending;
+  assert.deepEqual(sent, [["A", "first message"]]);
+  assert.equal(field.value, "second draft");
+
+  const same = { value: "hello" };
+  await sendFrom(same, "A", async () => ({ clear: true }));
+  assert.equal(same.value, "");
+  const kept = { value: "hello" };
+  await sendFrom(kept, "A", async () => ({ clear: false }));
+  assert.equal(kept.value, "hello");
 });

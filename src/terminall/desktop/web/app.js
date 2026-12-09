@@ -6,7 +6,7 @@ import { rank } from "./fuzzy.js";
 import { add, move, overlaps, split, swap } from "./layout.js";
 import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from "./timeline.js";
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
-import { isSubmitKey, promptChoices, stageFor, stagedProblem } from "./composer.js";
+import { isSubmitKey, promptChoices, sendFrom, stageFor, stagedProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
 
 const POLL_MS = 1000;
@@ -381,8 +381,7 @@ async function sendMessage() {
   // text put in the field from the library goes only to the row it was checked for
   const problem = stagedProblem(lib.staged, field.value, view.selected);
   if (problem) { notify(problem, "warning", 6); return; }
-  const result = await api.send(view.selected, field.value);
-  if (result && result.clear) field.value = "";
+  await sendFrom(field, view.selected, (key, text) => api.send(key, text));
   refresh();
 }
 
