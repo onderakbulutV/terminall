@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import config
-from .claude.questions import parse_question
+from .claude.questions import parse_for
 from .claude.session import INPUT, Session
 from .formatting import one_line
 from .store import Store
@@ -205,7 +205,7 @@ class ClaudeMessenger:
         def work() -> Outcome:
             with self.input_lock:
                 screen = self.gateway.read_screen(tty)
-                if agent != "claude" and parse_question(screen):
+                if agent != "claude" and parse_for(agent, screen):
                     # Codex's menus pick an option on a single letter ("y" runs the command): never type into one
                     return Outcome(f"{name}: a menu is open on screen — not sent. Answer it in its window first (/focus).",
                                    severity="warning", timeout=8, restore_text=text)
@@ -312,7 +312,7 @@ class ClaudeMessenger:
         for pause in CLEAR_READS:
             self.sleep(pause)
             screen = self.gateway.read_screen(tty)
-            if parse_question(screen):
+            if parse_for(agent, screen):
                 return Replaced(False, "a menu opened")
             state, shown = read_input_line(screen)
             if state == "empty":

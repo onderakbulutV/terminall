@@ -6,8 +6,8 @@ import { rank } from "./fuzzy.js";
 import { add, move, overlaps, split, swap } from "./layout.js";
 import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from "./timeline.js";
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
-import { clearAfter, fitHeight, isSubmitKey, keepNewer, oneAtATime, promptChoices, repliesKey, restoredText, sendFrom, stageFor,
-         stagedProblem } from "./composer.js";
+import { clearAfter, fitHeight, isSubmitKey, keepNewer, oneAtATime, pickAnswer, promptChoices, repliesKey, restoredText, sendFrom,
+         stageFor, stagedProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
 
 const POLL_MS = 1000;
@@ -783,16 +783,20 @@ function cycleFocus(root, back) {
 }
 
 // ------------------------------------------------------------------ answer view
-// The question a Claude session shows on screen. Picking a choice takes two steps, like sending a
-// message: the first Enter (or click) arms it, the second one answers.
+// The question a Claude or Codex session shows on screen. Picking a choice takes two steps, like sending a
+// message: the first Enter (or click) arms it, the second one answers. A Codex choice terminALL can't pick
+// is shown greyed out with the reason and is never armed.
 const ANSWER_HELP = "↑/↓ or 1–9: choose · Enter: pick · Enter again: answer · Esc: close";
-const answer = { data: null, active: 0, armed: null, sent: false };
+const answer = { data: null, active: 0, armed: null, sent: false, sending: null, asks: 0 };
 
 async function showQuestion() {
-  const data = await api.question(view.selected);
+  const key = view.selected;                     // the row asked about, even if the selection moves meanwhile
+  const ask = ++answer.asks, before = sheet.mode;
+  const data = await api.question(key);
+  if (ask !== answer.asks || sheet.mode !== before) return;   // a newer q, or a view opened or closed meanwhile
   if (data.error) { notify(data.error, "information", 6); return; }
-  openSheet("question");
-  Object.assign(answer, { data: null, armed: null, sent: false });
+  openSheet("question", key);
+  Object.assign(answer, { data: null, armed: null, sent: false, sending: null });
   drawQuestion(data);
 }
 
@@ -811,6 +815,7 @@ function drawQuestion(data) {
   answer.data = data;
   answer.active = data.cursor;
   answer.armed = null;
+  answer.sending = null;                           // a new question: it needs its own confirmation
   setSheetTitle(data.title, ANSWER_HELP);
   const box = el("div", "question");
   const context = el("div", "question-text");
@@ -819,10 +824,11 @@ function drawQuestion(data) {
   });
   const list = el("ol", "choices");
   data.rows.forEach((row, i) => {
-    const li = el("li", "choice");
+    const li = el("li", row.available ? "choice" : "choice unavailable");
     li.append(el("span", "choice-title", row.title));
-    if (row.detail) li.append(el("span", "choice-detail", row.detail));
-    if (row.text) li.append(el("span", "choice-detail t-accent", "✎ with your text"));
+    if (!row.available) li.append(el("span", "choice-detail", `in its window (/focus): ${row.note}`));
+    else if (row.detail) li.append(el("span", "choice-detail", row.detail));
+    if (row.text && row.available) li.append(el("span", "choice-detail t-accent", "✎ with your text"));
     li.addEventListener("click", (e) => {
       if (e.detail > 1) return;                    // a double click must not arm and answer in one go
       selectChoice(i);
@@ -845,8 +851,13 @@ function selectChoice(i) {
   if (answer.armed && answer.armed.row !== answer.active) answer.armed = null;
   document.querySelectorAll(".choice").forEach((li, j) => li.classList.toggle("active", j === answer.active));
   const input = document.querySelector(".choice-text");
-  input.hidden = !rows[answer.active].text;
-  showAnswerStatus();
+  const row = rows[answer.active];
+  input.hidden = !(row.text && row.available);
+  showAnswerStatus(row.available ? "" : unavailableText(row));
+}
+
+function unavailableText(row) {
+  return `“${row.title}” can't be picked from terminALL: ${row.note}. /focus opens its window.`;
 }
 
 function showAnswerStatus(text) {
@@ -856,22 +867,27 @@ function showAnswerStatus(text) {
 }
 
 async function pickChoice() {
-  const row = answer.data.rows[answer.active];
+  const key = sheet.key, data = answer.data, index = answer.active;   // what this answer is for, before any await
+  const row = data.rows[index];
   const input = document.querySelector(".choice-text");
-  const text = row.text ? input.value.trim() : "";
-  if (row.text && !text) { input.focus(); showAnswerStatus("Type your answer first"); return; }
-  const a = answer.armed;
-  if (!(a && a.row === answer.active && a.text === text && a.fingerprint === answer.data.fingerprint)) {
-    answer.armed = { row: answer.active, text, fingerprint: answer.data.fingerprint };
-    showAnswerStatus();
-    return;
-  }
-  answer.armed = null;
+  const text = row.text && row.available ? input.value.trim() : "";
+  if (row.available && row.text && !text) { input.focus(); showAnswerStatus("Type your answer first"); return; }
+  const step = pickAnswer(answer, { row: index, text, fingerprint: data.fingerprint, available: row.available });
+  answer.armed = step.armed;
+  if (step.action === "unavailable") { showAnswerStatus(unavailableText(row)); return; }
+  if (step.action === "sending") { showAnswerStatus("answering… (already sent)"); return; }
+  if (step.action === "arm") { showAnswerStatus(); return; }
+  answer.sending = data.fingerprint;
   showAnswerStatus("answering…");
-  const result = await api.answer(sheet.key, answer.data.fingerprint, answer.active, text);
-  if (result.error) { showAnswerStatus(""); notify(result.error, "warning", 7); answer.data = null; reloadQuestion(); return; }
+  const result = await api.answer(key, data.fingerprint, index, text);
+  if (result.error) notify(result.error, "warning", 7);
+  if (sheet.mode !== "question" || sheet.key !== key || answer.data !== data) return;   // closed, or another question now
+  if (result.error) { answer.sending = null; showAnswerStatus(""); answer.data = null; reloadQuestion(); return; }
   answer.sent = true;
-  setTimeout(() => showAnswerStatus(""), 3000);     // still open: the answer was refused or there is a next step
+  setTimeout(() => {                               // still open: the answer was refused or there is a next step
+    if (answer.sending === data.fingerprint) answer.sending = null;
+    if (answer.data === data) showAnswerStatus("");
+  }, 3000);
   refresh();
 }
 
@@ -1046,7 +1062,7 @@ function paletteActions() {
     ["Timeline of every session", "search the whole history window", "", () => showTimeline(true)],
     ["Failed tools in the timeline", "every session's recorded tool failures", "", () => showTimeline(true, "is:error")],
     ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
-    ["Answer the selected session's question", "Claude Code questions", "q", () => showQuestion()],
+    ["Answer the selected session's question", "Claude Code and Codex questions", "q", () => showQuestion()],
     ["Git changes", "uncommitted changes and edited files", "d", () => showChanges()],
     ["Write to the selected row", "message field: Enter, then Enter again", "i", () => focusMessage()],
     [view.includeClosed ? "Hide closed sessions" : "Show closed sessions", "", "a", toggleClosed],

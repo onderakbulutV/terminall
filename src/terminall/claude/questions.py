@@ -3,7 +3,8 @@ from the text of the session's Terminal tab. Answering them is in answering.py.
 
 Claude doesn't write a pending question to its transcript, so the screen is the only source. A
 question is recognised only when its numbered menu is the last thing on screen; anything else
-(an older menu above the input box, a layout this parser doesn't know) is left alone."""
+(an older menu above the input box, a layout this parser doesn't know) is left alone. Codex's prompts are
+read by codex/questions.py into the same Question and Row; parse_for() picks the parser for a session's agent."""
 from __future__ import annotations
 
 import hashlib
@@ -26,6 +27,7 @@ class Row:
     number: int | None      # None for an unnumbered row (a multi-select's "Submit")
     label: str
     detail: list[str] = field(default_factory=list)
+    unavailable: str = ""   # why terminALL can't pick this row ("" = it can); only Codex's parser sets it
 
     @property
     def takes_text(self) -> bool:
@@ -36,17 +38,20 @@ class Row:
         return f"{self.number}. {self.label}" if self.number is not None else self.label
 
 
-CODEX_COMMAND = "Would you like to run the following command?"
-
-
 def answerable(agent: str, q: "Question") -> bool:
-    """Can terminALL pick a choice in this question? Claude Code's questions, yes. Of Codex's prompts only
-    its command approval, recognised by its title, with plain choices (no text to type) and its own
-    "enter to confirm" hint; anything else is left to its window (/focus)."""
+    """Can terminALL pick a choice in this question? Claude Code's questions, yes. A Codex prompt only when
+    Codex's own parser read it and left at least one of its choices pickable (codex/questions.py)."""
     if agent == "claude":
         return True
-    return (agent == "codex" and q.title == CODEX_COMMAND and 2 <= len(q.rows) <= 4
-            and not any(r.takes_text for r in q.rows) and "enter to confirm" in q.hint.lower())
+    return q.agent == agent and any(not r.unavailable for r in q.rows)
+
+
+def parse_for(agent: str, screen: str) -> "Question | None":
+    """The question on a session's screen, read with its agent's parser."""
+    if agent == "codex":
+        from ..codex.questions import parse_codex_question   # codex/questions.py builds on this module
+        return parse_codex_question(screen)
+    return parse_question(screen)
 
 
 @dataclass
@@ -55,6 +60,9 @@ class Question:
     rows: list[Row]
     cursor: int             # index of the row ❯ is on
     hint: str = ""          # the line under the menu ("Enter to select · …", "Esc to cancel · …")
+    agent: str = "claude"   # whose parser read it
+    kind: str = ""          # Codex: "command", "network", "edits", "question", … ("" when not recognised)
+    note: str = ""          # Codex: why none of it can be answered from terminALL ("" when some of it can)
 
     @property
     def fingerprint(self) -> str:

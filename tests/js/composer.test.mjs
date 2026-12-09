@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, projectChoices, promptChoices,
+import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, pickAnswer, projectChoices, promptChoices,
          repliesKey, requestProblem, restoredText, keepNewer, sendFrom, stageFor, stagedProblem } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
@@ -150,4 +150,23 @@ test("a reply that couldn't be sent comes back with its line breaks, and never o
   assert.equal(keepNewer("   ", "hello"), "hello");
   assert.equal(keepNewer("typed meanwhile", "hello"), "typed meanwhile");
   assert.equal(keepNewer(undefined, "hello"), "hello");
+});
+
+test("an answer takes two picks of the same choice, and an unpickable choice is never armed", () => {
+  const pick = { row: 1, text: "", fingerprint: "f1", available: true };
+  const first = pickAnswer({ armed: null, sending: null }, pick);
+  assert.equal(first.action, "arm");
+  assert.equal(pickAnswer({ armed: first.armed, sending: null }, pick).action, "send");
+  assert.equal(pickAnswer({ armed: first.armed, sending: null }, { ...pick, row: 2 }).action, "arm");        // another row
+  assert.equal(pickAnswer({ armed: first.armed, sending: null }, { ...pick, fingerprint: "f2" }).action, "arm");  // new question
+  assert.equal(pickAnswer({ armed: first.armed, sending: null }, { ...pick, text: "x" }).action, "arm");      // other text
+  assert.deepEqual(pickAnswer({ armed: first.armed, sending: null }, { ...pick, available: false }),
+                   { action: "unavailable", armed: null });
+});
+
+test("nothing is sent again while an answer to the same question is on its way", () => {
+  const pick = { row: 1, text: "", fingerprint: "f1", available: true };
+  const armed = { row: 1, text: "", fingerprint: "f1" };
+  assert.deepEqual(pickAnswer({ armed, sending: "f1" }, pick), { action: "sending", armed: null });
+  assert.equal(pickAnswer({ armed, sending: "f0" }, pick).action, "send");   // a reply to an older question
 });

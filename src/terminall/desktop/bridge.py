@@ -153,8 +153,9 @@ class Bridge:
             s = self._store.find_session(selected)
         q = self._store.find_question(selected) if data else None
         if data and s and q and not answerable(s.agent, q):
-            return {"error": f"{s.name} is asking: {data['context'][-1] if data['context'] else data['title']} — "
-                             "terminALL can't answer this Codex prompt yet; /focus opens its window"}
+            why = f" ({q.note})" if q.note else ""
+            return {"error": f"{s.name} is asking: {q.prompt or q.title} — terminALL can't answer this "
+                             f"{AGENT_LABEL.get(s.agent, s.agent)} prompt{why}; /focus opens its window"}
         if data:
             return data
         if s and s.live and s.status == RAW_WAITING:

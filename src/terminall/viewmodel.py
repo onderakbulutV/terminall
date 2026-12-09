@@ -528,16 +528,20 @@ def replies(store: Store, sid: str | None) -> dict | None:
 
 # ---------------------------------------------------------------------------- answer view
 def question(store: Store, sid: str | None) -> dict | None:
-    """The question a Claude session shows on screen, or None. The page answers it by fingerprint, so
-    an answer can't land on a question that replaced it."""
+    """The question a Claude or Codex session shows on screen, or None. The page answers it by fingerprint,
+    so an answer can't land on a question that replaced it. A row that terminALL can't pick (some Codex
+    choices) comes with the reason, and the page doesn't let it be picked."""
     s = store.find_session(sid) if sid and not is_terminal_key(sid) else None
     q = store.find_question(s.sid) if s else None
     if not q:
         return None
     return {
-        "title": f"Claude is asking · {s.name}",
+        "title": f"{AGENT_LABEL.get(s.agent, s.agent)} is asking · {s.name}",
+        "agent": s.agent,
+        "kind": q.kind,
         "context": q.context,
-        "rows": [{"title": r.title, "detail": " ".join(r.detail), "text": r.takes_text} for r in q.rows],
+        "rows": [{"title": r.title, "detail": " ".join(r.detail), "text": r.takes_text,
+                  "available": not r.unavailable, "note": r.unavailable} for r in q.rows],
         "cursor": q.cursor,
         "fingerprint": q.fingerprint,
     }
