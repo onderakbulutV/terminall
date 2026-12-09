@@ -6,7 +6,7 @@ terminALL is an open-source macOS dashboard for Claude Code, Codex and Terminal.
 
 ![The terminALL window showing Claude Code and Codex sessions, a terminal, session details, edited files, the live feed and recent commits](docs/window.png)
 
-<sub>The desktop window (`terminall --app`), on made-up data from `--demo`.</sub>
+<sub>The desktop window (`terminall --app`), on made-up data from `--demo`. ▶ [Watch a 30-second clip](docs/demo.gif): the sessions, Needs attention, and one request drafted into task cards for two projects.</sub>
 
 **Try the demo** on made-up sessions, without touching your own: clone the repository and run `./terminall --app --demo` (see [Quick start](#quick-start)). terminALL runs on macOS and works with the Claude Code and Codex sessions and the plain terminals open in **Terminal.app**.
 
@@ -516,7 +516,7 @@ To report a problem or open a pull request, see [CONTRIBUTING.md](CONTRIBUTING.m
 .venv/bin/python -m pytest
 ```
 
-`PYTHONPATH=src .venv/bin/python scripts/screenshot.py` regenerates `docs/screenshot.svg` (the terminal dashboard), and `PYTHONPATH=src .venv/bin/python scripts/window_screenshots.py` regenerates `docs/window.png` and `docs/agent-background.png` (the window; it needs Screen Recording permission for your terminal), all from the demo data.
+`PYTHONPATH=src .venv/bin/python scripts/screenshot.py` regenerates `docs/screenshot.svg` (the terminal dashboard), and `PYTHONPATH=src .venv/bin/python scripts/window_screenshots.py` regenerates `docs/window.png` and `docs/agent-background.png` (the window; it needs Screen Recording permission for your terminal), all from the demo data. With `--recording`, the same script records `docs/demo.gif`, the captioned clip linked under the first picture.
 
 GitHub Actions runs the same lint and tests on macOS with Python 3.11 and 3.14 for every push to `main` and every pull request.
 
