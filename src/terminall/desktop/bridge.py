@@ -69,6 +69,7 @@ class Bridge:
         self._on_restart = on_restart
         self._lock = threading.Lock()
         self._notices: list[dict] = []
+        self._replying: set[str] = set()       # sessions a reply from the Replies view is being typed into
         # the library and the presets are saved next to the window's settings; without a path (tests,
         # the demo) they last until the window closes. Loaded after the notices exist: a bad file is one.
         self._library = Library(library_path)
@@ -131,10 +132,13 @@ class Bridge:
         return [{"value": c, "label": display_name(c)} for c in complete(_text(text), sel.folder)]
 
     def replies(self, selected: str | None) -> dict:
-        """The replies view of a Claude session (the page asks again while it is open)."""
+        """The replies view of a Claude session (the page asks again while it is open), with what its
+        composer can do: it sends to this session only, whichever row the dashboard has selected."""
         selected = _text(selected)
         with self._store.lock:
             data = viewmodel.replies(self._store, selected)
+            if data:
+                data["composer"] = self._reply_composer(selected)
         if data:
             return data
         if is_terminal_key(selected):
@@ -610,6 +614,33 @@ class Bridge:
         self._perform(step)
         return {"clear": step.clear_input}
 
+    def reply(self, key: str | None, text: str) -> dict:
+        """The Replies view's composer: the same two steps as the message field (text is typed into the
+        session's input box, then an empty send submits it), always to the session whose replies are open
+        (`key`, fixed when the view opened), never to the dashboard's selected row. Notices it causes carry
+        the key as their origin, so text that couldn't be sent goes back to this view's draft."""
+        key, text = _text(key), clean_command(_text(text))
+        if self._agent.busy_with(key):
+            self._notice(Outcome("An approved task card is being sent to this session — wait for it to finish.",
+                                 severity="warning"), key)
+            return {"clear": False}
+        with self._store.lock:
+            session = None if is_terminal_key(key) else self._store.find_session(key)
+            other = self._claude.pending if self._claude.pending and self._claude.pending.key != key else None
+            if not session:
+                step = Step(Outcome("This session is no longer listed — nothing was sent.", severity="warning"))
+            elif key in self._replying:
+                step = Step(Outcome(f"Still typing the last message into {session.name} — wait a moment.",
+                                    severity="warning"))
+            elif other:
+                # typing here would replace that text, and an empty send can't submit it from here
+                step = Step(Outcome(f"Text is waiting in {other.name}'s input box. Submit or cancel it from the "
+                                    "dashboard first — nothing was sent.", severity="warning", timeout=6))
+            else:
+                step = self._claude.submit(session, text)
+        self._perform(step, key)
+        return {"clear": step.clear_input}
+
     def command(self, selected: str | None, text: str) -> None:
         """Enter in the command field; an empty field confirms a pending /close."""
         raw = _text(text).strip()
@@ -626,7 +657,9 @@ class Bridge:
                 self._notice(o)
 
     # ------------------------------------------------------------------ internals
-    def _perform(self, step: Step) -> None:
+    def _perform(self, step: Step, origin: str = "") -> None:
+        """Shows a step's notice and runs its work on a thread. origin: the session a Replies view sent to;
+        its key is on the notices, and the session counts as being typed into until the work is done."""
         if step.notice and step.notice.restart:
             if self._on_restart:
                 self._on_restart()
@@ -634,24 +667,31 @@ class Bridge:
                 self._notice(Outcome("Restart isn't available here", severity="warning"))
             return
         if step.notice and step.notice.message:
-            self._notice(step.notice)
+            self._notice(step.notice, origin)
         if step.work:
+            if origin:
+                self._replying.add(origin)
+
             def run():
-                outcome = step.work()
+                try:
+                    outcome = step.work()
+                finally:
+                    self._replying.discard(origin)
                 if outcome.select_tty:
                     self._select_tty = (outcome.select_tty, time.time())
-                self._notice(outcome)
+                self._notice(outcome, origin)
             threading.Thread(target=run, daemon=True).start()
 
     def _notice_text(self, message: str, title: str = "", severity: str = "information", timeout: float = 4) -> None:
         self._notice(Outcome(message, severity=severity, timeout=timeout, title=title))
 
-    def _notice(self, o: Outcome) -> None:
+    def _notice(self, o: Outcome, origin: str = "") -> None:
+        """origin: the session whose Replies view caused it (its text goes back there, not to the message field)."""
         if not (o.message or o.restore_text):
             return
         with self._lock:
             self._notices.append({"message": o.message, "title": o.title or "", "severity": o.severity,
-                                  "timeout": o.timeout, "restore": o.restore_text or ""})
+                                  "timeout": o.timeout, "restore": o.restore_text or "", "origin": origin})
 
     def _new_window_row(self, rows: list[dict]) -> str | None:
         """The row of a window opened with /create, once it is listed."""
@@ -688,6 +728,26 @@ class Bridge:
             out["message"] += f"  ·  ↵ text is waiting for {other.name} — select it to submit"
             out["elsewhere"] = f"Text is waiting for {other.name} — select that row to submit it."
         return out
+
+    def _reply_composer(self, key: str) -> dict:
+        """What the Replies view's composer can do for this session: where it sends, its button, whether
+        the button works and why not. Store lock held."""
+        out = self._row_field_titles(key)
+        s = self._store.find_session(key)
+        other = self._claude.pending if self._claude.pending and self._claude.pending.key != key else None
+        note, actionable = out["note"], out["actionable"]
+        if not s.live:
+            note, actionable = "This session is closed: its replies stay readable, but nothing can be sent to it.", False
+        elif s.tty == "-":
+            note, actionable = ("This session has no terminal window (it runs in the background), so terminALL "
+                                "can't type into it."), False
+        elif other:
+            note, actionable = (f"Text is waiting in {other.name}'s input box — submit or cancel it from the "
+                                "dashboard first."), False
+        elif key in self._replying:
+            note, actionable = f"Typing into {s.name}…", False
+        return {"target": out["target"], "action": out["action"], "actionable": actionable, "note": note,
+                "pending": out["messagePending"], "sending": key in self._replying}
 
     def _row_field_titles(self, selected: str | None) -> dict:
         """What the next Enter in each field will do, said in full (message, command) and in parts for the

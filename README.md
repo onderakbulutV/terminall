@@ -64,6 +64,8 @@ terminall --app              # with pipx: pipx install 'terminall[app] @ git+htt
 
 `y` opens the selected session's replies, with Markdown formatting, `q` answers the question a session is asking, and `d` opens the git changes. Text in the window can be selected and copied with ⌘C.
 
+The replies view has a reply field docked under the history. It always sends to the session whose replies are open, even if another row gets selected meanwhile, with the same two steps as the message field: ⌘Enter (or the button) types the text into the session's input box, and ⌘Enter on the empty field submits it. The answer then appears in the view. Tab moves between the history and the field. `y` typed in the field is just a letter; in the history it closes the view, as does Esc. **Info** says where the text goes and how it is checked. Line breaks become spaces, because the text is typed as one line. Unsent text is kept for each session until the window closes, and text that couldn't be sent comes back to the field.
+
 **Find and inspect work** (in the window):
 
 - **Command palette** (⌘K, or ⌕ Search in the header): type a few letters of a project, a Claude or Codex session, a terminal or an action, then Enter. Projects jump to their first row; closed sessions are shown when you pick one. Actions that act on a window (`/focus`, `/interrupt`, `/close`, `/create`) are put in the command field, so Enter, and `/close`'s confirmation, work as always.

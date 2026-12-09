@@ -37,7 +37,7 @@ def test_only_the_page_calls_are_public():
         "answer", "cancel", "change", "changes", "command", "compare_changes", "compare_replies", "complete",
         "library_delete", "library_launch_chain", "library_preview", "library_save", "library_stage", "library_view", "palette", "play_sound",
         "preset_delete", "preset_from_current", "preset_open", "preset_save", "presets_view", "question",
-        "replies", "save_settings", "send", "settings", "state", "test_notification", "timeline"]
+        "replies", "reply", "save_settings", "send", "settings", "state", "test_notification", "timeline"]
 
 
 def test_terminal_command_runs_on_the_second_enter_and_esc_cancels(world):
@@ -337,3 +337,97 @@ def test_a_draft_that_fails_unexpectedly_is_reported_under_its_own_id(monkeypatc
         assert not view["cards"] and not view["drafting"]
     finally:
         remove_demo_files()
+
+
+# ---------------------------------------------------------------- the replies view's composer
+def reply_bridge(world, gw=None):
+    bridge, gw = bridge_for(world, gw)
+    bridge._claude.sleep = lambda s: None          # no pauses between screen reads
+    return bridge, gw
+
+
+def notices(bridge):
+    return bridge.state({})["notices"]
+
+
+def test_the_replies_view_says_where_its_composer_sends(world):
+    bridge, _ = reply_bridge(world)
+    c = bridge.replies("s-1")["composer"]
+    assert c["target"]["name"] == "demo" and c["target"]["tty"] == "ttys001"
+    assert (c["action"], c["actionable"], c["pending"], c["sending"], c["note"]) == ("Type into session", True, False, False, "")
+    assert "composer" not in bridge.replies("term:ttys005")              # terminals have no replies view
+
+
+def test_a_reply_goes_to_the_viewed_session_and_waits_for_its_submit(world):
+    bridge, gw = reply_bridge(world, FakeGateway(screen="❯ first line second line"))    # it stays in the box
+    assert bridge.reply("s-1", "first line\nsecond line") == {"clear": True}
+    wait_until(lambda: gw.calls)
+    assert gw.calls == [("type", "ttys001", "first line second line")]    # one line, to the viewed session
+    wait_until(lambda: bridge.replies("s-1")["composer"]["pending"])
+    c = bridge.replies("s-1")["composer"]
+    assert c["action"] == "Submit" and c["actionable"] and "waiting" in c["note"]
+    assert all(n["origin"] == "s-1" for n in notices(bridge))
+    bridge.reply("s-1", "")                                               # an empty send submits it
+    wait_until(lambda: len(gw.calls) == 2)
+    assert gw.calls[1] == ("type", "ttys001", "")
+
+
+def test_a_reply_that_cant_be_typed_comes_back_to_its_view(world):
+    bridge, gw = reply_bridge(world, FakeGateway(foreground_claude=False))
+    assert bridge.reply("s-1", "hello") == {"clear": True}
+    got = []
+    wait_until(lambda: got.extend(n for n in notices(bridge) if n["restore"]) or got)
+    assert got[0]["restore"] == "hello" and got[0]["origin"] == "s-1" and gw.calls == []
+
+
+def test_a_reply_never_replaces_or_submits_text_waiting_for_another_session(world):
+    from terminall.messaging import _Pending
+    bridge, gw = reply_bridge(world)
+    bridge._claude.pending = _Pending("other-session", "ttys007", "other", "half typed", time.time())
+    c = bridge.replies("s-1")["composer"]
+    assert not c["actionable"] and "other's input box" in c["note"]
+    for text in ("hello", ""):
+        assert bridge.reply("s-1", text) == {"clear": False}
+    time.sleep(0.1)
+    assert gw.calls == [] and bridge._claude.pending.text == "half typed"
+    assert "other's input box" in notices(bridge)[-1]["message"]
+
+
+def test_a_reply_to_a_row_that_isnt_a_listed_session_sends_nothing(world):
+    bridge, gw = reply_bridge(world)
+    for key in ("gone", "term:ttys005", None, 7):
+        assert bridge.reply(key, "ls") == {"clear": False}
+    time.sleep(0.1)
+    assert gw.calls == [] and "no longer listed" in notices(bridge)[-1]["message"]
+
+
+def test_a_second_reply_waits_until_the_first_is_typed(world):
+    import threading
+    bridge, gw = reply_bridge(world)
+    go = threading.Event()
+    typed = gw.type_text
+
+    def slow(tty, text):
+        go.wait(5)
+        return typed(tty, text)
+    gw.type_text = slow
+    assert bridge.reply("s-1", "one") == {"clear": True}
+    c = bridge.replies("s-1")["composer"]
+    assert c["sending"] and not c["actionable"]
+    assert bridge.reply("s-1", "two") == {"clear": False}
+    go.set()
+    wait_until(lambda: not bridge.replies("s-1")["composer"]["sending"])
+    assert [t for _, _, t in gw.calls] == ["one"]
+
+
+def test_a_closed_session_keeps_its_replies_but_its_composer_cant_send(world, monkeypatch):
+    from terminall import store as store_module
+    bridge, gw = reply_bridge(world)
+    monkeypatch.setattr(store_module, "ps_info", lambda pids: {})           # its process is gone
+    bridge._store.refresh()
+    data = bridge.replies("s-1")
+    assert data["title"] == "Replies · demo" and not data["composer"]["actionable"]
+    assert "closed" in data["composer"]["note"]
+    assert bridge.reply("s-1", "hello") == {"clear": False}
+    time.sleep(0.1)
+    assert gw.calls == []

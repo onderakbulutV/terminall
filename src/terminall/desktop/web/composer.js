@@ -92,6 +92,30 @@ export function stagedProblem(staged, value, selected) {
   return "";
 }
 
+// ------------------------------------------------------------------ the replies view's composer
+
+/** What a key does in the replies view. In the composer (`inComposer`), every key but Esc and Tab is the
+ *  field's or the button's own ("y", Enter and the arrows type, add a line or move the cursor). In the
+ *  history, "y" closes the view as before and the arrows scroll it. Tab moves the focus within the view.
+ *  ⌘Enter (send) is decided elsewhere, with isSubmitKey. An input method composing keeps every key. */
+export function repliesKey(e, inComposer) {
+  if (e.isComposing || e.keyCode === 229) return "pass";
+  if (e.key === "Escape") return "close";
+  if (e.key === "Tab") return "tab";
+  if (inComposer) return "pass";
+  return e.key === "y" ? "close" : "pass";
+}
+
+const asOneLine = (text) => String(text || "").replace(/[\r\n\t]/g, " ").trim();
+
+/** The text to give back to a reply that couldn't be sent: the original (line breaks and all) when the
+ *  bridge's one-line copy is that text, else the copy. */
+export const restoredText = (original, restored) =>
+  original && asOneLine(original) === asOneLine(restored) ? original : restored;
+
+/** A draft after text comes back to it: it takes the text only if it is empty (what was typed meanwhile stays). */
+export const keepNewer = (current, restored) => (String(current || "").trim() ? current : restored);
+
 // ------------------------------------------------------------------ pickers (projects, saved prompts)
 
 /** Projects for the Project picker: each with the text it puts in a request. Two repositories with the
