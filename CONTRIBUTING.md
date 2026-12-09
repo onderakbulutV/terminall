@@ -46,7 +46,8 @@ confidential.
 
 Search the [existing issues](https://github.com/onderakbulutV/terminall/issues) first: your problem may already be reported or fixed.
 Then open a [new issue](https://github.com/onderakbulutV/terminall/issues/new/choose) and choose **Bug report** or
-**Feature request**: the form asks for what is needed.
+**Feature request**, or **Accessibility barrier** for something that is hard to use with your setup: the
+form asks for what is needed.
 
 A bug report is easiest to act on when it includes:
 
@@ -104,6 +105,9 @@ and testable; please follow them in your change:
   added to `test_only_the_page_calls_are_public` in `tests/test_bridge.py`.
 - **Python 3.11 syntax.** CI tests the oldest and newest supported versions (3.11 and 3.14), so don't use
   syntax newer than 3.11.
+- **Accessible by default.** New buttons, fields and views get a label a screen reader can announce and work
+  with the keyboard, focus stays visible, no state is shown by color alone, and new animations follow Reduce
+  motion. [ACCESSIBILITY.md](ACCESSIBILITY.md) explains these rules and the barriers we already know about.
 - **Plain wording.** Text in the interface and in error messages is plain English for users, not developer
   jargon, and says what to do next.
 

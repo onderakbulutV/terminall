@@ -475,7 +475,7 @@ Design notes:
 
 ## Development
 
-To report a problem or open a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md).
+To report a problem or open a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md). [ACCESSIBILITY.md](ACCESSIBILITY.md) describes what terminALL supports for accessibility, its known barriers and how to report one.
 
 ```sh
 .venv/bin/python -m pip install -r requirements-dev.txt

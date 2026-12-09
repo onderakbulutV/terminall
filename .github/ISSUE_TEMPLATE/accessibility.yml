@@ -1,0 +1,41 @@
+name: Accessibility barrier
+description: Something in terminALL is hard or impossible to use with your setup.
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling us. You don't need to tell us about any disability. [ACCESSIBILITY.md](https://github.com/onderakbulutV/terminall/blob/main/ACCESSIBILITY.md) lists the barriers we already know about and their workarounds.
+
+        Please don't include prompts, transcripts, file paths or names from your sessions. If you'd rather not report this in public, email the maintainer at onderakbulut13@gmail.com.
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What were you trying to do, and what happened?
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Where does it happen?
+      options:
+        - Terminal dashboard (./terminall)
+        - Desktop window (./terminall --app)
+        - Both
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Assistive technology and settings
+      description: For example VoiceOver, Zoom, a braille display or a switch, with its version, and any macOS accessibility settings you have turned on, such as Reduce motion or Increase contrast.
+  - type: input
+    id: version
+    attributes:
+      label: terminALL version and macOS version
+      description: The release you installed, or the commit of your checkout (`git rev-parse --short HEAD`).
+  - type: textarea
+    id: wish
+    attributes:
+      label: What would work better for you?
