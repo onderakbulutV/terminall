@@ -6,7 +6,7 @@ import { rank } from "./fuzzy.js";
 import { add, move, overlaps, split, swap } from "./layout.js";
 import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from "./timeline.js";
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
-import { isSubmitKey, promptChoices } from "./composer.js";
+import { isSubmitKey, promptChoices, stageFor, stagedProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
 
 const POLL_MS = 1000;
@@ -379,10 +379,8 @@ async function pickSaved() {
 async function sendMessage() {
   const field = message();
   // text put in the field from the library goes only to the row it was checked for
-  if (lib.staged && field.value === lib.staged.text && view.selected !== lib.staged.key) {
-    notify(`This was prepared for ${lib.staged.target} — select that row again, or clear the field`, "warning", 6);
-    return;
-  }
+  const problem = stagedProblem(lib.staged, field.value, view.selected);
+  if (problem) { notify(problem, "warning", 6); return; }
   const result = await api.send(view.selected, field.value);
   if (result && result.clear) field.value = "";
   refresh();
@@ -1145,16 +1143,19 @@ function libraryEntry(pane, entry, targetName) {
 }
 
 async function stageEntry(entry) {
-  const r = await api.library_stage(entry.id, lib.values, view.selected);
+  const values = lib.values;
+  const r = await stageFor(view.selected, (key) => api.library_stage(entry.id, values, key));
   if (r.error) { notify(r.error, "warning", 6); return; }
   closeSheet();
   const field = message();
   const replaced = field.value.trim() && field.value !== r.text;
   field.value = r.text;
   focusMessage();
-  lib.staged = { key: view.selected, text: r.text, target: r.target };
-  notify(`In the message field for ${r.target} — Enter, then Enter again, sends it`
-    + (replaced ? " (it replaced the text that was there)" : ""), replaced ? "warning" : "information", 5);
+  lib.staged = { key: r.key, text: r.text, target: r.target };
+  const moved = view.selected !== r.key;            // another row was selected while it was being checked
+  notify(moved ? `In the message field for ${r.target}, but another row is selected now — select ${r.target} again to send it`
+    : `In the message field for ${r.target} — Enter, then Enter again, sends it`
+    + (replaced ? " (it replaced the text that was there)" : ""), moved || replaced ? "warning" : "information", moved ? 7 : 5);
 }
 
 function libraryEditor(pane) {
