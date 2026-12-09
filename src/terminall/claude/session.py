@@ -57,6 +57,9 @@ class Session:
     agents: list[Transcript]
     large_context: bool = False   # Claude Code's settings select a 1M-context model ("opus[1m]")
     agent: str = "claude"         # claude / codex
+    # who the session's tags belong to (Store.tag_owner), and whether that survives a restart of terminALL
+    tag_owner: str = ""
+    tag_durable: bool = False
 
     @property
     def is_claude(self) -> bool:

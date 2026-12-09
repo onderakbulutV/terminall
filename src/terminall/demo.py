@@ -184,6 +184,10 @@ class DemoStore(Store):
     def _process_info(self, pids):
         return {p: (self._pids[p], "claude") for p in pids if p in self._pids}
 
+    def _process_starts(self, pids):
+        # the demo's made-up processes run for as long as the demo does (their pids aren't real ones)
+        return {p: time.strftime("%Y%m%d%H%M%S", time.localtime(self._started)) for p in pids}
+
     def _scan_terminals(self):
         now = time.time()
         self._requests += 1

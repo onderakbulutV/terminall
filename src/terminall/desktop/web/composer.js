@@ -161,3 +161,16 @@ export function pickAnswer(state, pick) {
   if (a && a.row === pick.row && a.text === pick.text && a.fingerprint === pick.fingerprint) return { action: "send", armed: null };
   return { action: "arm", armed: { row: pick.row, text: pick.text, fingerprint: pick.fingerprint } };
 }
+
+/** Saves a tag picker's checklist for the row and owner it was opened with, never the row selected now.
+ *  `picker`: { key, owner, token }, taken when the picker opened; `save(key, owner, ids)`: the bridge call;
+ *  `stillOpen(token)`: whether that same picker is still on screen. Returns { result, key, shown }: the
+ *  caller shows an error in the picker only when `shown`, and as a notice otherwise. */
+export async function saveTagsFor(picker, ids, save, stillOpen) {
+  const { key, owner, token } = picker;
+  const result = await save(key, owner, [...ids]);
+  return { result: result || { error: "The tags couldn't be saved." }, key, shown: Boolean(stillOpen(token)) };
+}
+
+/** How many sessions a tag is on, in words ("on 2 sessions", "not on any session"). */
+export const tagUses = (count) => (count > 0 ? `on ${count} session${count === 1 ? "" : "s"}` : "not on any session");

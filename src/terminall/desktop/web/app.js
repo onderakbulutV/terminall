@@ -6,6 +6,7 @@ import { rank } from "./fuzzy.js";
 import { add, move, overlaps, split, swap } from "./layout.js";
 import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from "./timeline.js";
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
+import { savePicker, showTags, tagSettings, tagsKey } from "./tags.js";
 import { clearAfter, fitHeight, isSubmitKey, keepNewer, oneAtATime, pickAnswer, promptChoices, repliesKey, restoredText, sendFrom,
          stageFor, stagedProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
@@ -63,10 +64,10 @@ function sparkline(target, { bars, color }) {
 const PANELS = {
   sessions: {
     title: "Sessions", sub: "↑/↓ select · Enter: write · a: closed",
-    table: { id: "sessions-table", flex: "doing", drop: ["model", "up", "spark", "out", "kind", "cost", "last"], selectable: true },
+    table: { id: "sessions-table", flex: "doing", drop: ["model", "up", "spark", "out", "kind", "tags", "cost", "last"], selectable: true },
     data: (s) => s.sessions,
   },
-  details: { title: "Details", sub: "y: replies", text: true, data: (s) => s.details },
+  details: { title: "Details", sub: "y: replies", text: true, data: (s) => s.details, tags: true },
   files: {
     title: "Recently edited files", sub: "t: all/selected · d: git diff",
     table: { id: "files-table", flex: "d", drop: ["s", "op"] }, data: (s) => s.files,
@@ -106,11 +107,21 @@ function buildLayout(layout) {
     const head = el("div", "panel-head");
     const title = el("span", "title", def.title);
     head.append(title, el("span", "sub", def.sub || ""));
+    // the Details panel's Tags button: shown while the selected row can have tags (built once, so it keeps focus)
+    const tags = def.tags ? button("Tags", () => showTags(), "small panel-action") : null;
+    if (tags) {
+      tags.title = "Add or remove this row's tags";
+      tags.setAttribute("aria-label", "Tags of the selected row");
+      tags.hidden = true;
+      // Enter and Space press the button: they never reach the dashboard's keys (Enter would go to the message field)
+      tags.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
+      head.append(tags);
+    }
     const body = el("div", "panel-body" + (def.text ? " text" : ""));
     body.dataset.panel = p.id;
     panel.append(head, body);
     root.append(panel);
-    panelNodes[p.id] = { panel, title, body, table: null };
+    panelNodes[p.id] = { panel, title, body, table: null, tags };
     if (def.table) resized.observe(body);
   }
   if (!layout.length) {
@@ -134,9 +145,10 @@ function drawTable(node, def, data) {
     thead.append(head);
     table.append(thead, el("tbody"));
     node.body.replaceChildren(table);
-    node.table = { table, tbody: table.tBodies[0], rows: new Map(), cells: new Map(), empty: null };
+    node.table = { table, tbody: table.tBodies[0], rows: new Map(), cells: new Map(), empty: null, unused: [] };
   }
   const t = node.table;
+  t.unused = data.unused || [];
   const seen = new Set();
   let previous = null;
   for (const row of data.rows) {
@@ -184,11 +196,11 @@ function drawTable(node, def, data) {
   fitColumns(node, def);
 }
 
-/** Hides the columns turned off in Settings, then the least useful ones, in `drop` order, while the
- *  table is wider than its panel. */
+/** Hides the columns turned off in Settings and those no row uses (Tags while nothing is tagged), then the
+ *  least useful ones, in `drop` order, while the table is wider than its panel. */
 function fitColumns(node, def) {
   const { table } = node.table;
-  const off = new Set(config.settings.hidden_columns[node.panel.dataset.panel] || []);
+  const off = new Set([...(config.settings.hidden_columns[node.panel.dataset.panel] || []), ...node.table.unused]);
   const setHidden = (col, hidden) => {
     for (const cell of table.querySelectorAll(`[data-col="${col}"]`)) cell.classList.toggle("hidden", hidden);
   };
@@ -263,6 +275,7 @@ function draw(s) {
     if (def.table) drawTable(node, def.table, data);
     else if (def.feed) drawFeed(node, data);
     else drawText(node, data);
+    if (node.tags) node.tags.hidden = !data.taggable;
   }
   drawFields(s.fields);
   for (const n of s.notices) toast(n);
@@ -998,6 +1011,7 @@ function sheetKey(key, e) {
   if (sheet.mode === "timeline") return timelineKey(e);
   if (sheet.mode === "agent") return agentKey(e);
   if (sheet.mode === "library") return libraryKey(e);
+  if (sheet.mode === "tags") return tagsKey(e);
   if (sheet.mode === "presets" || sheet.mode === "compare") {
     if (e.key === "Escape") { closeSheet(); return true; }
     return false;
@@ -1063,12 +1077,14 @@ function paletteActions() {
     ["Failed tools in the timeline", "every session's recorded tool failures", "", () => showTimeline(true, "is:error")],
     ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
     ["Answer the selected session's question", "Claude Code and Codex questions", "q", () => showQuestion()],
+    ["Tags of the selected row", "put tags such as release or developer on it, or take them off", "", () => showTags()],
+    ["Manage tags", "create, rename and delete tags — in Settings", "", () => { setSettingsTab("tags"); openSettings(); }],
     ["Git changes", "uncommitted changes and edited files", "d", () => showChanges()],
     ["Write to the selected row", "message field: Enter, then Enter again", "i", () => focusMessage()],
     [view.includeClosed ? "Hide closed sessions" : "Show closed sessions", "", "a", toggleClosed],
     ["Recently edited files: all / selected", "", "t", toggleFiles],
     ["Live feed: all / selected", "", "f", toggleFeed],
-    ["Settings", "layout, columns, appearance, notifications, alerts", "⌘,", () => openSettings()],
+    ["Settings", "layout, columns, appearance, tags, notifications, alerts", "⌘,", () => openSettings()],
     ["Keyboard shortcuts", "every key, by where it works — in Settings", "", () => { setSettingsTab("shortcuts"); openSettings(); }],
     ["/focus", "bring the selected row's Terminal window to the front — fills the command field", "", prefill("/focus")],
     ["/interrupt", "send Ctrl+C to the selected row — fills the command field", "", prefill("/interrupt")],
@@ -1626,6 +1642,7 @@ const SETTINGS_PAGES = [
     ["layout", "Layout", "Which panels the dashboard shows and where they sit.", "panels grid move resize hide"],
     ["columns", "Columns", "Which columns each table shows.", "table sessions files commits hide"],
     ["appearance", "Appearance", "Theme, accent colour, text size and the font for data.", "theme dark light dimmed colour color accent font size"],
+    ["tags", "Tags", "Names you can put on sessions and terminals, such as release or developer.", "tag tags label labels session release developer rename delete create"],
   ]],
   ["Attention", [
     ["notifications", "Notifications", "macOS notifications when a session needs you. Nothing leaves your Mac.", "sound banner notify"],
@@ -1693,6 +1710,7 @@ function drawSettings() {
   let ready = null;
   if (id === "agent") ready = agentSettings(page);       // fills in after asking Python: scroll back after it
   else if (id === "columns") columnSettings(page);
+  else if (id === "tags") ready = tagSettings(page);
   else if (id === "appearance") appearanceSettings(page);
   else if (id === "shortcuts") shortcutSettings(page);
   else if (config.options[id]) overrideSettings(page, id);
@@ -2414,6 +2432,11 @@ document.addEventListener("keydown", async (e) => {
     }
     return;
   }
+  if (sheet.mode === "tags" && e.metaKey && e.key === "Enter") {
+    e.preventDefault();
+    if (isSubmitKey(e)) savePicker();
+    return;
+  }
   if (sheet.mode === "agent" && e.metaKey && e.key === "Enter") {
     e.preventDefault();
     if (isSubmitKey(e)) draftAgent();                       // not while an input method composes
@@ -2561,4 +2584,4 @@ startOnce();
 // for timeline.js and agent.js
 
 // for timeline.js and agent.js
-export { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, growField, notify, openSettings, openSheet, palette, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle };
+export { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, growField, notify, openSettings, openSheet, palette, refresh, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle, view };

@@ -34,11 +34,13 @@ from ..completion import complete, display_name
 from ..config import HOME
 from ..formatting import one_line, short_path
 from ..messaging import ClaudeMessenger, Outcome, Step, TerminalMessenger, clean_command
-from ..store import Store, is_terminal_key, terminal_key
+from ..store import Store, instance_process, is_terminal_key, terminal_key
 from ..system.terminal_app import TerminalGateway
 from . import settings as desktop_settings
+from .tags import Tags
 
 NEW_WINDOW_WAIT = 30     # seconds to wait for a window opened with /create to show up as a row
+TAG_CLEANUP_EVERY = 120  # seconds between checks for shells and Codex windows that exited (their tags go)
 COMMAND_HINT = "Command  (/)  ·  Tab: complete"
 
 
@@ -47,7 +49,7 @@ class Bridge:
                  settings_path: str | None = None, config_base: dict | None = None,
                  locked: dict | None = None, keychain: Keychain | None = None, agent_demo: bool = False,
                  library_path: str | None = None, presets_path: str | None = None, inbox_path: str | None = None,
-                 runner: Runner | None = None):
+                 runner: Runner | None = None, tags_path: str | None = None):
         """settings_path: where the window's settings are saved; None keeps changes until the window closes.
         config_base: the notification and alert settings from config.toml and the command line
         (settings.config_values()), which the window's own changes are applied on top of; None leaves
@@ -76,6 +78,11 @@ class Bridge:
         self._presets = presets_module.Presets(presets_path, desktop_settings.clean_layout)
         for p in self._library.problems + self._presets.problems:
             self._notice_text(p, title="Library", severity="warning", timeout=10)
+        self._tags = Tags(tags_path)
+        for p in self._tags.problems:
+            self._notice_text(p, title="Tags", severity="warning", timeout=12)
+        self._tags_checked = 0.0
+        self._tags_problem = ""
         self._inbox_told = 0                           # inbox problems already shown
         self._tell_inbox_problems()
         self._select_tty: tuple[str, float] | None = None
@@ -99,13 +106,15 @@ class Bridge:
         flags = (bool(view.get("includeClosed")), view.get("filesAll", True) is not False,
                  view.get("feedAll", True) is not False)
         attention = view.get("attention") is True
+        tags = self._tags.labels()
         with self._store.lock:
             keep = self._pending_keys()
             out = viewmodel.state(self._store, _text(view.get("selected")) or None, *flags,
-                                  attention=attention, keep=keep)
+                                  attention=attention, keep=keep, tags=tags)
             new_row = self._new_window_row(out["sessions"]["rows"])
             if new_row:
-                out = viewmodel.state(self._store, new_row, *flags, attention=attention, keep=keep | {new_row})
+                out = viewmodel.state(self._store, new_row, *flags, attention=attention, keep=keep | {new_row},
+                                      tags=tags)
             out["fields"] = self._field_titles(out["selected"])
         out["agent"] = self._agent.summary() if self._agent_settings()["enabled"] else None
         with self._lock:
@@ -238,6 +247,88 @@ class Bridge:
             if self._config_base is not None:
                 desktop_settings.apply_overrides(self._config_base, saved["overrides"], self._locked)
         return {"settings": json_copy(saved), "problems": problems}
+
+    # ------------------------------------------------------------------ tags
+    def tags_view(self) -> dict:
+        """Every tag and how many sessions it is on (Settings › Tags)."""
+        return {"tags": self._tags.catalog(), "saved": bool(self._tags.path)}
+
+    def tag_create(self, name: str) -> dict:
+        tag, why = self._tags.create(name)
+        out = {"tags": self._tags.catalog()}
+        return {**out, "error": why} if why else {**out, "id": tag.id}
+
+    def tag_rename(self, tag_id: str, name: str) -> dict:
+        why = self._tags.rename(_text(tag_id), name)
+        out = {"tags": self._tags.catalog()}
+        return {**out, "error": why} if why else out
+
+    def tag_delete(self, tag_id: str) -> dict:
+        """Deletes a tag and takes it off every session it is on, listed on the dashboard or not."""
+        removed, why = self._tags.delete(_text(tag_id))
+        out = {"tags": self._tags.catalog()}
+        return {**out, "error": why} if why else {**out, "removed": removed}
+
+    def session_tags(self, key: str | None) -> dict:
+        """The tag picker for one row: who its tags belong to (the page sends that back when saving) and
+        every tag, checked when the row has it."""
+        key = _text(key)
+        with self._store.lock:
+            owner = self._store.tag_owner(key)
+            name = self._row_name(key)
+        if not owner:
+            return {"error": "Select a Claude Code, Codex or terminal row to tag it."}
+        on = set(self._tags.of(owner[0]))
+        return {"key": key, "owner": owner[0], "name": name, "durable": owner[1],
+                "tags": [{**t, "on": t["id"] in on} for t in self._tags.catalog()]}
+
+    def session_tags_save(self, key: str | None, owner: str, tag_ids) -> dict:
+        """Saves the picker's checklist for the row it was opened for. The owner the picker was given must
+        still be that row's, unless it is a session or thread id, which stays the same session wherever its
+        row is: a terminal or window that was replaced meanwhile never gets another one's tags."""
+        key, owner = _text(key), _text(owner)
+        with self._store.lock:
+            now = self._store.tag_owner(key)
+            if now and now[0] == owner:
+                durable = now[1]
+            elif any(s.tag_owner == owner and s.tag_durable and not instance_process(owner)
+                     for s in self._store.sessions):
+                durable = True
+            else:
+                return {"error": "That row changed while its tags were open (its window closed or was replaced) "
+                                 "— nothing was saved. Open its tags again."}
+            name = self._row_name(key)
+        why = self._tags.assign(owner, tag_ids if isinstance(tag_ids, list) else [], durable)
+        if why:
+            return {"error": why}
+        on = set(self._tags.of(owner))
+        return {"names": [t["name"] for t in self._tags.catalog() if t["id"] in on], "name": name}
+
+    def _row_name(self, key: str) -> str:
+        """A row's name for messages (store lock held)."""
+        t = self._store.find_terminal(key)
+        if t:
+            return f"⌨ {t['label']}"
+        s = self._store.find_session(key)
+        return s.name if s else "this row"
+
+    def _tags_tick(self) -> None:
+        """After a refresh (the window's refresh thread, never with a lock held): a Codex window whose thread
+        became known for sure hands its tags to the thread, and now and then the tags of shells and Codex
+        windows that exited are dropped. A failed ps drops nothing."""
+        with self._store.lock:
+            adoptions = dict(self._store.codex_adoptions)
+        problems = [self._tags.adopt(window, thread) for window, thread in adoptions.items()]
+        if time.time() - self._tags_checked >= TAG_CLEANUP_EVERY:
+            self._tags_checked = time.time()
+            owners = [o for o in self._tags.owners() if instance_process(o)]
+            alive = self._store.running_instances(owners) if owners else set()
+            if alive is not None:
+                problems.append(self._tags.forget([o for o in owners if o not in alive]))
+        problem = next((p for p in problems if p), "")
+        if problem and problem != self._tags_problem:          # told once, not on every refresh
+            self._notice_text(problem, title="Tags", severity="error", timeout=10)
+        self._tags_problem = problem
 
     # ------------------------------------------------------------------ library
     def library_launch_chain(self, entry_id: str, values, root: str) -> dict:

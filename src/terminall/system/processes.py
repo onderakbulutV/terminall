@@ -164,6 +164,40 @@ def process_ages(pids: list[int]) -> dict[int, tuple[str, str, int]]:
     return res
 
 
+MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+                                       "Dec"), 1)}
+
+
+def process_starts(pids: list[int]) -> dict[int, str]:
+    """pid -> when the process started, as "YYYYmmddHHMMSS" (local time, to the second), for the pids still
+    running. A pid used again by a later process gets a different value, so (pid, start) names one process
+    for as long as it runs, across restarts of terminALL. ps runs in the C locale: its month and day names
+    otherwise follow the language of whoever started terminALL."""
+    if not pids:
+        return {}
+    try:
+        out = subprocess.run(["ps", "-o", "pid=,lstart=", "-p", ",".join(map(str, pids))], capture_output=True,
+                             text=True, timeout=3, env={**os.environ, "LC_ALL": "C"}).stdout
+    except Exception:
+        return {}
+    res = {}
+    for line in out.splitlines():
+        start = _lstart(line.split()[1:6]) if line.split() and line.split()[0].isdigit() else ""
+        if start:
+            res[int(line.split()[0])] = start
+    return res
+
+
+def _lstart(parts: list[str]) -> str:
+    """["Wed", "Dec", "9", "17:30:54", "2026"] -> "20261209173054" ("" when it isn't that shape)."""
+    if len(parts) != 5 or parts[1] not in MONTHS or not parts[2].isdigit() or not parts[4].isdigit():
+        return ""
+    clock = parts[3].split(":")
+    if len(clock) != 3 or not all(x.isdigit() for x in clock):
+        return ""
+    return f"{int(parts[4]):04d}{MONTHS[parts[1]]:02d}{int(parts[2]):02d}" + "".join(f"{int(x):02d}" for x in clock)
+
+
 def working_dirs(pids: list[int]) -> dict[int, str]:
     """pid -> current working directory."""
     if not pids:

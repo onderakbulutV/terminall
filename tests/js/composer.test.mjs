@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, pickAnswer, projectChoices, promptChoices,
-         repliesKey, requestProblem, restoredText, keepNewer, sendFrom, stageFor, stagedProblem } from "../../src/terminall/desktop/web/composer.js";
+         repliesKey, requestProblem, restoredText, keepNewer, saveTagsFor, sendFrom, stageFor, stagedProblem, tagUses } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
   assert.deepEqual(fitHeight(40), { height: 40, scroll: false });
@@ -169,4 +169,30 @@ test("nothing is sent again while an answer to the same question is on its way",
   const armed = { row: 1, text: "", fingerprint: "f1" };
   assert.deepEqual(pickAnswer({ armed, sending: "f1" }, pick), { action: "sending", armed: null });
   assert.equal(pickAnswer({ armed, sending: "f0" }, pick).action, "send");   // a reply to an older question
+});
+
+test("a tag picker saves for the row and owner it opened with, even if another row is selected meanwhile", async () => {
+  const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
+  const reply = deferred();
+  const sent = [];
+  const picker = { key: "s-1", owner: "claude:s-1", token: 3 };
+  const ids = ["t1"];
+  let open = 3;
+  const saving = saveTagsFor(picker, ids, (key, owner, list) => { sent.push([key, owner, list]); return reply.promise; },
+                             (token) => token === open);
+  picker.key = "term:ttys005";                 // what changes after the click must not reach the call
+  picker.owner = "shell:ttys005:1";
+  ids.push("t2");
+  open = 4;                                    // the picker was closed and opened again for another row
+  reply.resolve({ names: ["release"], name: "demo" });
+  assert.deepEqual(await saving, { result: { names: ["release"], name: "demo" }, key: "s-1", shown: false });
+  assert.deepEqual(sent, [["s-1", "claude:s-1", ["t1"]]]);
+  const still = await saveTagsFor({ key: "a", owner: "o", token: 1 }, [], async () => null, () => true);
+  assert.deepEqual(still, { result: { error: "The tags couldn't be saved." }, key: "a", shown: true });
+});
+
+test("a tag's use is said in words", () => {
+  assert.equal(tagUses(0), "not on any session");
+  assert.equal(tagUses(1), "on 1 session");
+  assert.equal(tagUses(3), "on 3 sessions");
 });

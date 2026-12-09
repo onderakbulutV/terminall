@@ -25,7 +25,7 @@ from .filesystem import scan_mtimes
 from .formatting import fmt_dur
 from .shell import history_dir
 from .shell.history import Command, HistoryReader, live_shells, pid_alive
-from .system.processes import process_ages, ps_info, tty_process_table, working_dirs
+from .system.processes import process_ages, process_starts, ps_info, tty_process_table, working_dirs
 from .system.terminal_app import TerminalGateway
 from .terminals import scan_terminals
 
@@ -40,6 +40,33 @@ def terminal_key(tty: str) -> str:
 
 def is_terminal_key(key: str | None) -> bool:
     return bool(key) and key.startswith(TERM_PREFIX)
+
+
+# Who a row's tags belong to. A Claude Code session and a Codex thread keep their id when they close and
+# open again. A shell, or a Codex window whose thread isn't known for sure, is one process: its pid and the
+# second it started ("pid:start") name it while it runs, and a later process on the same tty, or with the
+# same pid, gets another name. Without its start time a process can't be told apart after a restart of
+# terminALL, so its tags are kept in memory only.
+INSTANCE_PREFIXES = ("shell:", "codex-run:")
+
+
+def instance_owner(prefix: str, pid: int, start: str) -> tuple[str, bool]:
+    """(owner, durable) for one process: "shell:ttys004:812:20261209173054", "codex-run:4100:…"."""
+    return (f"{prefix}:{pid}:{start}", True) if start else (f"{prefix}:{pid}", False)
+
+
+def instance_process(owner: str) -> tuple[int, str] | None:
+    """(pid, start) of a shell or Codex window owner ("" start: one kept in memory), else None."""
+    if not owner.startswith(INSTANCE_PREFIXES):
+        return None
+    parts = owner.split(":")
+    if owner.startswith("shell:"):
+        parts = parts[2:]                       # shell:<tty>:<pid>[:<start>]
+    else:
+        parts = parts[1:]                       # codex-run:<pid>[:<start>]
+    if not parts or not parts[0].isdigit() or len(parts) > 2:
+        return None
+    return int(parts[0]), (parts[1] if len(parts) == 2 else "")
 
 
 class Store:
@@ -92,6 +119,12 @@ class Store:
         self._codex_names: dict[str, str] = {}
         self._codex_attach: dict[str, float] = {}
         self._last_codex_glob = 0.0
+        # tags: when each shell and codex process started (pid -> "YYYYmmddHHMMSS"); the Codex windows whose
+        # thread was known for sure ((pid, start) -> thread id), kept while a prompt hides the footer; and,
+        # from the last refresh, the windows whose tags move to their thread (window owner -> thread owner)
+        self._starts: dict[int, str] = {}
+        self._codex_verified: dict[tuple[int, str], str] = {}
+        self.codex_adoptions: dict[str, str] = {}
 
     # ------------------------------------------------------------------ refresh
     def refresh(self):
@@ -99,7 +132,13 @@ class Store:
             terms = self._scan_terminals()   # ps/lsof/osascript outside the lock
             procs, screens = self._scan_codex() if self.codex_home else ([], {})
             shell = self._read_shell_history()   # file reads, ps and git outside the lock too
+            pids = sorted({t.get("shell_pid") or 0 for t in terms} - {0} | {p.pid for p in procs})
+            starts = self._process_starts(pids)
             with self.lock:
+                # a ps that failed this time keeps the start already known for a pid still listed, so its
+                # tags don't vanish for a scan (a pid that left the list may be used again: it is forgotten)
+                self._starts = {p: starts.get(p) or self._starts.get(p) for p in pids
+                                if starts.get(p) or self._starts.get(p)}
                 self._update_terms(terms, time.time())
                 self.shell_commands, self.shell_live, self.shell_projects = shell
                 self._codex_procs, self._codex_screens = procs, screens   # before the sessions are built
@@ -142,6 +181,9 @@ class Store:
     # ---- the machine: one method per source, so a demo (or a test) can stand in for it
     def _process_info(self, pids: list[int]) -> dict:
         return ps_info(pids)
+
+    def _process_starts(self, pids: list[int]) -> dict[int, str]:
+        return process_starts(pids)
 
     def _scan_terminals(self) -> list[dict]:
         return scan_terminals(self.gateway, exclude_tty=self.own_tty)
@@ -297,7 +339,7 @@ class Store:
             pid=d.get("pid"), tty=tty if alive else "-",
             started=(d.get("startedAt") or 0) / 1000, main=main, agents=agents,
             status_since=(d.get("statusUpdatedAt") or 0) / 1000 if alive else 0.0,
-            large_context=self._large_context,
+            large_context=self._large_context, tag_owner=f"claude:{sid}", tag_durable=True,
         )
 
     def _codex_sessions(self, now: float) -> list[Session]:
@@ -322,13 +364,16 @@ class Store:
             transcripts[tid] = tr
             threads.append(codex.Thread(tid, path, tr.cwd, self._codex_attach.get(tid, tr.last_ts), tr.title))
         footers = {p.tty: codex.footer_title(self._codex_screens.get(p.tty, ""), p.cwd) for p in self._codex_procs}
-        pairs = codex.match(self._codex_procs, threads, footers)
+        how: dict[int, str] = {}
+        pairs = codex.match(self._codex_procs, threads, footers, how)
         limits = [tr.limits for tr in transcripts.values() if tr.limits]
         self.codex_limits = max(limits, key=lambda x: x["ts"]) if limits else {}
 
         out = []
+        adoptions = {}
         for p in self._codex_procs:
             tr = transcripts.get(pairs.get(p.pid, ""))
+            owner, durable = self._codex_owner(p, pairs.get(p.pid, ""), how.get(p.pid, ""), adoptions)
             busy = bool(tr and tr.busy)
             sid = f"codex:{p.pid}"
             screen = self._codex_screens.get(p.tty)
@@ -345,14 +390,32 @@ class Store:
                 sid=sid, name=self._codex_name(tr, p.cwd), cwd=p.cwd or (tr.cwd if tr else ""),
                 live=True, status=RAW_WAITING if asking else RAW_BUSY if busy else RAW_IDLE, pid=p.pid, tty=p.tty,
                 started=p.started, status_since=(tr.busy_since if tr and tr.busy_since else p.started),
-                main=tr, agents=[], agent="codex"))
+                main=tr, agents=[], agent="codex", tag_owner=owner, tag_durable=durable))
+        self.codex_adoptions = adoptions
         open_ids = set(pairs.values())
         for tid, tr in transcripts.items():
             if tid not in open_ids and tr.msgs:
                 out.append(Session(sid=f"codex:{tid}", name=self._codex_name(tr, tr.cwd), cwd=tr.cwd, live=False,
                                    status="", pid=None, tty="-", started=0.0, status_since=0.0, main=tr, agents=[],
-                                   agent="codex"))
+                                   agent="codex", tag_owner=f"codex:{tid}", tag_durable=True))
         return out
+
+    def _codex_owner(self, p: codex.CodexProcess, tid: str, how: str, adoptions: dict) -> tuple[str, bool]:
+        """Who a Codex window's tags belong to: its thread once that is known for sure (its command line or
+        its footer said so), else the window itself. A thread known for sure stays the owner while a prompt
+        hides the footer (no thread is matched then); a match to another thread (/new in the same window)
+        ends it, and only a sure link makes that thread the owner."""
+        start = self._starts.get(p.pid, "")
+        window, durable = instance_owner("codex-run", p.pid, start)
+        if tid and how in codex.VERIFIED:
+            self._codex_verified[(p.pid, start)] = tid
+        elif tid and self._codex_verified.get((p.pid, start)) not in (None, tid):
+            del self._codex_verified[(p.pid, start)]
+        thread = self._codex_verified.get((p.pid, start))
+        if not thread:
+            return window, durable
+        adoptions[window] = f"codex:{thread}"
+        return f"codex:{thread}", True
 
     @staticmethod
     def _codex_name(tr: CodexTranscript | None, cwd: str) -> str:
@@ -426,6 +489,9 @@ class Store:
                     if key:
                         self.add_flow(start, terminal_key(tty), name, "tstart", f"started: {t['cmd']}", config.TERMINAL_COLOR,
                                       shell=parent)
+            pid = t.get("shell_pid") or 0
+            t["tag_owner"], t["tag_durable"] = (instance_owner(f"shell:{tty}", pid, self._starts.get(pid, ""))
+                                                if pid else ("", False))
             self._term_prev[tty] = dict(hash=h, changed=t["changed"], key=key, cmd=t["cmd"],
                                         start=start, label=t["label"], changes=changes, parent=parent)
         for tty in list(self._term_prev):
@@ -478,6 +544,25 @@ class Store:
     def find_question(self, sid: str | None) -> Question | None:
         s = self.find_session(sid)
         return self.questions.get(sid) if s and s.live and s.status == RAW_WAITING else None
+
+    def tag_owner(self, key: str | None) -> tuple[str, bool] | None:
+        """(owner, durable) of a row's tags (see instance_owner), or None for a row that can't have tags."""
+        t = self.find_terminal(key)
+        if t is not None:
+            return (t["tag_owner"], t["tag_durable"]) if t.get("tag_owner") else None
+        s = self.find_session(key)
+        return (s.tag_owner, s.tag_durable) if s and s.tag_owner else None
+
+    def running_instances(self, owners: list[str]) -> set[str] | None:
+        """Which shell and Codex window owners still name a running process (blocking: runs ps, so not with
+        the lock held). None when ps couldn't tell: then nothing may be taken for gone."""
+        procs = {o: instance_process(o) for o in owners}
+        procs = {o: p for o, p in procs.items() if p}
+        me = os.getpid()
+        starts = self._process_starts(sorted({pid for pid, _ in procs.values()} | {me}))
+        if me not in starts:
+            return None
+        return {o for o, (pid, start) in procs.items() if pid in starts and (not start or starts[pid] == start)}
 
     def find_terminal(self, key: str | None) -> dict | None:
         if not is_terminal_key(key):
