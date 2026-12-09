@@ -140,10 +140,10 @@ From a clone (the app runs this clone's `./terminall`):
 python3 scripts/make_app.py --desktop
 ```
 
-With pipx, the app runs the `terminall` on your PATH. From a clone, check out the release you want to use (see [Releases](https://github.com/onderakbulutV/terminall/releases); the first is `v1.0.0`), then review `scripts/make_app.py` before running it:
+With pipx, the app runs the `terminall` on your PATH. From a clone, check out the release you want to use (see [Releases](https://github.com/onderakbulutV/terminall/releases); the latest is `v1.0.1`), then review `scripts/make_app.py` before running it:
 
 ```sh
-git switch --detach v1.0.0
+git switch --detach v1.0.1
 ```
 
 After reviewing the script in that checkout, build the launcher:
