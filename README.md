@@ -8,7 +8,7 @@ terminALL is an open-source macOS dashboard for Claude Code, Codex and Terminal.
 
 <sub>The desktop window (`terminall --app`), on made-up data from `--demo`.</sub>
 
-**Try the demo** on made-up sessions, without touching your own: clone the repository and run `./terminall --app --demo` (see [Install](#install)). terminALL runs on macOS and works with the Claude Code and Codex sessions and the plain terminals open in **Terminal.app**.
+**Try the demo** on made-up sessions, without touching your own: clone the repository and run `./terminall --app --demo` (see [Quick start](#quick-start)). terminALL runs on macOS and works with the Claude Code and Codex sessions and the plain terminals open in **Terminal.app**.
 
 ## What you can do with it
 
@@ -17,6 +17,27 @@ terminALL is an open-source macOS dashboard for Claude Code, Codex and Terminal.
 **Inspect replies and git changes.** `y` opens a session's replies with Markdown formatting (in the window, with a reply field under them) and `d` shows the uncommitted changes and the files that session edited. In the window, `l` is a searchable timeline of prompts, replies, tool calls and errors, and **Compare** (`c`) puts two sessions side by side.
 
 **Review cross-project task cards before they go out.** In the window, **General Agent Chat** (off by default) turns one request that covers several projects into a task card per project, each with its destination session and the exact outgoing prompt. Nothing is typed into a session and no background run starts until you approve a card, and a chain of steps ("Codex reviews, then Claude implements") hands each answer to the next step only as far as you approved it. See [General Agent Chat](#general-agent-chat-in-the-window-off-by-default).
+
+## Quick start
+
+You need a Mac with **Terminal.app**, Python 3.11 or later (`python3 --version`) and `git`. Then, in Terminal:
+
+```sh
+git clone https://github.com/onderakbulutV/terminall.git
+cd terminall
+./terminall --app --demo
+```
+
+The first run creates a virtualenv inside the clone (`.venv`) and installs Textual and pywebview into it, which takes a minute; later runs start at once. Nothing is installed globally.
+
+**The demo uses sample data.** It shows made-up sessions, terminals and commits, doesn't read your own sessions or repositories, and sends nothing to a real terminal. Settings you change are forgotten when the window closes. Things to try:
+
+- `n` for **Needs attention**, `y` for a session's replies, `d` for its git changes and `l` for the timeline.
+- `g` for General Agent Chat, which the demo turns on with the built-in splitter. Draft "In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends." to see the task cards and their destinations. Two demo sessions answer, so the chain can run to the end once the demo's Codex session has finished its test run, about half a minute after the start (until then its step is blocked because the session is working).
+
+Prefer the terminal? `./terminall --demo` opens the same dashboard inside Terminal (`Ctrl+C` quits).
+
+**On your own sessions,** run `./terminall --app` for the window or `./terminall` for the terminal dashboard. The first time terminALL reads a tab or sends a message, macOS asks whether it may control Terminal (Automation): allow it. The launcher app also needs access to the folders your repositories are in (see [Open it like an app](#open-it-like-an-app)). Drafting task cards with your own Claude Code or Codex plan, or an Anthropic API key, is set up in Settings › Agent (see [General Agent Chat](#general-agent-chat-in-the-window-off-by-default)). For a `terminall` command on your PATH, see [Install](#install).
 
 ## Good to know
 
