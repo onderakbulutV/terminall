@@ -66,12 +66,12 @@ def test_terminal_row_runs_a_command_on_the_second_enter(world):
         await pilot.press("i", *"ls", "enter")
         assert gw.calls == [] and app.terminal.is_pending_for("term:ttys005")
         await pilot.press("enter")
-        await wait_for(pilot, lambda: gw.calls == [("type", "ttys005", "ls")])
+        await wait_for(pilot, lambda: gw.calls == [("command", "ttys005", "ls")])
 
         await pilot.press(*"pwd", "enter", "escape")        # Esc cancels a staged command
         await pilot.pause(0.2)
         assert not app.terminal.is_pending_for("term:ttys005")
-        assert gw.calls == [("type", "ttys005", "ls")]
+        assert gw.calls == [("command", "ttys005", "ls")]
 
     run(app, scenario)
 

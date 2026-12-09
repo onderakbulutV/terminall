@@ -171,6 +171,18 @@ end run
 
 TTY_RE = re.compile(r"ttys\d{1,4}")
 
+# Empties a Claude Code or Codex input box without submitting it: Ctrl+N down to its last line, Ctrl+E to
+# the end of that line, then Ctrl+U (the line up to the cursor) and Backspace (into the line above) once per
+# line. On an empty box these keys do nothing, and so does the Enter that `do script` adds. Never Ctrl+C:
+# Claude Code takes it as an interrupt while it works, and Codex quits on it when its box is empty. Kept
+# short: sent as about 70 keys or more at once, they didn't clear a multi-line draft in Claude Code whose
+# cursor had been moved up, and the Enter then submitted it. A box showing more than CLEAR_LINES lines is
+# left alone (ClaudeMessenger.replace_draft).
+CLEAR_LINES = 10
+CLEAR_INPUT = "\x0e" * CLEAR_LINES + "\x05" + "\x15\x7f" * (CLEAR_LINES + 2)
+# At a shell prompt: Ctrl+E to the end of the line, Ctrl+U to erase it (zsh, bash), then the command
+CLEAR_COMMAND_LINE = "\x05\x15"
+
 
 def clickable_notification(title: str, message: str, sound: str = "", tty: str | None = None,
                            group: str = "terminall", notifier: str | None = None) -> list[str] | None:
@@ -218,6 +230,22 @@ class TerminalGateway:
     def type_text(self, tty: str, text: str) -> tuple[bool, str]:
         """Types `text` into the tab followed by Enter. An empty text sends a lone Enter."""
         ok, res = _osascript(SEND_SCRIPT, _dev(tty), text)
+        if ok and res == "notfound":
+            return False, f"{tty} {NOT_FOUND}"
+        return ok, res
+
+    def clear_input(self, tty: str) -> tuple[bool, str]:
+        """Empties the input box of the Claude Code or Codex session in the tab without submitting anything
+        (CLEAR_INPUT). The caller checks first that the agent owns the terminal, and reads the screen after."""
+        ok, res = _osascript(SEND_SCRIPT, _dev(tty), CLEAR_INPUT)
+        if ok and res == "notfound":
+            return False, f"{tty} {NOT_FOUND}"
+        return ok, res
+
+    def type_command(self, tty: str, text: str) -> tuple[bool, str]:
+        """Runs a command at the shell prompt of the tab, in place of anything already typed on that line.
+        Only for a shell in the foreground: a program running there would get the keys instead."""
+        ok, res = _osascript(SEND_SCRIPT, _dev(tty), CLEAR_COMMAND_LINE + text)
         if ok and res == "notfound":
             return False, f"{tty} {NOT_FOUND}"
         return ok, res
@@ -311,3 +339,6 @@ class TerminalGateway:
 
     def agent_in_foreground(self, tty: str, agent: str) -> bool:
         return processes.agent_in_foreground(_dev(tty), agent)
+
+    def shell_in_foreground(self, tty: str) -> bool:
+        return processes.shell_in_foreground(_dev(tty))

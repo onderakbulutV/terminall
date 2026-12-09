@@ -77,7 +77,7 @@ def test_codex_input_line(line, ok, reason):
 
 
 def test_codex_session_is_typed_into_only_while_codex_is_in_front(store):
-    gw = FakeGateway(screen=CODEX_BOX.format("hello"))
+    gw = FakeGateway(screen=CODEX_BOX.format("hello"), before=CODEX_BOX.format(""))
     calls = []
     gw.agent_in_foreground = lambda tty, agent: calls.append(agent) or True
     m = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP)
@@ -90,7 +90,7 @@ def test_codex_session_is_typed_into_only_while_codex_is_in_front(store):
 
 # ---------------------------------------------------------------- Claude: two steps
 def test_claude_message_is_typed_then_submitted(store):
-    gw, clock = FakeGateway(screen=INPUT_BOX.format("hello")), Clock()
+    gw, clock = FakeGateway(screen=INPUT_BOX.format("hello"), before=INPUT_BOX.format("")), Clock()
     m = ClaudeMessenger(store, gw, clock, sleep=NO_SLEEP)
     s = claude_session()
 
@@ -170,7 +170,7 @@ def test_terminal_command_is_staged_then_run(store):
     assert staged.work is None and staged.clear_input and gw.calls == []
     run = m.submit("term:ttys005", TERM, "")
     assert run.work().message == "⌘ ⌨ api: ran “npm test”"
-    assert gw.calls == [("type", "ttys005", "npm test")]
+    assert gw.calls == [("command", "ttys005", "npm test")]    # at an idle prompt: in place of anything typed there
 
 
 @pytest.mark.parametrize("tty, commands, reason", [
@@ -197,3 +197,116 @@ def test_a_long_paste_drawn_late_is_not_taken_as_submitted():
     screens = iter([])
     m.gateway = type("G", (), {"read_screen": lambda self, tty: "› Ask Codex to do anything\n"})()
     assert m._submitted_at_once("ttys002", "short message") is True
+
+
+# ---------------------------------------------------------------- text already in the input box
+@pytest.mark.parametrize("draft", ["half-written draft", "a draft that wraps\n  onto a second line", "[Pasted text #2 +40 lines]"])
+def test_text_in_the_box_is_cleared_then_the_message_is_typed_alone(store, draft):
+    gw = FakeGateway(screen=INPUT_BOX.format("hello"), before=INPUT_BOX.format(draft))
+    m = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP)
+    out = m.submit(claude_session(), "hello").work()
+    assert gw.calls == [("clear", "ttys001"), ("type", "ttys001", "hello")]     # nothing submitted, nothing added
+    assert out.severity == "information" and "cleared first" in out.message and m.is_pending_for("s1")
+
+
+@pytest.mark.parametrize("box", ["", 'Try "fix lint errors"', "Press up to edit queued messages", "1. Yes"])
+def test_an_empty_box_a_hint_or_a_menu_is_never_cleared(store, box):
+    gw = FakeGateway(screen=INPUT_BOX.format("hello"), before=INPUT_BOX.format(box))
+    ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
+    assert ("clear", "ttys001") not in gw.calls
+
+
+def test_a_new_message_replaces_the_one_waiting_for_its_enter(store):
+    gw = FakeGateway(screen=INPUT_BOX.format("second"), before=INPUT_BOX.format(""))
+    m = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP)
+    s = claude_session()
+    m.submit(s, "first").work()
+    assert m.pending.text == "first"
+    gw.before, gw.calls = INPUT_BOX.format("first"), []       # what the next send finds in the box
+    m.submit(s, "second").work()
+    assert gw.calls == [("clear", "ttys001"), ("type", "ttys001", "second")]
+    assert m.pending.text == "second"                          # not "first second"
+    assert m.submit(s, "").work().message == "↵ demo: submitted"   # an empty send still only confirms
+    assert gw.calls[2:] == [("type", "ttys001", "")]
+
+
+def test_a_box_that_cant_be_cleared_keeps_the_message_and_types_nothing(store):
+    class Partial(FakeGateway):
+        def clear_input(self, tty):
+            self.calls.append(("clear", tty))
+            self.before = INPUT_BOX.format("half-")
+            return True, "ok"
+    gw = Partial(screen=INPUT_BOX.format("hello"), before=INPUT_BOX.format("half-written draft"))
+    out = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
+    assert out.severity == "error" and "couldn't be cleared" in out.message and out.restore_text == "hello"
+    assert gw.calls == [("clear", "ttys001")]
+
+
+def test_text_in_the_box_of_an_agent_not_in_front_is_left_alone(store):
+    gw = FakeGateway(screen=INPUT_BOX.format("hello"), before=INPUT_BOX.format("draft"), foreground_claude=False)
+    out = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
+    assert out.restore_text == "hello" and "not in the foreground" in out.message and gw.calls == []
+
+
+def test_a_message_that_cant_be_typed_after_the_clear_says_the_box_was_cleared(store):
+    class NoTyping(FakeGateway):
+        def type_text(self, tty, text):
+            return False, "Terminal didn't answer"
+    gw = NoTyping(before=INPUT_BOX.format("draft"))
+    out = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
+    assert "was cleared" in out.message and out.restore_text == "hello" and out.severity == "error"
+
+
+def test_a_suggestion_the_clear_leaves_needs_the_line_to_begin_with_the_message(store):
+    class Suggestion(FakeGateway):
+        def clear_input(self, tty):                     # deleting keys don't touch a suggestion
+            self.calls.append(("clear", tty))
+            return True, "ok"
+    gw = Suggestion(screen=INPUT_BOX.format("hello"), before=INPUT_BOX.format("run the tests next"))
+    m = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP)
+    s = claude_session()
+    m.submit(s, "hello").work()
+    assert m.pending.strict and m.submit(s, "").work().message == "↵ demo: submitted"
+    m.submit(s, "hello").work()
+    gw.screen = INPUT_BOX.format("run the tests next hello")   # it was text after all, and stayed
+    out = m.submit(s, "").work()
+    assert "other text as well" in out.message and gw.calls[-1] == ("type", "ttys001", "hello")   # no Enter
+
+
+def test_a_send_waits_while_another_is_reading_and_typing_into_a_box(store):
+    import threading
+    gw = FakeGateway(screen=INPUT_BOX.format("hello"), before=INPUT_BOX.format(""))
+    m = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP)
+    work = m.submit(claude_session(), "hello").work
+    with m.input_lock:                                 # a card is being typed into the session
+        t = threading.Thread(target=work)
+        t.start()
+        t.join(0.3)
+        assert t.is_alive() and gw.calls == []
+    t.join(2)
+    assert gw.calls == [("type", "ttys001", "hello")]
+
+
+def test_a_command_goes_to_a_running_program_as_typed_text(store):
+    gw = FakeGateway(tty_commands=["-zsh", "python3"])
+    ok, _ = TerminalMessenger(store, gw, own_tty="ttys009").run("ttys005", "print(1)")
+    assert ok and gw.calls == [("type", "ttys005", "print(1)")]      # nothing erased in a program's input
+
+
+def test_the_clear_keys_erase_and_never_interrupt_or_submit():
+    from terminall.system.terminal_app import CLEAR_COMMAND_LINE, CLEAR_INPUT
+    assert CLEAR_COMMAND_LINE == "\x05\x15"
+    assert set(CLEAR_INPUT) == {"\x0e", "\x05", "\x15", "\x7f"}       # no Ctrl+C, Ctrl+D, Esc or Enter
+    assert len(CLEAR_INPUT) <= 40                                          # a longer burst wasn't applied
+
+
+def test_a_draft_longer_than_the_clear_covers_is_left_alone(store):
+    from terminall.system.terminal_app import CLEAR_LINES
+    box = "─────\n" + "\n".join(f"{'❯' if i == 0 else ' '} draft line {i}" for i in range(CLEAR_LINES + 1)) + "\n─────"
+    gw = FakeGateway(screen=INPUT_BOX.format("hello"), before=box)
+    out = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
+    assert f"more than {CLEAR_LINES} lines" in out.message and out.restore_text == "hello" and gw.calls == []
+    fits = "─────\n" + "\n".join(f"{'❯' if i == 0 else ' '} draft line {i}" for i in range(CLEAR_LINES)) + "\n─────"
+    gw = FakeGateway(screen=INPUT_BOX.format("hello"), before=fits)
+    ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
+    assert gw.calls[0] == ("clear", "ttys001")
