@@ -36,6 +36,10 @@ INPUT_MARKS = ("❯", "›")              # the start of Claude Code's and Codex
 # what an empty input line shows: Codex's placeholder, and Claude's while messages wait in its queue
 EMPTY_HINTS = ("Ask Codex to do anything", "Press up to edit queued messages")
 CLEAR_READS = (0.3, 0.5, 0.8)   # after clearing the input box: pauses before each read that checks it is empty
+# One burst of the clear keys erases about CLEAR_LINES lines. A longer text (an agent's step that wasn't submitted,
+# say) takes more: bursts are sent one after another while each one leaves the box shorter, up to this many. The
+# box it covers (60 lines) stays well within the 80 screen lines the input box is looked for in.
+CLEAR_PASSES = 6
 
 
 @dataclass
@@ -85,6 +89,19 @@ def read_input_line(screen: str) -> tuple[str, str]:
     if not text or text in EMPTY_HINTS or CLAUDE_HINT.match(text):
         return "empty", ""
     return "text", text
+
+
+def input_box_text(screen: str) -> str:
+    """All the input box at the bottom of the screen shows, line by line, down to the rule or footer under it:
+    whether a clear took any of a long text shows here, also when only its last lines went."""
+    lines = [ln for ln in screen.splitlines()[-80:] if ln.strip()]
+    idx = max((i for i, ln in enumerate(lines) if ln.lstrip().startswith(INPUT_MARKS)), default=-1)
+    out = []
+    for ln in lines[idx:] if idx >= 0 else []:
+        if ln.strip().startswith(("⏵", "───")) or set(ln.strip()) <= set("─ "):
+            break
+        out.append(ln.strip())
+    return "\n".join(out)
 
 
 def input_box_lines(screen: str) -> int:
@@ -300,27 +317,36 @@ class ClaudeMessenger:
         state, before = read_input_line(screen)
         if state != "text":
             return Replaced(True)                # empty, a menu or no input line: the caller's checks decide
-        if input_box_lines(screen) > CLEAR_LINES:
-            return Replaced(False, f"it shows more than {CLEAR_LINES} lines, more than terminALL clears safely; "
-                                   "clear it there")
+        most = CLEAR_LINES * CLEAR_PASSES
+        if input_box_lines(screen) > most:
+            return Replaced(False, f"it shows more than {most} lines, more than terminALL clears safely; clear it there")
         if not self.gateway.agent_in_foreground(tty, agent):
             return Replaced(False, f"{agent} is not in the foreground")
-        ok, msg = self.gateway.clear_input(tty)
-        if not ok:
-            return Replaced(False, msg)
-        shown = before
-        for pause in CLEAR_READS:
-            self.sleep(pause)
-            screen = self.gateway.read_screen(tty)
-            if parse_for(agent, screen):
-                return Replaced(False, "a menu opened")
-            state, shown = read_input_line(screen)
-            if state == "empty":
-                return Replaced(True, cleared=True)
-            if state != "text":
-                return Replaced(False, "a menu opened" if state == "menu" else "its input line can't be found")
-        if shown == before:
-            return Replaced(True, kept=True)     # nothing in it could be deleted: a suggestion, which typing replaces
+        box = input_box_text(screen)
+        for burst in range(CLEAR_PASSES):
+            if burst and not self.gateway.agent_in_foreground(tty, agent):
+                return Replaced(False, f"{agent} left the foreground")
+            ok, msg = self.gateway.clear_input(tty)
+            if not ok:
+                return Replaced(False, msg)
+            last = box
+            for pause in CLEAR_READS:
+                self.sleep(pause)
+                screen = self.gateway.read_screen(tty)
+                if parse_for(agent, screen):
+                    return Replaced(False, "a menu opened")
+                state, shown = read_input_line(screen)
+                if state == "empty":
+                    return Replaced(True, cleared=True)
+                if state != "text":
+                    return Replaced(False, "a menu opened" if state == "menu" else "its input line can't be found")
+                box = input_box_text(screen)
+                if box != last:
+                    break                        # some of it went: another burst takes the rest
+            else:
+                if burst == 0 and shown == before:   # nothing could be deleted: a suggestion, which typing replaces
+                    return Replaced(True, kept=True)
+                return Replaced(False, "some of it is still there")   # it stopped getting shorter
         return Replaced(False, "some of it is still there")
 
     def _type(self, tty: str, text: str, agent: str = "claude") -> tuple[bool, str]:

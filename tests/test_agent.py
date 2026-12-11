@@ -292,7 +292,29 @@ def test_a_draft_that_cant_be_cleared_blocks_and_nothing_is_typed(world):
     world.gateway.input["ttys001"] = "half-written draft"
     ok, _, card = chat.approve(t.id)
     assert ok and chat.send(card) == BLOCKED and "couldn't be cleared" in t.note and "Nothing was sent" in t.note
-    assert world.gateway.calls == [("clear", "ttys001")]
+    assert world.gateway.calls == [("clear", "ttys001")] * 2      # again while it got shorter, then it stopped
+
+
+class LongLeftover(Sessions):
+    """A long text left in the box (a step that wasn't submitted): each clear erases only part of it."""
+
+    def clear_input(self, tty):
+        self.calls.append(("clear", tty))
+        self.input[tty] = self.input[tty][:-250]
+        return True, "ok"
+
+
+def test_a_long_text_left_in_the_box_takes_several_clears_then_the_card_goes_alone(world):
+    world.gateway.__class__ = LongLeftover
+    chat = world.chat()
+    chat.draft(REQUEST)
+    t = cards_by_project(chat)["terminall"]
+    world.gateway.input["ttys001"] = "an earlier step that was typed but never submitted " * 12
+    ok, _, card = chat.approve(t.id)
+    assert ok and chat.send(card) == DELIVERED
+    assert world.gateway.calls[:4] == [("clear", "ttys001")] * 3 + [("type", "ttys001", t.prompt())]
+    assert world.recorded["ttys001"] == [t.prompt()]                         # the leftover never went out
+    assert any("in place of the text that was there" in note for _, _, note in t.log)
 
 
 def test_a_session_that_changes_while_its_box_is_cleared_gets_nothing(world):

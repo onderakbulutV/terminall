@@ -239,7 +239,7 @@ def test_a_box_that_cant_be_cleared_keeps_the_message_and_types_nothing(store):
     gw = Partial(screen=INPUT_BOX.format("hello"), before=INPUT_BOX.format("half-written draft"))
     out = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
     assert out.severity == "error" and "couldn't be cleared" in out.message and out.restore_text == "hello"
-    assert gw.calls == [("clear", "ttys001")]
+    assert gw.calls == [("clear", "ttys001"), ("clear", "ttys001")]     # again while it got shorter, then it stopped
 
 
 def test_text_in_the_box_of_an_agent_not_in_front_is_left_alone(store):
@@ -301,12 +301,43 @@ def test_the_clear_keys_erase_and_never_interrupt_or_submit():
 
 
 def test_a_draft_longer_than_the_clear_covers_is_left_alone(store):
+    from terminall.messaging import CLEAR_PASSES
     from terminall.system.terminal_app import CLEAR_LINES
-    box = "─────\n" + "\n".join(f"{'❯' if i == 0 else ' '} draft line {i}" for i in range(CLEAR_LINES + 1)) + "\n─────"
+    most = CLEAR_LINES * CLEAR_PASSES
+    box = "─────\n" + "\n".join(f"{'❯' if i == 0 else ' '} draft line {i}" for i in range(most + 1)) + "\n─────"
     gw = FakeGateway(screen=INPUT_BOX.format("hello"), before=box)
     out = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
-    assert f"more than {CLEAR_LINES} lines" in out.message and out.restore_text == "hello" and gw.calls == []
-    fits = "─────\n" + "\n".join(f"{'❯' if i == 0 else ' '} draft line {i}" for i in range(CLEAR_LINES)) + "\n─────"
+    assert f"more than {most} lines" in out.message and out.restore_text == "hello" and gw.calls == []
+    fits = "─────\n" + "\n".join(f"{'❯' if i == 0 else ' '} draft line {i}" for i in range(most)) + "\n─────"
     gw = FakeGateway(screen=INPUT_BOX.format("hello"), before=fits)
     ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
     assert gw.calls[0] == ("clear", "ttys001")
+
+
+def test_a_long_text_in_the_box_is_cleared_in_bursts_from_its_last_lines_then_the_message_is_typed(store):
+    """An agent's step that wasn't submitted fills many lines. One burst of the clear keys erases the last
+    CLEAR_LINES of them, so the first lines (all read_input_line looks at) stay the same for a while: the
+    whole box is what tells that the clear is getting somewhere."""
+    from terminall.system.terminal_app import CLEAR_LINES
+
+    class Lines(FakeGateway):
+        def __init__(self, n, **kw):
+            super().__init__(**kw)
+            self.left = n
+
+        def box(self):
+            return "─────\n" + "\n".join(f"{'❯' if i == 0 else ' '} step text line {i}" for i in range(self.left)) + "\n─────"
+
+        def read_screen(self, tty):
+            if not any(c[0] == "type" for c in self.calls):
+                return self.box() if self.left else INPUT_BOX.format("")
+            return self.screen
+
+        def clear_input(self, tty):
+            self.calls.append(("clear", tty))
+            self.left = max(0, self.left - CLEAR_LINES)
+            return True, "ok"
+    gw = Lines(CLEAR_LINES * 2 + 5, screen=INPUT_BOX.format("hello"))
+    out = ClaudeMessenger(store, gw, Clock(), sleep=NO_SLEEP).submit(claude_session(), "hello").work()
+    assert gw.calls == [("clear", "ttys001")] * 3 + [("type", "ttys001", "hello")]
+    assert out.severity == "information" and "cleared first" in out.message
