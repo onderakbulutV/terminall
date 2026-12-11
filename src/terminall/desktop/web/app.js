@@ -1860,7 +1860,7 @@ async function toggleColumn(table, col, shown) {
   drawSettings();          // shows what was kept: a table can't hide every column
 }
 
-const ACCENTS = ["#d2a8ff", "#79c0ff", "#56d4dd", "#7ee787", "#e3b341", "#ffa657", "#ff7b72", "#f778ba"];
+const ACCENTS = ["#c4a2ff", "#79c0ff", "#56d4dd", "#7ee787", "#e3b341", "#ffa657", "#ff7b72", "#f778ba"];
 const FONT_STACKS = {
   "SF Mono": 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace',
   Menlo: "Menlo, ui-monospace, monospace",
@@ -1874,9 +1874,9 @@ function applyAppearance(a) {
   const root = document.documentElement;
   root.dataset.theme = config.themes.includes(a.theme) ? a.theme : "dark";
   for (const name of ["--accent", "--title"]) root.style.removeProperty(name);
-  if (/^#[0-9a-f]{6}$/i.test(a.accent)) {
-    for (const name of ["--accent", "--title"]) root.style.setProperty(name, tint(a.accent));
-  }
+  // the accent marks selection, focus and the main action (the selected row is a tint of it); panel titles keep
+  // the theme's neutral colour, whatever the accent
+  if (/^#[0-9a-f]{6}$/i.test(a.accent)) root.style.setProperty("--accent", tint(a.accent));
   const [lo, hi] = config.fontSizes;
   root.style.setProperty("--font-size", clamp(Number(a.font_size) || 12.5, lo, hi) + "px");
   root.style.setProperty("--font-data", FONT_STACKS[a.data_font] || FONT_STACKS["SF Mono"]);

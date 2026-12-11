@@ -1,67 +1,73 @@
 /* terminALL desktop themes. Every colour is a variable, so a theme only redefines them: dark is the
-   default (:root), dimmed and light follow it. Settings can also override --accent and the fonts. */
+   default (:root), dimmed and light follow it. Settings can also override --accent and the fonts.
+   Layers come from steps of one cool neutral, not from lines: the window (--bg) is the deepest step, panels
+   (--panel) one step up, bars and table headers (--bar) one more; borders are one quiet step (--border), with a
+   stronger one (--border-focus) only for focus and hover. Text has three levels (bright, text, muted) and two quiet
+   ones (dim, faint), each at least 4.5:1 on a panel. The accent marks selection, focus and the main action only, and
+   the selected row is a tint of it, so a custom accent recolours selection too. Status colours are a touch softer
+   than before; they sit next to a glyph or a word, never alone. */
 :root {
-  --bg: #0d1117;
-  --panel: #0d1117;
-  --bar: #161b22;
-  --border: #30363d;
-  --border-focus: #8b949e;
-  --title: #d2a8ff;
-  --row-selected: rgba(31, 111, 235, 0.32);
-  --row-hover: rgba(110, 118, 129, 0.12);
-  --fresh: #1b2f23;
-  --shade: rgba(1, 4, 9, 0.7);
+  --bg: #0b0d10;
+  --panel: #121418;
+  --bar: #171a1f;
+  --border: #23272e;
+  --border-focus: #3b414c;
+  --title: #e6e8ec;
+  --row-selected: color-mix(in srgb, var(--accent) 12%, transparent);
+  --row-hover: rgba(255, 255, 255, 0.035);
+  --fresh: #142a1f;
+  --shade: rgba(4, 6, 9, 0.72);
   --diff-add: #aff5b4;
   --diff-add-bg: #0f2a18;
   --diff-del: #ffdcd7;
   --diff-del-bg: #3a1418;
   --diff-hunk-bg: #0d2340;
-  --frame-bg: rgba(13, 17, 23, 0.55);
+  --frame-bg: rgba(18, 20, 24, 0.6);
 
   /* tones used by the data (viewmodel.py) */
-  --text: #c9d1d9;
-  --bright: #e6edf3;
-  --muted: #8b949e;
-  --dim: #6e7681;
-  --faint: #484f58;
-  --line: #30363d;
-  --ok: #3fb950;
-  --ok2: #7ee787;
-  --warn: #e3b341;
-  --amber: #d29922;
-  --err: #ff7b72;
-  --orange: #ffa657;
-  --push: #f0883e;
-  --accent: #d2a8ff;
-  --blue: #79c0ff;
-  --model: #a5d6ff;
-  --cyan: #56d4dd;
-  --pink: #f778ba;
+  --text: #c5cad3;
+  --bright: #eceef2;
+  --muted: #9aa1ad;
+  --dim: #8b929e;
+  --faint: #7b828e;
+  --line: #2a2f37;
+  --ok: #4cc38a;
+  --ok2: #7dd8a9;
+  --warn: #e5b454;
+  --amber: #db9d3c;
+  --err: #f2727c;
+  --orange: #f3a161;
+  --push: #ec8b4e;
+  --accent: #c4a2ff;
+  --blue: #74b4ff;
+  --model: #9cc4f7;
+  --cyan: #5ccad3;
+  --pink: #ef8dc4;
 
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --font-data: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   --font-size: 12.5px;
-  --radius: 8px;
+  --radius: 10px;
   --gap: 8px;
 }
 
 [data-theme="dimmed"] {
-  --bg: #22272e; --panel: #22272e; --bar: #2d333b; --border: #444c56; --border-focus: #768390;
-  --title: #dcbdfb; --row-selected: rgba(65, 132, 228, 0.3); --row-hover: rgba(99, 110, 123, 0.15);
-  --fresh: #273d2b; --shade: rgba(28, 33, 40, 0.7); --frame-bg: rgba(34, 39, 46, 0.55);
+  --bg: #191c22; --panel: #1f232a; --bar: #252a32; --border: #323844; --border-focus: #4a5260;
+  --title: #e2e6ed; --row-selected: color-mix(in srgb, var(--accent) 12%, transparent); --row-hover: rgba(255, 255, 255, 0.04);
+  --fresh: #213a2b; --shade: rgba(14, 16, 20, 0.7); --frame-bg: rgba(31, 35, 42, 0.6);
   --diff-add: #b4f1b4; --diff-add-bg: #213328; --diff-del: #ffd8d3; --diff-del-bg: #3c2228; --diff-hunk-bg: #1e3047;
-  --text: #adbac7; --bright: #cdd9e5; --muted: #768390; --dim: #636e7b; --faint: #545d68; --line: #444c56;
-  --ok: #57ab5a; --ok2: #8ddb8c; --warn: #daaa3f; --amber: #c69026; --err: #f47067; --orange: #f69d50;
-  --push: #e0823d; --accent: #dcbdfb; --blue: #6cb6ff; --model: #96d0ff; --cyan: #56d4dd; --pink: #fc8dc7;
+  --text: #bcc3ce; --bright: #e2e6ed; --muted: #a3abb8; --dim: #98a0ad; --faint: #858d9a; --line: #3a414c;
+  --ok: #66c793; --ok2: #8ad6ab; --warn: #dcb057; --amber: #ddaa55; --err: #f5888d; --orange: #f0a265;
+  --push: #ee9a63; --accent: #cdb0ff; --blue: #78b6f7; --model: #9dc3f2; --cyan: #62c7cf; --pink: #ec93c5;
 }
 [data-theme="light"] {
-  --bg: #ffffff; --panel: #ffffff; --bar: #f6f8fa; --border: #d0d7de; --border-focus: #8c959f;
-  --title: #8250df; --row-selected: rgba(9, 105, 218, 0.14); --row-hover: rgba(208, 215, 222, 0.32);
-  --fresh: #dafbe1; --shade: rgba(140, 149, 159, 0.45); --frame-bg: rgba(255, 255, 255, 0.6);
+  --bg: #eef0f3; --panel: #ffffff; --bar: #f6f7f9; --border: #e1e4e9; --border-focus: #c2c8d1;
+  --title: #14171d; --row-selected: color-mix(in srgb, var(--accent) 10%, transparent); --row-hover: rgba(15, 23, 42, 0.035);
+  --fresh: #e2f6ea; --shade: rgba(90, 98, 110, 0.35); --frame-bg: rgba(255, 255, 255, 0.6);
   --diff-add: #116329; --diff-add-bg: #dafbe1; --diff-del: #82071e; --diff-del-bg: #ffebe9; --diff-hunk-bg: #ddf4ff;
-  --text: #24292f; --bright: #1f2328; --muted: #59636e; --dim: #6e7781; --faint: #8c959f; --line: #d0d7de;
-  --ok: #1a7f37; --ok2: #116329; --warn: #9a6700; --amber: #bc4c00; --err: #cf222e; --orange: #bc4c00;
-  --push: #bc4c00; --accent: #8250df; --blue: #0969da; --model: #0550ae; --cyan: #1b7c83; --pink: #bf3989;
+  --text: #2b303a; --bright: #14171d; --muted: #535a67; --dim: #5e6572; --faint: #676e7a; --line: #d5d9e0;
+  --ok: #16774c; --ok2: #11613d; --warn: #875e00; --amber: #9e5600; --err: #c81e2c; --orange: #a84d06;
+  --push: #a84d06; --accent: #7048c8; --blue: #0a5fbf; --model: #0a4e9c; --cyan: #14707a; --pink: #b02f78;
 }
 
 * { box-sizing: border-box; }
@@ -84,12 +90,13 @@ body {
 .t-b { font-weight: 650; } .t-i { font-style: italic; } .t-mono { font-family: var(--font-data); }
 
 /* top bar */
-#bar { background: var(--bar); border-bottom: 1px solid var(--border); padding: 8px 14px 6px; }
+/* the top bar is part of the window, not a panel: it sits on the window's own colour */
+#bar { background: var(--bg); padding: 9px 16px 5px; }
 .bar-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 @media (max-width: 1700px) { #bar-clock { display: none; } }   /* the menu bar has a clock: room for the rest */
 .brand { color: var(--accent); font-weight: 700; letter-spacing: 0.2px; }
 .bar-item { font-family: var(--font-data); white-space: nowrap; }
-.bar-note { margin-top: 2px; color: var(--faint); font-style: italic; font-size: 11px; }
+.bar-note { margin-top: 2px; color: var(--muted); font-style: italic; font-size: 11px; }
 .bar-note.warning { color: var(--warn); font-style: normal; font-weight: 650; }
 
 /* panels */
@@ -101,28 +108,33 @@ body {
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); overflow: hidden;
 }
 .panel:focus-within, .panel.focused { border-color: var(--border-focus); }
+/* a panel's title is the one line in the UI face above its data: neutral, semibold, a little air around it */
 .panel-head {
-  display: flex; align-items: baseline; gap: 12px; padding: 5px 10px;
-  border-bottom: 1px solid var(--border); color: var(--title); font-weight: 650; white-space: nowrap;
+  display: flex; align-items: baseline; gap: 12px; padding: 8px 12px 7px;
+  border-bottom: 1px solid var(--border); color: var(--title); font-weight: 600; letter-spacing: -0.005em; white-space: nowrap;
 }
-.panel-head .sub { margin-left: auto; color: var(--faint); font-weight: 400; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
-.panel-body { flex: 1; min-height: 0; overflow: auto; font-family: var(--font-data); }
+.panel-head .sub { margin-left: auto; color: var(--faint); font-weight: 400; font-size: 11px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the data is monospace (columns, truncation and widths in ch rely on it), with figures that line up */
+.panel-body { flex: 1; min-height: 0; overflow: auto; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
 .panel-body.text { padding: 6px 10px; }
 .empty { padding: 6px 10px; color: var(--faint); font-family: var(--font-data); }
 
 /* tables */
 table { width: 100%; border-collapse: collapse; }
+/* column headers are labels, not data: the UI face, a size smaller, quiet, on the panel's own colour */
 th {
-  position: sticky; top: 0; z-index: 1; background: var(--bar); color: var(--muted);
-  text-align: left; font-weight: 650; padding: 3px 8px; white-space: nowrap;
+  position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--muted);
+  text-align: left; font: 500 calc(var(--font-size) - 1px)/1.4 var(--font-ui); padding: 6px 10px 5px; white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--border);
 }
-td { padding: 2px 8px; white-space: nowrap; }
+td { padding: 3px 10px; white-space: nowrap; }
 th.right, td.right { text-align: right; }
 td.flex { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 th.hidden, td.hidden { display: none; }
 tbody tr:hover { background: var(--row-hover); }
 #sessions-table tbody tr { cursor: default; }
 #sessions-table tbody tr.selected { background: var(--row-selected); }
+#sessions-table tbody tr.selected td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 
 /* activity bars in the sessions table */
 .spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; vertical-align: -1px; }
@@ -147,7 +159,7 @@ tbody tr:hover { background: var(--row-hover); }
 
 /* input fields: one composer, two modes (Write to session, Terminall command) */
 #inputs { position: relative; padding: 0 var(--gap) 6px; }
-.composer { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bar); padding: 6px 8px 6px; }
+.composer { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 8px 10px 8px; }
 .composer:focus-within { border-color: var(--border-focus); }
 .composer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 4px; }
 .composer-modes { display: flex; gap: 2px; }
@@ -194,8 +206,8 @@ tbody tr:hover { background: var(--row-hover); }
 #command-field .field-title { color: var(--cyan); }
 .field.pending .field-title { color: var(--warn); font-weight: 650; }
 .field input {
-  width: 100%; padding: 7px 10px; border-radius: var(--radius);
-  border: 1px solid var(--border); background: var(--panel); color: var(--bright);
+  width: 100%; padding: 7px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--bright);
   font: var(--font-size) var(--font-data); outline: none;
 }
 #message:focus { border-color: var(--accent); }
@@ -330,10 +342,13 @@ button, select, summary, label.chip, label.provider, input[type="checkbox"], inp
 button:disabled, select:disabled, input:disabled, label.provider.missing { cursor: default; }
 .btn {
   font: 12px var(--font-ui); color: var(--text); background: var(--bar);
-  border: 1px solid var(--border); border-radius: 6px; padding: 4px 12px;
+  border: 1px solid var(--border); border-radius: 7px; padding: 4px 12px;
 }
-.btn:hover { border-color: var(--border-focus); }
-.btn.primary { background: var(--row-selected); border-color: var(--blue); color: var(--bright); font-weight: 650; }
+.btn:hover { border-color: var(--border-focus); color: var(--bright); }
+/* the main action of a place: a tint of the accent, so a custom accent recolours it too */
+.btn.primary { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--bright); font-weight: 600; }
+.btn.primary:hover { border-color: var(--accent); }
 .btn.small { padding: 2px 8px; font-size: 11.5px; }
 .bar-button { margin-left: auto; padding: 2px 10px; font-size: 11.5px; color: var(--muted); }
 .bar-actions { margin-left: auto; display: inline-flex; gap: 6px; }
@@ -366,7 +381,7 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 #palette-input { margin: 10px; padding: 9px 12px; border-radius: var(--radius); border: 1px solid var(--accent);
   background: var(--bar); color: var(--bright); font: 14px var(--font-ui); outline: none; }
 #palette-list { list-style: none; margin: 0; padding: 0 0 6px; overflow: auto; flex: 1; min-height: 0; }
-.palette-item { display: flex; align-items: baseline; gap: 10px; padding: 6px 14px; cursor: default; white-space: nowrap; }
+.palette-item { display: flex; align-items: baseline; gap: 10px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
 .palette-item.active { background: var(--row-selected); }
 .palette-item.closed .palette-label { color: var(--dim); }
 .palette-kind { flex: none; width: 64px; font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
@@ -644,7 +659,7 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .ghost.blocked { border-color: var(--err); color: var(--err); font-weight: 400; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border-focus); border-radius: 5px; border: 2px solid var(--panel); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 /* general agent chat */

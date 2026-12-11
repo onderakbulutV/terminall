@@ -58,8 +58,8 @@ def test_appearance_keeps_only_allowed_values():
         "theme": "neon", "accent": "red; background: url(x)", "font_size": 99, "data_font": "x}body{",
         "css": "anything"}})
     assert cleaned["appearance"] == settings.DEFAULT_APPEARANCE and len(problems) == 5
-    assert settings.background(cleaned) == "#0d1117"
-    assert settings.background(settings.clean({"appearance": {"theme": "light"}})[0]) == "#ffffff"
+    assert settings.background(cleaned) == "#0b0d10"
+    assert settings.background(settings.clean({"appearance": {"theme": "light"}})[0]) == "#eef0f3"
 
 
 def test_only_the_real_dashboard_saves_window_settings(monkeypatch):
