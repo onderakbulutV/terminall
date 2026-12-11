@@ -5,7 +5,7 @@
 [![license: MIT](https://img.shields.io/github/license/onderakbulutV/terminall)](LICENSE)
 [![website: terminall.io](https://img.shields.io/badge/website-terminall.io-6e40c9)](https://terminall.io)
 
-terminALL is an open-source macOS app for running AI coding agents from one window. Monitor every agent session and terminal and see which one needs you, review each prompt before it is sent to a session, and orchestrate multi-agent workflows that plan, build and test a feature through your own sessions. It works with Claude Code and Codex in Terminal.app today.
+terminALL is an open-source macOS app to orchestrate your AI coding agents, or build your own. Monitor every agent session and terminal in one window and see which one needs you, review each prompt before it is sent to a session, and define your own agents (their instructions, sub-agents, done-when checks and limits) that plan, build and test a feature through your own sessions. It works with Claude Code and Codex in Terminal.app today.
 
 **Website:** [terminall.io](https://terminall.io), with a short tour, the install command and the [changelog](https://terminall.io/changelog/).
 
@@ -23,7 +23,9 @@ terminALL is an open-source macOS app for running AI coding agents from one wind
 
 **Review cross-project task cards before they go out.** In the window, **General Agent Chat** (off by default) turns one request that covers several projects into a task card per project, each with its destination session and the exact outgoing prompt. Nothing is typed into a session and no background run starts until you approve a card, and a chain of steps ("Codex reviews, then Claude implements") hands each answer to the next step only as far as you approved it.
 
-**Orchestrate a feature with agents.** In General Agent Chat's **Agents** tab, give an agent a goal and success criteria, and its supervisor works towards them round by round, giving one task at a time to your sessions and reading each answer before it decides the next step. The built-in **product manager** has a Codex session write and revise a plan, writes each build step from it, and has up to two Claude Code sessions build, test and commit the feature on its own branch; you can define your own agent types too. You approve each step, unless you created the agent to run on its own within its projects, workers and rounds. See [General Agent Chat](#general-agent-chat-in-the-window-off-by-default) and [Agents](#agents).
+**Orchestrate a feature with agents.** In General Agent Chat's **Agents** tab, give an agent a goal and success criteria, and its supervisor works towards them round by round, giving one task at a time to your sessions and reading each answer before it decides the next step. The built-in **product manager** has a Codex session write and revise a plan, writes each build step from it, and has up to two Claude Code sessions build, test and commit the feature on its own branch. You approve each step, unless you created the agent to run on its own within its projects, workers and rounds. See [General Agent Chat](#general-agent-chat-in-the-window-off-by-default) and [Agents](#agents).
+
+**Build your own agents.** An agent type is defined once and used for any number of agents: its instructions (its supervisor's own prompt), up to four sub-agents, each a Claude Code or Codex session with its own job that can be told not to change files or keep its answer as the plan, the checks that mean it is done, and its limits. Start from the product manager, or write your own reviewer, fixer or release agent. See [Agents](#agents).
 
 ## Quick start
 
