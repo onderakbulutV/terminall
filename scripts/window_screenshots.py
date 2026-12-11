@@ -3,8 +3,9 @@
     PYTHONPATH=src python scripts/window_screenshots.py
     PYTHONPATH=src python scripts/window_screenshots.py --recording
 
-Opens the window on --demo data, drives it like a user would and saves docs/window.png (the dashboard)
-and docs/agent-background.png (a task card running in the background, asking to run a command).
+Opens the window on --demo data, drives it like a user would and saves docs/window.png (the dashboard),
+docs/agent-background.png (a task card running in the background, asking to run a command) and
+docs/agents.png (a product manager agent whose plan is agreed, its first developer step waiting for you).
 --recording instead saves docs/demo.gif, a captioned clip of about half a minute: the sessions, Needs
 attention, then one request drafted into task cards for two projects, each with its destination. The
 demo's background runs are scripted: nothing is started and no terminal is touched. macOS only: it
@@ -32,6 +33,7 @@ from terminall.desktop.window import WINDOW_SIZE, page_path  # noqa: E402
 DOCS = os.path.join(os.path.dirname(__file__), "..", "docs")
 WIDTH = 1600                  # pixels the saved pictures are scaled down to
 REQUEST = "In docs-site fix the broken link in the getting-started guide."
+FEATURE = "In mobile-app, retry a request that got a 429 once, after its Retry-After time."
 
 RECORDING = "demo.gif"
 RECORDING_SIZE = (1120, 700)  # window size for the clip: smaller than usual, so the text is larger in it
@@ -118,11 +120,44 @@ def run(window, bridge, stop) -> None:
         window.evaluate_js("const s = document.querySelector('.agent-scroll'); s.scrollTop = s.scrollHeight")
         time.sleep(0.8)
         capture("agent-background.png")
+        agents(window)
     except Exception as e:                                  # say what went wrong, and still close
         print("failed:", e, file=sys.stderr)
     finally:
         stop.set()
         window.destroy()
+
+
+def agents(window) -> None:
+    """The Agents tab: a product manager started on FEATURE, its plan written and revised by the planner, and
+    the first developer step waiting for approval."""
+    window.evaluate_js("document.querySelector('.agent-view-tab[data-view=\"agents\"]').click()")
+    if not until(window, "!!document.querySelector('.agents-new .agents-text')", 5):
+        raise RuntimeError("the Agents tab didn't open")
+    window.evaluate_js(f"const t = document.querySelector('.agents-new .agents-text'); t.value = {json.dumps(FEATURE)};"
+                       "t.dispatchEvent(new Event('input'))")
+    time.sleep(0.5)
+    window.evaluate_js("document.querySelector('.agents-new .agents-start-button').click()")
+    step = ("(() => { const c = document.querySelector('.agents-item .agents-step .agent-card');"
+            " return c && [...c.querySelectorAll('button')].some(b => b.textContent.startsWith('Approve')) && c; })()")
+    end = time.time() + 120
+    while time.time() < end:                            # approve the planner's steps, allow what they ask
+        if window.evaluate_js(f"(() => {{ const c = {step}; return !!c && c.textContent.includes('Developer'); }})()"):
+            break
+        window.evaluate_js(f"(() => {{ const c = {step}; if (c) [...c.querySelectorAll('button')]"
+                           ".find(b => b.textContent.startsWith('Approve')).click(); })()")
+        window.evaluate_js("(() => { const b = [...document.querySelectorAll('.agents-item button')]"
+                           ".find(b => b.textContent === 'Allow' && !b.disabled); if (b) b.click(); })()")
+        time.sleep(0.6)
+    else:
+        raise RuntimeError("the developer step didn't come")
+    time.sleep(1.0)
+    quiet(window)
+    window.evaluate_js("const s = document.querySelector('.agents-view');"
+                       "s.scrollTop += document.querySelector('.agents-item').getBoundingClientRect().top"
+                       " - s.getBoundingClientRect().top - 20")         # the agent at the top, under the tabs
+    time.sleep(0.8)
+    capture("agents.png")
 
 
 def caption(window, text: str, bottom: int = 28) -> None:
