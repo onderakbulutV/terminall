@@ -3,6 +3,7 @@ them, and sends approved cards one by one. No UI code: the bridge calls these me
 draws view(). Drafting and editing have no side effects on terminals; only dispatch types."""
 from __future__ import annotations
 
+import dataclasses
 import os
 import threading
 import time
@@ -91,6 +92,7 @@ class AgentChat:
         self.notices: list[tuple[str, Card]] = []  # ("approval" | "finished", card) for the window to tell
         self.inbox = inbox or Inbox(None)
         self.cards, self.requests = self.inbox.load(clock())
+        self.missions = list(self.inbox.missions)   # the agents (missions.py), run by supervisor.Agents
         self.dispatcher.on_change = lambda card: self.save()
 
     def _known(self) -> list[drafts.Project]:
@@ -100,7 +102,8 @@ class AgentChat:
     def save(self):
         with self.lock:
             cards, requests = list(self.cards), [dict(r) for r in self.requests]
-        self.inbox.save(cards, requests)
+            missions = [dataclasses.replace(m, messages=list(m.messages)) for m in self.missions]
+        self.inbox.save(cards, requests, missions)
 
     # ---- drafting (no side effects on terminals)
     def draft(self, request: str, rid: str = "") -> dict:
@@ -230,6 +233,9 @@ class AgentChat:
             card = self.find(card_id)
             if not card or card.state in IN_FLIGHT:
                 return {"error": "A card on its way can't be removed."}
+            if card.owner:
+                return {"error": "This card is a step of an agent: reply to the agent to have it written again, or "
+                                 "stop the agent."}
             gone = {card.id}
             for c in self.cards:                         # cards of a chain are kept in step order
                 if c.after in gone and c.state not in IN_FLIGHT:
@@ -992,7 +998,8 @@ class AgentChat:
             "editable": c.state not in IN_FLIGHT and c.state != DELIVERED,
             # a card on its own can be taken off the list once it is no longer on its way, sent ones too (a
             # chain's steps go with their chain: Remove chain)
-            "removable": not c.chain and c.state not in IN_FLIGHT and c.id not in self.runs,
+            "removable": not c.chain and not c.owner and c.state not in IN_FLIGHT and c.id not in self.runs,
+            "owner": c.owner, "round": c.round, "slot": c.slot,
             "progress": progress,
             "background": background,
             "running": c.id in self.runs,

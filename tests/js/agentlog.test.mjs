@@ -1,0 +1,131 @@
+// Agents, without the page (src/terminall/desktop/web/agentlog.js). Run by tests/test_layout_js.py.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { branchFor, bubbleFor, describeSettlement, draftPayload, fieldFor, formProblem, mergeDescribed, nameFrom, newMessages,
+         projectIn, sessionsLine, statusLabel, slotsLine, splitCards, typeEditing, typePayload, typeView, waitingCount } from "../../src/terminall/desktop/web/agentlog.js";
+
+const PM = { id: "product-manager", label: "Product manager", oneProject: true, rounds: 12, slots: [{ id: "planner" }],
+             criteria: ["Plan agreed", "Tests pass"] };
+const CUSTOM = { id: "custom", label: "Custom agent", oneProject: false, rounds: 6, slots: [], criteria: [] };
+
+test("a new agent's name, branch and project come from what you wrote", () => {
+  assert.equal(nameFrom("I want the mobile app to retry a 429 once. Done when…"), "Mobile app retry 429");
+  assert.equal(nameFrom("In mobile-app, retry a request that got a 429 once, after its Retry-After time."),
+    "Retry request 429 Retry-After");
+  assert.equal(nameFrom(""), "");
+  assert.equal(branchFor("Mobile app retry 429"), "feature/mobile-app-retry-429");
+  assert.equal(branchFor("!!"), "feature/feature");
+  const projects = [{ name: "mobile-app", root: "/r/m" }, { name: "api", root: "/r/a" }, { name: "acme-api", root: "/r/aa" }];
+  assert.equal(projectIn("In mobile-app, add retries", projects), "/r/m");
+  assert.equal(projectIn("acme-api only", projects), "/r/aa");                 // "api" inside "acme-api" doesn't count
+  assert.equal(projectIn("mobile-app and api", projects), "");                 // two: you choose
+});
+
+test("what the supervisor prepared is added to your draft, never over what you set", () => {
+  const draft = { text: "Add ⌘K", name: "Mine", nameTouched: true, goal: "", criteria: ["Plan agreed", "Tests pass"],
+                  constraints: [], project: "/r/m", projectTouched: true, agents: ["claude", "codex"], ask: true, rounds: 12,
+                  instructions: "" };
+  const form = { name: "Palette", goal: "Ship a palette", criteria: ["tests pass", "⌘K opens it"], constraints: ["Don't push"],
+                 projects: ["/r/other"], agents: ["codex"], rounds: 6 };
+  const pm = mergeDescribed(draft, PM, form);
+  assert.deepEqual([pm.name, pm.project, pm.agents], ["Mine", "/r/m", ["claude", "codex"]]);
+  assert.deepEqual(pm.criteria, ["Plan agreed", "Tests pass", "⌘K opens it"]);   // the kind's stay, no duplicate
+  assert.deepEqual(pm.constraints, ["Don't push"]);
+  const c = mergeDescribed({ ...draft, nameTouched: false, projectTouched: false }, CUSTOM, form);
+  assert.deepEqual([c.name, c.goal, c.project, c.agents, c.criteria],
+    ["Palette", "Ship a palette", "/r/other", ["codex"], ["tests pass", "⌘K opens it"]]);   // not chosen by you: taken
+  const p = draftPayload({ ...pm, ask: false }, PM);
+  assert.deepEqual([p.goal, p.mode, p.agents, p.projects, p.kind], ["Add ⌘K", "auto", [], ["/r/m"], "product-manager"]);
+  assert.equal(draftPayload({ ...draft, name: " " }, CUSTOM).name, "Add K");   // an empty name: one from the text
+  assert.equal(draftPayload(draft, CUSTOM).mode, "ask");                         // asking is the default
+});
+
+test("a new agent says what it still needs before it can start", () => {
+  const p = { name: "N", goal: "G", criteria: ["c"], projects: ["/a"], agents: [], rounds: 12 };
+  assert.equal(formProblem(p, PM), "");
+  assert.equal(formProblem(p, CUSTOM), "Choose Claude Code, Codex or both.");
+  assert.equal(formProblem({ ...p, projects: ["/a", "/b"] }, PM), "A product manager works in one project — choose only one.");
+  assert.equal(formProblem({ ...p, goal: "" }, PM), "Write what you want done.");
+  assert.equal(formProblem({ ...p, criteria: [] }, PM), "Add at least one check under Done when.");
+  assert.equal(formProblem({ ...p, projects: [] }, PM), "Choose the project it works in.");
+  assert.equal(formProblem({ ...p, rounds: 31 }, PM), "Steps go from 1 to 30.");
+});
+
+test("messages read as a conversation, and only new ones are added", () => {
+  const brief = { key: "1", type: "brief", from: "supervisor", to: "worker", round: 1,
+                  body: { slot: "planner", worker: "Codex · acme", goal: "Write a plan", changes: ["List files"], acceptance: [] } };
+  const labels = { planner: "Planner", "developer-1": "Developer 1" };
+  assert.deepEqual(bubbleFor(brief, "Retry", labels), { side: "agent", who: "Retry", tone: "", title: "To Planner · Codex · acme: Write a plan", lines: ["List files"], detail: false });
+  assert.equal(bubbleFor(brief, "Retry").title, "To Codex · acme: Write a plan");     // a sub-agent it doesn't name
+  const rep = { key: "2", type: "report", from: "worker", to: "supervisor", round: 1,
+                body: { slot: "developer-1", worker: "terminall-7", status: "done", summary: "Built", changes: ["a.py"], checks: ["pytest ok"], questions: [] } };
+  assert.deepEqual(bubbleFor(rep, "Retry", labels), { side: "worker", who: "Developer 1 · terminall-7", tone: "good", title: "Done: Built",
+                                              lines: ["Changed: a.py", "Checked: pytest ok"], detail: false });
+  assert.equal(bubbleFor({ type: "report", body: { status: "unknown", summary: "", problem: "No block." } }, "R").title,
+    "No readable report: No block.");
+  assert.equal(bubbleFor({ type: "decision", body: { action: "ask", question: "Which branch?" } }, "R").title, "Question for you: Which branch?");
+  assert.equal(bubbleFor({ type: "note", from: "you", body: { text: "Go" } }, "R").side, "you");
+  assert.equal(bubbleFor({ type: "note", from: "terminall", body: { text: "Your last answer was refused: x" } }, "R").tone, "warn");
+  assert.deepEqual(newMessages([brief, rep], new Set(["1"])).map((m) => m.key), ["2"]);
+});
+
+test("a description's result is taken only under its own id, once it is done", () => {
+  const described = { a1: { done: true, ok: true, form: { name: "X" } }, b2: { done: false } };
+  assert.equal(describeSettlement({ id: null }, described), null);          // not handed over yet
+  assert.equal(describeSettlement({ id: "b2" }, described), null);          // still being prepared
+  assert.equal(describeSettlement({ id: "c3" }, described), null);          // another description's result isn't it
+  assert.equal(describeSettlement({ id: "a1" }, described).form.name, "X");
+});
+
+test("an agent's steps stay out of the chat, and the tab counts the agents that need you", () => {
+  const s = splitCards([{ id: "1" }, { id: "2", owner: "agent-1" }, { id: "3", owner: "" }]);
+  assert.deepEqual([s.chat.map((c) => c.id), s.steps.map((c) => c.id)], [["1", "3"], ["2"]]);
+  assert.equal(waitingCount([{ state: "needs you" }, { state: "waiting for you to approve the step" },
+                             { state: "needs you", paused: true }, { state: "done" }]), 2);
+  assert.equal(slotsLine([{ label: "Planner", worker: "codex", session: "terminall" },
+                          { label: "Developer 1", worker: "claude", session: "" }]),
+    "Planner (Codex): terminall · Developer 1 (Claude Code): not used yet");
+});
+
+test("an agent type is shown, copied and saved in the shape Python keeps it", () => {
+  const py = { id: "product-manager", name: "Product manager", description: "Plans", instructions: "You are…",
+               sub_agents: [{ id: "planner", label: "Planner", worker: "codex", instructions: "Plans", read_only: true, keeps_plan: true },
+                            { id: "developer-1", label: "Developer 1", worker: "claude", instructions: "", read_only: false, keeps_plan: false }],
+               checks: ["Plan agreed"], max_steps: 12, one_project: true, one_branch: true, builtin: true, sessions: { codex: 1, claude: 1 } };
+  const t = typeView(py);
+  assert.deepEqual([t.label, t.rounds, t.slots[0].keepsPlan, t.builtin], ["Product manager", 12, true, true]);
+  assert.equal(sessionsLine({ codex: 1, claude: 2 }), "1 Codex and 2 Claude Code sessions");
+  assert.equal(sessionsLine({ claude: 1 }), "1 Claude Code session");
+  assert.equal(sessionsLine({}), "");
+  const copy = typeEditing(t, true);
+  assert.deepEqual([copy.id, copy.name], ["", "Product manager (copy)"]);
+  copy.subs[0].label = "Architect";                       // the copy's sub-agents are its own
+  assert.equal(t.slots[0].label, "Planner");
+  const back = typePayload({ ...copy, checks: ["Plan agreed", " "], steps: "9" });
+  assert.deepEqual([back.id, back.max_steps, back.checks, back.sub_agents[0]], ["", 9, ["Plan agreed"],
+    { label: "Architect", worker: "codex", instructions: "Plans", read_only: true, keeps_plan: true }]);
+});
+
+test("routine messages wait behind 'every message'; questions, ends and problems never do", () => {
+  const dec = (action, extra = {}) => bubbleFor({ type: "decision", body: { action, assessment: "x", ...extra } }, "R");
+  assert.deepEqual([dec("send").detail, dec("ask", { question: "?" }).detail, dec("done").detail, dec("fail").detail], [true, false, false, false]);
+  const note = (text) => bubbleFor({ type: "note", from: "terminall", body: { text } }, "R");
+  assert.equal(note("Agent created. Plan the first step.").detail, true);
+  assert.equal(note("Your last answer was refused: x").detail, false);
+  assert.equal(note("Round 2's task didn't get an answer (it was blocked).").detail, false);
+  assert.equal(note("Round 1's task was not sent. Write the next step again, taking the developer's reply into account.").detail, true);
+  assert.equal(bubbleFor({ type: "report", body: { status: "unknown", problem: "No block." } }, "R").detail, false);
+});
+
+test("an agent's state reads as a short label, and a disabled Start points at what it needs", () => {
+  assert.deepEqual(statusLabel({ state: "waiting for you to approve the step" }), { label: "Waiting for you", tone: "attention" });
+  assert.deepEqual(statusLabel({ state: "step under way", paused: true }), { label: "Paused", tone: "idle" });
+  assert.deepEqual(statusLabel({ state: "done", paused: true, over: true }), { label: "Done", tone: "ok" });
+  assert.deepEqual(statusLabel({ state: "planning the next step", thinking: true }), { label: "Thinking", tone: "active" });
+  assert.equal(fieldFor(formProblem({ name: "", goal: "g", criteria: ["c"], projects: ["/a"], agents: ["claude"], rounds: 3 }, CUSTOM)), "name");
+  assert.equal(fieldFor(formProblem({ name: "n", goal: "", criteria: ["c"], projects: ["/a"], agents: ["claude"], rounds: 3 }, CUSTOM)), "text");
+  assert.equal(fieldFor(formProblem({ name: "n", goal: "g", criteria: [], projects: ["/a"], agents: ["claude"], rounds: 3 }, CUSTOM)), "checks");
+  assert.equal(fieldFor(formProblem({ name: "n", goal: "g", criteria: ["c"], projects: [], agents: ["claude"], rounds: 3 }, CUSTOM)), "project");
+  assert.equal(fieldFor(formProblem({ name: "n", goal: "g", criteria: ["c"], projects: ["/a"], agents: [], rounds: 3 }, CUSTOM)), "workers");
+});

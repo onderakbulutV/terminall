@@ -18,7 +18,7 @@ import os
 import threading
 import time
 
-from . import drafts
+from . import drafts, missions as missions_module
 from .drafts import CHAIN_AUTO, CHAIN_STEPS, DELIVERED, FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN, Card, Target
 
 VERSION = 1
@@ -91,6 +91,7 @@ class Inbox:
         self.path = path
         self.lock = threading.Lock()
         self.problems: list[str] = []
+        self.missions: list = []          # the agents (missions.Mission) load() found, restored
 
     def load(self, now: float | None = None, read_only: bool = False) -> tuple[list[Card], list[dict]]:
         """The saved cards (restored for a fresh start) and requests. Never raises. read_only: a file that
@@ -128,15 +129,23 @@ class Inbox:
                                             "be attached. Remove this step, or draft it again.", now)
         _bump_ids(cards)
         requests = [r for r in data.get("requests", []) if isinstance(r, dict)][-8:]
+        saved = data.get("missions") if isinstance(data.get("missions"), list) else []
+        found = [m for m in (missions_module.from_json(d) for d in saved) if m]
+        if len(found) < len(saved):
+            self.problems.append(f"{len(saved) - len(found)} saved agent(s) couldn't be read and were left out.")
+        self.missions = [missions_module.restored(m) for m in found]
+        missions_module.bump_ids(self.missions)
         return cards, requests
 
-    def save(self, cards: list[Card], requests: list[dict]) -> None:
+    def save(self, cards: list[Card], requests: list[dict], missions: list | None = None) -> None:
         """Writes everything, atomically and durably. A failure is noted once, not raised: the window
-        keeps working, it just can't remember."""
+        keeps working, it just can't remember. An agent's current step is always kept."""
         if not self.path:
             return
+        missions = list(missions or [])[:missions_module.KEEP]
+        current = {m.card for m in missions if m.card}
         keep = sorted(cards, key=lambda c: (c.state != DELIVERED, c.sent_at or 0.0), reverse=True)[:KEEP]
-        kept = {c.id for c in keep}
+        kept = {c.id for c in keep} | {c.id for c in cards if c.id in current}
         by_id = {c.id: c for c in cards}
         for c in list(keep):                 # a waiting step keeps the earlier steps it needs
             while c.after and c.after in by_id and c.after not in kept and not c.input:
@@ -144,7 +153,8 @@ class Inbox:
                 c = by_id[c.after]
         data = {"version": VERSION, "saved": time.time(),
                 "cards": [card_to_json(c) for c in cards if c.id in kept],
-                "requests": [dict(r) for r in requests][-8:]}
+                "requests": [dict(r) for r in requests][-8:],
+                "missions": [missions_module.to_json(m) for m in missions]}
         text = json.dumps(data, ensure_ascii=False, indent=1)
         with self.lock:
             try:

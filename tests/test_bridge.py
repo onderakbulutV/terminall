@@ -33,7 +33,7 @@ def test_only_the_page_calls_are_public():
     assert sorted(n for n in dir(Bridge) if not n.startswith("_")) == [
         "agent_approve", "agent_approve_chain", "agent_approve_ready", "agent_delete_key", "agent_draft", "agent_edit", "agent_instructions", "agent_key_status",
         "agent_project", "agent_remove", "agent_remove_chain", "agent_run_answer", "agent_run_stop", "agent_save_key", "agent_target", "agent_tick",
-        "agent_tools", "agent_view",
+        "agent_tools", "agent_type_delete", "agent_type_save", "agent_view", "agents_create", "agents_describe", "agents_pause", "agents_plan", "agents_remove", "agents_reply", "agents_stop",
         "answer", "cancel", "change", "changes", "command", "compare_changes", "compare_replies", "complete",
         "library_delete", "library_launch_chain", "library_preview", "library_save", "library_stage", "library_view", "palette", "play_sound",
         "preset_delete", "preset_from_current", "preset_open", "preset_save", "presets_view", "question",
@@ -317,6 +317,117 @@ def test_the_page_sees_a_demo_chain_move_from_ongoing_to_completed(monkeypatch):
         assert len(chains) == 1 and chains[0]["id"] == chain["id"] and chains[0]["cards"] == chain["cards"]
     finally:
         demo.remove_demo_files()
+
+
+def test_the_page_runs_a_demo_agent_on_its_own_to_done(monkeypatch):
+    """--demo: an agent created from the page's form, running on its own: the window's refresh (agent_tick)
+    plans with the scripted supervisor, sends the step to the Claude session in mobile-app, reads its report,
+    and the agent is done. Only the agent's own project and worker are used."""
+    from terminall import demo
+    from terminall.agent import chat as chat_module
+    from terminall.agent import dispatch as dispatch_module
+    monkeypatch.setattr(demo, "ANSWER_AFTER", 0.2)
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    monkeypatch.setattr(dispatch_module, "SETTLE_READS", (0.05,) * 3)
+    monkeypatch.setattr(dispatch_module, "LATE_READS", ())
+    store, gw = demo.build_demo()
+    try:
+        store.refresh()
+        bridge = Bridge(store, gw, agent_demo=True)
+        root = next(p["root"] for p in bridge.agent_view()["agentProjects"] if p["name"] == "mobile-app")
+        form = {"name": "Retry", "goal": "Retry a 429 once", "criteria": ["The app retries a 429 once"],
+                "projects": [root], "agents": ["claude"], "mode": "auto", "rounds": 2}
+        assert "error" in bridge.agents_create(dict(form, projects=["/elsewhere"]))
+        created = bridge.agents_create(form)
+        assert created["ok"]
+
+        def tick():
+            store.refresh()
+            bridge.agent_tick()
+            return bridge.agent_view()["agents"][0]
+        wait_until(lambda: tick()["state"] == "done", timeout=20)
+        a = bridge.agent_view()["agents"][0]
+        assert [m["type"] for m in a["messages"]] == ["note", "decision", "brief", "report", "decision"]
+        assert a["criteriaMet"] == [{"criterion": "The app retries a 429 once", "met": True,
+                                     "evidence": "Made the requested change (demo)."}]
+        step = next(c for c in bridge.agent_view()["cards"] if c["owner"] == created["id"])
+        assert step["project"] == "mobile-app" and step["state"] == "delivered"
+        told = [n["message"] for n in bridge.state()["notices"] if n.get("title") == "Agent"]
+        assert told[-1] == "[Retry] Made the requested change (demo)." and not any("step ready" in t for t in told)
+        assert bridge.agents_remove(created["id"]) == {"ok": True, "removed": 1}
+        assert bridge.agent_view()["agents"] == []
+    finally:
+        demo.remove_demo_files()
+
+
+def test_the_page_runs_a_demo_product_manager_to_a_delivered_feature(monkeypatch):
+    """--demo: a product manager in mobile-app, on its own. Its planner has no Codex window there, so it plans in
+    the background (you allow the run's request); the plan is revised once, then the demo's Claude session
+    builds it with the plan attached and tests it, and the feature is delivered on the agent's branch."""
+    from terminall import demo
+    from terminall.agent import chat as chat_module
+    from terminall.agent import dispatch as dispatch_module
+    from terminall.agent.runs import fake as fake_runs
+    monkeypatch.setattr(demo, "ANSWER_AFTER", 0.2)
+    monkeypatch.setattr(fake_runs, "DEMO_PACE", 0.05)
+    monkeypatch.setattr(chat_module, "SETTLED", 0)
+    monkeypatch.setattr(dispatch_module, "SETTLE_READS", (0.05,) * 3)
+    monkeypatch.setattr(dispatch_module, "LATE_READS", ())
+    store, gw = demo.build_demo()
+    try:
+        store.refresh()
+        bridge = Bridge(store, gw, agent_demo=True)
+        view = bridge.agent_view()
+        assert [k["id"] for k in view["agentTypes"]] == ["product-manager", "custom"]
+        root = next(p["root"] for p in view["agentProjects"] if p["name"] == "mobile-app")
+        created = bridge.agents_create({"kind": "product-manager", "name": "Retry", "goal": "Retry a 429 once",
+                                        "criteria": [], "projects": [root], "mode": "auto"})
+        assert created["ok"]
+
+        def tick():
+            store.refresh()
+            bridge.agent_tick()
+            v = bridge.agent_view()
+            for c in v["cards"]:                      # you allow what a background run asks
+                for a in c["approvals"]:
+                    bridge.agent_run_answer(c["id"], a["id"], True)
+            return v["agents"][0]
+        wait_until(lambda: tick()["state"] == "done", timeout=30)
+        a = bridge.agent_view()["agents"][0]
+        reports = [m["body"]["slot"] for m in a["messages"] if m["type"] == "report"]
+        assert reports == ["planner", "planner", "developer-1", "developer-1"]
+        assert a["slots"][0]["session"].startswith("Codex · in the background") and a["slots"][2]["session"] == ""
+        assert a["branch"] == "feature/retry" and "feature/retry" in a["note"] and a["plan"]["round"] == 2
+        build = next(c for c in bridge.agent_view()["cards"] if c["owner"] == created["id"] and c["round"] == 3)
+        assert build["slot"] == "developer-1" and build["input"] and "Work on the branch feature/retry" in build["prompt"]
+    finally:
+        demo.remove_demo_files()
+
+
+def test_the_page_keeps_agent_types_of_its_own(world, tmp_path):
+    path = tmp_path / "agent-types.json"
+    bridge, _ = bridge_for(world, agent_types_path=str(path))
+    bridge._settings["agent"] = dict(bridge._settings.get("agent") or {}, enabled=True)
+    t = {"name": "Reviewer", "instructions": "You are a reviewer.", "sub_agents": [{"label": "Reader", "worker": "codex"}],
+         "checks": ["Reviewed"], "max_steps": 4}
+    saved = bridge.agent_type_save(t)
+    assert saved["ok"] and path.exists()
+    assert [x["name"] for x in bridge.agent_view()["agentTypes"]] == ["Product manager", "Custom agent", "Reviewer"]
+    assert "can't be changed" in bridge.agent_type_save(dict(t, id="product-manager"))["error"]
+    assert "error" in bridge.agent_type_save("not a type") and "error" in bridge.agent_type_delete("custom")
+    assert bridge.agent_type_delete(saved["id"]) == {"ok": True}
+    assert len(bridge.agent_view()["agentTypes"]) == 2
+
+
+def test_an_agent_needs_the_chat_on_and_an_ai_supervisor(world):
+    bridge, _ = bridge_for(world)
+    assert bridge.agents_create({"name": "x"})["error"].startswith("General Agent Chat is off")
+    bridge._settings["agent"] = dict(bridge._settings.get("agent") or {}, enabled=True, provider="fake")
+    assert bridge.agents_create({"name": "x"})["error"].startswith("An agent needs an AI supervisor")
+    assert bridge.agent_view()["supervisor"] == ""
+    for bad in (("no-such-agent", "hi"), (None, None)):
+        assert "error" in bridge.agents_reply(*bad)
+    assert "error" in bridge.agents_stop("no-such-agent") and "error" in bridge.agents_remove(7)
 
 
 def test_a_draft_that_fails_unexpectedly_is_reported_under_its_own_id(monkeypatch):

@@ -94,7 +94,8 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
                     library_path=os.path.join(folder, "library.json") if folder else None,
                     presets_path=os.path.join(folder, "presets.json") if folder else None,
                     inbox_path=os.path.join(folder, "agent-inbox.json") if folder else None,
-                    tags_path=os.path.join(folder, TAGS_FILE) if folder else None)
+                    tags_path=os.path.join(folder, TAGS_FILE) if folder else None,
+                    agent_types_path=os.path.join(folder, "agent-types.json") if folder else None)
     for w in warnings or []:
         bridge._notice_text(w, title="Config file", severity="warning", timeout=12)
 

@@ -15,6 +15,7 @@ from typing import ClassVar
 from ..claude.session import AGENT_LABEL, Session
 from ..messaging import clean_command
 from ..store import Store
+from .protocol import REPORT_INSTRUCTION
 
 # Card states, in the order a card usually moves through them
 WAITING = "waiting for the earlier step"   # a later step of a chain: its input isn't there yet
@@ -125,6 +126,11 @@ class Card:
     sent_before: list = field(default_factory=list)   # [ts] of prompts with the same text recorded before sending
     sent_floor: float = 0.0            # the session record's latest time just before sending (its own clock)
     log: list[tuple[float, str, str]] = field(default_factory=list)   # (time, state, note)
+    owner: str = ""                    # the agent (missions.py) this card is a step of ("" for a card of the chat)
+    round: int = 0                     # which of that agent's rounds it is
+    slot: str = ""                     # the agent's sub-agent (kinds.py) that does it ("" for none)
+    only: list = field(default_factory=list)    # session ids it may go to ([]: any): the slot's own session
+    avoid: list = field(default_factory=list)   # session ids it may not go to: other slots' sessions
     finished: float = 0.0              # a chain's last step: when its session's turn was seen over (saved, so a
                                        # finished chain stays finished after a restart or once the session closes)
     # a background run's (target is_background): its own session id, its final answer, what it did
@@ -181,6 +187,8 @@ def render(card: Card) -> str:
     if card.input:              # capped when it was attached, so the rules after it are never cut off
         cut = f" [its first {card.input_cut} characters were cut; they are in that session]" if card.input_cut else ""
         text += f" Result of the earlier step ({card.input_from}){cut}: {card.input}"
+    if card.owner:              # an agent's step: the worker answers with a report in the agents' format
+        text += " " + REPORT_INSTRUCTION
     if card.rules:
         text += f" Rules: {card.rules}"
     return text
@@ -330,14 +338,21 @@ def route(card: Card, known: list[Project]):
     place(card, matches[0])
 
 
+def fits(card: Card, t: Target) -> bool:
+    """Whether a session can take the card: of the agent it names, if it does, and, for an agent's step,
+    the slot's own session or none of the other slots' (placing, refreshing and choosing all ask this)."""
+    return ((not card.agent or t.agent == card.agent) and (not card.only or t.sid in card.only)
+            and t.sid not in card.avoid)
+
+
 def sessions_for(card: Card, p: Project) -> list[Target]:
     """The sessions in a project that can take the card: of the agent the request named, if it did."""
-    return [t for t in p.sessions if not card.agent or t.agent == card.agent]
+    return [t for t in p.sessions if fits(card, t)]
 
 
 def background_for(card: Card, p: Project) -> list[Target]:
     """The background runs the card can go to: of the agent it named, else Claude Code first."""
-    return [t for t in p.background if not card.agent or t.agent == card.agent]
+    return [t for t in p.background if fits(card, t)]
 
 
 def default_target(card: Card, p: Project) -> Target | None:
@@ -361,7 +376,7 @@ def place(card: Card, p: Project):
     card.target_lost = ""
     card.approved = ""
     who = AGENT_LABEL.get(card.agent, "Claude Code or Codex")
-    nearby = [t for t in p.nearby if not card.agent or t.agent == card.agent]
+    nearby = [t for t in p.nearby if fits(card, t)]
     if not own and nearby:
         card.choices = nearby + runs
     if card.target is not None:
@@ -388,7 +403,7 @@ def refresh_choices(card: Card, known: list[Project]):
         return
     p = next((x for x in known if x.root == card.root), None) if card.root else None
     own = sessions_for(card, p) if p else []
-    nearby = [t for t in p.nearby if not card.agent or t.agent == card.agent] if p else []
+    nearby = [t for t in p.nearby if fits(card, t)] if p else []
     runs = background_for(card, p) if p else []
     card.choices = (own or nearby) + runs
     own = own + runs                   # a background run is the project's own, like an open session

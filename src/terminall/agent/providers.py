@@ -1,6 +1,7 @@
-"""Who turns a request into tasks. Every provider gets only the user's request and the names of the
-open projects: no paths, transcripts, terminal output or repository contents. What comes back is
-treated as untrusted text and checked (validate() below).
+"""Who turns a request into tasks. For a draft, every provider gets only the user's request and the names
+of the open projects: no paths, transcripts, terminal output or repository contents. What comes back is
+treated as untrusted text and checked (validate() below). The same providers can also supervise an agent
+(ask(), supervisor.py): that call gets the agent's definition and its messages, workers' answers included.
 
 - FakeProvider: splits the request by the project names it mentions. For tests and the demo, and
   usable without any account.
@@ -17,6 +18,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass, field
 
 MAX_TASKS = 12
@@ -208,6 +210,29 @@ class AnthropicProvider:
             raise ProviderError("The reply wasn't the expected JSON.") from None
         return Plan(data.get("tasks") or [], data.get("questions") or [])
 
+    def ask(self, system: str, text: str, schema: dict) -> dict:
+        """One answer in `schema`, for an agent's supervisor (the request body has the same shape as a draft's)."""
+        client = self.client()
+        try:
+            response = client.messages.create(
+                model=self.model, max_tokens=16000, system=system,
+                output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
+                messages=[{"role": "user", "content": text}])
+        except Exception as e:
+            raise ProviderError(_api_error(e)) from None
+        if getattr(response, "stop_reason", "") == "refusal":
+            raise ProviderError("Claude declined to answer.")
+        if getattr(response, "stop_reason", "") == "max_tokens":
+            raise ProviderError("The supervisor's answer was too long and got cut off.")
+        answer = next((b.text for b in response.content if getattr(b, "type", "") == "text"), "")
+        try:
+            data = json.loads(answer)
+        except ValueError:
+            raise ProviderError("The supervisor's answer wasn't the expected JSON.") from None
+        if not isinstance(data, dict):
+            raise ProviderError("The supervisor's answer wasn't the expected JSON.")
+        return data
+
 
 # ---------------------------------------------------------------------------- your subscriptions
 # Claude Code and Codex drafting through their own command-line tools, signed in with the user's plan:
@@ -283,12 +308,12 @@ def _cli_problem(tool: str, code: int, text: str) -> str:
     """A safe message for a failed run (never the tool's output: it may repeat the request)."""
     low = (text or "").lower()
     if code == 124:
-        return f"{tool} took longer than {CLI_TIMEOUT // 60} minutes — try again or split the request."
+        return f"{tool} took longer than {CLI_TIMEOUT // 60} minutes — try again, or make the request smaller."
     if "not logged in" in low or "please log in" in low or "login" in low and "expired" in low or "unauthorized" in low:
         return f"{tool} isn't signed in. Run `{'claude' if tool == 'Claude Code' else 'codex login'}` in a terminal once."
     if "usage limit" in low or "rate limit" in low or "limit reached" in low:
         return f"Your {tool} plan's usage limit is reached — try again after it resets."
-    return f"{tool} couldn't draft this (exit code {code})."
+    return f"{tool} couldn't answer (exit code {code})."
 
 
 class ClaudeCodeProvider:
@@ -323,6 +348,36 @@ class ClaudeCodeProvider:
             raise ProviderError("Claude Code didn't answer in the expected shape.")
         return Plan(result.get("tasks") or [], result.get("questions") or [])
 
+    def ask_args(self, binary: str, system: str, text: str, schema: dict) -> list[str]:
+        args = [binary, "-p", text, "--system-prompt", system, "--output-format", "json", "--json-schema", json.dumps(schema),
+                "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+                "--disable-slash-commands"]
+        return args + (["--model", self.model] if self.model else [])
+
+    def ask(self, system: str, text: str, schema: dict) -> dict:
+        """One answer in `schema`, for an agent's supervisor: the same locked-down run as a draft (no tools,
+        no MCP servers, no settings files, no saved session)."""
+        binary = find_cli("claude")
+        if not binary:
+            raise ProviderError("Claude Code isn't installed (no `claude` command found).")
+        code, out, err = self.run(self.ask_args(binary, system, text, schema), work_dir(), CLI_TIMEOUT)
+        try:
+            data = json.loads(out)
+        except ValueError:
+            data = None
+        if code != 0 or not isinstance(data, dict) or data.get("is_error") or data.get("subtype") != "success":
+            detail = (data.get("result") if isinstance(data, dict) else "") or err
+            raise ProviderError(_cli_problem("Claude Code", code, str(detail)))
+        result = data.get("structured_output")
+        if not isinstance(result, dict):
+            raise ProviderError("Claude Code didn't answer in the expected shape.")
+        return result
+
+
+# Codex writes its schema and answer as files in the drafts folder: one Codex call at a time (a draft and an
+# agent's supervisor could otherwise overwrite each other's files)
+CODEX_FILES = threading.Lock()
+
 
 class CodexProvider:
     name = "codex"
@@ -339,6 +394,10 @@ class CodexProvider:
                 "--output-schema", os.path.join(folder, "schema.json"), "-o", os.path.join(folder, "answer.json"), prompt]
 
     def plan(self, request: str, project_names: list[str]) -> Plan:
+        with CODEX_FILES:
+            return self._plan(request, project_names)
+
+    def _plan(self, request: str, project_names: list[str]) -> Plan:
         binary = find_cli("codex")
         if not binary:
             raise ProviderError("Codex isn't installed (no `codex` command found).")
@@ -359,6 +418,33 @@ class CodexProvider:
         if not isinstance(data, dict):
             raise ProviderError("Codex didn't answer in the expected shape.")
         return Plan(data.get("tasks") or [], data.get("questions") or [])
+
+    def ask(self, system: str, text: str, schema: dict) -> dict:
+        """One answer in `schema`, for an agent's supervisor: the same read-only, ephemeral run as a draft."""
+        with CODEX_FILES:
+            binary = find_cli("codex")
+            if not binary:
+                raise ProviderError("Codex isn't installed (no `codex` command found).")
+            folder = work_dir()
+            answer = os.path.join(folder, "answer.json")
+            with open(os.path.join(folder, "schema.json"), "w") as fh:
+                json.dump(schema, fh)
+            if os.path.exists(answer):
+                os.remove(answer)
+            prompt = f"{system}\n\nAnswer only with the JSON. Don't run commands or read files.\n\n{text}"
+            args = [binary, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "-C", folder,
+                    "--output-schema", os.path.join(folder, "schema.json"), "-o", answer, prompt]
+            code, _, err = self.run(args, folder, CLI_TIMEOUT)
+            if code != 0:
+                raise ProviderError(_cli_problem("Codex", code, err))
+            try:
+                with open(answer) as fh:
+                    data = json.load(fh)
+            except (OSError, ValueError):
+                raise ProviderError("Codex didn't answer in the expected shape.") from None
+        if not isinstance(data, dict):
+            raise ProviderError("Codex didn't answer in the expected shape.")
+        return data
 
 
 def _api_error(e: Exception) -> str:
