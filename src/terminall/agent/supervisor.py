@@ -331,8 +331,8 @@ class Agents:
             self._set(m, APPROVAL, f"Round {n} needs you: {card.note or 'choose its session'}")
             return False
         if card.state == AWAITING:
-            # a plan that was cut to fit is never sent unseen: you approve that step, as in an automatic chain
-            if (m.mode == ON_ITS_OWN and not paused_chat and not card.input_cut and card.chain_mode == ""
+            # while the plan is cut to fit, no step is sent unseen: the supervisor wrote it from part of the plan
+            if (m.mode == ON_ITS_OWN and not paused_chat and not card.input_cut and not m.plan_cut and card.chain_mode == ""
                     and self.chat._approve(card)[0]):
                 self._set(m, STEP, f"Round {n}: sending to {worker}…")
                 return True
@@ -471,10 +471,10 @@ class Agents:
             elif m.branch:
                 added.append(f"Work on the branch {m.branch}: switch to it, creating it from the current branch if it "
                              "doesn't exist yet, and create no other branch.")
-            card.constraints = (card.constraints + [drafts.one(x) for x in added])[-drafts.MAX_ITEMS:]
-        if task.get("attach_plan") and m.plan:
-            drafts.attach(card, m.plan, f"the plan from round {m.plan_round}")
-            card.input_cut = m.plan_cut               # cut when it was kept: the step says so, and waits for you
+            card.constraints = card.constraints[:drafts.MAX_ITEMS - len(added)] + [drafts.one(x) for x in added]
+            if slot.keeps_plan and m.plan:            # its own plan, to revise: a background run starts fresh. No
+                drafts.attach(card, m.plan, f"your plan from round {m.plan_round}")   # other sub-agent gets it:
+                card.input_cut = m.plan_cut           # the supervisor writes their part of it in its own words
         root = m.root_of(task["project"])
         with self.chat.store.lock:
             known = self.chat._known()
@@ -581,10 +581,10 @@ class ScriptedSupervisor:
             return self._describe(text)
         payload = json.loads(text)
         agent, messages = payload["agent"], payload["messages"]
-        blank = {"project": "", "agent": "any", "slot": "", "attach_plan": False, "goal": "", "changes": [],
+        blank = {"project": "", "agent": "any", "slot": "", "goal": "", "changes": [],
                  "constraints": [], "acceptance": []}
         if agent.get("slots"):
-            return self._with_sub_agents(agent, messages, blank)
+            return self._with_sub_agents(agent, messages, blank, payload.get("plan", ""))
         last = messages[-1] if messages else None
         reports = [x for x in messages if x["type"] == REPORT]
         criteria = lambda met, evidence: [{"criterion": c, "met": met, "evidence": evidence}
@@ -613,9 +613,9 @@ class ScriptedSupervisor:
         return decide("send", "Nothing has been done yet.", t=task(agent["goal"], guidance))
 
     @staticmethod
-    def _with_sub_agents(agent: dict, messages: list[dict], blank: dict) -> dict:
+    def _with_sub_agents(agent: dict, messages: list[dict], blank: dict, plan: str = "") -> dict:
         """The demo's agent with sub-agents, whatever they are called: the one whose answer is the plan (if there is
-        one) writes a plan and revises it once, then the first other sub-agent builds it (with the plan attached)
+        one) writes a plan and revises it once, then the first other sub-agent builds it (from steps written out of the plan)
         and tests it, and the goal is delivered. It asks you when a worker is blocked or a step got no answer."""
         subs = agent["slots"]
         keeper = next((s for s in subs if s.get("keeps_plan")), None)
@@ -628,9 +628,9 @@ class ScriptedSupervisor:
         ask = lambda question: {"action": "ask", "assessment": "", "criteria": [], "task": blank, "question": question,
                                 "summary": ""}
 
-        def step(sub, goal, changes, attach=False, assessment=""):
+        def step(sub, goal, changes, assessment=""):
             return {"action": "send", "assessment": assessment, "criteria": [], "question": "", "summary": "",
-                    "task": dict(blank, project=project, agent=sub["worker"], slot=sub["slot"], attach_plan=attach,
+                    "task": dict(blank, project=project, agent=sub["worker"], slot=sub["slot"],
                                  goal=goal, changes=changes, constraints=list(agent["constraints"]), acceptance=[])}
         if last and last["type"] == NOTE and last["from"] == TERMINALL and last["round"] > 0:
             return ask("A step got no answer. How should I go on?")
@@ -645,9 +645,15 @@ class ScriptedSupervisor:
             return step(keeper, "Revise your plan", ["Add a test for each change the plan makes"],
                         assessment="The plan doesn't say how each change is tested.")
         if not builds:
-            goal = ("Implement the plan attached below: " if keeper else "") + agent["goal"]
-            return step(builders[0], goal, ["Follow the plan step by step"] if keeper else [], attach=bool(keeper),
-                        assessment="The plan is agreed." if keeper else "Nothing is done yet.")
+            # the plan's steps in the supervisor's words: the developer never sees the plan itself (no AI here:
+            # its sentences, without the report block, become the steps)
+            said = " ".join(re.sub(r"<terminall-report>.*?</terminall-report>", " ", plan, flags=re.S).split())
+            steps = [re.split(r"\.\s", x)[0].strip(" .")                  # each step's first sentence
+                     for x in re.findall(r"(?:^|\s)\d+\.\s+(.*?)(?=\s+\d+\.\s|$)", said)][:8]
+            changes = [x[0].upper() + x[1:] for x in steps if x] if keeper else []
+            return step(builders[0], agent["goal"], changes or ["Make the whole change the goal describes"],
+                        assessment="The plan is agreed; its steps are written out for the developer." if keeper
+                        else "Nothing is done yet.")
         if len(builds) == 1:
             return step(builders[0], "Run the whole test suite, add the tests the work calls for, fix what fails, and "
                         "commit", [], assessment="It is built; now it is tested.")

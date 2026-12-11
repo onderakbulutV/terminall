@@ -102,8 +102,9 @@ class Mission:
         if self.branch:
             d["branch"] = self.branch
         if self.plan_cut:
-            d["plan_cut"] = (f"The plan's first {self.plan_cut} characters didn't fit: the plan below, and the plan "
-                             "attached to a step, start after them.")
+            d["plan_cut"] = (f"The plan's first {self.plan_cut} characters didn't fit: the plan you get starts after "
+                             "them. Ask the planner for a shorter plan if what is missing matters; until a plan fits, "
+                             "every step waits for the developer's approval.")
         return d
 
     def project_names(self) -> list[str]:

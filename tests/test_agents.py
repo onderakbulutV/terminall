@@ -576,15 +576,18 @@ def test_a_product_manager_plans_with_codex_revises_then_has_claude_build_and_te
     assert m.slots["planner"]["sid"] == plan1.target.sid and "PLAN v1" in m.plan
     revision = chat.find(m.card)
     assert revision.slot == "planner" and revision.only == [plan1.target.sid]       # the same Codex session
+    assert revision.input.startswith("PLAN v1") and "(your plan from round 1)" in revision.prompt()  # its own plan
     assert [t.sid for t in revision.choices] == [plan1.target.sid]
     deliver(chat, m)
-    pm.answer("ttys002", "PLAN v2: 1. add palette.js 2. bind ⌘K 3. test palette" + report("done", "Plan revised"))
+    pm.answer("ttys002", "PLAN v2: 1. add palette.js 2. bind ⌘K 3. test palette.\n" + report("done", "Plan revised"))
     run(agents)
     build = chat.find(m.card)
     assert build.target is None and "2 Claude sessions are open" in build.note      # two free: you choose
     chat.choose_target(build.id, CLAUDE_SID)
-    assert build.slot == "developer-1" and build.target.agent == "claude" and build.input.startswith("PLAN v2")
-    assert "Result of the earlier step (the plan from round 2)" in build.prompt()
+    assert build.slot == "developer-1" and build.target.agent == "claude"
+    # the developer never gets the plan: the supervisor writes its part as the step's own changes
+    assert build.input == "" and "PLAN v2" not in build.prompt() and "Result of the earlier step" not in build.prompt()
+    assert build.changes == ["Add palette.js", "Bind ⌘K", "Test palette"]
     assert any(c.startswith("Work on the branch feature/command-palette") for c in build.constraints)
     deliver(chat, m)
     dev1 = build.target
@@ -666,10 +669,10 @@ def test_custom_agents_keep_working_without_slots(world):
     assert "slots" not in m.definition()
 
 
-def test_a_plan_too_long_to_keep_whole_is_marked_cut_and_waits_for_you(pm):
+def test_a_plan_too_long_to_keep_whole_is_marked_cut_and_every_step_waits_for_you(pm):
     sup = Supervisor(decision("send", {"project": "terminall", "slot": "planner", "goal": "Plan"}),
                      decision("send", {"project": "terminall", "slot": "developer-1", "goal": "Build it",
-                                       "attach_plan": True}))
+                                       "attach_plan": True}))         # an older supervisor's key: ignored
     chat, agents, m = pm_agent(pm, sup)
     m.mode = missions.ON_ITS_OWN
     run(agents)
@@ -681,8 +684,8 @@ def test_a_plan_too_long_to_keep_whole_is_marked_cut_and_waits_for_you(pm):
     assert "plan_cut" in m.definition()
     build = chat.find(m.card)
     chat.choose_target(build.id, CLAUDE_SID)
-    assert build.input_cut == m.plan_cut and "were cut" in build.prompt()
-    assert run(agents) == [] and m.state == missions.APPROVAL         # on its own, yet a cut plan isn't sent unseen
+    assert build.input == "" and "step step" not in build.prompt()   # nothing of the plan goes to a developer
+    assert run(agents) == [] and m.state == missions.APPROVAL         # on its own, yet a step from a cut plan waits
 
 
 def test_each_agent_has_its_own_instructions_and_its_kind_keeps_its_rules(pm):
@@ -766,7 +769,7 @@ def test_an_agent_of_your_own_type_runs_through_its_own_sub_agents(pm):
     run(agents)
     fix = chat.find(m.card)
     chat.choose_target(fix.id, CLAUDE_SID)
-    assert fix.slot == "fixer" and fix.input.startswith("PROBLEMS v2")
+    assert fix.slot == "fixer" and fix.input == "" and "PROBLEMS" not in fix.prompt()
     deliver(chat, m)
     pm.answer("ttys001", "Fixed" + report("done", "Fixed"))
     run(agents); deliver(chat, m)
@@ -816,3 +819,41 @@ def test_the_window_pins_claude_codes_model_to_the_setting(tmp_path):
     assert bridge.agent_view()["model"] == "claude-opus-5-5"
     bridge._settings["agent"]["model"] = "claude-sonnet-5-5"
     assert bridge._agent_supervisor().model == "claude-sonnet-5-5"
+
+
+def test_the_supervisor_writes_each_step_itself_within_one_prompt(pm):
+    from terminall.agent import drafts, protocol
+    from terminall.agent.types import builtin
+    assert "attach_plan" not in protocol.DECISION_SCHEMA["properties"]["task"]["properties"]
+    assert "attach_plan" not in protocol.SUPERVISOR_SYSTEM
+    mechanics = builtin("product-manager").mechanics()
+    assert "no other sub-agent ever does" in mechanics and "in your own words" in mechanics
+    # a step longer than one prompt can hold is refused, never cut (a cut step would lose its tests last)
+    big = decision("send", {"project": "terminall", "agent": "claude", "goal": "Build it",
+                            "changes": ["x" * 600] * 8})
+    d, why = protocol.validate_decision(big, ["terminall"], ["claude"])
+    assert d is None and "more than the 4500 a step can hold" in why
+    # the largest step that is let through, with the lines terminALL adds, still fits the prompt whole
+    full = {"project": "terminall", "slot": "developer-1", "goal": "g" * 300,
+            "changes": ["c" * 345] * 12, "constraints": [], "acceptance": []}
+    sup = Supervisor(decision("send", full))
+    chat, agents, m = pm_agent(pm, sup)
+    d, why = protocol.validate_decision(sup.decisions[0], ["terminall"], ["claude", "codex"],
+                                        slots={"planner": "codex", "developer-1": "claude", "developer-2": "claude"})
+    assert why == "" and protocol.task_size(d["task"]) <= protocol.MAX_TASK
+    run(agents)
+    card = chat.find(m.card)
+    assert card.goal == "g" * 300 and card.changes[-1] == "c" * 345 and card.constraints[-1].startswith("Work on the branch")
+    core = drafts.render(card).split(" " + protocol.REPORT_INSTRUCTION)[0]
+    assert len(core) <= drafts.MAX_PROMPT and core.endswith(card.constraints[-1])
+
+
+def test_the_supervisors_first_constraints_stay_when_terminall_adds_its_own(pm):
+    own = [f"Keep rule {n}" for n in range(1, 13)]
+    sup = Supervisor(decision("send", {"project": "terminall", "slot": "developer-1", "goal": "Build it",
+                                       "constraints": own}))
+    chat, agents, m = pm_agent(pm, sup)
+    run(agents)
+    card = chat.find(m.card)
+    assert card.constraints[0] == "Keep rule 1" and len(card.constraints) == 12
+    assert card.constraints[-2].startswith("Your part, as Developer 1") and card.constraints[-1].startswith("Work on the branch")

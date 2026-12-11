@@ -406,7 +406,9 @@ def test_the_page_runs_a_demo_product_manager_to_a_delivered_feature(monkeypatch
         assert a["slots"][0]["session"].startswith("Codex · in the background") and a["slots"][2]["session"] == ""
         assert a["branch"] == "feature/retry" and "feature/retry" in a["note"] and a["plan"]["round"] == 2
         build = next(c for c in bridge.agent_view()["cards"] if c["owner"] == created["id"] and c["round"] == 3)
-        assert build["slot"] == "developer-1" and build["input"] and "Work on the branch feature/retry" in build["prompt"]
+        assert build["slot"] == "developer-1" and not build["input"] and "Work on the branch feature/retry" in build["prompt"]
+        # the plan's steps, written out for the developer (the demo planner's plan names src/api/client.ts)
+        assert build["changes"][0].startswith("In src/api/client.ts") and "Plan (demo)" not in build["prompt"]
     finally:
         demo.remove_demo_files()
 

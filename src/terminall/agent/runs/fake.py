@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 
+from ..types import READ_ONLY_RULE
 from .base import Activity, Approval, BackgroundRun, Finished, Message, Resolved, Started
 
 DEMO_PACE = 2.5          # seconds between the demo run's steps
@@ -60,6 +61,12 @@ class FakeRun(BackgroundRun):
         self.emit(Finished(False, "", "Stopped.", tuple(self.left), self.unsure))
 
 
+DEMO_PLAN = ("Plan (demo): 1. In src/api/client.ts, catch a response with status 429 and read its Retry-After "
+             "header. 2. Wait that many seconds, at most 60, then send the same request once more. 3. Don't retry a "
+             "second time: a second 429 shows the error as it does today. 4. Add tests in src/api/client.test.ts for a "
+             "429 with and without Retry-After, and for a second 429.")
+
+
 class DemoRun(FakeRun):
     """Reads around, asks to run the tests, and answers once the user has decided."""
 
@@ -73,7 +80,10 @@ class DemoRun(FakeRun):
     def answer(self, approval_id: str, allow: bool) -> bool:
         if not super().answer(approval_id, allow):
             return False
-        if allow:
+        if allow and READ_ONLY_RULE in (self.prompt or ""):       # an agent's planner: a plan, nothing changed
+            self._later(DEMO_PACE, Activity("runs npm test"))
+            self._later(DEMO_PACE * 2, Finished(True, DEMO_PLAN + self._report("Wrote the plan (demo).")))
+        elif allow:
             self._later(DEMO_PACE, Activity("runs npm test"))
             self._later(DEMO_PACE * 2, Finished(True, "Done: the change is in and all 42 tests pass."
                                                      + self._report("Made the change; all 42 tests pass (demo).")))
