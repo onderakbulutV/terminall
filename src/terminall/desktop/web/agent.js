@@ -185,7 +185,7 @@ function showView(box) {
 function drawViewTabs(box, data) {
   const tab = box.querySelector('.agent-view-tab[data-view="agents"]');
   const agents = data.agents || [];
-  const waiting = waitingCount(agents);
+  const waiting = waitingCount(agents, data.cards);
   const count = tab.querySelector(".agent-chain-count");
   count.textContent = waiting ? `${waiting} need${waiting === 1 ? "s" : ""} you` : String(agents.length);
   count.classList.toggle("warn", waiting > 0);
@@ -545,30 +545,41 @@ function agentCard(card) {
   if (card.target) head.append(el("span", "tl-provider p-" + card.target.provider.toLowerCase(), card.target.provider));
   if (card.chain) head.prepend(el("span", "agent-step", `Step ${card.step} of ${card.steps}`));
   if (card.slot) head.prepend(el("span", "agent-step", card.slot.replace(/^./, (c) => c.toUpperCase()).replace("-", " ")));
-  if (compact) {
-    head.replaceChildren(el("span", "agent-project", card.slotLabel || card.project || "Step"),
-      el("span", "muted", card.target ? card.target.label : "no session yet"), el("span", "agent-state", card.state));
-  }
-  box.append(head);
   let shell = box;                                    // where the details go: the card itself, or its disclosure
-  if (compact) {                                      // its note and session choice too: the disclosure opens by
-    box.append(el("div", "agent-card-goal", card.goal));   // itself when they need you
-    const more = el("details", "agent-card-more");
+  if (compact) {
+    // one line says who takes it and where, with the session picker in it; the note that needs you, the goal
+    // and the actions follow, so everything you act on is together. The fields and the exact text are behind
+    // "Review and edit the step", which opens only when you open it, and scrolls inside itself.
+    head.replaceChildren(el("span", "agent-project", card.slotLabel || card.project || "Step"));
+    const route = routeSection(card);
+    if (route.childElementCount) head.append(route);
+    else head.append(el("span", "muted", card.target ? card.target.label : "no session yet"));
+    head.append(el("span", "agent-state", card.state));
+    box.append(head);
     const needs = !card.target || ["needs input", "blocked", "failed", "delivery uncertain"].includes(card.state);
-    more.open = needs || agent.opened.has(card.id);
+    if (card.note && needs) box.append(el("div", "agent-card-note", card.note));
+    box.append(el("div", "agent-card-goal", card.goal));
+    const more = el("details", "agent-card-more");
+    more.open = agent.opened.has(card.id);
     more.addEventListener("toggle", () => { if (more.open) agent.opened.add(card.id); else agent.opened.delete(card.id); });
-    more.append(el("summary", "", card.editable ? "Review and edit the step" : "The step as it was sent"));
+    const body = el("div", "agent-card-more-body");
+    more.append(el("summary", "", card.editable ? "Review and edit the step" : "The step as it was sent"), body);
     box.append(more);
-    shell = more;
+    shell = body;
+    if (card.note && !needs) shell.append(el("div", "agent-card-note", card.note));
+  } else {
+    box.append(head);
+    if (card.note) box.append(el("div", "agent-card-note", card.note));
   }
-  if (card.note) shell.append(el("div", "agent-card-note", card.note));
   // the chain's approval sits on its first step, and again on the first unsent step if an edit took it back
   const firstUnsent = card.chain && (card.chainSteps || []).find((s) => !s.sent);
   if (card.chain && (card.step === 1 || (!card.chainMode && firstUnsent && firstUnsent.id === card.id))) box.append(chainApproval(card));
 
   // where it goes
-  const route = routeSection(card);
-  if (route.childElementCount) shell.append(route);
+  if (!compact) {
+    const route = routeSection(card);
+    if (route.childElementCount) box.append(route);
+  }
 
   // what it says
   for (const [key, label, list] of CARD_SECTIONS) {

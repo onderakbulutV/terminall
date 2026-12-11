@@ -1,27 +1,29 @@
-// terminALL desktop page: the Agents tab of General Agent Chat. You start an agent by writing what you want, like
-// a chat message: a product manager is ready at once (its plan, sub-agents and checks come with it); a custom
-// agent can be prepared by its supervisor from your text. Each agent then reads as a conversation between you,
-// it and its workers, with the step that waits for you at the end and a message field under it.
+// terminALL desktop page: the Agents tab of General Agent Chat, laid out like a macOS app with a sidebar. The
+// sidebar lists the agents (those waiting for you marked), with New agent and Agent types; the rest shows what
+// you chose. You start an agent by writing what you want, like a chat message. An agent reads as a conversation
+// between you, it and its workers, with a dock under it that never scrolls away: the step that waits for you and
+// the message field. Its details are in an inspector.
 // Python decides and checks everything; this only draws, and asks through the bridge.
 // Text from sessions is untrusted: it is only ever inserted with textContent.
 
 import { api, button, el, field, group, growField, notify, toggle } from "./app.js";
 import { WORKERS, branchFor, bubbleFor, describeSettlement, draftPayload, fieldFor, formProblem, mergeDescribed, nameFrom,
-         newMessages, projectIn, sessionsLine, slotsLine, statusLabel, typeEditing, typePayload, typeView } from "./agentlog.js";
+         navRow, newMessages, pickSelected, projectIn, sessionsLine, slotsLine, statusLabel, typeEditing, typePayload,
+         typeView } from "./agentlog.js";
 
 const ui = {
   ctx: null,             // {placeCards, seen, reload} from agent.js
   data: null,            // the latest view
   top: null,             // the New agent area's node, kept across redraws (your typing stays)
-  composerOpen: false,   // the New agent area is open (it always is while there are no agents)
+  selected: null,        // what the tab shows: "new", "types" or an agent's id (pickSelected)
+  pending: "",           // an agent just started, shown before the list has it
+  panes: null,           // the New agent and Agent types panes
+  inspector: false,      // the inspector (ⓘ) is open
   draft: null,           // the agent being written; kept while the window is open, the chat closed or not
   describing: null,      // your text being prepared by the supervisor: {id (null until handed over), text, draft}
   creating: false,
   nodes: new Map(),      // agent id -> its node and what is drawn in it
-  open: new Set(),       // agents the user opened
-  seen: new Set(),       // agents drawn before (one closed by the user stays closed)
   plans: new Map(),      // agent id -> the plan text being shown
-  typesOpen: false,      // the Agent types panel is open
   editing: null,         // the agent type being edited: typeEditing() fields, and its node
 };
 
@@ -31,7 +33,6 @@ const ASK_LABEL = "Ask me before each step";
 export function resetAgents() {
   ui.top = null;
   ui.nodes.clear();
-  ui.seen.clear();
 }
 
 const kinds = () => ((ui.data && ui.data.agentTypes) || []).map((t) => typeView(t, ui.data.maxInstructions));
@@ -44,61 +45,144 @@ function freshDraft(kindId) {
            rounds: k.rounds, roundsTouched: false, instructions: k.prompt, instructionsTouched: false, preparedText: null };
 }
 
-// ------------------------------------------------------------------ the tab
+// ------------------------------------------------------------------ the tab: a sidebar and the chosen item
+// As in a macOS app with a sidebar: the agents on the left (each with a dot, its name and a short state, those
+// waiting for you marked), New agent at the top and Agent types at the bottom; what you chose fills the rest.
+// What you chose changes only when you choose, start an agent, or the one shown is removed.
 export function drawAgents(box, data, ctx) {
   ui.ctx = ctx;
   ui.data = data;
   if (!ui.draft && kinds().length) ui.draft = freshDraft("product-manager");
   settleDescription(data);
-  if (!box.querySelector(".agents-bar")) {
-    // the page's header: "New agent" while that area shows (the tab above already says "Agents") and one line
-    // under it on the left, the two buttons on the right
-    const bar = el("header", "agents-bar");
-    const newButton = button("New agent", () => { ui.composerOpen = true; showComposer(box, true); }, "primary");
-    newButton.classList.add("agents-new-button");
-    const typesButton = button("Agent types", () => { ui.typesOpen = !ui.typesOpen; drawTypes(box); }, "");
-    typesButton.classList.add("agents-types-button");
-    const heading = el("div", "agents-heading");
-    heading.append(el("h2", "agents-title", "New agent"), el("p", "agents-bar-about",
-      "Say what you want done. An agent works on it through your Claude Code and Codex sessions, one step at a time."));
-    const actions = el("div", "agents-bar-actions");
-    actions.append(typesButton, newButton);
-    bar.append(heading, actions);
-    box.append(bar, el("section", "agents-types"), el("div", "agents-top-slot"), el("div", "agents-list"));
-  }
-  drawTypes(box);
+  if (!box.querySelector(".agents-split")) buildSplit(box);
+  const agents = data.agents || [];
+  if (ui.pending && agents.some((a) => a.id === ui.pending)) ui.pending = "";
+  ui.selected = pickSelected(ui.selected, agents, data.cards, ui.pending);
   if (!ui.top) ui.top = newAgentArea();
   refreshNewAgent(data);
-  showComposer(box, false);
-
-  const list = box.querySelector(".agents-list");
   const ids = new Set();
-  let previous = null;
-  for (const a of data.agents || []) {
+  for (const a of agents) {
     ids.add(a.id);
     let node = ui.nodes.get(a.id);
     if (!node) { node = agentNode(a); ui.nodes.set(a.id, node); }
-    if (!ui.seen.has(a.id)) {
-      ui.seen.add(a.id);
-      if (!a.over) ui.open.add(a.id);
-      node.details.open = ui.open.has(a.id);
-    }
     drawAgent(node, a, data);
-    const expected = previous ? previous.nextSibling : list.firstChild;
-    if (node.details !== expected) list.insertBefore(node.details, expected);
-    previous = node.details;
   }
-  for (const [id, node] of ui.nodes) if (!ids.has(id)) { node.details.remove(); ui.nodes.delete(id); }
+  for (const [id, node] of ui.nodes) if (!ids.has(id)) { node.root.remove(); ui.nodes.delete(id); }
+  drawNav(box, data);
+  showSelected(box);
+  drawTypes(box);
 }
 
-function showComposer(box, focus) {
-  const slot = box.querySelector(".agents-top-slot");
-  const open = ui.composerOpen || !(ui.data.agents || []).length;
-  if (open && !slot.contains(ui.top)) slot.replaceChildren(ui.top);
-  if (!open && slot.firstChild) slot.replaceChildren();
-  box.querySelector(".agents-new-button").hidden = open;
-  box.querySelector(".agents-bar .agents-title").hidden = !open;    // the tab above already says "Agents"
-  if (open && focus) ui.top.querySelector(".agents-text").focus();
+function buildSplit(box) {
+  const split = el("div", "agents-split");
+  const side = el("nav", "agents-sidebar");
+  side.setAttribute("aria-label", "Agents");
+  const head = el("div", "agents-side-head");
+  const plus = iconButton("plus", "New agent", () => choose(box, "new"));
+  plus.classList.add("agents-new-button");
+  head.append(el("span", "agents-side-title", "Agents"), plus);
+  const list = el("div", "agents-nav");
+  list.addEventListener("keydown", (e) => {          // the arrows move through the list, as in a sidebar
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const rows = [...side.querySelectorAll(".agents-nav-item")];
+    const at = rows.indexOf(document.activeElement);
+    if (at < 0) return;
+    e.preventDefault();
+    const next = rows[Math.min(rows.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
+    next.focus();
+    next.click();
+  });
+  const foot = el("div", "agents-side-foot");
+  const types = navButton("types");
+  types.classList.add("agents-types-button");
+  types.querySelector(".agents-nav-name").textContent = "Agent types";
+  foot.append(types);
+  side.append(head, list, foot);
+  const detail = el("section", "agents-detail");
+  const fresh = el("div", "agents-pane agents-pane-new");
+  const freshHead = el("header", "agents-pane-head");
+  freshHead.append(el("h2", "agents-title", "New agent"), el("p", "agents-bar-about",
+    "Say what you want done. An agent works on it through your Claude Code and Codex sessions, one step at a time."));
+  const freshBody = el("div", "agents-pane-inner");
+  freshBody.append(freshHead, el("div", "agents-top-slot"));
+  fresh.append(freshBody);
+  const typesPane = el("div", "agents-pane agents-pane-types");
+  const typesBody = el("div", "agents-pane-inner");
+  typesBody.append(el("section", "agents-types"));
+  typesPane.append(typesBody);
+  ui.panes = { new: fresh, types: typesPane };
+  split.append(side, detail);
+  box.replaceChildren(split);
+}
+
+/** A row of the sidebar: a real button (Tab and Enter reach it); `id` is "new", "types" or an agent's id. */
+function navButton(id) {
+  const b = el("button", "agents-nav-item");
+  b.type = "button";
+  b.dataset.id = id;
+  b.append(el("span", "agents-dot"), el("span", "agents-nav-name", ""), el("span", "agents-badge", ""),
+    el("span", "agents-nav-line", ""));
+  b.addEventListener("click", () => choose(b.closest(".agents"), id));
+  return b;
+}
+
+function choose(box, id) {
+  if (!box) return;
+  ui.selected = id;
+  const node = ui.nodes.get(id);
+  if (node) node.stuck = true;                         // an agent opens at its latest messages
+  drawNav(box, ui.data);
+  showSelected(box);
+  drawTypes(box);
+  if (id === "new" && ui.top) ui.top.querySelector(".agents-text").focus();
+  if (node) requestAnimationFrame(() => { node.timeline.scrollTop = node.timeline.scrollHeight; });
+}
+
+/** The sidebar's rows, in the order of the agents, each brought up to date in place. */
+function drawNav(box, data) {
+  const list = box.querySelector(".agents-nav");
+  const agents = data.agents || [];
+  let previous = null;
+  const keep = new Set();
+  for (const a of agents) {
+    keep.add(a.id);
+    let row = list.querySelector(`.agents-nav-item[data-id="${CSS.escape(a.id)}"]`);
+    if (!row) row = navButton(a.id);
+    const r = navRow(a, data.cards);
+    row.querySelector(".agents-dot").className = "agents-dot tone-" + r.tone;
+    row.querySelector(".agents-nav-name").textContent = r.name;
+    const badge = row.querySelector(".agents-badge");
+    badge.textContent = r.need ? r.label : "";
+    badge.hidden = !r.need;
+    row.querySelector(".agents-nav-line").textContent = r.need ? r.line : `${r.label} · ${r.line}`;
+    row.title = `${r.name} — ${r.label}`;
+    const expected = previous ? previous.nextSibling : list.firstChild;
+    if (row !== expected) list.insertBefore(row, expected);
+    previous = row;
+  }
+  for (const row of [...list.querySelectorAll(".agents-nav-item")]) if (!keep.has(row.dataset.id)) row.remove();
+  if (!agents.length) {
+    let empty = list.querySelector(".agents-nav-empty");
+    if (!empty) list.append(el("p", "agents-nav-empty", "No agents yet."));
+  } else list.querySelector(".agents-nav-empty")?.remove();
+  for (const row of box.querySelectorAll(".agents-nav-item")) {
+    const on = row.dataset.id === ui.selected;
+    row.classList.toggle("selected", on);
+    row.setAttribute("aria-current", on ? "page" : "false");
+  }
+  box.querySelector(".agents-new-button").classList.toggle("active", ui.selected === "new");
+}
+
+/** Puts the chosen item in the detail pane (moved there only when it changes, so scroll and typing stay). */
+function showSelected(box) {
+  const detail = box.querySelector(".agents-detail");
+  const node = ui.nodes.get(ui.selected);
+  const pane = node ? node.root : ui.panes[ui.selected] || ui.panes.new;
+  if (pane === ui.panes.new) {
+    const slot = pane.querySelector(".agents-top-slot");
+    if (ui.top && !slot.contains(ui.top)) slot.replaceChildren(ui.top);
+  }
+  if (detail.firstChild !== pane) detail.replaceChildren(pane);
 }
 
 /** ⌘Enter in the Agents tab acts on the field that has the focus: the new agent starts, or your message goes to
@@ -115,7 +199,7 @@ export function submitAgentForm() {
 // What you want, in your words, then three settings in a grouped list (type, project, asking first), a one-line
 // summary of what will start, Customize for the rest, and Start. Everything else waits behind Customize.
 
-/** A small line icon (SVG, so it renders the same size everywhere): "check", "close" or "chevron". */
+/** A small line icon (SVG, so it renders the same size everywhere): check, close, chevron, plus, list or info. */
 function icon(name) {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg");
@@ -123,7 +207,9 @@ function icon(name) {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("class", "agents-icon icon-" + name);
   const path = document.createElementNS(NS, "path");
-  path.setAttribute("d", { check: "M3.5 8.5 6.5 11.5 12.5 4.5", close: "M4 4 12 12M12 4 4 12", chevron: "M6 3.5 10.5 8 6 12.5" }[name]);
+  path.setAttribute("d", { check: "M3.5 8.5 6.5 11.5 12.5 4.5", close: "M4 4 12 12M12 4 4 12", chevron: "M6 3.5 10.5 8 6 12.5",
+    plus: "M8 3v10M3 8h10", list: "M6 4.5h7M6 8h7M6 11.5h7M3 4.5h.01M3 8h.01M3 11.5h.01",
+    info: "M8 7.2V11.5M8 4.6v.01M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z" }[name]);
   svg.append(path);
   return svg;
 }
@@ -465,12 +551,11 @@ async function startAgent() {
   if (r.error) { notify(r.error, "warning", 6); updateStart(); return; }
   if (ui.draft === d) {                                // the draft that was sent: done with it
     ui.draft = freshDraft(d.kind);
-    ui.composerOpen = false;
     ui.top = null;
     const slot = document.querySelector(".agents-top-slot");
     if (slot) slot.replaceChildren();
   }
-  ui.open.add(r.id);
+  ui.selected = ui.pending = r.id;                     // and the new agent is shown
   notify(`“${payload.name}” started — it is planning its first step`, "information", 4);
   if (ui.ctx) ui.ctx.reload();
 }
@@ -518,23 +603,34 @@ function settleDescription(data) {
   else notify("Prepared — look it over, then start the agent", "information", 4);
 }
 
-// ------------------------------------------------------------------ an agent, as a conversation
-// What shows: its name and state, its progress, Done when, the step that waits for you, the conversation and a
-// message field. Everything else (its type, sub-agents, branch, supervisor, instructions, plan, every message as
-// sent) is behind About this agent.
+// ------------------------------------------------------------------ an agent: a header, its conversation, a dock
+// The header says who it is, its state, where it stands and how many checks are met, with its few actions.
+// The conversation scrolls on its own, newest at the bottom. The dock under it never scrolls away: the step that
+// waits for you (who takes it, the session picker, the goal, Approve, and what a background run asks) and the
+// message field. The details a developer looks at now and then (Done when, type, sub-agents, branch, supervisor,
+// instructions, the plan) are in the inspector, opened with ⓘ.
 function agentNode(a) {
-  const details = el("details", "agents-item");
-  details.dataset.agent = a.id;
-  const summary = el("summary", "agents-item-head");
-  const body = el("div", "agents-body");
+  const root = el("article", "agents-agent");
+  root.dataset.agent = a.id;
+  const main = el("div", "agents-main");
+  const head = el("header", "agents-head");
+  const title = el("div", "agents-head-title");
+  const tools = el("div", "agents-head-tools");
+  const line = el("p", "agents-head-line", "");
+  const progress = el("div", "agents-progress");
   const phases = el("ol", "agents-phases");
   phases.setAttribute("aria-label", "Progress");
-  const checks = el("ul", "agents-criteria");
-  checks.setAttribute("aria-label", "Done when");
-  const step = el("div", "agent-cards agents-step");
-  const talkHead = el("div", "agents-talk-head");
+  const chip = el("button", "agents-checks-chip");
+  chip.type = "button";
+  chip.addEventListener("click", () => setInspector(true));
+  progress.append(phases, chip);
+  head.append(title, tools, line, progress);
+  const timeline = el("div", "agents-timeline");
   const talk = el("ol", "agents-talk");
   talk.setAttribute("aria-label", "Conversation");
+  timeline.append(talk);
+  const dock = el("div", "agents-dock");
+  const step = el("div", "agent-cards agents-step");
   const composer = el("div", "agents-composer");
   const field_ = el("textarea", "agents-message");
   field_.rows = 1;
@@ -543,21 +639,46 @@ function agentNode(a) {
   field_.addEventListener("input", () => growField(field_));
   const send = button("Send", () => sendMessage(a.id, field_), "primary small");
   send.classList.add("agents-send");
-  const tools = el("div", "agents-tools");
   const bar = el("div", "agents-composer-bar");
-  bar.append(tools, el("span", "agents-hint-key", "⌘Enter"), send);
+  const extra = el("div", "agents-tools");
+  bar.append(extra, el("span", "agents-hint-key", "⌘Enter"), send);
   composer.append(field_, bar);
-  const about = disclosure("agents-about", "About this agent");
-  const aboutBody = el("div", "agents-about-body");
-  about.append(aboutBody);
-  details.append(summary, body);
-  body.append(phases, checks, step, talkHead, talk, composer, about);
-  details.addEventListener("toggle", () => {
-    if (details.open) ui.open.add(a.id);
-    else ui.open.delete(a.id);
+  dock.append(step, composer);
+  main.append(head, timeline, dock);
+  const inspector = el("aside", "agents-inspector");
+  inspector.setAttribute("aria-label", "About this agent");
+  const inspectorHead = el("div", "agents-inspector-head");
+  inspectorHead.append(el("span", "agents-inspector-title", "About this agent"),
+    iconButton("close", "Close the inspector", () => setInspector(false)));
+  const checks = el("ul", "agents-criteria");
+  checks.setAttribute("aria-label", "Done when");
+  const about = el("div", "agents-about agents-about-body");
+  inspector.append(inspectorHead, el("span", "agents-section-title", "Done when"), checks, about);
+  root.append(main, inspector);
+  const node = { root, title, tools, line, phases, chip, timeline, talk, dock, step, composer, field: field_, send, extra,
+                 inspector, checks, about, shown: new Set(), look: "", stuck: true };
+  // the conversation stays at its newest message while you are there, also when the dock grows or shrinks
+  timeline.addEventListener("scroll", () => {
+    node.stuck = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 32;
   });
-  return { details, summary, phases, checks, step, talkHead, talk, composer, field: field_, send, tools, about, aboutBody,
-           shown: new Set(), look: "" };
+  new ResizeObserver(() => {
+    if (node.stuck) timeline.scrollTop = timeline.scrollHeight;
+    // where the conversation is: in a narrow window the inspector floats over it alone, never over the header or
+    // the dock, so what you act on stays in reach
+    root.style.setProperty("--timeline-top", timeline.offsetTop + "px");
+    root.style.setProperty("--timeline-bottom", Math.max(0, main.clientHeight - timeline.offsetTop - timeline.offsetHeight) + "px");
+  }).observe(timeline);
+  return node;
+}
+
+/** Opens or closes the inspector, for every agent (it is one place, wherever you are). */
+function setInspector(open) {
+  ui.inspector = open;
+  for (const node of ui.nodes.values()) {
+    node.root.classList.toggle("inspecting", open);
+    const b = node.tools.querySelector(".agents-info");
+    if (b) b.setAttribute("aria-pressed", String(open));
+  }
 }
 
 function drawAgent(node, a, data) {
@@ -567,6 +688,7 @@ function drawAgent(node, a, data) {
     node.look = look;
     drawHead(node, a);
   }
+  node.root.classList.toggle("inspecting", Boolean(ui.inspector));
   // the conversation grows: only new messages are added, so what you opened and where you scrolled stay
   const labels = Object.fromEntries(a.slots.map((s) => [s.id, s.label]));
   for (const m of newMessages(a.messages, node.shown)) {
@@ -577,14 +699,14 @@ function drawAgent(node, a, data) {
   node.step.hidden = !card;
   const shown = card ? [{ ...card, slotLabel: labels[card.slot] || "" }] : [];
   ui.ctx.placeCards(node.step, shown, ui.ctx.seen);
+  if (node.stuck) node.timeline.scrollTop = node.timeline.scrollHeight;
 }
 
 function drawHead(node, a) {
   const status = statusLabel(a);
-  node.details.dataset.tone = status.tone;
-  const top = el("span", "agents-item-top");
-  top.append(icon("chevron"), el("span", "agents-item-name", a.name), el("span", "agents-status tone-" + status.tone, status.label));
-  node.summary.replaceChildren(top, el("span", "agents-item-line", a.note || a.goal));
+  node.root.dataset.tone = status.tone;
+  node.title.replaceChildren(el("h2", "agents-item-name", a.name), el("span", "agents-status tone-" + status.tone, status.label));
+  node.line.textContent = a.note || a.goal;
 
   node.phases.hidden = !a.phases.length;
   node.phases.replaceChildren(...a.phases.map((p, i) => {
@@ -592,9 +714,13 @@ function drawHead(node, a) {
     if (i === a.phase) li.setAttribute("aria-current", "step");
     return li;
   }));
-
   const met = new Map((a.criteriaMet || []).map((c) => [c.criterion, c]));
-  node.checks.replaceChildren(el("li", "agents-criteria-title", "Done when"), ...a.criteria.map((c) => {
+  const count = a.criteria.filter((c) => met.get(c) && met.get(c).met).length;
+  node.chip.replaceChildren(icon(count === a.criteria.length && count ? "check" : "list"),
+    el("span", "", `Done when · ${count} of ${a.criteria.length}`));
+  node.chip.classList.toggle("all", count === a.criteria.length && count > 0);
+  node.chip.title = "Show the checks in the inspector";
+  node.checks.replaceChildren(...a.criteria.map((c) => {
     const seen = met.get(c);
     const li = el("li", seen && seen.met ? "met" : "");
     const mark = el("span", "agents-mark");
@@ -605,21 +731,18 @@ function drawHead(node, a) {
     return li;
   }));
 
-  const showAll = el("label", "agents-show-all");
-  const all = toggle(node.talk.classList.contains("show-details"), (on) => node.talk.classList.toggle("show-details", on));
-  all.setAttribute("aria-label", "Every message");
-  showAll.append(el("span", "", "Every message"), all);
-  node.talkHead.replaceChildren(el("span", "agents-section-title", "Conversation"), showAll);
-
-  // talking to it
-  node.field.placeholder = a.state === "waiting for you to approve the step"
-    ? "Not what you want? Say what to change, and it writes the step again."
-    : a.over ? "Give it more to do, and it carries on." : `Message ${a.name}`;
-  node.field.disabled = !a.canReply;
-  node.send.disabled = !a.canReply;
-  node.composer.classList.toggle("off", !a.canReply);
-  const tools = [];
-  if (a.canReply && a.state === "needs you") tools.push(button("Try again", () => sendMessage(a.id, null), "small"));
+  // the header's actions: every message, pause, stop, remove, and the inspector
+  const all = el("button", "agents-tool agents-show-all", "All messages");
+  all.type = "button";
+  all.setAttribute("aria-pressed", String(node.talk.classList.contains("show-details")));
+  all.title = "Also show the supervisor's routine decisions and terminALL's notes, each with its raw JSON";
+  all.addEventListener("click", () => {
+    const on = !node.talk.classList.contains("show-details");
+    node.talk.classList.toggle("show-details", on);
+    all.setAttribute("aria-pressed", String(on));
+    if (node.stuck) node.timeline.scrollTop = node.timeline.scrollHeight;
+  });
+  const tools = [all];
   if (!a.over) {
     tools.push(button(a.paused ? "Resume" : "Pause", async () => {
       const r = await api.agents_pause(a.id, !a.paused);
@@ -636,20 +759,38 @@ function drawHead(node, a) {
     tools.push(twoClicks("Remove", "Remove it?", async () => {
       const r = await api.agents_remove(a.id);
       notify(r.error || "Agent removed", r.error ? "warning" : "information", 3);
-      ui.open.delete(a.id);
       ui.ctx.reload();
     }));
   }
+  const info = iconButton("info", "About this agent", () => setInspector(!ui.inspector));
+  info.classList.add("agents-info");
+  info.setAttribute("aria-pressed", String(Boolean(ui.inspector)));
+  tools.push(info);
   node.tools.replaceChildren(...tools);
 
-  // about this agent: what it is, and the details you only need now and then
+  // talking to it
+  node.field.placeholder = a.state === "waiting for you to approve the step"
+    ? "Not what you want? Say what to change, and it writes the step again."
+    : a.over ? "Give it more to do, and it carries on." : `Message ${a.name}`;
+  node.field.disabled = !a.canReply;
+  node.send.disabled = !a.canReply;
+  node.composer.classList.toggle("off", !a.canReply);
+  node.extra.replaceChildren(...(a.canReply && a.state === "needs you"
+    ? [button("Try again", () => sendMessage(a.id, null), "small")] : []));
+
+  // the inspector: what it is, and the details you only need now and then
   const facts = [["Type", a.kindLabel], ["Project", a.projects.join(", ")],
     a.slots.length ? ["Sub-agents", slotsLine(a.slots)] : ["Workers", a.agents.map((w) => (w === "codex" ? "Codex" : "Claude Code")).join(", ")],
     a.branch && ["Branch", a.branch], ["Steps", `${a.round} of up to ${a.limit}`],
     ["Steps go", a.mode === "auto" ? "On its own, within its limits" : "After you approve each one"],
     a.supervisor && ["Supervised by", a.supervisor]].filter(Boolean);
   const list = el("dl", "agents-facts");
-  for (const [k, v] of facts) list.append(el("dt", "", k), el("dd", "", v));
+  for (const [k, v] of facts) {
+    const dd = el("dd", "");
+    if (k === "Sub-agents") dd.append(...a.slots.map((sl) => el("div", "", slotsLine([sl]))));   // one per line
+    else dd.textContent = v;
+    list.append(el("dt", "", k), dd);
+  }
   const extra = [];
   if (a.plan) {
     const plan = disclosure("agents-plan", `The plan, from step ${a.plan.round}${a.plan.cut ? ` (its first ${a.plan.cut} characters were cut)` : ""}`);
@@ -666,7 +807,7 @@ function drawHead(node, a) {
   const own = disclosure("agents-plan", "Its instructions");
   own.append(el("pre", "agent-prompt agents-instructions-text", a.instructions || ""));
   extra.push(own);
-  node.aboutBody.replaceChildren(list, ...extra);
+  node.about.replaceChildren(el("span", "agents-section-title", "Details"), list, ...extra);
 }
 
 function bubble(m, a, labels) {
@@ -725,12 +866,8 @@ function twoClicks(label, ask, act) {
  *  needs, Use, Duplicate, Edit and Delete; and the editor, for a new type or one of yours. Drawn again only when
  *  the types change or you act on it (never while you type in the editor). */
 function drawTypes(box) {
-  const panel = box.querySelector(".agents-types");
-  const toggle = box.querySelector(".agents-types-button");
-  toggle.setAttribute("aria-expanded", String(ui.typesOpen));
-  toggle.classList.toggle("active", ui.typesOpen);
-  panel.hidden = !ui.typesOpen;
-  if (!ui.typesOpen) return;
+  const panel = ui.panes && ui.panes.types.querySelector(".agents-types");
+  if (!panel || ui.selected !== "types") return;
   const list = kinds();
   const look = JSON.stringify([list, Boolean(ui.editing), ui.editing && ui.editing.key]);
   if (panel.dataset.look === look) return;
@@ -768,11 +905,9 @@ function drawTypes(box) {
 }
 
 function chooseKindFromTypes(box, id) {
-  ui.composerOpen = true;
-  showComposer(box, true);
+  choose(box, "new");
   chooseKind(id);
   refreshNewAgent(ui.data);
-  ui.top.scrollIntoView({ block: "nearest" });
 }
 
 /** Opens the editor: for a new type (t null), a copy of `t` (copy), or one of yours (t). */
@@ -780,7 +915,7 @@ function editType(box, t, copy = false) {
   const e = t ? typeEditing(t, copy) : { id: "", name: "", description: "", instructions: "", subs: [], checks: [], steps: "6",
                                          oneProject: false, oneBranch: false };
   ui.editing = { key: Date.now(), fields: e, node: typeEditor(box, e), fresh: true };
-  ui.typesOpen = true;
+  ui.selected = "types";
   drawTypes(box);
 }
 
