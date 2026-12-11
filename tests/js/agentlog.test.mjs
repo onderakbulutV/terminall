@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { branchFor, bubbleFor, describeSettlement, draftPayload, fieldFor, formProblem, mergeDescribed, nameFrom, newMessages,
-         projectIn, sessionsLine, statusLabel, slotsLine, splitCards, typeEditing, typePayload, typeView, waitingCount } from "../../src/terminall/desktop/web/agentlog.js";
+         projectIn, sessionsLine, statusLabel, slotsLine, splitCards, typeEditing, typePayload, typeView, waitingCount, needsYou, navRow, pickSelected } from "../../src/terminall/desktop/web/agentlog.js";
 
 const PM = { id: "product-manager", label: "Product manager", oneProject: true, rounds: 12, slots: [{ id: "planner" }],
              criteria: ["Plan agreed", "Tests pass"] };
@@ -128,4 +128,30 @@ test("an agent's state reads as a short label, and a disabled Start points at wh
   assert.equal(fieldFor(formProblem({ name: "n", goal: "g", criteria: [], projects: ["/a"], agents: ["claude"], rounds: 3 }, CUSTOM)), "checks");
   assert.equal(fieldFor(formProblem({ name: "n", goal: "g", criteria: ["c"], projects: [], agents: ["claude"], rounds: 3 }, CUSTOM)), "project");
   assert.equal(fieldFor(formProblem({ name: "n", goal: "g", criteria: ["c"], projects: ["/a"], agents: [], rounds: 3 }, CUSTOM)), "workers");
+});
+
+test("an agent needs you for a step, a question, or its background run asking; the list says which", () => {
+  const cards = [{ id: "c1", state: "waiting for your answer" }, { id: "c2", state: "running in the background" }];
+  const asking = { id: "a1", name: "Retry", state: "step under way", card: "c1", note: "Round 2: waiting" };
+  const working = { id: "a2", name: "Docs", state: "step under way", card: "c2", goal: "Write docs" };
+  const approve = { id: "a3", name: "Palette", state: "waiting for you to approve the step", card: "c3" };
+  assert.equal(needsYou(asking, cards), true);
+  assert.equal(needsYou(working, cards), false);
+  assert.equal(needsYou({ ...approve, paused: true }, cards), false);
+  assert.equal(waitingCount([asking, working, approve], cards), 2);
+  assert.deepEqual(navRow(asking, cards), { name: "Retry", tone: "attention", label: "Asks you", need: true, line: "Round 2: waiting" });
+  assert.deepEqual(navRow(working, cards), { name: "Docs", tone: "active", label: "Working", need: false, line: "Write docs" });
+  assert.equal(navRow(approve, cards).label, "To approve");
+});
+
+test("the tab keeps what you chose while it exists, and never moves on a refresh", () => {
+  const cards = [];
+  const a = { id: "a1", state: "step under way" }, b = { id: "a2", state: "needs you" };
+  assert.equal(pickSelected(null, [], cards), "new");
+  assert.equal(pickSelected(null, [a, b], cards), "a2");             // the one that needs you first
+  assert.equal(pickSelected("a1", [a, b], cards), "a1");             // your choice stays, even when another needs you
+  assert.equal(pickSelected("types", [a], cards), "types");
+  assert.equal(pickSelected("new", [a], cards), "new");
+  assert.equal(pickSelected("gone", [a], cards), "a1");               // removed: the next one
+  assert.equal(pickSelected("a9", [a], cards, "a9"), "a9");           // just started, not listed yet
 });

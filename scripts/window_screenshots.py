@@ -138,7 +138,7 @@ def agents(window) -> None:
                        "t.dispatchEvent(new Event('input'))")
     time.sleep(0.5)
     window.evaluate_js("document.querySelector('.agents-new .agents-start-button').click()")
-    step = ("(() => { const c = document.querySelector('.agents-item .agents-step .agent-card');"
+    step = ("(() => { const c = document.querySelector('.agents-agent .agents-step .agent-card');"
             " return c && [...c.querySelectorAll('button')].some(b => b.textContent.startsWith('Approve')) && c; })()")
     end = time.time() + 120
     while time.time() < end:                            # approve the planner's steps, allow what they ask
@@ -146,16 +146,13 @@ def agents(window) -> None:
             break
         window.evaluate_js(f"(() => {{ const c = {step}; if (c) [...c.querySelectorAll('button')]"
                            ".find(b => b.textContent.startsWith('Approve')).click(); })()")
-        window.evaluate_js("(() => { const b = [...document.querySelectorAll('.agents-item button')]"
+        window.evaluate_js("(() => { const b = [...document.querySelectorAll('.agents-agent button')]"
                            ".find(b => b.textContent === 'Allow' && !b.disabled); if (b) b.click(); })()")
         time.sleep(0.6)
     else:
         raise RuntimeError("the developer step didn't come")
     time.sleep(1.0)
     quiet(window)
-    window.evaluate_js("const s = document.querySelector('.agents-view');"
-                       "s.scrollTop += document.querySelector('.agents-item').getBoundingClientRect().top"
-                       " - s.getBoundingClientRect().top - 20")         # the agent at the top, under the tabs
     time.sleep(0.8)
     capture("agents.png")
 

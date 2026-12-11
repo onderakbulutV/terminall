@@ -24,8 +24,40 @@ export function splitCards(cards) {
 }
 
 /** How many agents need you now (a step to approve, a question, a step that didn't go through). */
-export function waitingCount(agents) {
-  return (agents || []).filter((a) => !a.paused && ["needs you", "waiting for you to approve the step"].includes(a.state)).length;
+export function waitingCount(agents, cards = []) {
+  return (agents || []).filter((a) => needsYou(a, cards)).length;
+}
+
+const ASKING = "waiting for your answer";            // a card's background run asks to run a command or change a file
+
+/** Whether an agent waits for you now: a step to approve, a question, or its step's background run asking to
+ *  be allowed something (the agent itself is "working" then). A paused or finished one doesn't. */
+export function needsYou(a, cards = []) {
+  if (a.paused || a.over) return false;
+  if (["needs you", "waiting for you to approve the step"].includes(a.state)) return true;
+  const card = a.card ? (cards || []).find((c) => c.id === a.card) : null;
+  return Boolean(card && card.state === ASKING);
+}
+
+/** A row of the agents list: its name, the dot's tone, a short state and the line under the name. */
+export function navRow(a, cards = []) {
+  const s = statusLabel(a);
+  const need = needsYou(a, cards);
+  const card = a.card ? (cards || []).find((c) => c.id === a.card) : null;
+  const asking = need && card && card.state === ASKING;
+  const label = asking ? "Asks you" : a.state === "waiting for you to approve the step" && need ? "To approve" : s.label;
+  return { name: a.name, tone: need ? "attention" : s.tone, label, need, line: a.note || a.goal || "" };
+}
+
+/** What the Agents tab shows: "new" (a new agent), "types" (agent types) or an agent's id. A choice that still
+ *  exists is kept, whatever changed; otherwise the first agent that needs you, else the first agent, else "new".
+ *  `pending` is an agent just started, kept before the list has it. */
+export function pickSelected(current, agents, cards = [], pending = "") {
+  const list = agents || [];
+  if (current === "new" || current === "types") return current;
+  if (current && (current === pending || list.some((a) => a.id === current))) return current;
+  const waiting = list.find((a) => needsYou(a, cards));
+  return waiting ? waiting.id : list.length ? list[0].id : "new";
 }
 
 /** How the description `pending` ({id}) was turned into a form, once Python has finished it: the result, or
