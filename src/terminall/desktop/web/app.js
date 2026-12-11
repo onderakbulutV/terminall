@@ -7,6 +7,7 @@ import { add, move, overlaps, split, swap } from "./layout.js";
 import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from "./timeline.js";
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
 import { openTagSettings, tagSettings } from "./tags.js";
+import { showWorktree, worktreeKey } from "./worktrees.js";
 import { clearAfter, fitHeight, isSubmitKey, keepNewer, oneAtATime, pickAnswer, promptChoices, repliesKey, restoredText, sendFrom,
          stageFor, stagedProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
@@ -1011,6 +1012,7 @@ function sheetKey(key, e) {
   if (sheet.mode === "timeline") return timelineKey(e);
   if (sheet.mode === "agent") return agentKey(e);
   if (sheet.mode === "library") return libraryKey(e);
+  if (sheet.mode === "worktree") return worktreeKey(e);
   if (sheet.mode === "presets" || sheet.mode === "compare") {
     if (e.key === "Escape") { closeSheet(); return true; }
     return false;
@@ -1072,6 +1074,7 @@ function paletteActions() {
     ["Library of prompts and commands", "fill in, preview, then send with the usual two Enters", "s", () => showLibrary()],
     ["Project presets", "open a set of windows (and a layout) in one go", "p", () => showPresets()],
     ["Compare with another session", "replies and git changes side by side", "c", () => showCompare()],
+    ["Create worktree and open session", "a new branch and folder from the selected row's checkout, with a terminal, Claude Code or Codex in it", "", () => showWorktree()],
     ["Timeline of every session", "search the whole history window", "", () => showTimeline(true)],
     ["Failed tools in the timeline", "every session's recorded tool failures", "", () => showTimeline(true, "is:error")],
     ["Replies of the selected session", "the last messages, rendered", "y", () => showReplies()],
