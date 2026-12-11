@@ -1,14 +1,20 @@
 """The desktop page's calls into Python, with a fake gateway: nothing reaches a real terminal."""
 import json
+import os
+import subprocess
 import time
+from types import SimpleNamespace
+
+import pytest
 
 from terminall.agent.runs import Runner
 from terminall.changes import NO_DIFF, ChangedFile
 from terminall.desktop import bridge as bridge_module
 from terminall.desktop.bridge import Bridge
+from terminall import store as store_module
 from terminall.store import Store
 
-from conftest import FakeGateway
+from conftest import TERMINAL, FakeGateway
 
 
 def wait_until(condition, timeout=5.0):
@@ -38,7 +44,8 @@ def test_only_the_page_calls_are_public():
         "library_delete", "library_launch_chain", "library_preview", "library_save", "library_stage", "library_view", "palette", "play_sound",
         "preset_delete", "preset_from_current", "preset_open", "preset_save", "presets_view", "question",
         "replies", "reply", "save_settings", "send", "session_tags", "session_tags_save", "settings", "state",
-        "tag_assignments", "tag_create", "tag_delete", "tag_rename", "tags_view", "test_notification", "timeline"]
+        "tag_assignments", "tag_create", "tag_delete", "tag_rename", "tags_view", "test_notification", "timeline",
+        "worktree_create", "worktree_open", "worktree_preview", "worktree_result"]
 
 
 def test_terminal_command_runs_on_the_second_enter_and_esc_cancels(world):
@@ -552,3 +559,171 @@ def test_a_closed_session_keeps_its_replies_but_its_composer_cant_send(world, mo
     assert bridge.reply("s-1", "hello") == {"clear": False}
     time.sleep(0.1)
     assert gw.calls == []
+
+
+# ---------------------------------------------------------------------- create worktree and open session
+
+def _git(cwd, *args) -> str:
+    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def wt_world(tmp_path, monkeypatch):
+    """A terminal row (ttys005) whose folder is a Git checkout with uncommitted edits, in a folder whose name
+    has a space. `terminals` is the list the store scans: empty it and the row is gone."""
+    repo = tmp_path / "work" / "my app"
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Test")
+    _git(repo, "config", "commit.gpgsign", "false")
+    (repo / "app.py").write_text("a = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "first")
+    (repo / "app.py").write_text("a = 2  # not committed\n")
+    claude = tmp_path / "claude"
+    (claude / "sessions").mkdir(parents=True)
+    (claude / "projects").mkdir()
+    terminals = [dict(TERMINAL, cwd=str(repo))]
+    monkeypatch.setattr(store_module, "ps_info", lambda pids: {})
+    monkeypatch.setattr(store_module, "scan_terminals", lambda gateway, exclude_tty=None: [dict(t) for t in terminals])
+    return SimpleNamespace(claude=str(claude), repo=repo, terminals=terminals)
+
+
+def _repo_state(repo) -> tuple:
+    return (_git(repo, "for-each-ref", "--format=%(refname) %(objectname)"), _git(repo, "status", "--porcelain"),
+            _git(repo, "worktree", "list", "--porcelain"), sorted(os.listdir(repo.parent)))
+
+
+def _confirm(bridge, form, branch="feature/one", kind="codex", request="r1", key="term:ttys005", dest=None):
+    p = form["preview"]
+    return bridge.worktree_create(key, request, p["source"], p["base"], branch,
+                                  dest or p["suggestedDestination"], kind)
+
+
+def _done(bridge, request="r1") -> dict:
+    wait_until(lambda: bridge.worktree_result(request).get("state") == "done", timeout=20)
+    return bridge.worktree_result(request)
+
+
+class FlakyLaunch(FakeGateway):
+    """Opening a window fails the first time, then works."""
+    def open_window(self, path, mode="terminal", title=""):
+        self.calls.append(("open", path, mode, title))
+        if sum(c[0] == "open" for c in self.calls) == 1:
+            return False, "Terminal didn't answer."
+        return True, "ttys042"
+
+
+def test_worktree_preview_reads_the_row_checkout_and_changes_nothing(wt_world):
+    bridge, gw = bridge_for(wt_world.claude)
+    before = _repo_state(wt_world.repo)
+    form = bridge.worktree_preview("term:ttys005")
+    p = form["preview"]
+    assert form["kind"] == "terminal" and form["key"] == "term:ttys005" and form["demo"] is False
+    assert p["source"] == os.path.realpath(wt_world.repo) and p["base"] == _git(wt_world.repo, "rev-parse", "HEAD")
+    assert p["branch"] == "main" and p["suggestedDestination"].endswith("/work/my app-worktree-1")
+    assert [k for k, _ in form["kinds"]] == ["terminal", "claude", "codex"]
+    assert _repo_state(wt_world.repo) == before and gw.calls == []
+    assert bridge.worktree_preview("term:nothing")["error"]
+
+
+def test_confirming_creates_the_worktree_and_opens_its_folder_once(wt_world):
+    bridge, gw = bridge_for(wt_world.claude)
+    form = bridge.worktree_preview("term:ttys005")
+    assert _confirm(bridge, form) == {"started": True, "request": "r1"}
+    job = _done(bridge)
+    path = job["result"]["path"]
+    assert job["result"]["status"] == "created" and job["launch"] == {"ok": True, "tty": "ttys042"}
+    assert gw.calls == [("open", path, "codex", "")]
+    assert _git(path, "symbolic-ref", "--short", "HEAD") == "feature/one"
+    assert _git(path, "rev-parse", "HEAD") == form["preview"]["base"]
+    assert (wt_world.repo / "app.py").read_text() == "a = 2  # not committed\n"      # the source keeps its edits
+    assert _git(wt_world.repo, "symbolic-ref", "--short", "HEAD") == "main"
+    assert bridge._select_tty[0] == "ttys042"                                           # the new row gets selected
+    assert bridge.worktree_open("r1")["error"]                                          # already open: no second window
+    assert len(gw.calls) == 1
+
+
+def test_a_rejected_creation_opens_no_terminal(wt_world):
+    bridge, gw = bridge_for(wt_world.claude)
+    form = bridge.worktree_preview("term:ttys005")
+    _git(wt_world.repo, "branch", "taken")
+    _confirm(bridge, form, branch="taken")
+    job = _done(bridge)
+    assert job["result"]["status"] == "rejected" and "already exists" in job["result"]["errors"]["branch"]
+    assert job["launch"] is None and gw.calls == []
+    assert bridge.worktree_open("r1")["error"]                                          # nothing to open
+    assert gw.calls == []
+    assert bridge.worktree_create("term:ttys005", "r2", "", "", "b", "/x", "zsh")["error"]  # not a session type
+
+
+def test_after_a_failed_launch_retrying_opens_the_same_folder_and_creates_nothing_more(wt_world):
+    bridge, gw = bridge_for(wt_world.claude, FlakyLaunch())
+    form = bridge.worktree_preview("term:ttys005")
+    _confirm(bridge, form, kind="claude")
+    job = _done(bridge)
+    path = job["result"]["path"]
+    assert job["result"]["status"] == "created" and job["launch"] == {"ok": False, "error": "Terminal didn't answer."}
+    worktrees_before = _git(wt_world.repo, "worktree", "list", "--porcelain")
+    assert bridge.worktree_open("r1") == {"started": True, "request": "r1"}
+    job = _done(bridge)
+    assert job["launch"] == {"ok": True, "tty": "ttys042"}
+    assert gw.calls == [("open", path, "claude", ""), ("open", path, "claude", "")]
+    assert _git(wt_world.repo, "worktree", "list", "--porcelain") == worktrees_before
+    assert _git(wt_world.repo, "worktree", "list", "--porcelain").count("worktree ") == 2
+
+
+def test_a_form_whose_row_is_gone_or_moved_creates_nothing(wt_world):
+    bridge, gw = bridge_for(wt_world.claude)
+    form = bridge.worktree_preview("term:ttys005")
+    before = _repo_state(wt_world.repo)
+    # the row now sits in another checkout: the form's source no longer matches it
+    other = wt_world.repo.parent / "other"
+    other.mkdir()
+    _git(other, "init", "-q", "-b", "main")
+    _git(other, "-c", "user.email=t@e", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "x")
+    wt_world.terminals[0]["cwd"] = str(other)
+    bridge._store.request_terminal_rescan()
+    bridge._store.refresh()
+    _confirm(bridge, form, request="moved")
+    job = _done(bridge, "moved")
+    assert job["result"]["status"] == "rejected" and "no longer in the checkout" in job["result"]["message"]
+    # the row is gone altogether
+    wt_world.terminals.clear()
+    bridge._store.request_terminal_rescan()
+    bridge._store.refresh()
+    _confirm(bridge, form, request="gone")
+    job = _done(bridge, "gone")
+    assert job["result"]["status"] == "rejected" and "no longer listed" in job["result"]["message"]
+    assert gw.calls == [] and _repo_state(wt_world.repo)[:3] == before[:3]
+    assert not os.path.exists(form["preview"]["suggestedDestination"])
+
+
+def test_confirming_twice_creates_and_opens_once(wt_world):
+    bridge, gw = bridge_for(wt_world.claude)
+    form = bridge.worktree_preview("term:ttys005")
+    assert _confirm(bridge, form)["started"] is True
+    assert _confirm(bridge, form) == {"started": False, "request": "r1"}          # the same confirmation again
+    job = _done(bridge)
+    assert job["result"]["status"] == "created"
+    assert _confirm(bridge, form) == {"started": False, "request": "r1"}          # and once it is done
+    # a new confirmation of the same form: Git's branch is now taken, so it is refused and opens nothing
+    _confirm(bridge, form, request="r2")
+    assert _done(bridge, "r2")["result"]["status"] == "rejected"
+    assert len(gw.calls) == 1
+    assert _git(wt_world.repo, "worktree", "list", "--porcelain").count("worktree ") == 2
+
+
+def test_the_demo_shows_the_form_and_a_result_without_git_or_a_terminal(wt_world):
+    bridge, gw = bridge_for(wt_world.claude, agent_demo=True)
+    before = _repo_state(wt_world.repo)
+    form = bridge.worktree_preview("term:ttys005")
+    assert form["demo"] is True and form["preview"]["base"] != _git(wt_world.repo, "rev-parse", "HEAD")
+    _confirm(bridge, form)
+    job = _done(bridge)
+    assert job["result"]["status"] == "created" and job["result"]["simulated"] is True
+    assert job["launch"]["ok"] is True and job["launch"]["simulated"] is True
+    assert gw.calls == [] and _repo_state(wt_world.repo) == before
+    _confirm(bridge, form, branch="has space", request="r2")
+    assert _done(bridge, "r2")["result"]["status"] == "rejected"

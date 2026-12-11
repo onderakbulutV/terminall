@@ -133,10 +133,11 @@ Notifications and Alerts start from your [config file](#settings). Only the valu
 
 - **Library** (`s`): named prompts for Claude Code and Codex sessions and commands for terminals, with parameters written `{{name}}` or `{{name:default}}`. Search it, fill in the parameters and check the preview — exactly the line that goes out — then put it in the message field, where the usual two Enters send it. A prompt can only be put in the field for a Claude Code or Codex row and a command only for a terminal row, and the field won't send it to a different row than the one it was prepared for, so a prompt isn't run by a shell. It also holds **chain templates** for General Agent Chat: ordered steps, each for Codex, Claude or either, each getting the previous step's answer — "Codex reviews → Claude implements → Codex verifies" is one of the examples. Choose a project and the template makes fresh, unapproved task cards there; a template keeps only its steps, never approvals, sessions or answers. A few examples are there to start with; add, edit, duplicate and delete entries in the view. Kept in `~/.config/terminall/library.json`.
 - **Project presets** (`p`): the windows a piece of work needs — folders, and whether each runs Claude Code, Codex or a shell — plus, optionally, the dashboard layout. Save what is open as a preset, and opening it later shows first what will happen to each window: reuse the matching session or terminal that is already open, open a new one, or skip a folder that is gone. Each window then opens on its own, and a failure is reported for that window without stopping the others. Kept in `~/.config/terminall/presets.json`.
+- **Create worktree and open session** (in the command palette, ⌘K): a second checkout of the selected row's Git repository, on a new branch, with a terminal, Claude Code or Codex opened in it — for working on two things in one repository at once. The form shows the checkout it starts from and the commit it starts at (the checkout's current commit, fixed when the form opens), and suggests a branch name and a new folder next to the checkout; change either before you confirm. Selecting another row while the form is open doesn't change what it creates. terminALL runs `git worktree add -b <branch> <folder> <commit>`, then opens the session there and selects its row. The checkout you start from keeps its branch and uncommitted changes. An existing branch or folder, or a folder inside another checkout, is refused before Git runs. If the session doesn't open, the form says **Worktree created** and can open that same folder again; it never makes a second checkout. If Git stops part way (it gets two minutes), the form says what it found and leaves everything in place for you to check with `git worktree list`. terminALL doesn't remove worktrees: use `git worktree remove` when you're done.
 - **Compare** (`c`): two sessions side by side, their latest replies or their git changes (click a file to see its diff in that column).
 - **Session tags:** a session's tags show as coloured chips in the Sessions table's **Tags** column, next to its name (the column appears once a row has a tag), and in Details. Choose them in **Settings › Tags**; the Details panel's **Edit tags** button and "Tags of the selected row" in the command palette (⌘K) open that page with the row in view. Each tag keeps its colour when it is renamed. A Claude Code session keeps its tags by its session id, also once it is closed; a Codex thread keeps them by its thread id, also when it is opened again with `codex resume`; a Codex window whose thread terminALL can't tell for sure keeps them until it exits, and hands them to its thread once it can. A terminal's tags belong to its shell: a new shell in the same tab starts without them. Kept in `~/.config/terminall/session-tags.json`; a shell whose start time can't be read keeps its tags until terminALL closes.
 
-With `--demo`, all of these work but nothing is saved, and presets open nothing.
+With `--demo`, all of these work but nothing is saved, presets open nothing, and creating a worktree only shows what would happen.
 
 ### General Agent Chat (in the window, off by default)
 
@@ -509,6 +510,7 @@ src/terminall/
   terminals.py                plain terminals: running command, screen, typed command line
   shell/                      the zsh integration: terminall.zsh (records commands) and history.py (reads them)
   git.py, changes.py          read-only git queries; which files changed for the diff view
+  worktrees.py                creates a Git worktree for a new session: preview, checks, create (no UI code)
   filesystem.py               files changed on disk under a folder
   messaging.py                two-step sending to a Claude session or a terminal (no UI code)
   timeline.py                 the searchable session timeline (no UI code)
@@ -527,8 +529,9 @@ src/terminall/
   tui/screens/                replies, answer and git diff views
   viewmodel.py                the desktop window's data as plain JSON (no UI code)
   desktop/                    the desktop window: bridge.py (calls from the page), settings.py (layout, look), tags.py (session
-                              tags, no UI code), window.py, web/ (app.js draws the dashboard; timeline.js, agent.js and tags.js
-                              are the timeline, General Agent Chat and the tag picker and Settings › Tags)
+                              tags, no UI code), window.py, web/ (app.js draws the dashboard; timeline.js, agent.js, tags.js and
+                              worktrees.js are the timeline, General Agent Chat, Settings › Tags and the
+                              Create worktree and open session form)
 scripts/                      make_app.py (the launcher app), screenshot.py and window_screenshots.py (the README pictures), timeline_bench.py
 tests/                        pytest suite with synthetic transcripts and a fake gateway
 ```

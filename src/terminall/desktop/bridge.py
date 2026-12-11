@@ -8,6 +8,7 @@ pywebview exposes an object's public attributes to the page, so everything that 
 called from it starts with an underscore."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -16,7 +17,7 @@ import time
 import uuid
 from typing import Callable
 
-from .. import config, presets as presets_module, timeline, viewmodel
+from .. import config, presets as presets_module, timeline, viewmodel, worktrees
 from ..library import Library, render as render_entry
 from ..agent import drafts as agent_drafts, missions
 from ..agent.chat import AgentChat
@@ -46,6 +47,9 @@ from .tags import Tags
 NEW_WINDOW_WAIT = 30     # seconds to wait for a window opened with /create to show up as a row
 TAG_CLEANUP_EVERY = 120  # seconds between checks for shells and Codex windows that exited (their tags go)
 COMMAND_HINT = "Command  (/)  ·  Tab: complete"
+# Session types a new worktree can be opened with, as TerminalGateway.open_window's mode and the form's label.
+WORKTREE_KINDS = [["terminal", "Terminal"], ["claude", "Claude Code"], ["codex", "Codex"]]
+WORKTREE_JOBS_KEPT = 20  # finished worktree requests remembered, so a repeat of one never runs it again
 
 
 class Bridge:
@@ -95,6 +99,7 @@ class Bridge:
         self._inbox_told = 0                           # inbox problems already shown
         self._tell_inbox_problems()
         self._select_tty: tuple[str, float] | None = None
+        self._worktree_jobs: dict[str, dict] = {}      # "Create worktree and open session" requests, by the page's id
         self._changed: dict[str, ChangedFile] = {}     # files of the last git changes list, by the key the page sends
         self._diffs: dict[str, dict] = {}              # their opened views
         self._changes_run = 0
@@ -466,6 +471,127 @@ class Bridge:
                 self._notice_text(f"{preset.name}: {r['kindLabel']} in {short_path(r['folder'])} — {r['why']}",
                                   title="Preset", severity="error", timeout=10)
         return {"results": results, "layout": layout}
+
+    # ------------------------------------------------------------------ new worktree and session
+    def worktree_preview(self, selected: str | None) -> dict:
+        """What "Create worktree and open session" would start from, for the row the page captured. Writes
+        nothing. {key, name, kind, folder, preview (worktrees.preview), kinds, demo} or {error}."""
+        key = _text(selected)
+        row = self._worktree_row(key)
+        if not row:
+            return {"error": "Select a session or terminal first: the new worktree starts from its folder."}
+        if not row["folder"]:
+            return {"error": f"{row['name']} has no folder to start a worktree from."}
+        p = _demo_worktree_preview(row["folder"]) if self._agent_demo else worktrees.preview(row["folder"])
+        if not p["ok"]:
+            return {"error": p["error"]}
+        return {**row, "key": key, "preview": p, "kinds": WORKTREE_KINDS, "demo": self._agent_demo}
+
+    def worktree_create(self, selected: str | None, request: str, source: str, base: str, branch: str,
+                        destination: str, kind: str) -> dict:
+        """Creates the worktree, then opens a `kind` session in it, on a thread. `request` is the page's id for
+        this confirmation: sending it again (a double click) returns the same request and does nothing new.
+        The source is looked up again from the row; it must still be the checkout the form showed.
+        Returns {started, request} or {error}; worktree_result(request) follows it."""
+        req, kind = _text(request), _text(kind)
+        if not req:
+            return {"error": "Open the form again."}
+        if kind not in {k for k, _ in WORKTREE_KINDS}:
+            return {"error": "Choose Terminal, Claude Code or Codex."}
+        with self._lock:
+            if req in self._worktree_jobs:
+                return {"started": False, "request": req}
+            job = {"request": req, "key": _text(selected), "kind": kind, "state": "creating", "result": None,
+                   "launch": None, "source": _text(source), "base": _text(base), "branch": _text(branch),
+                   "destination": _text(destination)}
+            self._worktree_jobs[req] = job
+            for old in [r for r, j in self._worktree_jobs.items() if j["state"] == "done"][:-WORKTREE_JOBS_KEPT]:
+                del self._worktree_jobs[old]
+        threading.Thread(target=self._worktree_run, args=(job,), daemon=True).start()
+        return {"started": True, "request": req}
+
+    def worktree_result(self, request: str) -> dict:
+        """Where a request stands: {request, kind, state ("creating", "opening" or "done"), result (worktrees.create's),
+        launch ({ok, tty} or {ok: False, error}, once a session was opened or tried)} or {error}."""
+        with self._lock:
+            job = self._worktree_jobs.get(_text(request))
+            if not job:
+                return {"error": "This request is no longer known. Close the form and look for the folder."}
+            return json_copy({k: job[k] for k in ("request", "kind", "state", "result", "launch")})
+
+    def worktree_open(self, request: str) -> dict:
+        """After a worktree was created but its session didn't open: opens a session in that same folder again.
+        Never creates another worktree. Returns {started, request} or {error}."""
+        with self._lock:
+            job = self._worktree_jobs.get(_text(request))
+            if not job or not job["result"] or job["result"].get("status") != "created":
+                return {"error": "There is no created worktree to open."}
+            if job["state"] != "done":
+                return {"started": False, "request": job["request"]}
+            if job["launch"] and job["launch"].get("ok"):
+                return {"error": "Its session is already open."}
+            job["state"] = "opening"
+        threading.Thread(target=self._worktree_launch, args=(job,), daemon=True).start()
+        return {"started": True, "request": job["request"]}
+
+    def _worktree_row(self, key: str) -> dict | None:
+        with self._store.lock:
+            t = self._store.find_terminal(key)
+            if t:
+                return {"name": t["label"], "kind": "terminal", "folder": t["cwd"] or ""}
+            s = self._store.find_session(key)
+            if s:
+                return {"name": s.name, "kind": s.agent if s.agent in ("claude", "codex") else "claude",
+                        "folder": s.cwd or ""}
+        return None
+
+    def _worktree_run(self, job: dict) -> None:
+        try:
+            result = self._worktree_make(job)
+        except Exception as e:              # a bug must not leave the page waiting forever
+            result = {"status": "uncertain", "message": f"Something went wrong: {e}. Check the folder before "
+                      "trying again.", "path": job["destination"], "retry": False}
+        with self._lock:
+            job["result"] = result
+            if result.get("status") != "created":
+                job["state"] = "done"
+                return
+            job["state"] = "opening"
+        self._worktree_launch(job)
+
+    def _worktree_make(self, job: dict) -> dict:
+        """Checks the row again, then creates (or, in the demo, pretends to)."""
+        stale = {"status": "rejected", "retry": True, "path": job["destination"], "branch": job["branch"],
+                 "base": job["base"], "source": job["source"]}
+        row = self._worktree_row(job["key"])
+        if not row or not row["folder"]:
+            return {**stale, "message": "The row this form was opened for is no longer listed. Close the form and "
+                                        "open it again from a listed row."}
+        now = _demo_worktree_preview(row["folder"]) if self._agent_demo else worktrees.preview(row["folder"])
+        if not now["ok"] or now["source"] != job["source"]:
+            return {**stale, "message": "That row is no longer in the checkout this form shows. Close the form and "
+                                        "open it again."}
+        if self._agent_demo:
+            return _demo_worktree_create(job)
+        return worktrees.create(job["source"], job["base"], job["branch"], job["destination"])
+
+    def _worktree_launch(self, job: dict) -> None:
+        """Opens the session in the created folder (the path Git reported, never one from the page)."""
+        path = job["result"]["path"]
+        if self._agent_demo:
+            launch = {"ok": True, "tty": None, "simulated": True}
+        else:
+            try:
+                ok, res = self._gateway.open_window(path, job["kind"], "")
+            except Exception as e:
+                ok, res = False, str(e)
+            launch = {"ok": True, "tty": res} if ok else {"ok": False, "error": res or "Terminal didn't answer."}
+            if ok:
+                self._store.request_terminal_rescan()
+                self._select_tty = (res, time.time())
+        with self._lock:
+            job["launch"] = launch
+            job["state"] = "done"
 
     # ------------------------------------------------------------------ side-by-side comparison
     def compare_replies(self, left: str | None, right: str | None) -> dict:
@@ -1014,6 +1140,29 @@ class Bridge:
 
 PROVIDERS = {"fake": FakeProvider, "claude-code": ClaudeCodeProvider, "codex": CodexProvider,
              "anthropic": AnthropicProvider}
+
+
+def _demo_worktree_preview(folder: str) -> dict:
+    """The demo's preview: made from the row's made-up folder, with no Git at all."""
+    source = os.path.normpath(folder)
+    base = hashlib.sha1(source.encode()).hexdigest()
+    return {"ok": True, "source": source, "repo": os.path.basename(source), "base": base, "short": base[:7],
+            "subject": "Demo commit (nothing is read from Git)", "branch": "main", "detached": False,
+            "suggestedBranch": "worktree-1", "suggestedDestination": worktrees.suggest_destination(source, "worktree-1")}
+
+
+def _demo_worktree_create(job: dict) -> dict:
+    """The demo's result: checks the fields the way a real request would, creates nothing."""
+    out = {"source": job["source"], "base": job["base"], "branch": job["branch"], "path": job["destination"]}
+    errors = {}
+    if not job["branch"] or " " in job["branch"]:
+        errors["branch"] = "Enter a branch name with no spaces."
+    if not os.path.isabs(os.path.expanduser(job["destination"])):
+        errors["destination"] = "Enter the full path of the new folder."
+    if errors:
+        return {**out, "status": "rejected", "retry": True, "errors": errors, "message": next(iter(errors.values()))}
+    return {**out, "status": "created", "retry": False, "simulated": True,
+            "message": "Demo: nothing was created and no window was opened."}
 
 
 def json_copy(value):
