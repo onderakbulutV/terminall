@@ -19,6 +19,7 @@ import time
 from datetime import datetime, timezone
 
 from . import config
+from .agent.protocol import REPORT_CLOSE, REPORT_OPEN
 from .codex import sessions as codex
 from .shell.history import Command, Shell
 from .store import Store
@@ -142,16 +143,26 @@ SIM_DONE = ("Done (demo): the mobile app now retries a request that got a 429 on
             "header, as the attached review recommends. Nothing was changed — this is the demo.")
 
 
+def sim_report(prompt: str, summary: str) -> str:
+    """What a demo session adds to its answer when an agent's step asks for a report (protocol.py)."""
+    if REPORT_OPEN not in prompt:
+        return ""
+    report = {"status": "done", "summary": summary, "changes": [], "checks": ["Nothing was run — this is the demo."],
+              "questions": []}
+    return f"\n\n{REPORT_OPEN}{json.dumps(report)}{REPORT_CLOSE}"
+
+
 def _sim_answer(s: dict, prompt: str):
     if s["agent"] == "codex":
+        text = SIM_REPORT + sim_report(prompt, "Reviewed the rate limiter and listed what to improve (demo).")
         _append(s["path"], _codex_line("event_msg", {"type": "item_completed", "item": {
-            "type": "AgentMessage", "content": [{"type": "Text", "text": SIM_REPORT}]}}))
+            "type": "AgentMessage", "content": [{"type": "Text", "text": text}]}}))
         _append(s["path"], _codex_line("event_msg", {"type": "task_complete"}))
     else:
         s["n"] = s.get("n", 0) + 1
         _append(s["path"], _line(type="assistant", timestamp=_iso(time.time()), cwd=s["cwd"], message=dict(
             id=f"msg_sim_{s['n']}", model="claude-opus-5-5", stop_reason="end_turn",
-            content=[dict(type="text", text=SIM_DONE)],
+            content=[dict(type="text", text=SIM_DONE + sim_report(prompt, "Made the requested change (demo)."))],
             usage=dict(input_tokens=6, cache_read_input_tokens=40_000, cache_creation_input_tokens=0, output_tokens=300))))
         _set_status(s["session"], "idle")
 

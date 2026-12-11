@@ -75,10 +75,17 @@ class DemoRun(FakeRun):
             return False
         if allow:
             self._later(DEMO_PACE, Activity("runs npm test"))
-            self._later(DEMO_PACE * 2, Finished(True, "Done: the change is in and all 42 tests pass."))
+            self._later(DEMO_PACE * 2, Finished(True, "Done: the change is in and all 42 tests pass."
+                                                     + self._report("Made the change; all 42 tests pass (demo).")))
         else:
-            self._later(DEMO_PACE, Finished(True, "Done: the change is in. I didn't run the tests, as you asked."))
+            self._later(DEMO_PACE, Finished(True, "Done: the change is in. I didn't run the tests, as you asked."
+                                            + self._report("Made the change; the tests weren't run (demo).")))
         return True
+
+    def _report(self, summary: str) -> str:
+        """The report an agent's step asks for (protocol.py), when it does."""
+        from ...demo import sim_report
+        return sim_report(self.prompt or "", summary)
 
     def _later(self, seconds: float, event) -> None:
         def fire():

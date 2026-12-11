@@ -5,6 +5,8 @@ import { api, button, closePalette, closeSheet, config, drawSettings, el, field,
 import { CHAIN_TABS, gateApprovals, groupChains, shownIn, tabCounts } from "./chains.js";
 import { counter, draftSettlement, insertText, oneAtATime, projectChoices, requestProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
+import { splitCards, waitingCount } from "./agentlog.js";
+import { drawAgents, resetAgents, submitAgentForm } from "./agents.js";
 import { showTimeline } from "./timeline.js";
 
 let agentTools = null;          // which of claude and codex are installed: asked once per opening of Settings
@@ -21,7 +23,9 @@ const agent = { data: null, signature: "", nodes: new Map(), sending: new Set(),
                 tab: "ongoing",           // the chains shown: "ongoing" or "completed" (Ongoing each time the chat opens)
                 expanded: new Set(),      // chains opened by the user (all closed each time the chat opens)
                 chains: new Map(),        // chain id -> {details, body, look}: one accordion per chain
-                pending: null };          // the request being drafted: {id (null until handed over), text, area, since}
+                opened: new Set(),        // agents' steps whose "Review and edit" the user opened (kept across redraws)
+                pending: null,            // the request being drafted: {id (null until handed over), text, area, since}
+                view: "requests" };       // the tab shown: "requests" (cards and chains) or "agents" (kept between openings)
 const CARD_SECTIONS = [["goal", "Goal", false], ["changes", "Requested changes", true], ["constraints", "Constraints", true],
                        ["acceptance", "Acceptance criteria", true]];
 
@@ -34,6 +38,7 @@ async function showAgent() {
   agent.expanded.clear();
   agent.tab = "ongoing";
   agent.pending = null;
+  resetAgents();
   sheetBody().replaceChildren(el("div", "agent"));
   await loadAgent(true);
 }
@@ -55,7 +60,7 @@ function drawAgent(first) {
   const data = agent.data;
   const box = sheetBody().querySelector(".agent");
   setSheetTitle("General Agent Chat", data.enabled
-    ? `${data.providerLabel}${data.model ? " · " + data.model : ""}${data.demo ? " · demo" : ""} · ⌘Enter: draft · Esc: close`
+    ? `${data.providerLabel}${data.model ? " · " + data.model : ""}${data.demo ? " · demo" : ""} · ⌘Enter: ${agent.view === "agents" ? "start or send" : "draft"} · Esc: close`
     : "off · Esc: close");
   if (!data.enabled) {
     const off = el("div", "agent-off");
@@ -66,14 +71,18 @@ function drawAgent(first) {
     return;
   }
   if (!box.querySelector(".agent-compose")) {
-    // what was drafted, the chains and the cards scroll above; the composer stays docked below them
+    // what was drafted, the chains and the cards scroll above; the composer stays docked below them. The
+    // Agents tab has its own scroll, and no composer (an agent is created from its form).
     const compose = el("div", "agent-compose");
-    const scroll = el("div", "agent-scroll");
+    const scroll = el("div", "agent-scroll agent-requests-view");
     scroll.append(el("div", "agent-requests"), el("div", "agent-bulk"), chainArea(), el("div", "agent-cards"));
-    compose.append(scroll, composer(data));
+    const agentsScroll = el("div", "agent-scroll agents-view");
+    agentsScroll.append(el("div", "agents"));
+    compose.append(viewTabs(), scroll, agentsScroll, composer(data));
     box.replaceChildren(compose);
-    if (first) box.querySelector(".agent-request").focus();
+    if (first && agent.view === "requests") box.querySelector(".agent-request").focus();
   }
+  showView(box);
   updateComposer(box, data);
   const requests = box.querySelector(".agent-requests");
   requests.replaceChildren(...data.requests.slice(-3).reverse().filter((r) => r.error || r.questions.length).map((r) => {
@@ -85,12 +94,13 @@ function drawAgent(first) {
   const bulk = box.querySelector(".agent-bulk");
   bulk.replaceChildren();
   if (data.paused) bulk.append(el("div", "agent-note agent-paused", data.paused.reason));
-  if (data.ready > 1) {
-    bulk.append(approval(button(`Approve and send all ${data.ready} ready cards`, async () => {
+  const chatCards = splitCards(data.cards).chat;         // an agent's steps are approved in the Agents tab
+  const ready = chatCards.filter((c) => c.approvable && c.state === "awaiting approval" && c.target);
+  if (ready.length > 1) {
+    bulk.append(approval(button(`Approve and send all ${ready.length} ready cards`, async () => {
       if (pausedNow()) return;
       if (agent.retargeting.size) { notify("A session change is still being saved — approve after it", "warning", 3); return; }
-      const shown = data.cards.filter((c) => c.approvable && c.state === "awaiting approval" && c.target)
-        .map((c) => [c.id, c.prompt, c.target.sid]);
+      const shown = ready.map((c) => [c.id, c.prompt, c.target.sid]);
       const r = await api.agent_approve_ready(shown);
       if (r.error && !r.approved) notify(r.error, "warning", 5);
       else notify(`${r.approved} card(s) approved — sending one after another`, "information", 3);
@@ -104,18 +114,82 @@ function drawAgent(first) {
                        sent: Boolean(c.sent) }));
     }
   }
-  const groups = groupChains(data.cards, data.chains);
+  const groups = groupChains(chatCards, data.chains);
   const seen = new Set();
   const list = box.querySelector(".agent-cards");
   placeCards(list, groups.standalone, seen);
   drawChains(box, groups.chains, seen);
+  drawAgents(box.querySelector(".agents"), data, { placeCards, seen, reload: () => { agent.signature = ""; loadAgent(); } });
   for (const [id, node] of agent.nodes) if (!seen.has(id)) { node.li.remove(); agent.nodes.delete(id); }
+  drawViewTabs(box, data);
   let empty = list.querySelector(".empty");
-  if (!data.cards.length) {
+  if (!chatCards.length) {
     if (!empty) { empty = el("div", "empty"); list.append(empty); }
     empty.textContent = "No task cards yet — write a request above.";
   } else if (empty) empty.remove();
   gateAgentApprovals();
+}
+
+// ------------------------------------------------------------------ Requests and Agents
+const VIEWS = [["requests", "Requests"], ["agents", "Agents"]];
+
+function viewTabs() {
+  // a segmented control, centred in a bar of its own above the scroll (a hairline under it), as in a macOS toolbar
+  const bar = el("div", "agent-views-bar");
+  const tabs = el("div", "agent-views");
+  bar.append(tabs);
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "General Agent Chat");
+  for (const [view, label] of VIEWS) {
+    const b = el("button", "agent-view-tab");
+    b.type = "button";
+    b.dataset.view = view;
+    b.setAttribute("role", "tab");
+    b.append(el("span", "", label), el("span", "agent-chain-count", ""));
+    b.addEventListener("click", () => {
+      agent.view = view;
+      const box = sheetBody().querySelector(".agent");
+      showView(box);
+      if (agent.data) drawAgent(false);               // the title's key hint follows the tab
+      if (view === "requests") box.querySelector(".agent-request").focus();
+    });
+    b.addEventListener("keydown", (e) => {          // arrows move between the two tabs
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      e.preventDefault();
+      const to = VIEWS.find(([v]) => v !== view)[0];
+      agent.view = to;
+      showView(sheetBody().querySelector(".agent"));
+      if (agent.data) drawAgent(false);
+      tabs.querySelector(`[data-view="${to}"]`).focus();
+    });
+    tabs.append(b);
+  }
+  return bar;
+}
+
+/** Shows the chosen tab's scroll; the request composer belongs to Requests only. */
+function showView(box) {
+  if (!box) return;
+  box.querySelector(".agent-requests-view").hidden = agent.view !== "requests";
+  box.querySelector(".agents-view").hidden = agent.view !== "agents";
+  box.querySelector(".agent-composer").hidden = agent.view !== "requests";
+  for (const b of box.querySelectorAll(".agent-view-tab")) {
+    const on = b.dataset.view === agent.view;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+}
+
+/** The tabs' counts: agents in all, and how many of them need you. */
+function drawViewTabs(box, data) {
+  const tab = box.querySelector('.agent-view-tab[data-view="agents"]');
+  const agents = data.agents || [];
+  const waiting = waitingCount(agents);
+  const count = tab.querySelector(".agent-chain-count");
+  count.textContent = waiting ? `${waiting} need${waiting === 1 ? "s" : ""} you` : String(agents.length);
+  count.classList.toggle("warn", waiting > 0);
+  box.querySelector('.agent-view-tab[data-view="requests"] .agent-chain-count').textContent = String(splitCards(data.cards).chat.length);
 }
 
 /** Marks a button as an approval (approve, approve again, retry, the chain's two approvals, approve all):
@@ -452,13 +526,17 @@ function settleDraft(data) {
 }
 
 async function draftAgent() {
+  if (agent.view === "agents") { submitAgentForm(); return; }
   const area = sheetBody().querySelector(".agent-request");
   if (!area || agent.pending || (agent.data && agent.data.drafting)) return;
   await submitDraft(area);
 }
 
 function agentCard(card) {
-  const box = el("article", "agent-card state-" + card.state.replace(/\s+/g, "-"));
+  // an agent's step is compact: where it goes, the note and its goal show; the editable sections and the exact text
+  // are one click away ("Review and edit the step"), open by itself when the step needs something from you
+  const compact = Boolean(card.owner);
+  const box = el("article", "agent-card state-" + card.state.replace(/\s+/g, "-") + (compact ? " compact" : ""));
   // a refresh that came while one of its fields had the focus is drawn once the focus leaves the card
   box.addEventListener("focusout", (e) => { if (!box.contains(e.relatedTarget)) agent.signature = ""; });
   const head = el("div", "agent-card-head");
@@ -466,15 +544,31 @@ function agentCard(card) {
     el("span", "agent-state", card.state));
   if (card.target) head.append(el("span", "tl-provider p-" + card.target.provider.toLowerCase(), card.target.provider));
   if (card.chain) head.prepend(el("span", "agent-step", `Step ${card.step} of ${card.steps}`));
+  if (card.slot) head.prepend(el("span", "agent-step", card.slot.replace(/^./, (c) => c.toUpperCase()).replace("-", " ")));
+  if (compact) {
+    head.replaceChildren(el("span", "agent-project", card.slotLabel || card.project || "Step"),
+      el("span", "muted", card.target ? card.target.label : "no session yet"), el("span", "agent-state", card.state));
+  }
   box.append(head);
-  if (card.note) box.append(el("div", "agent-card-note", card.note));
+  let shell = box;                                    // where the details go: the card itself, or its disclosure
+  if (compact) {                                      // its note and session choice too: the disclosure opens by
+    box.append(el("div", "agent-card-goal", card.goal));   // itself when they need you
+    const more = el("details", "agent-card-more");
+    const needs = !card.target || ["needs input", "blocked", "failed", "delivery uncertain"].includes(card.state);
+    more.open = needs || agent.opened.has(card.id);
+    more.addEventListener("toggle", () => { if (more.open) agent.opened.add(card.id); else agent.opened.delete(card.id); });
+    more.append(el("summary", "", card.editable ? "Review and edit the step" : "The step as it was sent"));
+    box.append(more);
+    shell = more;
+  }
+  if (card.note) shell.append(el("div", "agent-card-note", card.note));
   // the chain's approval sits on its first step, and again on the first unsent step if an edit took it back
   const firstUnsent = card.chain && (card.chainSteps || []).find((s) => !s.sent);
   if (card.chain && (card.step === 1 || (!card.chainMode && firstUnsent && firstUnsent.id === card.id))) box.append(chainApproval(card));
 
   // where it goes
   const route = routeSection(card);
-  if (route.childElementCount) box.append(route);
+  if (route.childElementCount) shell.append(route);
 
   // what it says
   for (const [key, label, list] of CARD_SECTIONS) {
@@ -494,7 +588,7 @@ function agentCard(card) {
       loadAgent();
     });
     field.append(input);
-    box.append(field);
+    shell.append(field);
   }
   if (card.assumptions.length) {
     const a = el("div", "agent-assumptions");
@@ -502,25 +596,25 @@ function agentCard(card) {
     const ul = el("ul");
     for (const x of card.assumptions) ul.append(el("li", "", x));
     a.append(ul);
-    box.append(a);
+    shell.append(a);
   }
-  if (card.source) box.append(el("div", "agent-source muted", "From your request: “" + card.source + "”"));
+  if (card.source && !compact) box.append(el("div", "agent-source muted", "From your request: “" + card.source + "”"));
   if (card.input) {                                   // shown in full: approving it means having seen it
     const answer = el("div", "agent-answer");
     answer.append(el("div", "agent-label", `Answer of step ${card.step - 1}, from ${card.inputFrom}: attached in full`
       + (card.inputCut ? ` (its first ${card.inputCut} characters didn't fit)` : "")), el("pre", "agent-prompt", card.input));
-    box.append(answer);
+    shell.append(answer);
   }
   const done = !card.editable;                        // on its way or delivered: only what was sent matters
   if (!done) {
-    box.append(el("div", "agent-label", card.background
+    shell.append(el("div", "agent-label", card.background
       ? "Exactly what the background run gets (it starts only after you approve it)"
       : "Exactly what will be typed (one line; Enter submits it after a check)"));
-    box.append(el("pre", "agent-prompt", card.prompt));
+    shell.append(el("pre", "agent-prompt", card.prompt));
   }
   if (card.sent) {
-    box.append(el("div", "agent-label", done ? "Sent exactly this" : "Typed into the session earlier"));
-    box.append(el("pre", "agent-prompt" + (done ? "" : " earlier"), card.sent));
+    shell.append(el("div", "agent-label", done ? "Sent exactly this" : "Typed into the session earlier"));
+    shell.append(el("pre", "agent-prompt" + (done ? "" : " earlier"), card.sent));
   }
 
   if (card.approvals.length) box.append(runApprovals(card));
@@ -552,14 +646,14 @@ function agentCard(card) {
     loadAgent();
   }));
   if (card.target && !card.background) actions.append(button("Timeline", () => { const key = card.target.sid; closeSheet(); select(key); setTimeout(() => showTimeline(false), 300); }));
-  if (card.editable || card.removable) actions.append(button("Remove", async () => {
+  if (!compact && (card.editable || card.removable)) actions.append(button("Remove", async () => {
     const r = await api.agent_remove(card.id);
     if (r && r.error) notify(r.error, "warning", 4);
     loadAgent();
   }));
   box.append(actions);
   if (approvalsWait(card)) for (const b of box.querySelectorAll(".agent-actions button, .agent-chain button")) b.disabled = true;
-  if (card.log.length) {
+  if (card.log.length && !compact) {
     const log = el("details", "agent-log");
     log.append(el("summary", "muted", "History"));
     for (const x of card.log) log.append(el("div", "muted", `${x.time} · ${x.state}${x.note ? " — " + x.note : ""}`));
@@ -822,6 +916,9 @@ function agentKey(e) {
   return false;                                      // typing, Tab and the fields keep their keys
 }
 
+const MODELS = [["claude-opus-5-5", "Claude Opus 5.5 (default)"], ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
+                ["claude-haiku-5-5", "Claude Haiku 5.5"]];
+
 // Who drafts the prompts. The two plan-based ones run the official claude and codex commands the user is
 // already signed in to; the API one uses a key the user saves. None of them uses anyone else's account.
 const PROVIDER_CHOICES = [
@@ -906,13 +1003,22 @@ async function agentSettings(page) {
   wide.append(choices);
   page.append(group("Drafted by", wide));
 
-  if (s.provider === "anthropic" && !demo) {
+  const modelPicker = () => {
     const model = el("select");
     model.setAttribute("aria-label", "Model");
-    for (const m of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]) {
-      const o = el("option", "", m); o.value = m; o.selected = m === s.model; model.append(o);
+    for (const [m, name] of MODELS) {
+      const o = el("option", "", name); o.value = m; o.selected = m === s.model; model.append(o);
     }
     model.addEventListener("change", () => save({ model: model.value }));
+    return model;
+  };
+  if (s.provider === "claude-code" && !demo) {
+    page.append(group("Claude Code", field("Model", "The model that drafts the task cards and supervises your agents. "
+      + "It is set for every run, so it doesn't depend on Claude Code's own settings. Each run counts toward your plan.",
+      modelPicker())));
+  }
+  if (s.provider === "anthropic" && !demo) {
+    const model = modelPicker();
     const status = await api.agent_key_status();
     const keyRow = el("span", "agent-key");
     if (!status.available) {

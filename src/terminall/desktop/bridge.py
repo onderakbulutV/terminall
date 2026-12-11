@@ -18,11 +18,15 @@ from typing import Callable
 
 from .. import config, presets as presets_module, timeline, viewmodel
 from ..library import Library, render as render_entry
-from ..agent import drafts as agent_drafts
+from ..agent import drafts as agent_drafts, missions
 from ..agent.chat import AgentChat
 from ..agent.inbox import Inbox
 from ..agent.keychain import Keychain
 from ..agent.runs import Runner, demo_runner
+from ..agent.missions import MAX_INSTRUCTIONS
+from ..agent.types import AgentTypes
+from ..agent.protocol import MAX_DESCRIPTION
+from ..agent.supervisor import Agents, ScriptedSupervisor
 from ..agent.providers import (AnthropicProvider, ClaudeCodeProvider, CodexProvider, FakeProvider, cli_version,
                                system_prompt)
 from ..answering import Answerer
@@ -49,7 +53,7 @@ class Bridge:
                  settings_path: str | None = None, config_base: dict | None = None,
                  locked: dict | None = None, keychain: Keychain | None = None, agent_demo: bool = False,
                  library_path: str | None = None, presets_path: str | None = None, inbox_path: str | None = None,
-                 runner: Runner | None = None, tags_path: str | None = None):
+                 runner: Runner | None = None, tags_path: str | None = None, agent_types_path: str | None = None):
         """settings_path: where the window's settings are saved; None keeps changes until the window closes.
         config_base: the notification and alert settings from config.toml and the command line
         (settings.config_values()), which the window's own changes are applied on top of; None leaves
@@ -68,6 +72,9 @@ class Bridge:
         self._agent = AgentChat(store, gateway, self._claude, self._agent_provider,
                                 rules=lambda: self._agent_settings().get("rules", ""), inbox=Inbox(inbox_path),
                                 runner=demo_runner() if agent_demo else runner)
+        # agents: something you want done, worked on step by step; each is of an agent type (built-in or yours)
+        self._agent_types = AgentTypes(agent_types_path)
+        self._agents = Agents(self._agent, self._agent_supervisor, types=self._agent_types)
         self._on_restart = on_restart
         self._lock = threading.Lock()
         self._notices: list[dict] = []
@@ -79,6 +86,8 @@ class Bridge:
         for p in self._library.problems + self._presets.problems:
             self._notice_text(p, title="Library", severity="warning", timeout=10)
         self._tags = Tags(tags_path)
+        for p in self._agent_types.problems:
+            self._notice_text(p, title="Agent types", severity="warning", timeout=12)
         for p in self._tags.problems:
             self._notice_text(p, title="Tags", severity="warning", timeout=12)
         self._tags_checked = 0.0
@@ -497,20 +506,91 @@ class Bridge:
             key = self._keychain.load() if self._keychain else None
             return AnthropicProvider(key, s["model"], instructions=own, language=language)
         if s["provider"] == "claude-code":
-            return ClaudeCodeProvider(instructions=own, language=language)
+            return ClaudeCodeProvider(model=s["model"], instructions=own, language=language)
         if s["provider"] == "codex":
             return CodexProvider(instructions=own, language=language)
         return FakeProvider()
 
+    def _agent_supervisor(self):
+        """Who supervises the agents: the provider chosen to draft, or None when it can't (the built-in
+        splitter). The demo's supervisor is scripted."""
+        if self._agent_demo:
+            return ScriptedSupervisor()
+        provider = self._agent_provider()
+        return provider if hasattr(provider, "ask") else None
+
     def agent_view(self) -> dict:
-        """The chat and its task cards. Reads no key: whether one is saved is asked separately."""
+        """The chat and its task cards, and the agents. Reads no key: whether one is saved is asked separately."""
         s = self._agent_settings()
         provider = PROVIDERS.get(s["provider"], FakeProvider)
         out = {"enabled": s["enabled"], "provider": s["provider"], "providerLabel": provider.label,
-               "model": s["model"] if s["provider"] == "anthropic" else "", "demo": self._agent_demo}
+               "model": s["model"] if s["provider"] in ("anthropic", "claude-code") else "", "demo": self._agent_demo}
         if s["enabled"]:
             out.update(self._agent.view())
+            out["agents"] = self._agents.view()
+            with self._agent.lock:
+                out["described"] = dict(self._agents.described)
+            out["supervisor"] = ("Built-in demo supervisor (no AI)" if self._agent_demo
+                                 else provider.label if s["provider"] != "fake" else "")
+            out["agentTypes"] = self._agent_types.view()
+            out["maxInstructions"] = MAX_INSTRUCTIONS
+            out["agentTypesSaved"] = bool(self._agent_types.path)
+            with self._store.lock:
+                out["agentProjects"] = [{"root": p.root, "name": p.name, "label": f"{p.name} — {short_path(p.root)}"}
+                                        for p in self._agent._known()]
         return out
+
+    # ---- agents (a supervisor works towards a goal through the sessions, round by round)
+    def agents_describe(self, text: str) -> dict:
+        """Fills in the Create an agent form from a description, in the background: the page gets an id and
+        finds the filled-in fields under it in agent_view()["described"]. Creates nothing."""
+        if not self._agent_settings()["enabled"]:
+            return {"error": "General Agent Chat is off — turn it on in Settings › Agent."}
+        text = _text(text).strip()
+        if not text:
+            return {"error": "Describe the agent first."}
+        if len(text) > MAX_DESCRIPTION:
+            return {"error": f"The description is {len(text):,} characters; the limit is {MAX_DESCRIPTION:,}."}
+        rid = uuid.uuid4().hex[:12]
+        threading.Thread(target=self._agents.describe, args=(text, rid), daemon=True).start()
+        return {"started": True, "id": rid}
+
+    def agents_create(self, data) -> dict:
+        """Creates an agent from the form and starts it: its supervisor plans the first step. Nothing is
+        typed into a session before that step is approved (by you, unless the agent runs on its own)."""
+        if not self._agent_settings()["enabled"]:
+            return {"error": "General Agent Chat is off — turn it on in Settings › Agent."}
+        return self._agents.create(data if isinstance(data, dict) else {})
+
+    def agents_reply(self, agent_id: str, text: str) -> dict:
+        """Your answer or guidance for an agent; its supervisor reads it in its next round."""
+        return self._agents.reply(_text(agent_id), _text(text))
+
+    def agents_plan(self, agent_id: str) -> dict:
+        """The planner's latest plan of an agent, in full (asked for when you open it, not on every refresh)."""
+        return self._agents.plan_text(_text(agent_id))
+
+    def agent_type_save(self, data) -> dict:
+        """Adds one of your agent types, or changes one (a built-in one is never changed). Agents already
+        working keep the type they started with."""
+        t, why = self._agent_types.put(data if isinstance(data, dict) else {})
+        if not t:
+            return {"error": why}
+        return {"ok": True, "id": t.id, "warning": why} if why else {"ok": True, "id": t.id}
+
+    def agent_type_delete(self, type_id: str) -> dict:
+        """Deletes one of your agent types. Agents already working keep the type they started with."""
+        why = self._agent_types.delete(_text(type_id))
+        return {"error": why} if why else {"ok": True}
+
+    def agents_pause(self, agent_id: str, paused: bool) -> dict:
+        return self._agents.pause(_text(agent_id), paused is True)
+
+    def agents_stop(self, agent_id: str) -> dict:
+        return self._agents.stop(_text(agent_id))
+
+    def agents_remove(self, agent_id: str) -> dict:
+        return self._agents.remove(_text(agent_id))
 
     def agent_tools(self) -> dict:
         """Whether Claude Code and Codex are installed here, and their versions (for Settings › Agent)."""
@@ -675,6 +755,32 @@ class Bridge:
                 threading.Thread(target=self._gateway.notify, args=("terminALL · Next step ready", message,
                                                                      config.NOTIFY_SOUND), daemon=True).start()
         self._agent.complete()
+        think, send = self._agents.tick()
+        for mid, token in think:
+            threading.Thread(target=self._agent_think, args=(mid, token), daemon=True).start()
+        if send:
+            self._agent_send(send)
+        self._tell_agents()
+
+    def _agent_think(self, mid: str, token: int) -> None:
+        try:
+            self._agents.think(mid, token)
+        except Exception as e:                  # think() records its own failures: this is a last resort
+            self._notice_text(f"An agent's supervisor stopped unexpectedly ({type(e).__name__}).", title="Agent",
+                              severity="warning", timeout=8)
+        self._tell_agents()
+
+    def _tell_agents(self) -> None:
+        """An agent that now needs you, or that ended, is told in the window and with a notification."""
+        for state, m in self._agents.take_notices():
+            severity = "information" if state in (missions.DONE, missions.APPROVAL) else "warning"
+            title = {missions.DONE: "Agent finished", missions.FAILED: "Agent failed",
+                     missions.APPROVAL: "Agent step ready"}.get(state, "Agent needs you")
+            message = f"[{m.name}] {m.note}"
+            self._notice_text(message, title="Agent", severity=severity, timeout=8)
+            if config.NOTIFY:
+                threading.Thread(target=self._gateway.notify, args=("terminALL · " + title, message, config.NOTIFY_SOUND),
+                                 daemon=True).start()
 
     def _agent_send(self, cards: list) -> None:
         def run():
