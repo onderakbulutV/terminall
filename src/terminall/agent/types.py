@@ -38,7 +38,7 @@ class SubAgent:
     worker: str                # claude / codex: the only kind of session it takes
     instructions: str = ""     # added to every step it gets (one line, shown in the prompt you approve)
     read_only: bool = False    # its steps are told not to change files (an instruction, not a sandbox)
-    keeps_plan: bool = False   # its latest answer is kept whole as "the plan", which steps can carry
+    keeps_plan: bool = False   # its latest answer is kept whole as "the plan", which the supervisor reads
 
 
 @dataclass
@@ -80,11 +80,16 @@ class AgentType:
                 " Its latest answer is kept in full as the plan." if s.keeps_plan else "")
             lines.append(f"- {s.id} ({WORKER_NAMES[s.worker]}): {s.instructions or s.label}.{extra}")
         lines.append("Set task.slot to the sub-agent that should do the step; its kind of worker is fixed.")
-        if self.plan_keeper():
-            lines.append("The latest plan is given to you in full as \"plan\". To give it to a sub-agent, set "
-                         "attach_plan to true: terminALL attaches it word for word after your task, so your task only "
-                         "needs to say what to do with it (and which part). attach_plan is false for any step that "
-                         "doesn't need the plan.")
+        keeper = self.plan_keeper()
+        if keeper:
+            lines.append(f"The latest plan is given to you in full as \"plan\". Only you and {keeper.id} see it: no "
+                         "other sub-agent ever does. When a step builds on the plan, review the plan and write that "
+                         "sub-agent's part of it yourself, in your own words: the goal; in changes, the concrete steps "
+                         "in order, naming the files they touch; in constraints, what it must keep to or leave alone; "
+                         "in acceptance, the tests and checks that prove the step. Leave out what you found wrong in "
+                         "the plan and what isn't that sub-agent's part, and don't refer to \"the plan\" as if they "
+                         f"had it. A step to {keeper.id} gets its own latest plan attached by terminALL, so a revision "
+                         "only needs to say what to change.")
         lines.append("A sub-agent remembers its own earlier steps in its session, but a background run starts fresh: "
                      "put what a step needs from other sub-agents' reports into its task.")
         return "\n".join(lines)
@@ -100,9 +105,11 @@ Your responsibilities are:
 2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the
    planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the
    developer if it still isn't.
-3. Build. Give the agreed plan to developer 1. Only for a feature with two separate parts that touch
-   different files, give one part to developer 1 and the other to developer 2, one after the other, each
-   told which part of the plan is theirs.
+3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your
+   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the
+   files they touch, what to keep to, and the tests that prove it. Give the whole feature to developer 1.
+   Only for a feature with two separate parts that touch different files, give one part to developer 1 and
+   the other to developer 2, one after the other, each step holding only that developer's part.
 4. Verify. Have a developer add the tests the plan calls for, run the whole test suite, fix what fails, and
    commit. You may ask the planner to review the changes against the plan.
 5. Deliver. Say the feature is done only when every success criterion is shown met by a report. Your summary
