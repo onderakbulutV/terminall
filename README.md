@@ -3,8 +3,11 @@
 [![tests](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml/badge.svg)](https://github.com/onderakbulutV/terminall/actions/workflows/tests.yml)
 [![latest release](https://img.shields.io/github/v/release/onderakbulutV/terminall)](https://github.com/onderakbulutV/terminall/releases)
 [![license: MIT](https://img.shields.io/github/license/onderakbulutV/terminall)](LICENSE)
+[![website: terminall.io](https://img.shields.io/badge/website-terminall.io-6e40c9)](https://terminall.io)
 
 terminALL is an open-source macOS app for running AI coding agents from one window. Monitor every agent session and terminal and see which one needs you, review each prompt before it is sent to a session, and orchestrate multi-agent workflows that plan, build and test a feature through your own sessions. It works with Claude Code and Codex in Terminal.app today.
+
+**Website:** [terminall.io](https://terminall.io), with a short tour, the install command and the [changelog](https://terminall.io/changelog/).
 
 ![The terminALL window showing Claude Code and Codex sessions, a terminal, session details, edited files, the live feed and recent commits](docs/window.png)
 
