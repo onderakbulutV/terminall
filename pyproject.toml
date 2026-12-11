@@ -12,6 +12,12 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["textual>=8.2,<9"]
 
+[project.urls]
+Homepage = "https://terminall.io"
+Repository = "https://github.com/onderakbulutV/terminall"
+Changelog = "https://terminall.io/changelog/"
+Issues = "https://github.com/onderakbulutV/terminall/issues"
+
 [project.optional-dependencies]
 app = ["pywebview>=6.2"]
 agent = ["anthropic>=2.0"]
