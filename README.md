@@ -32,7 +32,7 @@ cd terminall
 
 The first run creates a virtualenv inside the clone (`.venv`) and installs Textual and pywebview into it, which takes a minute; later runs start at once. Nothing is installed globally.
 
-This runs the current code on `main`; the latest release is [v1.1.0](https://github.com/onderakbulutV/terminall/releases/tag/v1.1.0).
+This runs the current code on `main`; the latest release is [v1.2.0](https://github.com/onderakbulutV/terminall/releases/tag/v1.2.0).
 
 **The demo uses sample data.** It shows made-up sessions, terminals and commits, doesn't read your own sessions or repositories, and sends nothing to a real terminal. Settings you change are forgotten when the window closes. Things to try:
 
@@ -209,10 +209,10 @@ From a clone (the app runs this clone's `./terminall`):
 python3 scripts/make_app.py --desktop
 ```
 
-With pipx, the app runs the `terminall` on your PATH. From a clone, check out the release you want to use (see [Releases](https://github.com/onderakbulutV/terminall/releases); the latest is `v1.1.0`), then review `scripts/make_app.py` before running it:
+With pipx, the app runs the `terminall` on your PATH. From a clone, check out the release you want to use (see [Releases](https://github.com/onderakbulutV/terminall/releases); the latest is `v1.2.0`), then review `scripts/make_app.py` before running it:
 
 ```sh
-git switch --detach v1.1.0
+git switch --detach v1.2.0
 ```
 
 After reviewing the script in that checkout, build the launcher:
