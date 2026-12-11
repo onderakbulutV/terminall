@@ -360,7 +360,7 @@ def save(path: str | None, data, base: dict | None = None) -> tuple[dict, list[s
 
 
 # The window's colour before the page has loaded, per theme (the page's --bg)
-BACKGROUNDS = {"dark": "#0d1117", "dimmed": "#22272e", "light": "#ffffff"}
+BACKGROUNDS = {"dark": "#0b0d10", "dimmed": "#191c22", "light": "#eef0f3"}
 
 
 def background(settings: dict) -> str:
