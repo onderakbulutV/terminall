@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "terminall"
 version = "1.2.0"
-description = "Monitor, review and orchestrate AI coding agents from one macOS app (Claude Code and Codex today)"
+description = "Orchestrate your AI coding agents, or build your own, from one macOS app (Claude Code and Codex today)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
