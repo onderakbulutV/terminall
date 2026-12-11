@@ -4,7 +4,7 @@
 [![latest release](https://img.shields.io/github/v/release/onderakbulutV/terminall)](https://github.com/onderakbulutV/terminall/releases)
 [![license: MIT](https://img.shields.io/github/license/onderakbulutV/terminall)](LICENSE)
 
-terminALL is an open-source macOS dashboard for Claude Code, Codex and Terminal.app. Track sessions across projects, see what needs your input, and review prompts before sending them.
+terminALL is an open-source macOS app for running AI coding agents from one window. Monitor every agent session and terminal and see which one needs you, review each prompt before it is sent to a session, and orchestrate multi-agent workflows that plan, build and test a feature through your own sessions. It works with Claude Code and Codex in Terminal.app today.
 
 ![The terminALL window showing Claude Code and Codex sessions, a terminal, session details, edited files, the live feed and recent commits](docs/window.png)
 
@@ -18,7 +18,9 @@ terminALL is an open-source macOS dashboard for Claude Code, Codex and Terminal.
 
 **Inspect replies and git changes.** `y` opens a session's replies with Markdown formatting (in the window, with a reply field under them) and `d` shows the uncommitted changes and the files that session edited. In the window, `l` is a searchable timeline of prompts, replies, tool calls and errors, and **Compare** (`c`) puts two sessions side by side.
 
-**Review cross-project task cards before they go out.** In the window, **General Agent Chat** (off by default) turns one request that covers several projects into a task card per project, each with its destination session and the exact outgoing prompt. Nothing is typed into a session and no background run starts until you approve a card, and a chain of steps ("Codex reviews, then Claude implements") hands each answer to the next step only as far as you approved it. Its **Agents** tab goes further: give an agent a goal and success criteria, and its supervisor works towards them round by round, giving one task at a time to your sessions and reading each answer before it decides the next step. You approve each step, unless you created the agent to run on its own within its projects, workers and rounds. See [General Agent Chat](#general-agent-chat-in-the-window-off-by-default) and [Agents](#agents).
+**Review cross-project task cards before they go out.** In the window, **General Agent Chat** (off by default) turns one request that covers several projects into a task card per project, each with its destination session and the exact outgoing prompt. Nothing is typed into a session and no background run starts until you approve a card, and a chain of steps ("Codex reviews, then Claude implements") hands each answer to the next step only as far as you approved it.
+
+**Orchestrate a feature with agents.** In General Agent Chat's **Agents** tab, give an agent a goal and success criteria, and its supervisor works towards them round by round, giving one task at a time to your sessions and reading each answer before it decides the next step. The built-in **product manager** has a Codex session write and revise a plan, writes each build step from it, and has up to two Claude Code sessions build, test and commit the feature on its own branch; you can define your own agent types too. You approve each step, unless you created the agent to run on its own within its projects, workers and rounds. See [General Agent Chat](#general-agent-chat-in-the-window-off-by-default) and [Agents](#agents).
 
 ## Quick start
 
