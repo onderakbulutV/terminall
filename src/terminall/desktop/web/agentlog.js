@@ -37,10 +37,18 @@ const ASKING = "waiting for your answer";            // a card's background run 
 const DECIDE = new Set(["awaiting approval", "needs input", "blocked", "failed", "delivery uncertain", ASKING]);
 
 /** Where an agent's current step goes in the dock: "decide" while it waits for you, "working" while it is on
- *  its way or with its session, "" when there is no step. */
-export function dockMode(card) {
+ *  its way or with its session, "" when there is no step. `auto`: the agent is in auto mode and goes on by
+ *  itself (autoGoesOn), so a step to approve or a run's request is about to be taken care of, not yours. */
+export function dockMode(card, auto = false) {
   if (!card) return "";
+  if (auto && (card.state === "awaiting approval" || (card.state === ASKING && card.running))) return "working";
   return DECIDE.has(card.state) || card.approvable || card.retry ? "decide" : "working";
+}
+
+/** Whether an agent in auto mode is going on by itself now: not paused or over, and not stopped for you (a
+ *  step it may not approve itself, a question, a step that didn't go through). */
+export function autoGoesOn(a) {
+  return a.mode === "auto" && !a.paused && !a.over && !["waiting for you to approve the step", "needs you"].includes(a.state);
 }
 
 /** The dock's line about a step under way: {text, doing, tone}. `slotLabel` names the sub-agent that has it.
@@ -57,7 +65,9 @@ export function activityFor(card, slotLabel = "") {
   }[p.status] : null;
   if (after) return { text: after[0], doing: "", tone: after[1] };
   const text = card.stopping ? `Stopping ${who}…`
-    : { sending: `Sending the step to ${who}…`, staged: `Typed into ${who}, submitting it…`,
+    : { "awaiting approval": `Auto mode is approving the step for ${who}…`,
+        [ASKING]: `Auto mode is allowing what ${who} asks…`,
+        sending: `Sending the step to ${who}…`, staged: `Typed into ${who}, submitting it…`,
         submitted: `Submitted to ${who}, checking that it arrived…` }[card.state] || `${who} is working on it`;
   return { text, doing: p.doing || "", tone: "" };
 }
@@ -67,7 +77,7 @@ export function activityFor(card, slotLabel = "") {
 export function needsYou(a, cards = []) {
   if (a.paused || a.over) return false;
   if (["needs you", "waiting for you to approve the step"].includes(a.state)) return true;
-  return dockMode(stepOf(a, cards)) === "decide";
+  return dockMode(stepOf(a, cards), autoGoesOn(a)) === "decide";
 }
 
 /** The card of an agent's current step, or null. */
@@ -198,7 +208,9 @@ export function bubbleFor(m, agentName, labels = {}) {
   if (m.from === "you") return { side: "you", who: "You", tone: "", title: b.text || "", lines: [], detail: false };
   const text = b.text || "";
   const warn = /refused|didn't get an answer|no usable answer|has closed/.test(text);   // a rewrite you asked for isn't one
-  return { side: "system", who: "terminALL", tone: warn ? "warn" : "", title: text, lines: [], detail: !warn };
+  const auto = /^Auto mode /.test(text);              // what auto mode allowed, and when it changed: always shown
+  return { side: "system", who: "terminALL", tone: warn ? "warn" : auto ? "auto" : "", title: text, lines: [],
+           detail: !warn && !auto };
 }
 
 /** The divider that starts round `m.round` when the conversation's last round was `last`, or "" for none. */

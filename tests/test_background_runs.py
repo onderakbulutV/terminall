@@ -1007,3 +1007,42 @@ def test_with_a_real_process_a_stopped_runs_partial_work_is_shown_before_a_retry
     c = changes_of(chat, card)
     assert card.state == FAILED and paths(c) == ["half_done.py"] and c["mixed"]
     assert next(v for v in chat.view()["cards"] if v["id"] == card.id)["retry"]
+
+
+# ---------------------------------------------------------------------------- an agent in auto mode
+def test_auto_mode_approves_an_agents_steps_and_allows_what_its_run_asks_and_off_asks_again(world):
+    from terminall.agent import missions
+    from terminall.agent.supervisor import AUTO_ALLOWED, Agents, ScriptedSupervisor
+    from test_agents import FORM
+    no_codex_window(world)
+    runs = Runs()
+    chat = world.chat(runner=runs.runner)
+    agents = Agents(chat, ScriptedSupervisor)
+    created = agents.create(dict(FORM, projects=[world.roots["paperbell"]], mode="ask"))
+    m = agents.find(created["id"])
+
+    def refresh():
+        think, send = agents.tick()
+        for mid, token in think:
+            agents.think(mid, token)
+        return send
+
+    refresh()
+    assert refresh() == [] and m.state == missions.APPROVAL            # asking first: the step waits for you
+    assert agents.set_mode(m.id, missions.ON_ITS_OWN) == {"ok": True}
+    sent = refresh()                                                   # turned on: it goes without asking
+    assert [c.id for c in sent] == [m.card] and chat.send(sent[0]) == RUNNING
+    run = runs.made[0]
+    run.emit(Approval("a1", "command", "run npm test", "$ npm test"))
+    assert chat.find(m.card).state == ASKING
+    refresh()                                                          # allowed as you would, and logged
+    assert run.answers == [("a1", True)] and chat.find(m.card).state == RUNNING
+    assert any(x["body"].get("text", "").startswith(AUTO_ALLOWED + " run npm test") for x in m.messages)
+
+    assert agents.set_mode(m.id, missions.ASK_EACH) == {"ok": True}    # off: the next request waits for you
+    run.emit(Approval("a2", "command", "run make", "make"))
+    refresh()
+    assert run.answers == [("a1", True)] and chat.find(m.card).state == ASKING
+    assert agents.set_mode(m.id, "sometimes")["error"] and agents.set_mode("nope", missions.ON_ITS_OWN)["error"]
+    texts = [x["body"].get("text", "") for x in m.messages]
+    assert any(t.startswith("Auto mode on") for t in texts) and any(t.startswith("Auto mode off") for t in texts)

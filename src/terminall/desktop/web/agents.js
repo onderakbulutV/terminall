@@ -7,7 +7,7 @@
 // Text from sessions is untrusted: it is only ever inserted with textContent.
 
 import { api, button, el, field, group, growField, notify, toggle } from "./app.js";
-import { WORKERS, activityFor, branchFor, bubbleFor, describeSettlement, dockMode, draftPayload, fieldFor, formProblem,
+import { WORKERS, activityFor, autoGoesOn, branchFor, bubbleFor, describeSettlement, dockMode, draftPayload, fieldFor, formProblem,
          mergeDescribed, nameFrom, navRow, newMessages, pickSelected, projectIn, roundBreak, sessionsLine, slotsLine,
          statusLabel, stepOf, typeEditing, typePayload, typeView } from "./agentlog.js";
 
@@ -209,7 +209,7 @@ function icon(name) {
   const path = document.createElementNS(NS, "path");
   path.setAttribute("d", { check: "M3.5 8.5 6.5 11.5 12.5 4.5", close: "M4 4 12 12M12 4 4 12", chevron: "M6 3.5 10.5 8 6 12.5",
     plus: "M8 3v10M3 8h10", list: "M6 4.5h7M6 8h7M6 11.5h7M3 4.5h.01M3 8h.01M3 11.5h.01",
-    info: "M8 7.2V11.5M8 4.6v.01M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z", down: "M8 3v10M3.5 8.5 8 13l4.5-4.5" }[name]);
+    info: "M8 7.2V11.5M8 4.6v.01M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z", down: "M8 3v10M3.5 8.5 8 13l4.5-4.5", forward: "M2.5 4 7 8l-4.5 4M8.5 4 13 8l-4.5 4" }[name]);
   svg.append(path);
   return svg;
 }
@@ -259,7 +259,8 @@ function newAgentArea() {
   const typeRow = field("Type", "", type);
   typeRow.classList.add("agents-type-row");
   const settings = group("", typeRow, field("Project", "", project),
-    field(ASK_LABEL, "Recommended. Turned off, it sends its steps on its own, within its limits.", ask));
+    field(ASK_LABEL, "Recommended. Turned off, it starts in auto mode: it approves its steps and allows what its "
+      + "background runs ask, within its limits. You can switch auto mode on or off later.", ask));
   settings.classList.add("agents-settings");
   const customize = disclosure("agents-customize", "Customize");
   customize.append(el("div", "agents-preview"));
@@ -514,7 +515,8 @@ function updateStart() {
     ? "An agent needs an AI supervisor: in Settings › Agent, choose Claude Code or Codex with your plan, or your Anthropic API key."
     : `${data.supervisor} supervises it and reads each step's answer, which can include code`
       + (data.provider === "anthropic" ? " (sent to the Anthropic API)" : "") + ". "
-      + (d.ask ? "Nothing reaches a session before you approve the step." : "It sends its steps without asking, within its limits.");
+      + (d.ask ? "Nothing reaches a session before you approve the step."
+        : "Auto mode: it approves its steps and allows what its background runs ask, without asking you.");
   start.disabled = !d.text.trim() || Boolean(problem) || !data.supervisor || ui.creating;
 }
 
@@ -769,7 +771,7 @@ function drawAgent(node, a, data) {
   const labels = Object.fromEntries(a.slots.map((s) => [s.id, s.label]));
   appendMessages(node, a, labels);
   node.thinking.hidden = !a.thinking;
-  drawDock(node, stepOf(a, data.cards), labels, a.over || a.paused);
+  drawDock(node, stepOf(a, data.cards), labels, autoGoesOn(a), a.over || a.paused);
   if (node.stuck) scrollToLatest(node);
 }
 
@@ -797,8 +799,8 @@ function appendMessages(node, a, labels) {
 
 /** The dock: the step's card while it waits for you; once it is on its way, one line about it, with the card
  *  behind Details. The card is always in one of the two places, so it is drawn once and keeps what you opened. */
-function drawDock(node, card, labels, still) {
-  const mode = dockMode(card);
+function drawDock(node, card, labels, auto, still) {
+  const mode = dockMode(card, auto);
   const shown = card ? [{ ...card, slotLabel: labels[card.slot] || "" }] : [];
   node.step.hidden = mode !== "decide";
   ui.ctx.placeCards(mode === "decide" ? node.step : node.activity.details, shown, ui.ctx.seen);
@@ -838,6 +840,7 @@ function drawTitle(node, a) {
   const name = el("h2", "agents-item-name", a.name);
   name.title = a.name;
   node.title.replaceChildren(name, el("span", "agents-status tone-" + status.tone, status.label));
+  if (a.mode === "auto" && !a.over) node.title.append(autoBadge());
   node.line.textContent = a.note || a.goal;
 }
 
@@ -879,7 +882,7 @@ function drawTools(node, a) {
     all.setAttribute("aria-pressed", String(on));
     if (node.stuck) scrollToLatest(node);
   });
-  const tools = [all];
+  const tools = a.over ? [all] : [autoSwitch(a), all];
   if (!a.over) {
     tools.push(button(a.paused ? "Resume" : "Pause", async () => {
       const r = await api.agents_pause(a.id, !a.paused);
@@ -906,6 +909,36 @@ function drawTools(node, a) {
   node.tools.replaceChildren(...tools);
 }
 
+/** "Auto mode on", as Claude Code shows it: the agent approves its steps and allows what its runs ask. */
+function autoBadge() {
+  const badge = el("span", "agents-auto-badge");
+  badge.append(icon("forward"), el("span", "", "Auto mode on"));
+  badge.title = "The agent approves its steps itself and allows what its background runs ask, without asking you";
+  return badge;
+}
+
+/** The switch for auto mode. The agent it was drawn for is the one it changes, whatever is shown by then. */
+function autoSwitch(a) {
+  const on = a.mode === "auto";
+  const b = el("button", "agents-tool agents-auto");
+  b.type = "button";
+  b.setAttribute("role", "switch");
+  b.setAttribute("aria-checked", String(on));
+  b.append(el("span", "agents-auto-track"), el("span", "", "Auto mode"));
+  b.title = on ? "Turn auto mode off: every step waits for your approval again"
+    : "Turn auto mode on: the agent approves its steps and allows what its background runs ask, without asking you";
+  b.addEventListener("click", async () => {
+    const id = a.id, want = !on;
+    b.disabled = true;
+    const r = await api.agents_mode(id, want);
+    if (r.error) notify(r.error, "warning", 5);
+    else notify(want ? "Auto mode on: the agent goes on without asking you" : "Auto mode off: each step waits for you",
+                "information", 4);
+    if (ui.ctx) ui.ctx.reload();
+  });
+  return b;
+}
+
 /** Talking to it: what the field invites, whether it can be used now, and Try again after a failed step. */
 function drawComposer(node, a) {
   node.field.placeholder = a.state === "waiting for you to approve the step"
@@ -923,7 +956,8 @@ function drawInspector(node, a) {
   const facts = [["Type", a.kindLabel], ["Project", a.projects.join(", ")],
     a.slots.length ? ["Sub-agents", slotsLine(a.slots)] : ["Workers", a.agents.map((w) => (w === "codex" ? "Codex" : "Claude Code")).join(", ")],
     a.branch && ["Branch", a.branch], ["Steps", `${a.round} of up to ${a.limit}`],
-    ["Steps go", a.mode === "auto" ? "On its own, within its limits" : "After you approve each one"],
+    ["Steps go", a.mode === "auto" ? "Auto mode: approved by the agent, and what its runs ask is allowed"
+      : "After you approve each one"],
     a.supervisor && ["Supervised by", a.supervisor]].filter(Boolean);
   const list = el("dl", "agents-facts");
   for (const [k, v] of facts) {

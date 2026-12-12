@@ -18,8 +18,8 @@ from .types import CUSTOM, READ_ONLY_RULE, AgentType, AgentTypes, builtin
 from .chat import (AMBIGUOUS, CLOSED, DONE as TURN_DONE, INTERRUPTED, SILENT, UNSEEN, AgentChat)
 from .drafts import (ASKING, AWAITING, BLOCKED, DELIVERED, FAILED as CARD_FAILED, IN_FLIGHT, NEEDS_INPUT, RUNNING,
                      UNCERTAIN, WAITING, Card, is_background)
-from .missions import (APPROVAL, ACTIVE, DONE, FAILED, NEEDS_YOU, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED, Mission,
-                       new_mission)
+from .missions import (APPROVAL, ACTIVE, DONE, FAILED, MODES, NEEDS_YOU, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED,
+                       Mission, new_mission)
 from .protocol import (AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, BRIEF, DECISION, DECISION_SCHEMA, FAIL,
                        MAX_DESCRIPTION, NOTE, REPORT, SEND, SUPERVISOR, SUPERVISOR_SYSTEM, TERMINALL, WORKER, YOU,
                        envelope, parse_report, supervisor_input, validate_agent_draft, validate_decision)
@@ -49,6 +49,12 @@ def system_for(supervisor, agent_type: AgentType | None = None, instructions: st
                  f"agent's definition says otherwise:\n{own}")
     return text
 
+
+# What an agent's log says about auto mode (the page shows these lines, as they are about what you allowed)
+AUTO_ON = ("Auto mode on: the agent approves its steps itself and allows what its background runs ask, without "
+           "asking you.")
+AUTO_OFF = "Auto mode off: every step waits for your approval again."
+AUTO_ALLOWED = "Auto mode allowed:"
 
 class Agents:
     def __init__(self, chat: AgentChat, supervisor_factory: Callable[[], object | None],
@@ -206,6 +212,25 @@ class Agents:
         self.chat.save()
         return {"ok": True}
 
+    def set_mode(self, mid: str, mode: str) -> dict:
+        """Auto mode on or off, at any time. On (ON_ITS_OWN), the agent approves each step itself, within its
+        limits, and allows what its background runs ask, as Claude Code's auto mode does; off, every step waits
+        for your approval again. A step waiting now goes on the next refresh. The log says when it changed."""
+        if mode not in MODES:
+            return {"error": "Unknown mode."}
+        with self.chat.lock:
+            m = self.find(mid)
+            if not m:
+                return {"error": "No such agent."}
+            if m.state in OVER:
+                return {"error": "This agent has ended."}
+            if m.mode != mode:
+                m.mode = mode
+                m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round, {"text": AUTO_ON if mode == ON_ITS_OWN else AUTO_OFF},
+                               self.clock()))
+        self.chat.save()
+        return {"ok": True}
+
     def stop(self, mid: str) -> dict:
         """Ends the agent. A step not sent yet is taken off; a background run is stopped; a step already typed
         into a session goes on there (it can't be taken back), and the agent says so."""
@@ -256,12 +281,13 @@ class Agents:
     def tick(self) -> tuple[list[tuple[str, int]], list[Card]]:
         """Moves every agent on: the supervisor calls to start (run think() for each, off the UI thread) and
         the approved steps to send (run AgentChat.send() for each). Reads sessions' records; types nothing."""
-        think, send = [], []
+        think, send, allow = [], [], []
         with self.chat.lock:
             paused_chat = self.chat._executing()
             for m in list(self.missions):
                 if m.paused or m.state in OVER:
                     continue
+                allow += self._auto_answers(m)
                 if m.state == PLANNING:
                     if m.id not in self.thinking:
                         token = next(self._tokens)
@@ -281,9 +307,30 @@ class Agents:
                     token = next(self._tokens)
                     self.thinking[m.id] = token
                     think.append((m.id, token))
-        if send or think:
+        allowed = self._allow(allow)
+        if send or think or allowed:
             self.chat.save()
         return think, send
+
+    def _auto_answers(self, m: Mission) -> list[tuple[Mission, str, str, str]]:
+        """What the background run of an agent in auto mode asks, to allow: (agent, card, request, what). Chat
+        lock held."""
+        card = self.chat.find(m.card) if m.mode == ON_ITS_OWN and m.card and m.reported != m.card else None
+        if not card or card.state != ASKING or card.id not in self.chat.runs:
+            return []
+        return [(m, card.id, a["id"], a["title"]) for a in card.run_approvals]
+
+    def _allow(self, asked: list[tuple[Mission, str, str, str]]) -> int:
+        """Allows each request as you would with Allow (outside the chat lock, as the run is answered), and
+        writes each one in the agent's log. Returns how many were allowed."""
+        done = 0
+        for m, card_id, approval_id, what in asked:
+            if self.chat.answer_run(card_id, approval_id, True).get("ok"):
+                done += 1
+                with self.chat.lock:
+                    m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round,
+                                   {"text": f"{AUTO_ALLOWED} {what}."}, self.clock()))
+        return done
 
     def _follow(self, m: Mission, card: Card, paused_chat) -> bool:
         """Brings the agent's state in line with its current step. True when the step was approved here (an
