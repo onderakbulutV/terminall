@@ -5,7 +5,7 @@ const state = () => useTabs.getState();
 const ids = () => state().tabs.map((t) => t.id);
 
 describe("tabs", () => {
-  beforeEach(() => useTabs.setState({ tabs: [], activeId: null }));
+  beforeEach(() => useTabs.setState({ tabs: [], activeId: null, opened: 0 }));
 
   it("shows a new tab at once", () => {
     state().add("a");
@@ -46,6 +46,13 @@ describe("tabs", () => {
     state().remove("zzz");
     expect(ids()).toEqual(["a"]);
     expect(state().activeId).toBe("a");
+  });
+
+  it("keeps each tab's name when another one closes", () => {
+    for (const id of ["a", "b", "c"]) state().add(id);
+    state().remove("a");
+    state().add("d");
+    expect(state().tabs.map((t) => t.name)).toEqual(["Terminal 2", "Terminal 3", "Terminal 4"]);
   });
 
   it("takes the title the shell gives", () => {
