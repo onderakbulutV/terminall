@@ -10,9 +10,9 @@ export function TabBar() {
   return (
     <header className="drag flex h-10 shrink-0 items-center gap-1 border-b border-border bg-bar pr-2 pl-20">
       <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto">
-        {tabs.map((tab, index) => {
+        {tabs.map((tab) => {
           const active = tab.id === activeId;
-          const title = tab.title || `Terminal ${index + 1}`;
+          const title = tab.title || tab.name;
           return (
             <div
               key={tab.id}

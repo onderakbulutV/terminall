@@ -2,12 +2,16 @@ import { create } from "zustand";
 
 export interface Tab {
   id: string;
+  /** "Terminal 3": given when it opens, and kept while other tabs close. */
+  name: string;
+  /** The title its shell or program set, if any; shown instead of the name. */
   title: string;
 }
 
 interface TabsState {
   tabs: Tab[];
   activeId: string | null;
+  opened: number;
   add(id: string): void;
   remove(id: string): void;
   select(id: string): void;
@@ -19,8 +23,14 @@ interface TabsState {
 export const useTabs = create<TabsState>()((set) => ({
   tabs: [],
   activeId: null,
+  opened: 0,
 
-  add: (id) => set((s) => ({ tabs: [...s.tabs, { id, title: "" }], activeId: id })),
+  add: (id) =>
+    set((s) => ({
+      tabs: [...s.tabs, { id, name: `Terminal ${s.opened + 1}`, title: "" }],
+      activeId: id,
+      opened: s.opened + 1,
+    })),
 
   remove: (id) =>
     set((s) => {
