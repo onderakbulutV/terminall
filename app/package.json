@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "dist": "electron-vite build && electron-builder --mac --arm64",
-    "postinstall": "node scripts/make-spawn-helper-executable.cjs && electron-builder install-app-deps"
+    "postinstall": "install-electron && electron-builder install-app-deps"
   },
   "dependencies": {
     "node-pty": "1.1.0"

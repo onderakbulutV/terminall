@@ -8,7 +8,7 @@ is still the one to use.
 
 ```sh
 cd app
-npm install          # also makes node-pty's spawn-helper executable
+npm install          # also builds node-pty for Electron
 npm run dev          # the app with live reload
 npm test             # vitest
 npm run typecheck
