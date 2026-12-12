@@ -7,9 +7,9 @@
 // Text from sessions is untrusted: it is only ever inserted with textContent.
 
 import { api, button, el, field, group, growField, notify, toggle } from "./app.js";
-import { WORKERS, branchFor, bubbleFor, describeSettlement, draftPayload, fieldFor, formProblem, mergeDescribed, nameFrom,
-         navRow, newMessages, pickSelected, projectIn, sessionsLine, slotsLine, statusLabel, typeEditing, typePayload,
-         typeView } from "./agentlog.js";
+import { WORKERS, activityFor, branchFor, bubbleFor, describeSettlement, dockMode, draftPayload, fieldFor, formProblem,
+         mergeDescribed, nameFrom, navRow, newMessages, pickSelected, projectIn, roundBreak, sessionsLine, slotsLine,
+         statusLabel, stepOf, typeEditing, typePayload, typeView } from "./agentlog.js";
 
 const ui = {
   ctx: null,             // {placeCards, seen, reload} from agent.js
@@ -135,7 +135,7 @@ function choose(box, id) {
   showSelected(box);
   drawTypes(box);
   if (id === "new" && ui.top) ui.top.querySelector(".agents-text").focus();
-  if (node) requestAnimationFrame(() => { node.timeline.scrollTop = node.timeline.scrollHeight; });
+  if (node) { node.unseen = 0; drawJump(node); requestAnimationFrame(() => scrollToLatest(node)); }
 }
 
 /** The sidebar's rows, in the order of the agents, each brought up to date in place. */
@@ -155,7 +155,7 @@ function drawNav(box, data) {
     badge.textContent = r.need ? r.label : "";
     badge.hidden = !r.need;
     row.querySelector(".agents-nav-line").textContent = r.need ? r.line : `${r.label} · ${r.line}`;
-    row.title = `${r.name} — ${r.label}`;
+    row.title = `${r.name} — ${r.label}\n${r.line}`;          // the row cuts them; the tooltip has them whole
     const expected = previous ? previous.nextSibling : list.firstChild;
     if (row !== expected) list.insertBefore(row, expected);
     previous = row;
@@ -209,7 +209,7 @@ function icon(name) {
   const path = document.createElementNS(NS, "path");
   path.setAttribute("d", { check: "M3.5 8.5 6.5 11.5 12.5 4.5", close: "M4 4 12 12M12 4 4 12", chevron: "M6 3.5 10.5 8 6 12.5",
     plus: "M8 3v10M3 8h10", list: "M6 4.5h7M6 8h7M6 11.5h7M3 4.5h.01M3 8h.01M3 11.5h.01",
-    info: "M8 7.2V11.5M8 4.6v.01M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z" }[name]);
+    info: "M8 7.2V11.5M8 4.6v.01M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z", down: "M8 3v10M3.5 8.5 8 13l4.5-4.5" }[name]);
   svg.append(path);
   return svg;
 }
@@ -605,10 +605,10 @@ function settleDescription(data) {
 
 // ------------------------------------------------------------------ an agent: a header, its conversation, a dock
 // The header says who it is, its state, where it stands and how many checks are met, with its few actions.
-// The conversation scrolls on its own, newest at the bottom. The dock under it never scrolls away: the step that
-// waits for you (who takes it, the session picker, the goal, Approve, and what a background run asks) and the
-// message field. The details a developer looks at now and then (Done when, type, sub-agents, branch, supervisor,
-// instructions, the plan) are in the inspector, opened with ⓘ.
+// The conversation scrolls on its own, newest at the bottom, a divider at each round. The dock under it never
+// scrolls away: the step while it waits for you (to approve it, choose its session, or allow what its run asks),
+// then, once it is on its way, one line about who has it and what it does (its details and Stop beside it), and
+// the message field. The details a developer looks at now and then are in the inspector, opened with ⓘ.
 function agentNode(a) {
   const root = el("article", "agents-agent");
   root.dataset.agent = a.id;
@@ -625,26 +625,14 @@ function agentNode(a) {
   chip.addEventListener("click", () => setInspector(true));
   progress.append(phases, chip);
   head.append(title, tools, line, progress);
-  const timeline = el("div", "agents-timeline");
-  const talk = el("ol", "agents-talk");
-  talk.setAttribute("aria-label", "Conversation");
-  timeline.append(talk);
+  const conversation = conversationArea();
   const dock = el("div", "agents-dock");
   const step = el("div", "agent-cards agents-step");
-  const composer = el("div", "agents-composer");
-  const field_ = el("textarea", "agents-message");
-  field_.rows = 1;
-  field_.maxLength = 2000;
-  field_.setAttribute("aria-label", "Message to the agent");
-  field_.addEventListener("input", () => growField(field_));
-  const send = button("Send", () => sendMessage(a.id, field_), "primary small");
-  send.classList.add("agents-send");
-  const bar = el("div", "agents-composer-bar");
-  const extra = el("div", "agents-tools");
-  bar.append(extra, el("span", "agents-hint-key", "⌘Enter"), send);
-  composer.append(field_, bar);
-  dock.append(step, composer);
-  main.append(head, timeline, dock);
+  step.setAttribute("aria-label", "The step that waits for you");
+  const activity = activityBar();
+  const composer = composerArea(a.id);
+  dock.append(activity.bar, activity.details, step, composer.box);     // the line over what its run asks
+  main.append(head, conversation.timeline, dock);
   const inspector = el("aside", "agents-inspector");
   inspector.setAttribute("aria-label", "About this agent");
   const inspectorHead = el("div", "agents-inspector-head");
@@ -655,20 +643,109 @@ function agentNode(a) {
   const about = el("div", "agents-about agents-about-body");
   inspector.append(inspectorHead, el("span", "agents-section-title", "Done when"), checks, about);
   root.append(main, inspector);
-  const node = { root, title, tools, line, phases, chip, timeline, talk, dock, step, composer, field: field_, send, extra,
-                 inspector, checks, about, shown: new Set(), look: "", stuck: true };
-  // the conversation stays at its newest message while you are there, also when the dock grows or shrinks
+  const node = { root, title, tools, line, phases, chip, ...conversation, dock, step, activity, composer: composer.box,
+                 field: composer.field, send: composer.send, extra: composer.extra, inspector, checks, about,
+                 shown: new Set(), look: "", stuck: true, unseen: 0, lastRound: undefined };
+  activity.node = node;
+  followLatest(node, main);
+  return node;
+}
+
+/** The conversation: the messages, a "thinking" row under them, and a button back to the newest ones. */
+function conversationArea() {
+  const timeline = el("div", "agents-timeline");
+  const talk = el("ol", "agents-talk");
+  talk.setAttribute("aria-label", "Conversation");
+  talk.setAttribute("aria-live", "polite");
+  const thinking = el("div", "agents-thinking");
+  thinking.setAttribute("role", "status");
+  thinking.append(el("span", "agents-thinking-dots"), el("span", "", "Planning the next step…"));
+  thinking.hidden = true;
+  const jump = el("button", "agents-jump");
+  jump.type = "button";
+  jump.hidden = true;
+  timeline.append(talk, thinking, jump);
+  return { timeline, talk, thinking, jump };
+}
+
+/** The line about a step under way, its details (the step as sent, what its run did) and Stop. */
+function activityBar() {
+  const bar = el("div", "agents-activity");
+  bar.setAttribute("role", "status");
+  bar.hidden = true;
+  const words = el("div", "agents-activity-words");
+  const text = el("span", "agents-activity-text", "");
+  const doing = el("span", "agents-activity-doing", "");
+  words.append(text, doing);
+  const toggle = el("button", "agents-tool agents-activity-toggle", "Details");
+  toggle.type = "button";
+  const stop = el("button", "agents-tool agents-activity-stop", "Stop the run");
+  stop.type = "button";
+  bar.append(el("span", "agents-pulse"), words, toggle, stop);
+  const details = el("div", "agent-cards agents-activity-details");
+  details.hidden = true;
+  const parts = { bar, text, doing, toggle, stop, details, open: false, card: "", node: null };
+  toggle.addEventListener("click", () => {
+    parts.open = !parts.open;
+    details.hidden = !parts.open;
+    toggle.setAttribute("aria-expanded", String(parts.open));
+    toggle.textContent = parts.open ? "Hide details" : "Details";
+    if (parts.node && parts.node.stuck) scrollToLatest(parts.node);
+  });
+  stop.addEventListener("click", async () => {
+    const id = parts.card;                            // the run this button was drawn for, whatever comes next
+    stop.disabled = true;
+    const r = await api.agent_run_stop(id);
+    if (r.error) notify(r.error, "warning", 4);
+    stop.disabled = false;
+    if (ui.ctx) ui.ctx.reload();
+  });
+  return parts;
+}
+
+/** The message field, its Send button and the place for Try again. */
+function composerArea(id) {
+  const box = el("div", "agents-composer");
+  const field_ = el("textarea", "agents-message");
+  field_.rows = 1;
+  field_.maxLength = 2000;
+  field_.setAttribute("aria-label", "Message to the agent");
+  field_.addEventListener("input", () => growField(field_));
+  const send = button("Send", () => sendMessage(id, field_), "primary small");
+  send.classList.add("agents-send");
+  const bar = el("div", "agents-composer-bar");
+  const extra = el("div", "agents-tools");
+  bar.append(extra, el("span", "agents-hint-key", "⌘Enter"), send);
+  box.append(field_, bar);
+  return { box, field: field_, send, extra };
+}
+
+/** The conversation stays at its newest message while you are there, also when the dock grows or shrinks;
+ *  scrolled up, new messages are counted on the button that takes you back. */
+function followLatest(node, main) {
+  const { timeline, jump, root } = node;
   timeline.addEventListener("scroll", () => {
     node.stuck = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 32;
+    if (node.stuck) { node.unseen = 0; drawJump(node); }
   });
+  jump.addEventListener("click", () => { node.stuck = true; scrollToLatest(node); node.unseen = 0; drawJump(node); });
   new ResizeObserver(() => {
-    if (node.stuck) timeline.scrollTop = timeline.scrollHeight;
+    if (node.stuck) scrollToLatest(node);
     // where the conversation is: in a narrow window the inspector floats over it alone, never over the header or
     // the dock, so what you act on stays in reach
     root.style.setProperty("--timeline-top", timeline.offsetTop + "px");
     root.style.setProperty("--timeline-bottom", Math.max(0, main.clientHeight - timeline.offsetTop - timeline.offsetHeight) + "px");
   }).observe(timeline);
-  return node;
+}
+
+function scrollToLatest(node) {
+  node.timeline.scrollTop = node.timeline.scrollHeight;
+}
+
+function drawJump(node) {
+  node.jump.hidden = node.stuck || !node.unseen;
+  node.jump.replaceChildren(el("span", "", `${node.unseen} new message${node.unseen === 1 ? "" : "s"}`), icon("down"));
+  node.jump.setAttribute("aria-label", `Show the ${node.unseen} new message${node.unseen === 1 ? "" : "s"}`);
 }
 
 /** Opens or closes the inspector, for every agent (it is one place, wherever you are). */
@@ -686,28 +763,86 @@ function drawAgent(node, a, data) {
     a.removable, a.phase, a.slots, a.plan, a.criteriaMet, a.branch, a.instructions, a.supervisor, a.messages.length]);
   if (node.look !== look) {
     node.look = look;
-    drawHead(node, a);
+    drawFrame(node, a);
   }
   node.root.classList.toggle("inspecting", Boolean(ui.inspector));
-  // the conversation grows: only new messages are added, so what you opened and where you scrolled stay
   const labels = Object.fromEntries(a.slots.map((s) => [s.id, s.label]));
-  for (const m of newMessages(a.messages, node.shown)) {
-    node.shown.add(m.key);
-    node.talk.append(bubble(m, a, labels));
-  }
-  const card = a.card ? (data.cards || []).find((c) => c.id === a.card) : null;
-  node.step.hidden = !card;
-  const shown = card ? [{ ...card, slotLabel: labels[card.slot] || "" }] : [];
-  ui.ctx.placeCards(node.step, shown, ui.ctx.seen);
-  if (node.stuck) node.timeline.scrollTop = node.timeline.scrollHeight;
+  appendMessages(node, a, labels);
+  node.thinking.hidden = !a.thinking;
+  drawDock(node, stepOf(a, data.cards), labels, a.over || a.paused);
+  if (node.stuck) scrollToLatest(node);
 }
 
-function drawHead(node, a) {
+/** The conversation grows: only new messages are added (a divider before each new round), so what you opened
+ *  and where you scrolled stay. */
+function appendMessages(node, a, labels) {
+  const added = newMessages(a.messages, node.shown);
+  let unseen = 0;
+  for (const m of added) {
+    node.shown.add(m.key);
+    const divider = roundBreak(node.lastRound, m);
+    if (divider) {
+      const li = el("li", "agents-round", divider);
+      li.setAttribute("role", "separator");
+      node.talk.append(li);
+    }
+    if (m.round > 0) node.lastRound = m.round;
+    const li = bubble(m, a, labels);
+    node.talk.append(li);
+    if (!li.classList.contains("detail") || node.talk.classList.contains("show-details")) unseen += 1;
+  }
+  if (!node.stuck) node.unseen += unseen;
+  drawJump(node);
+}
+
+/** The dock: the step's card while it waits for you; once it is on its way, one line about it, with the card
+ *  behind Details. The card is always in one of the two places, so it is drawn once and keeps what you opened. */
+function drawDock(node, card, labels, still) {
+  const mode = dockMode(card);
+  const shown = card ? [{ ...card, slotLabel: labels[card.slot] || "" }] : [];
+  node.step.hidden = mode !== "decide";
+  ui.ctx.placeCards(mode === "decide" ? node.step : node.activity.details, shown, ui.ctx.seen);
+  drawActivity(node.activity, card, mode, labels, still);
+}
+
+/** The line about a step under way. `still`: the agent is paused or over (a step already sent goes on, but the
+ *  line doesn't pulse as if the agent were waiting for it). */
+function drawActivity(parts, card, mode, labels, still) {
+  const show = mode === "working";                    // waiting for you, the step's own card has the room
+  parts.bar.hidden = !show;
+  parts.details.hidden = !show || !parts.open;
+  if (!show) return;
+  const line = activityFor(card, labels[card.slot] || "");
+  parts.bar.classList.toggle("tone-ask", line.tone === "ask");
+  parts.bar.classList.toggle("still", Boolean(still));
+  parts.text.textContent = line.text;
+  parts.doing.textContent = line.doing;
+  parts.doing.hidden = !line.doing;
+  parts.toggle.setAttribute("aria-expanded", String(parts.open));
+  parts.stop.hidden = !card.running || Boolean(card.stopping);
+  parts.card = card.id;
+}
+
+/** Everything about the agent that changes with its state: the header, its actions, the field, the inspector. */
+function drawFrame(node, a) {
+  drawTitle(node, a);
+  drawProgress(node, a);
+  drawTools(node, a);
+  drawComposer(node, a);
+  drawInspector(node, a);
+}
+
+function drawTitle(node, a) {
   const status = statusLabel(a);
   node.root.dataset.tone = status.tone;
-  node.title.replaceChildren(el("h2", "agents-item-name", a.name), el("span", "agents-status tone-" + status.tone, status.label));
+  const name = el("h2", "agents-item-name", a.name);
+  name.title = a.name;
+  node.title.replaceChildren(name, el("span", "agents-status tone-" + status.tone, status.label));
   node.line.textContent = a.note || a.goal;
+}
 
+/** The phases it goes through and the "Done when" checks, in the header and in the inspector. */
+function drawProgress(node, a) {
   node.phases.hidden = !a.phases.length;
   node.phases.replaceChildren(...a.phases.map((p, i) => {
     const li = el("li", i < a.phase ? "done" : i === a.phase ? "now" : "", p);
@@ -730,8 +865,10 @@ function drawHead(node, a) {
     if (seen && seen.met && seen.evidence) li.title = seen.evidence;
     return li;
   }));
+}
 
-  // the header's actions: every message, pause, stop, remove, and the inspector
+/** The header's actions: every message, pause, stop, remove, and the inspector. */
+function drawTools(node, a) {
   const all = el("button", "agents-tool agents-show-all", "All messages");
   all.type = "button";
   all.setAttribute("aria-pressed", String(node.talk.classList.contains("show-details")));
@@ -740,7 +877,7 @@ function drawHead(node, a) {
     const on = !node.talk.classList.contains("show-details");
     node.talk.classList.toggle("show-details", on);
     all.setAttribute("aria-pressed", String(on));
-    if (node.stuck) node.timeline.scrollTop = node.timeline.scrollHeight;
+    if (node.stuck) scrollToLatest(node);
   });
   const tools = [all];
   if (!a.over) {
@@ -767,8 +904,10 @@ function drawHead(node, a) {
   info.setAttribute("aria-pressed", String(Boolean(ui.inspector)));
   tools.push(info);
   node.tools.replaceChildren(...tools);
+}
 
-  // talking to it
+/** Talking to it: what the field invites, whether it can be used now, and Try again after a failed step. */
+function drawComposer(node, a) {
   node.field.placeholder = a.state === "waiting for you to approve the step"
     ? "Not what you want? Say what to change, and it writes the step again."
     : a.over ? "Give it more to do, and it carries on." : `Message ${a.name}`;
@@ -777,8 +916,10 @@ function drawHead(node, a) {
   node.composer.classList.toggle("off", !a.canReply);
   node.extra.replaceChildren(...(a.canReply && a.state === "needs you"
     ? [button("Try again", () => sendMessage(a.id, null), "small")] : []));
+}
 
-  // the inspector: what it is, and the details you only need now and then
+/** The inspector: what it is, and the details you only need now and then. */
+function drawInspector(node, a) {
   const facts = [["Type", a.kindLabel], ["Project", a.projects.join(", ")],
     a.slots.length ? ["Sub-agents", slotsLine(a.slots)] : ["Workers", a.agents.map((w) => (w === "codex" ? "Codex" : "Claude Code")).join(", ")],
     a.branch && ["Branch", a.branch], ["Steps", `${a.round} of up to ${a.limit}`],
@@ -814,7 +955,9 @@ function bubble(m, a, labels) {
   const b = bubbleFor(m, "Agent", labels);            // its name is in the head above; each bubble needn't repeat it
   const li = el("li", `agents-bubble from-${b.side}` + (b.tone ? " t-" + b.tone : "") + (b.detail ? " detail" : ""));
   const head = el("div", "agents-bubble-head");
-  head.append(el("span", "agents-bubble-who", b.who), el("span", "agents-bubble-time", m.time));
+  const avatar = el("span", "agents-avatar", b.who.trim().charAt(0).toUpperCase());
+  avatar.setAttribute("aria-hidden", "true");
+  head.append(avatar, el("span", "agents-bubble-who", b.who), el("span", "agents-bubble-time", m.time));
   const raw = el("button", "agents-raw-toggle", "As sent");
   raw.type = "button";
   raw.title = "This message as it was sent, in the agents' format (terminall-agents/1)";
