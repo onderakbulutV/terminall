@@ -25,7 +25,7 @@
       <span id="bar-clock" class="bar-item t-muted"></span>
       <span class="bar-actions">
         <!-- voice input: a short note once it ends, the language switch (while idle) and the microphone button,
-             which starts and stops like ⌃⇧V; the orb above the field shows the rest -->
+             which starts and stops like ⌃⇧V; the bar inside the field shows the rest -->
         <span id="voice" class="voice" data-state="ready">
           <span id="voice-status" class="voice-status"></span>
           <button id="voice-locale" class="btn bar-button voice-locale" type="button">EN</button>
@@ -95,32 +95,23 @@
     </section>
   </div>
   <div id="toasts" aria-live="polite"></div>
-  <!-- the dictation orb: not a dialog; it lets every click through but its buttons, and never takes the cursor
-       from the field being dictated into. Its look follows data-state and --level (app.css). -->
-  <div id="voice-orb" class="voice-orb-layer" data-state="hidden" hidden>
-    <section class="voice-stage" aria-label="Voice input">
-      <div class="voice-orb" aria-hidden="true">
-        <span class="orb-halo orb-halo-outer"></span>
-        <span class="orb-halo orb-halo-inner"></span>
-        <span class="orb-core"></span>
-        <span class="orb-outline"></span>
-        <svg class="orb-glyph" viewBox="0 0 24 24" focusable="false">
-          <g class="orb-mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></g>
-          <path class="orb-slash" d="M4 4 20 20"/>
-          <g class="orb-bang"><path d="M12 5v9"/><path d="M12 18.5v.5"/></g>
-        </svg>
+  <!-- dictation, in the field being dictated into: a bar at the field's right end (a live level, the newest
+       words heard, Cancel and Done) and, for a problem, a short note just above the field. Not a dialog: only
+       its buttons take clicks, and the cursor stays in the field. Its look follows data-state and --level. -->
+  <div id="voice-dictation" class="dictation" data-state="hidden">
+    <div class="dictation-bar" role="group" aria-label="Voice input" hidden>
+      <span class="dictation-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <span class="dictation-words"></span>
+      <button class="dictation-button dictation-cancel" type="button" aria-label="Cancel dictation" title="Cancel: drop what was heard (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
+      <button class="dictation-button dictation-done" type="button" aria-label="Stop and put the words in" title="Done: put the words in the field"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg></button>
+    </div>
+    <section class="dictation-problem" role="alert" hidden>
+      <div class="dictation-problem-title"></div>
+      <p class="dictation-problem-about"></p>
+      <div class="dictation-problem-actions">
+        <button class="btn small voice-retry" type="button">Try again</button>
+        <button class="btn small primary voice-dismiss" type="button">Close</button>
       </div>
-      <div class="voice-orb-label"></div>
-      <p class="voice-partial"></p>
-      <div class="voice-orb-message" hidden>
-        <div class="voice-orb-title"></div>
-        <p class="voice-orb-about"></p>
-        <div class="voice-orb-actions">
-          <button class="btn voice-retry" type="button">Try again</button>
-          <button class="btn primary voice-dismiss" type="button">Close</button>
-        </div>
-      </div>
-      <button class="btn voice-cancel" type="button" title="Stop and drop what was heard (Esc)">Cancel</button>
     </section>
   </div>
   <div class="voice-panels">
