@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { AppCommand } from "@shared/commands";
 import { TabBar } from "./components/TabBar";
 import { TerminalView } from "./components/TerminalView";
+import { Toasts } from "./components/Toasts";
 import { DashboardView } from "./dashboard/DashboardView";
 import { Palette } from "./palette/Palette";
 import { usePalette } from "./store/palette";
@@ -36,6 +37,7 @@ export function App() {
         {dashboard && <DashboardView />}
       </main>
       <Palette />
+      <Toasts />
     </div>
   );
 }
