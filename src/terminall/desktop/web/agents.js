@@ -7,7 +7,7 @@
 // Text from sessions is untrusted: it is only ever inserted with textContent.
 
 import { api, button, el, field, group, growField, notify, toggle } from "./app.js";
-import { WORKERS, activityFor, autoGoesOn, branchFor, bubbleFor, describeSettlement, dockMode, draftPayload, fieldFor, formProblem,
+import { WORKERS, activityFor, autoGoesOn, branchFor, heldLine, bubbleFor, describeSettlement, dockMode, draftPayload, fieldFor, formProblem,
          mergeDescribed, nameFrom, navRow, newMessages, pickSelected, projectIn, roundBreak, sessionsLine, slotsLine,
          statusLabel, stepOf, typeEditing, typePayload, typeView } from "./agentlog.js";
 
@@ -629,11 +629,14 @@ function agentNode(a) {
   head.append(title, tools, line, progress);
   const conversation = conversationArea();
   const dock = el("div", "agents-dock");
+  const held = el("p", "agents-held", "");
+  held.setAttribute("role", "alert");
+  held.hidden = true;
   const step = el("div", "agent-cards agents-step");
   step.setAttribute("aria-label", "The step that waits for you");
   const activity = activityBar();
   const composer = composerArea(a.id);
-  dock.append(activity.bar, activity.details, step, composer.box);     // the line over what its run asks
+  dock.append(activity.bar, activity.details, held, step, composer.box);     // the line over what its run asks
   main.append(head, conversation.timeline, dock);
   const inspector = el("aside", "agents-inspector");
   inspector.setAttribute("aria-label", "About this agent");
@@ -645,7 +648,7 @@ function agentNode(a) {
   const about = el("div", "agents-about agents-about-body");
   inspector.append(inspectorHead, el("span", "agents-section-title", "Done when"), checks, about);
   root.append(main, inspector);
-  const node = { root, title, tools, line, phases, chip, ...conversation, dock, step, activity, composer: composer.box,
+  const node = { root, title, tools, line, phases, chip, ...conversation, dock, held, step, activity, composer: composer.box,
                  field: composer.field, send: composer.send, extra: composer.extra, inspector, checks, about,
                  shown: new Set(), look: "", stuck: true, unseen: 0, lastRound: undefined };
   activity.node = node;
@@ -772,6 +775,8 @@ function drawAgent(node, a, data) {
   appendMessages(node, a, labels);
   node.thinking.hidden = !a.thinking;
   drawDock(node, stepOf(a, data.cards), labels, autoGoesOn(a), a.over || a.paused);
+  node.held.textContent = heldLine(a);
+  node.held.hidden = !node.held.textContent || node.step.hidden;
   if (node.stuck) scrollToLatest(node);
 }
 
