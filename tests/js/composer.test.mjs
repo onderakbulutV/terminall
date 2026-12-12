@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, pickAnswer, projectChoices, promptChoices,
+import { DRAFT_PATIENCE, GROW_CAP, clearAfter, counter, draftSettlement, fitHeight, insertText, isSubmitKey, oneAtATime, pickAnswer, projectChoices,
          repliesKey, requestProblem, restoredText, keepNewer, sendFrom, stageFor, stagedProblem, tagSaveQueue, tagUses } from "../../src/terminall/desktop/web/composer.js";
 
 test("a composer grows with its text up to its cap, then scrolls inside", () => {
@@ -62,16 +62,6 @@ test("a reference goes in at the cursor with spaces only where they are missing"
   assert.deepEqual(insertText("Inapi", 2, 2, "docs"), { value: "In docs api", cursor: 8 });
   assert.deepEqual(insertText("Fix the bug in .", 15, 15, "api"), { value: "Fix the bug in api.", cursor: 18 });
   assert.deepEqual(insertText("replace OLD here", 8, 11, "api"), { value: "replace api here", cursor: 11 });
-});
-
-test("only the entries that fit the selected row are offered", () => {
-  const entries = [{ name: "Review", kind: "prompt", params: [], description: "look" },
-                   { name: "Tests", kind: "command", params: [{ name: "path", default: "" }] },
-                   { name: "Flow", kind: "chain", params: [] }];
-  assert.deepEqual(promptChoices(entries, "session").map((e) => e.name), ["Review"]);
-  assert.deepEqual(promptChoices(entries, "terminal").map((e) => e.name), ["Tests"]);
-  assert.deepEqual(promptChoices(entries, undefined).map((e) => e.name), ["Review", "Tests"]);
-  assert.equal(promptChoices(entries, "terminal")[0].sub, "command · asks for path");
 });
 
 test("a request being drafted settles only on its own outcome, and is emptied only if it worked", () => {

@@ -1,4 +1,4 @@
-// A small searchable list opened from a composer (Project, Saved prompts): type to narrow it, ↑/↓ to
+// A small searchable list opened from a composer (Project): type to narrow it, ↑/↓ to
 // choose, Enter to pick, Esc to close. Closing gives the focus back to the composer. Picking only hands
 // the choice to the caller (which inserts or stages text): nothing is drafted or sent from here.
 // Labels come from session data and saved entries: only ever inserted as text.
