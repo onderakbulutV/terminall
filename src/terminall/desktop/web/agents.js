@@ -27,7 +27,7 @@ const ui = {
   editing: null,         // the agent type being edited: typeEditing() fields, and its node
 };
 
-const ASK_LABEL = "Ask me before each step";
+const AUTO_LABEL = "Auto mode";
 
 /** Clears what belongs to one opening of the chat (the draft you were writing stays). */
 export function resetAgents() {
@@ -196,7 +196,7 @@ export function submitAgentForm() {
 }
 
 // ------------------------------------------------------------------ a new agent
-// What you want, in your words, then three settings in a grouped list (type, project, asking first), a one-line
+// What you want, in your words, then three settings in a grouped list (type, project, auto mode), a one-line
 // summary of what will start, Customize for the rest, and Start. Everything else waits behind Customize.
 
 /** A small line icon (SVG, so it renders the same size everywhere): check, close, chevron, plus, list or info. */
@@ -253,14 +253,15 @@ function newAgentArea() {
   const project = el("select", "agent-select agents-project");
   project.setAttribute("aria-label", "Project");
   project.addEventListener("change", () => { ui.draft.project = project.value; ui.draft.projectTouched = true; updateDerived(); });
-  const ask = toggle(true, (on) => { ui.draft.ask = on; updateStart(); });
-  ask.classList.add("agents-ask");
-  ask.setAttribute("aria-label", ASK_LABEL);
+  const auto = toggle(false, (on) => { ui.draft.ask = !on; updateStart(); });
+  auto.classList.add("agents-auto-start");
+  auto.setAttribute("aria-label", AUTO_LABEL);
   const typeRow = field("Type", "", type);
   typeRow.classList.add("agents-type-row");
   const settings = group("", typeRow, field("Project", "", project),
-    field(ASK_LABEL, "Recommended. Turned off, it starts in auto mode: it approves its steps and allows what its "
-      + "background runs ask, within its limits. You can switch auto mode on or off later.", ask));
+    field(AUTO_LABEL, "Off: each step waits for your approval (recommended). On: it approves its steps and allows what its "
+      + "background runs ask, within its limits; anything risky still waits for you. You can switch it at any time, "
+      + "under the agent's message field.", auto));
   settings.classList.add("agents-settings");
   const customize = disclosure("agents-customize", "Customize");
   customize.append(el("div", "agents-preview"));
@@ -329,7 +330,7 @@ function refreshNewAgent(data) {
   }
   if (!d.project && projects.length === 1) d.project = projects[0].root;
   if (document.activeElement !== project) project.value = d.project;
-  area.querySelector(".agents-ask").checked = d.ask;
+  area.querySelector(".agents-auto-start").checked = !d.ask;
   if (area.dataset.kind !== d.kind) drawPreview();
   area.dataset.kind = d.kind;
   const prepare = area.querySelector(".agents-prepare");
@@ -649,7 +650,7 @@ function agentNode(a) {
   inspector.append(inspectorHead, el("span", "agents-section-title", "Done when"), checks, about);
   root.append(main, inspector);
   const node = { root, title, tools, line, phases, chip, ...conversation, dock, held, step, activity, composer: composer.box,
-                 field: composer.field, send: composer.send, extra: composer.extra, inspector, checks, about,
+                 field: composer.field, send: composer.send, extra: composer.extra, mode: composer.mode, inspector, checks, about,
                  shown: new Set(), look: "", stuck: true, unseen: 0, lastRound: undefined };
   activity.node = node;
   followLatest(node, main);
@@ -719,10 +720,11 @@ function composerArea(id) {
   const send = button("Send", () => sendMessage(id, field_), "primary small");
   send.classList.add("agents-send");
   const bar = el("div", "agents-composer-bar");
+  const mode = el("div", "agents-mode");               // auto mode, under the field as Claude Code shows its mode
   const extra = el("div", "agents-tools");
-  bar.append(extra, el("span", "agents-hint-key", "⌘Enter"), send);
+  bar.append(mode, extra, el("span", "agents-hint-key", "⌘Enter"), send);
   box.append(field_, bar);
-  return { box, field: field_, send, extra };
+  return { box, field: field_, send, extra, mode };
 }
 
 /** The conversation stays at its newest message while you are there, also when the dock grows or shrinks;
@@ -875,7 +877,7 @@ function drawProgress(node, a) {
   }));
 }
 
-/** The header's actions: every message, pause, stop, remove, and the inspector. */
+/** The header's actions: every message, pause, stop, remove, and the inspector. Auto mode is under the field. */
 function drawTools(node, a) {
   const all = el("button", "agents-tool agents-show-all", "All messages");
   all.type = "button";
@@ -887,7 +889,7 @@ function drawTools(node, a) {
     all.setAttribute("aria-pressed", String(on));
     if (node.stuck) scrollToLatest(node);
   });
-  const tools = a.over ? [all] : [autoSwitch(a), all];
+  const tools = [all];
   if (!a.over) {
     tools.push(button(a.paused ? "Resume" : "Pause", async () => {
       const r = await api.agents_pause(a.id, !a.paused);
@@ -925,11 +927,11 @@ function autoBadge() {
 /** The switch for auto mode. The agent it was drawn for is the one it changes, whatever is shown by then. */
 function autoSwitch(a) {
   const on = a.mode === "auto";
-  const b = el("button", "agents-tool agents-auto");
+  const b = el("button", "agents-auto");
   b.type = "button";
   b.setAttribute("role", "switch");
   b.setAttribute("aria-checked", String(on));
-  b.append(el("span", "agents-auto-track"), el("span", "", "Auto mode"));
+  b.append(el("span", "agents-auto-track"), el("span", "agents-auto-label", on ? "Auto mode on" : "Auto mode off"));
   b.title = on ? "Turn auto mode off: every step waits for your approval again"
     : "Turn auto mode on: the agent approves its steps and allows what its background runs ask, without asking you";
   b.addEventListener("click", async () => {
@@ -952,6 +954,7 @@ function drawComposer(node, a) {
   node.field.disabled = !a.canReply;
   node.send.disabled = !a.canReply;
   node.composer.classList.toggle("off", !a.canReply);
+  node.mode.replaceChildren(...(a.over ? [] : [autoSwitch(a)]));
   node.extra.replaceChildren(...(a.canReply && a.state === "needs you"
     ? [button("Try again", () => sendMessage(a.id, null), "small")] : []));
 }

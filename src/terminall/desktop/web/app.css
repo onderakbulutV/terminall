@@ -885,13 +885,19 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agents-status.tone-ok { color: var(--ok); }
 .agents-status.tone-error { color: var(--err); }
 .agents-head-tools { display: flex; align-items: center; gap: 6px; }
-/* auto mode: a switch among the tools, and a badge by the state while it is on (as Claude Code shows it) */
-.agents-auto { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+/* auto mode: a switch under the message field, where Claude Code shows its mode, and a badge by the state while it is on */
+.agents-mode { flex: none; display: flex; }
+.agents-mode:empty { display: none; }
+.agents-auto { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px 0 7px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); font: 12px var(--font-ui); }
+.agents-auto:hover { color: var(--bright); border-color: var(--border-focus); }
+.agents-auto:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agents-auto-track { position: relative; width: 22px; height: 12px; border-radius: 999px; background: var(--border-focus);
   transition: background .15s ease; }
 .agents-auto-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%;
   background: var(--bright); transition: transform .15s ease; }
-.agents-auto[aria-checked="true"] { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 60%, var(--border)); }
+.agents-auto[aria-checked="true"] { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 60%, var(--border));
+  background: color-mix(in srgb, var(--orange) 10%, transparent); }
 .agents-auto[aria-checked="true"] .agents-auto-track { background: var(--orange); }
 .agents-auto[aria-checked="true"] .agents-auto-track::after { transform: translateX(10px); }
 .agents-auto:disabled { opacity: .6; cursor: default; }
@@ -1012,7 +1018,8 @@ body:has(#overlay:not([hidden]) .agents-view:not([hidden])) #toasts { left: calc
 .agents-dock > * { width: 100%; max-width: 860px; margin: 0 auto; box-sizing: border-box; }   /* one column with the conversation */
 .agents-composer { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
 .agents-composer:focus-within { border-color: var(--accent); }
-.agents-composer.off { opacity: .55; }
+/* a field that can't be used now is dimmed; auto mode next to it can still be switched */
+.agents-composer.off .agents-message, .agents-composer.off .agents-hint-key, .agents-composer.off .agents-send { opacity: .55; }
 .agents-message { font-size: 13px; min-height: 40px; max-height: 160px; overflow-y: auto; padding: 10px 12px 4px; }
 .agents-composer-bar { display: flex; gap: 8px; align-items: center; padding: 4px 8px 8px 10px; }
 .agents-tools { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
