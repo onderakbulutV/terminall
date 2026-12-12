@@ -1,6 +1,6 @@
 """The desktop window's own settings: where the panels sit, which table columns are hidden, how it
-looks (theme, accent colour, text size, data font), and changes to the notification and alert
-settings of config.toml.
+looks (theme, accent colour, text size, data font), voice input (its language, and whether the
+microphone key toggles or is held), and changes to the notification and alert settings of config.toml.
 
 They live in a JSON file next to config.toml (desktop.json) and are changed from the window's
 Settings. Everything read from the file or sent by the page goes through `clean`, which keeps only
@@ -14,6 +14,7 @@ import re
 import tempfile
 
 from .. import config, viewmodel
+from .voice import LOCALES as VOICE_LOCALES
 
 SETTINGS_PATH = os.path.join(os.path.dirname(config.CONFIG_PATH), "desktop.json")
 VERSION = 1
@@ -50,6 +51,10 @@ OLD_DEFAULT_RULES = ("When you commit, write each commit message as a single Eng
 DEFAULT_AGENT = {"enabled": False, "provider": "fake", "model": "claude-opus-5-5", "instructions": "",
                  "rules": DEFAULT_RULES, "language": "English"}
 DRAFT_LANGUAGES = ("English", "Turkish", "German", "French", "Spanish", "same")
+# Voice input: the language dictated in, and how the microphone key works ("toggle": press to start and
+# again to stop; "push": listens while it is held)
+VOICE_MODES = ("toggle", "push")
+DEFAULT_VOICE = {"voice_locale": "en-US", "voice_mode": "toggle"}
 MAX_INSTRUCTIONS = 2000
 MAX_RULES = 600
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -90,7 +95,8 @@ _SOUND_RE = re.compile(r"^[\w .-]{0,64}$")
 def defaults() -> dict:
     return {"version": VERSION, "layout": [dict(p) for p in DEFAULT_LAYOUT],
             "hidden_columns": {table: [] for table in TABLE_COLUMNS}, "appearance": dict(DEFAULT_APPEARANCE),
-            "overrides": {section: {} for section in OVERRIDE_OPTIONS}, "agent": dict(DEFAULT_AGENT)}
+            "overrides": {section: {} for section in OVERRIDE_OPTIONS}, "agent": dict(DEFAULT_AGENT),
+            **DEFAULT_VOICE}
 
 
 def clean(data) -> tuple[dict, list[str]]:
@@ -113,6 +119,13 @@ def clean(data) -> tuple[dict, list[str]]:
     if "agent" in data:
         out["agent"], dropped = clean_agent(data["agent"])
         problems += dropped
+    for key, allowed in (("voice_locale", VOICE_LOCALES), ("voice_mode", VOICE_MODES)):
+        if key not in data:
+            continue
+        if isinstance(data[key], str) and data[key] in allowed:
+            out[key] = data[key]
+        else:
+            problems.append(f"{key}: {str(data[key])[:40]!r} isn't allowed — using {DEFAULT_VOICE[key]}")
     return out, problems
 
 

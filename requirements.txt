@@ -1,2 +1,4 @@
 textual>=8.2,<9
 pywebview>=6.2; sys_platform == "darwin"
+pyobjc-framework-Speech>=10; sys_platform == "darwin"
+pyobjc-framework-AVFoundation>=10; sys_platform == "darwin"

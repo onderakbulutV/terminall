@@ -118,6 +118,9 @@ USAGE = {
     "NSDownloadsFolderUsageDescription": "terminALL reads the projects and git repositories your sessions work in.",
     "NSRemovableVolumesUsageDescription": "terminALL reads the projects and git repositories your sessions work in.",
     "NSNetworkVolumesUsageDescription": "terminALL reads the projects and git repositories your sessions work in.",
+    # voice input (src/terminall/desktop/voice.py, same text): the window started by the app asks for these
+    "NSMicrophoneUsageDescription": "terminALL listens while you dictate a prompt, and only then.",
+    "NSSpeechRecognitionUsageDescription": "terminALL turns what you dictate into text on this Mac; nothing is sent to a server.",
 }
 
 
