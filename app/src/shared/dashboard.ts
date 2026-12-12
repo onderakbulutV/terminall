@@ -23,6 +23,8 @@ export interface SessionRow {
   contextPercent: number | null;
   model: string;
   tty: string;
+  /** The app's terminal it runs in; null when it runs elsewhere (Terminal.app, an IDE…) or is closed. */
+  terminal: string | null;
   spark: number[];        // actions per bucket over the last 30 minutes, oldest first
 }
 

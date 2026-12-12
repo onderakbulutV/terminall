@@ -3,6 +3,8 @@ import { TerminalService, validSize, type Pty } from "./terminals";
 
 /** A pseudo-terminal that records what it was asked, and can print or end on demand. */
 class FakePty implements Pty {
+  static next = 100;
+  readonly pid = FakePty.next++;
   written: string[] = [];
   size: [number, number] = [0, 0];
   killed = false;
@@ -23,11 +25,12 @@ function setup() {
   const sizes: { cols: number; rows: number }[] = [];
   const output: [string, string][] = [];
   const exits: [string, number][] = [];
-  const service = new TerminalService(
+  const changes: string[][] = [];
+  const service: TerminalService = new TerminalService(
     (size) => { sizes.push(size); const pty = new FakePty(); ptys.push(pty); return pty; },
-    { data: (id, data) => output.push([id, data]), exit: (id, code) => exits.push([id, code]) },
+    { data: (id, data) => output.push([id, data]), exit: (id, code) => exits.push([id, code]), changed: () => changes.push(service.shells().map((s) => s.id)) },
   );
-  return { service, ptys, sizes, output, exits };
+  return { service, ptys, sizes, output, exits, changes };
 }
 
 describe("TerminalService", () => {
@@ -78,6 +81,18 @@ describe("TerminalService", () => {
     expect(() => service.open("../x", { cols: 80, rows: 24 })).toThrow();
     service.open("a", { cols: 80, rows: 24 });
     expect(() => service.open("a", { cols: 80, rows: 24 })).toThrow();
+  });
+});
+
+describe("TerminalService shells", () => {
+  it("lists each terminal's shell, and says when the list changes", () => {
+    const { service, ptys, changes } = setup();
+    service.open("a", { cols: 80, rows: 24 });
+    service.open("b", { cols: 80, rows: 24 });
+    expect(service.shells()).toEqual([{ id: "a", pid: ptys[0].pid }, { id: "b", pid: ptys[1].pid }]);
+    service.close("a");
+    ptys[1].end(0);
+    expect(changes).toEqual([["a"], ["a", "b"], ["b"], []]);
   });
 });
 

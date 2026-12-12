@@ -1,3 +1,5 @@
+import { STATUS_TONE } from "../dashboard/present";
+import { useDashboard } from "../store/dashboard";
 import { useTabs } from "../store/tabs";
 import { terminals } from "../terminal/sessions";
 
@@ -9,6 +11,7 @@ export function TabBar() {
   const dashboard = useTabs((s) => s.dashboard);
   const select = useTabs((s) => s.select);
   const showDashboard = useTabs((s) => s.showDashboard);
+  const rows = useDashboard((s) => s.state?.sessions);
 
   return (
     <header className="drag flex h-10 shrink-0 items-center gap-1 border-b border-border bg-bar pr-2 pl-20">
@@ -28,7 +31,10 @@ export function TabBar() {
         </button>
         {tabs.map((tab) => {
           const active = !dashboard && tab.id === activeId;
-          const title = tab.title || tab.name;
+          // a tab running a Claude Code or Codex session is named after it, with its status
+          const session = rows?.find((r) => r.live && r.terminal === tab.id);
+          const title = session?.name || tab.title || tab.name;
+          const tone = session ? STATUS_TONE[session.status] : null;
           return (
             <div
               key={tab.id}
@@ -42,9 +48,10 @@ export function TabBar() {
                 aria-selected={active}
                 title={title}
                 onClick={() => select(tab.id)}
-                className="min-w-0 cursor-pointer truncate py-1 pr-1 pl-3"
+                className="flex min-w-0 cursor-pointer items-center gap-1.5 py-1 pr-1 pl-3"
               >
-                {title}
+                {tone && <span aria-label={session!.status} className={tone.className}>{tone.dot}</span>}
+                <span className="truncate">{title}</span>
               </button>
               <button
                 type="button"

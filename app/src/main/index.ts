@@ -26,6 +26,7 @@ const dashboard = new DashboardService((state) => send(DashboardChannel.state, s
 const terminals = new TerminalService(spawnShell, {
   data: (id, data) => send(TerminalChannel.data, id, data),
   exit: (id, exitCode) => send(TerminalChannel.exit, id, exitCode),
+  changed: () => dashboard.setShells(terminals.shells()),
 });
 
 function openWindow(): void {

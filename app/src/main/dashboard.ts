@@ -21,6 +21,11 @@ export class DashboardService {
     });
   }
 
+  /** The app's terminals, so the dashboard can tell which session runs in which. */
+  setShells(shells: { id: string; pid: number }[]): void {
+    this.send({ type: "shells", shells });
+  }
+
   stop(): void {
     void this.worker?.terminate();
     this.worker = null;

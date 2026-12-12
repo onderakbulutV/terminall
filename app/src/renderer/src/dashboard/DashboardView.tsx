@@ -1,4 +1,5 @@
 import { useDashboard } from "../store/dashboard";
+import { useTabs } from "../store/tabs";
 import { Feed } from "./Feed";
 import { SessionsTable } from "./SessionsTable";
 import { UsageBar } from "./UsageBar";
@@ -9,6 +10,9 @@ export function DashboardView() {
   const options = useDashboard((s) => s.options);
   const showClosed = useDashboard((s) => s.showClosed);
   const focus = useDashboard((s) => s.focus);
+  const tabs = useTabs((s) => s.tabs);
+  const selectTab = useTabs((s) => s.select);
+  const hasTab = (id: string) => tabs.some((t) => t.id === id);
 
   if (!state) return <p className="p-6 text-sm text-muted">Reading your sessions…</p>;
   const focused = state.sessions.find((s) => s.sid === options.feedFor)?.name ?? null;
@@ -27,7 +31,8 @@ export function DashboardView() {
             </label>
           </header>
           <div className="min-h-0 flex-1 overflow-auto">
-            <SessionsTable rows={state.sessions} now={state.now} selected={options.feedFor} onSelect={focus} />
+            <SessionsTable rows={state.sessions} now={state.now} selected={options.feedFor} onSelect={focus}
+              hasTab={hasTab} onShowTab={selectTab} />
           </div>
         </section>
         <Feed lines={state.feed} filtered={focused} onClear={() => focus(null)} />
