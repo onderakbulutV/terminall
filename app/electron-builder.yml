@@ -10,7 +10,14 @@ files:
 # node-pty's native module and its spawn-helper must be real files on disk, not inside app.asar
 asarUnpack:
   - node_modules/node-pty/**
+# the voice input helper (native/voice), built by scripts/build-voice.sh
+extraResources:
+  - from: native/voice/build/terminall-voice
+    to: terminall-voice
 mac:
+  extendInfo:
+    NSMicrophoneUsageDescription: "terminALL listens while you dictate a prompt, and only then."
+    NSSpeechRecognitionUsageDescription: "terminALL turns what you dictate into text on this Mac; nothing is sent to a server."
   target:
     - target: dmg
       arch: arm64

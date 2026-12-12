@@ -14,8 +14,9 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
-    "dist": "electron-vite build && electron-builder --mac --arm64",
-    "postinstall": "install-electron && electron-builder install-app-deps"
+    "dist": "sh scripts/build-voice.sh && electron-vite build && electron-builder --mac --arm64",
+    "postinstall": "install-electron && electron-builder install-app-deps",
+    "build:voice": "sh scripts/build-voice.sh"
   },
   "dependencies": {
     "node-pty": "1.1.0"

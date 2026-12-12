@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Embedded in the helper (scripts/build-voice.sh), so macOS can show why it asks when the helper runs on its
+     own. Inside terminALL.app, macOS shows the app's own Info.plist reasons instead. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.terminall.app.voice</string>
+	<key>CFBundleName</key>
+	<string>terminALL voice input</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>terminALL listens while you dictate a prompt, and only then.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>terminALL turns what you dictate into text on this Mac; nothing is sent to a server.</string>
+</dict>
+</plist>
