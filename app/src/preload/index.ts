@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import { CommandChannel, type AppCommand, type CommandApi } from "@shared/commands";
 import { DashboardChannel, type DashboardApi, type DashboardState } from "@shared/dashboard";
+import { VoiceChannel, type VoiceApi } from "@shared/voice";
 import { TerminalChannel, type TerminalApi } from "@shared/terminal";
 
 function listen<T extends unknown[]>(channel: string, listener: (...args: T) => void): () => void {
@@ -28,4 +29,12 @@ const dashboard: DashboardApi = {
   setOptions: (options) => ipcRenderer.send(DashboardChannel.options, options),
 };
 
-contextBridge.exposeInMainWorld("terminall", { terminals, commands, dashboard });
+const voice: VoiceApi = {
+  start: (locale) => ipcRenderer.invoke(VoiceChannel.start, locale),
+  state: (id) => ipcRenderer.invoke(VoiceChannel.state, id),
+  stop: (id) => ipcRenderer.invoke(VoiceChannel.stop, id),
+  cancel: (id) => ipcRenderer.invoke(VoiceChannel.cancel, id),
+  options: () => ipcRenderer.invoke(VoiceChannel.options),
+};
+
+contextBridge.exposeInMainWorld("terminall", { terminals, commands, dashboard, voice });
