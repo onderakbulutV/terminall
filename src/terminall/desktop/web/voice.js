@@ -1,13 +1,14 @@
 // Voice input on the page, without the page: the ⌃⇧V key in its two modes, one recording at a time through
 // the bridge (voice_start, voice_state, voice_stop, voice_cancel), and where the finished text may go.
-// Also what the dictation orb shows (orbView) and where it goes (orbPlacement), as data.
-// Tested by tests/js/voice.test.mjs; app.js draws the orb and puts the text in a field.
+// Also what the dictation bar inside the field shows (dictationView, wordsTail), where it sits in the field
+// (barPlacement) and where a problem shows (problemPlacement), as data.
+// Tested by tests/js/voice.test.mjs; app.js draws them and puts the text in a field.
 //
 // The text is only ever put into a field, for the user to edit and send: nothing here sends, types or
 // drafts. A recording belongs to the field that had the cursor when it started; when that field is gone,
 // or the composer now writes to another session, the text is offered back instead of going elsewhere.
 
-export const POLL_MS = 150;            // ms between two questions about a running recording (the orb's level)
+export const POLL_MS = 150;            // ms between two questions about a running recording (the level the bar shows)
 export const START_FAILED = "Voice input couldn't start. Try again.";
 export const NOTHING_HEARD = "Nothing was heard.";
 
@@ -77,64 +78,74 @@ export function placement(target, now) {
   return "offer";
 }
 
-/** A microphone level as the orb takes it: a number from 0 to 1, whatever the bridge sent. */
+/** A microphone level as the bar takes it: a number from 0 to 1, whatever the bridge sent. */
 export function clampLevel(value) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 }
 
-/** What the dictation orb shows for a snapshot. It is there while a recording runs (starting: the bridge's
- *  idle; listening; transcribing) and after a problem, and gone once nothing runs (nothing started yet,
- *  done or cancelled). `level` moves only while listening; `partial` is what was heard so far; a problem
- *  carries the bridge's own words and its two actions. */
-export function orbView(s) {
+/** What dictation shows for a snapshot. Inside the field: a bar while a recording runs (starting: the
+ *  bridge's idle; listening; transcribing), with the level (only while listening), the words heard so far,
+ *  Cancel, and Done while it still listens. Above the field: a problem, with the bridge's own words and its
+ *  two actions. Nothing once no recording runs (nothing started yet, done or cancelled). */
+export function dictationView(s) {
   const phase = s && s.phase;
   const running = RUNNING.includes(phase);
   const problem = PROBLEMS.includes(phase);
   return {
-    visible: running || problem,
+    bar: running,
+    problem,
     state: running || problem ? phase : "hidden",
     level: phase === "listening" ? clampLevel(s.level) : 0,
     partial: phase === "listening" || phase === "transcribing" ? String(s.partial || "") : "",
     message: problem ? String(s.message || START_FAILED) : "",
-    cancel: running,
+    done: phase === "listening" || phase === "starting",
     actions: problem ? ["retry", "dismiss"] : [],
   };
 }
 
-export const ORB_GAP = 12;             // px kept between the orb and the field, and the window's edges
+/** The newest words heard, at most `max` characters, cut at a word with "…" in front: the bar shows the
+ *  end of what is being said, as it is said. */
+export function wordsTail(text, max = 48) {
+  const words = String(text || "").trim().replace(/\s+/g, " ");
+  if (words.length <= max) return words;
+  const tail = words.slice(words.length - max + 1);
+  const space = tail.indexOf(" ");
+  return "…" + (space > 0 && space < tail.length - 1 ? tail.slice(space + 1) : tail);
+}
 
-/** Where the orb (with its text and buttons, `stack`: {width, height}) goes. Centred above the field it
- *  dictates into (`field`: its rect, or null when hidden), in the free space beside it when that is too
- *  short (above or below, whichever is taller), shrunk to fit there, and never over the field. With no
- *  field it is centred in the window below `view.top` (the header). Returns { left, top, scale, where }. */
-export function orbPlacement(field, view, stack, gap = ORB_GAP) {
-  const top0 = (view.top || 0) + gap;
-  const bottom0 = view.height - gap;
-  let band, where;
+export const BAR_INSET = 6;            // px between the bar and the field's edges
+export const EDGE = 12;                // px kept from the window's edges
+
+/** Where the dictation bar (`bar`: {width, height}) sits: inside the field (`field`: its rect), at its
+ *  right end: centred in a one-line field, at the bottom of a taller one, as a send button would be.
+ *  The field keeps `room` px on its right for it, so the text never runs under it. With no field shown,
+ *  at the bottom centre of the window. Returns { left, top, room, where: "inside" | "free" }. */
+export function barPlacement(field, view, bar, inset = BAR_INSET) {
   if (!field) {
-    band = [top0, bottom0];
-    where = "free";
-  } else {
-    const above = [top0, field.top - gap], below = [field.bottom + gap, bottom0];
-    const room = ([a, b]) => b - a;
-    where = room(above) >= stack.height || room(above) >= room(below) ? "above" : "below";
-    band = where === "above" ? above : below;
+    return { left: Math.max(EDGE, (view.width - bar.width) / 2), top: view.height - EDGE - bar.height, room: 0, where: "free" };
   }
-  const avail = Math.max(0, band[1] - band[0]);
-  const fitWidth = Math.max(0, view.width - 2 * gap);
-  const scale = Math.min(1, stack.height > 0 ? avail / stack.height : 1, stack.width > 0 ? fitWidth / stack.width : 1);
-  const h = stack.height * scale, w = stack.width * scale;
-  const top = where === "above" ? band[1] - h : where === "below" ? band[0] : band[0] + (avail - h) / 2;
-  const centre = field ? (field.left + field.right) / 2 : view.width / 2;
-  const left = Math.min(Math.max(gap, centre - w / 2), Math.max(gap, view.width - gap - w));
-  return { left, top, scale, where };
+  const height = field.bottom - field.top;
+  const tall = height >= bar.height * 2 + inset;
+  const top = tall ? field.bottom - inset - bar.height : field.top + (height - bar.height) / 2;
+  const left = Math.max(field.left + inset, field.right - inset - bar.width);
+  return { left, top, room: Math.round(field.right - left + inset), where: "inside" };
+}
+
+/** Where a problem (`box`: {width, height}) shows: just above the field, its right edge with the field's,
+ *  or below it when there is no room above (under the header, `view.top`); kept inside the window. */
+export function problemPlacement(field, view, box, gap = 8) {
+  if (!field) return { left: Math.max(EDGE, (view.width - box.width) / 2), top: view.height - EDGE - box.height, where: "free" };
+  const roomAbove = field.top - gap - box.height >= (view.top || 0) + EDGE;
+  const top = roomAbove ? field.top - gap - box.height : Math.min(field.bottom + gap, view.height - EDGE - box.height);
+  const left = Math.min(Math.max(EDGE, field.right - box.width), view.width - EDGE - box.width);
+  return { left: Math.max(EDGE, left), top, where: roomAbove ? "above" : "below" };
 }
 
 /** The recording controller. `opts`:
  *  - api: the bridge (or a function returning it); only its voice_* calls are used;
  *  - locale(), mode(): the settings when a recording starts; pin(): its target, taken at that moment;
- *  - onChange(snapshot): redraw the orb; onText(text, target): the finished words, once per recording;
+ *  - onChange(snapshot): redraw dictation; onText(text, target): the finished words, once per recording;
  *  - wait(ms): the pause between polls (tests pass their own clock). */
 export function createVoice(opts) {
   const bridge = () => (typeof opts.api === "function" ? opts.api() : opts.api);

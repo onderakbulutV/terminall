@@ -11,7 +11,7 @@ import { showWorktree, worktreeKey } from "./worktrees.js";
 import { clearAfter, fitHeight, insertText, isSubmitKey, keepNewer, oneAtATime, pickAnswer, promptChoices, repliesKey, restoredText,
          sendFrom, stageFor, stagedProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
-import { PROBLEMS, createVoice, orbPlacement, orbView, pinTarget, placement } from "./voice.js";
+import { PROBLEMS, barPlacement, createVoice, dictationView, pinTarget, placement, problemPlacement, wordsTail } from "./voice.js";
 
 const POLL_MS = 1000;
 
@@ -2559,8 +2559,8 @@ const VOICE_STATUS = { starting: "Starting…", listening: "Listening…", trans
                        denied: "Not allowed", unavailable: "Unavailable", error: "Didn't work" };
 const VOICE_PROBLEM_TITLE = { denied: "Voice input isn't allowed", unavailable: "Voice input isn't available",
                               error: "Voice input stopped" };
-// what the orb says under itself (with reduced motion, this is how the state shows)
-const ORB_LABEL = { starting: "Starting…", transcribing: "Finishing…", ...VOICE_PROBLEM_TITLE };
+// what the bar says when there are no words yet (with reduced motion, this is how the state shows)
+const BAR_LABEL = { starting: "Starting…", transcribing: "Finishing…" };
 const voiceSetting = (key) => (config && config.settings && config.settings[key]) || VOICE_DEFAULTS[key];
 const voiceLocales = () => (config && config.voice && config.voice.locales && config.voice.locales.length ? config.voice.locales : VOICE_LOCALES);
 const localeName = (id) => (voiceLocales().find((l) => l.id === id) || { label: id }).label;
@@ -2621,55 +2621,86 @@ function drawVoice(s) {
   locale.setAttribute("aria-label", locale.title);
   announce(s.phase === "starting" ? `Starting to listen in ${name}` : s.phase === "listening" ? `Listening in ${name}`
     : s.phase === "transcribing" ? "Finishing" : PROBLEMS.includes(s.phase) ? s.message : s.message || voiceSaid);
-  drawOrb(s, name);
+  drawDictation(s, name);
   clearTimeout(voiceNoteTimer);
   if (s.phase === "ready" && s.message) voiceNoteTimer = setTimeout(() => voice.dismiss(), 5000);
 }
 
-// ------------------------------------------------------------------ the dictation orb
-// Not a dialog: it lets every click through but its own buttons and never takes the cursor from the field
-// being dictated into. voice.js says what it shows (orbView) and where it goes (orbPlacement); this draws it.
-const orb = {
-  layer: document.getElementById("voice-orb"),
-  target: null,              // the field the last recording was pinned to: where the orb stays for a problem too
-  partial: "",
+// ------------------------------------------------------------------ dictation in the field
+// While a recording runs, the field being dictated into shows it: an accent ring around the field, and a bar
+// at its right end with a live level, the newest words heard, Cancel and Done. A problem is a short note just
+// above the field. Not a dialog: only its buttons take clicks, and the cursor stays in the field. voice.js
+// says what shows (dictationView) and where (barPlacement, problemPlacement); this draws it.
+const dictation = {
+  root: document.getElementById("voice-dictation"),
+  target: null,              // the field the last recording was pinned to: where a problem shows too
+  field: null,               // the field drawn as dictating now (its ring and the room kept for the bar)
+  words: "",
 };
-const orbPart = (sel) => orb.layer.querySelector(sel);
+const dictationPart = (sel) => dictation.root.querySelector(sel);
 
-function drawOrb(s, name) {
-  const v = orbView(s);
-  if (s.target) orb.target = s.target;
-  orb.layer.hidden = !v.visible;
-  orb.layer.dataset.state = v.state;
-  if (!v.visible) { orb.partial = ""; orbPart(".voice-partial").textContent = ""; return; }
-  orbPart(".voice-orb").style.setProperty("--level", String(v.level));
-  orbPart(".voice-orb-label").textContent = v.state === "listening" ? `Listening in ${name}` : ORB_LABEL[v.state] || "";
-  if (v.partial !== orb.partial) {                    // only when it changed: what is read aloud stays put
-    orb.partial = v.partial;
-    orbPart(".voice-partial").textContent = v.partial;
+function drawDictation(s, name) {
+  const v = dictationView(s);
+  if (s.target) dictation.target = s.target;
+  dictation.root.dataset.state = v.state;
+  const bar = dictationPart(".dictation-bar");
+  bar.hidden = !v.bar;
+  bar.style.setProperty("--level", String(v.level));
+  const words = v.partial ? wordsTail(v.partial) : v.state === "listening" ? `Listening in ${name}…` : BAR_LABEL[v.state] || "";
+  if (words !== dictation.words) {                    // only when it changed: what is read aloud stays put
+    dictation.words = words;
+    dictationPart(".dictation-words").textContent = words;
   }
-  const problem = Boolean(v.message);
-  orbPart(".voice-orb-message").hidden = !problem;
-  orbPart(".voice-orb-title").textContent = problem ? VOICE_PROBLEM_TITLE[v.state] : "";
-  orbPart(".voice-orb-about").textContent = v.message;
-  orbPart(".voice-cancel").hidden = !v.cancel;
-  placeOrb();
+  dictationPart(".dictation-words").classList.toggle("hint", !v.partial);
+  dictationPart(".dictation-done").hidden = !v.done;
+  const problem = dictationPart(".dictation-problem");
+  problem.hidden = !v.problem;
+  dictationPart(".dictation-problem-title").textContent = v.problem ? VOICE_PROBLEM_TITLE[v.state] : "";
+  dictationPart(".dictation-problem-about").textContent = v.message;
+  markField(v.bar ? dictationField() : null);
+  placeDictation();
 }
 
-/** Centred above the field being dictated into, or in free space beside it, never over it. */
-function placeOrb() {
-  if (orb.layer.hidden) return;
-  const stage = orbPart(".voice-stage");
-  const node = orb.target && orb.target.node;
-  const shown = node && node.isConnected && node.offsetParent !== null;
-  const r = shown ? node.getBoundingClientRect() : null;
+/** The field being dictated into, while it is shown; null when it is gone or hidden. */
+function dictationField() {
+  const node = dictation.target && dictation.target.node;
+  return node && node.isConnected && node.offsetParent !== null ? node : null;
+}
+
+// the box a field is drawn in: a composer around a text area, else the field itself
+const fieldBox = (node) => node.closest(".agent-composer, .reply-composer, .agents-composer") || node;
+
+/** Rings the field being dictated into (its box) and keeps room on its right for the bar; takes them back. */
+function markField(node) {
+  const was = dictation.field;
+  if (was && was !== node) {
+    fieldBox(was).classList.remove("dictating");
+    was.classList.remove("dictation-room");
+    was.style.removeProperty("--dictation-room");
+  }
+  dictation.field = node;
+  if (node) {
+    fieldBox(node).classList.add("dictating");
+    node.classList.add("dictation-room");
+  }
+}
+
+function placeDictation() {
+  const node = dictationField();
+  const r = node ? node.getBoundingClientRect() : null;
   const field = r && r.width && r.height ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
   const view = { width: window.innerWidth, height: window.innerHeight, top: document.getElementById("bar").getBoundingClientRect().bottom };
-  const at = orbPlacement(field, view, { width: stage.offsetWidth, height: stage.offsetHeight });
-  stage.style.setProperty("--orb-x", `${Math.round(at.left)}px`);
-  stage.style.setProperty("--orb-y", `${Math.round(at.top)}px`);
-  stage.style.setProperty("--orb-scale", at.scale.toFixed(3));
-  stage.dataset.where = at.where;
+  const bar = dictationPart(".dictation-bar");
+  if (!bar.hidden) {
+    const at = barPlacement(field, view, { width: bar.offsetWidth, height: bar.offsetHeight });
+    bar.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`;
+    if (node && at.where === "inside") node.style.setProperty("--dictation-room", `${at.room}px`);
+  }
+  const problem = dictationPart(".dictation-problem");
+  if (!problem.hidden) {
+    const at = problemPlacement(field, view, { width: problem.offsetWidth, height: problem.offsetHeight });
+    problem.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`;
+  }
 }
 
 /** The finished words: into the field they were dictated for, or kept and offered back. */
@@ -2775,23 +2806,25 @@ function voiceSettings(page) {
           choice(voiceLocales().map((l) => [l.id, l.label]), voiceSetting("voice_locale"), "voice_locale", "Language")),
     field("Shortcut ⌃⇧V", "Press to start and stop: press once to listen and again to stop. Hold to talk: it listens while you hold the keys and stops when you let go.",
           choice(modes.map((m) => [m, MODE_LABELS[m] || m]), voiceSetting("voice_mode"), "voice_mode", "Shortcut"))));
-  page.append(el("p", "settings-note", "Your voice is turned into text on this Mac and never sent to a server. The words go where the cursor was when you started (the message field, a reply or General Agent Chat), for you to edit and send. Nothing is sent by voice. Esc, Cancel, or switching to another app, cancels. While it listens, an orb above the field follows your voice and shows the words heard so far. The microphone button at the top right starts and stops it, and the language button next to it switches between the languages."));
+  page.append(el("p", "settings-note", "Your voice is turned into text on this Mac and never sent to a server. The words go where the cursor was when you started (the message field, a reply or General Agent Chat), for you to edit and send. Nothing is sent by voice. Esc, Cancel, or switching to another app, cancels. While it listens, the field shows it: a bar at its right end follows your voice and shows the newest words heard, with Cancel and Done. The microphone button at the top right starts and stops it, and the language button next to it switches between the languages."));
 }
 
 function voiceSetup() {
   const mic = document.getElementById("voice-mic");
   const locale = document.getElementById("voice-locale");
-  const cancel = orbPart(".voice-cancel"), retry = orbPart(".voice-retry"), dismiss = orbPart(".voice-dismiss");
-  for (const b of [mic, locale, cancel, retry, dismiss]) {
+  const cancel = dictationPart(".dictation-cancel"), done = dictationPart(".dictation-done");
+  const retry = dictationPart(".voice-retry"), dismiss = dictationPart(".voice-dismiss");
+  for (const b of [mic, locale, cancel, done, retry, dismiss]) {
     b.addEventListener("mousedown", (e) => e.preventDefault());    // the cursor stays in the field it dictates into
     b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
   }
   mic.addEventListener("click", () => voice.click());
   locale.addEventListener("click", () => switchVoiceLocale());
   cancel.addEventListener("click", () => voice.cancel());
+  done.addEventListener("click", () => voice.stop());
   retry.addEventListener("click", () => { voice.dismiss(); voice.start(); });
   dismiss.addEventListener("click", () => voice.dismiss());
-  window.addEventListener("resize", () => placeOrb());
+  window.addEventListener("resize", () => placeDictation());
   // before every other key handler (the palette, the views, the fields): ⌃⇧V and, while listening, Esc are voice input's
   for (const type of ["keydown", "keyup"]) {
     window.addEventListener(type, (e) => {
