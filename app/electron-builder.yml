@@ -1,0 +1,19 @@
+appId: io.github.terminall.app
+productName: terminALL
+directories:
+  output: dist
+files:
+  - out/**
+  - package.json
+# node-pty's native module and its spawn-helper must be real files on disk, not inside app.asar
+asarUnpack:
+  - node_modules/node-pty/**
+mac:
+  target:
+    - target: dmg
+      arch: arm64
+  category: public.app-category.developer-tools
+  # unsigned until the Developer ID certificate is set up (signing and notarization come later)
+  identity: null
+dmg:
+  artifactName: terminALL-${version}-arm64.dmg

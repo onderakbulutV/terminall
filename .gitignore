@@ -12,3 +12,9 @@ dist/
 .env.*
 !.env.example
 /today.md
+
+# the Electron app (app/)
+app/node_modules/
+app/out/
+app/dist/
+app/*.tsbuildinfo
