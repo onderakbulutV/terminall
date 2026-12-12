@@ -1,6 +1,6 @@
 // A Claude Code (or Codex) session: its live process record, its transcripts, and what it is doing right now.
 import { crc32 } from "node:zlib";
-import { fmtDur, oneLine, roundHalfEven } from "../format";
+import { fmtDur, oneLine, roundHalfEven } from "@shared/format";
 import type { CoreSettings } from "../settings";
 import type { ToolEvent, Transcript } from "./transcript";
 

@@ -1,0 +1,123 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { ClaudeSessions, claudeFolders } from "./claude/sessions";
+import { Dashboard } from "./dashboard";
+import { dashboardView } from "./dashboardView";
+import { readTail } from "./files";
+import { GitRoots } from "./git/root";
+import { DEFAULT_SETTINGS } from "./settings";
+import type { ProcessInfo } from "./system/processes";
+import { assistant, HOME, tempDir, user, writeLines } from "./testing/fixtures";
+
+const now = Date.now() / 1000;
+let claudeDir: string;
+let running: Map<number, ProcessInfo>;
+
+function record(pid: number, sid: string, status: string, extra: object = {}) {
+  writeFileSync(join(claudeDir, "sessions", `${pid}.json`), JSON.stringify({
+    pid, sessionId: sid, cwd: "/tmp/proj", name: "demo", status, version: "2.1.346",
+    startedAt: (now - 60) * 1000, statusUpdatedAt: now * 1000, ...extra }));
+}
+
+function transcript(sid: string, lines: string[], project = "-tmp-proj") {
+  const dir = join(claudeDir, "projects", project);
+  mkdirSync(dir, { recursive: true });
+  return writeLines(dir, `${sid}.jsonl`, lines);
+}
+
+function makeDashboard() {
+  const claude = new ClaudeSessions(claudeFolders(claudeDir), {
+    read: readTail, processes: (pids) => new Map(pids.filter((p) => running.has(p)).map((p) => [p, running.get(p)!])),
+    home: HOME, settings: DEFAULT_SETTINGS,
+  });
+  return new Dashboard(claude, DEFAULT_SETTINGS);
+}
+
+beforeEach(() => {
+  claudeDir = tempDir();
+  mkdirSync(join(claudeDir, "sessions"));
+  mkdirSync(join(claudeDir, "projects"));
+  running = new Map([[4242, { tty: "ttys001", command: "claude" }]]);
+});
+
+describe("ClaudeSessions and Dashboard", () => {
+  it("shows an open session from its record and transcript", () => {
+    record(4242, "s-1", "busy");
+    transcript("s-1", [
+      user(now - 30, "fix it"),
+      assistant(now - 20, "m1", [{ type: "tool_use", id: "t", name: "Bash", input: { description: "Run tests" } }]),
+    ]);
+    const d = makeDashboard();
+    d.refresh(now);
+    const [s] = d.sessions;
+    expect(s).toMatchObject({ sid: "s-1", name: "demo", live: true, tty: "ttys001", status: "busy" });
+    expect(s.activity(now)).toEqual({ status: "working", doing: "Bash: Run tests" });
+    expect(d.usageWindow).not.toBeNull();
+  });
+
+  it("takes a session whose process is gone, or isn't Claude, as closed", () => {
+    record(4242, "s-1", "busy");
+    record(5000, "s-2", "idle");
+    running.set(5000, { tty: "ttys002", command: "vim" });       // the pid was reused by another program
+    transcript("s-1", [assistant(now - 20, "m1", [{ type: "text", text: "hi" }])]);
+    running.delete(4242);
+    const d = makeDashboard();
+    d.refresh(now);
+    expect(d.sessions.find((s) => s.sid === "s-1")).toMatchObject({ live: false, tty: "-", status: "" });
+    expect(d.sessions.find((s) => s.sid === "s-2")).toMatchObject({ live: false, tty: "-" });   // its record still lists it
+  });
+
+  it("lists closed sessions from recent transcripts, with their subagents", () => {
+    const path = transcript("old", [assistant(now - 600, "m1", [{ type: "text", text: "done" }], "end_turn")]);
+    const agents = join(path.replace(/\.jsonl$/, ""), "subagents");
+    mkdirSync(agents, { recursive: true });
+    writeLines(agents, "a1.jsonl", [assistant(now - 590, "a1", [{ type: "text", text: "sub" }], "end_turn")]);
+    writeFileSync(join(agents, "a1.meta.json"), JSON.stringify({ description: " Look around " }));
+    const d = makeDashboard();
+    d.refresh(now);
+    const [s] = d.sessions;
+    expect(s).toMatchObject({ sid: "old", live: false, name: "proj" });
+    expect(s.agents.map((a) => a.desc)).toEqual(["Look around"]);
+    expect(s.totals().output).toBe(200);
+  });
+
+  it("notes opening, starting, finishing and closing in the feed", () => {
+    const d = makeDashboard();
+    d.refresh(now);
+    record(4242, "s-1", "idle");
+    d.refresh(now + 1);
+    record(4242, "s-1", "busy", { statusUpdatedAt: (now + 2) * 1000 });
+    d.refresh(now + 2);
+    record(4242, "s-1", "idle", { statusUpdatedAt: (now + 70) * 1000 });
+    d.refresh(now + 70);
+    rmSync(join(claudeDir, "sessions", "4242.json"));
+    d.refresh(now + 80);
+    expect(d.feed.events.map((e) => e.text)).toEqual(["session opened", "started working", "finished · 1m 8s", "closed"]);
+  });
+
+  it("warns about a file format problem only once it lasts", () => {
+    writeFileSync(join(claudeDir, "sessions", "1.json"), JSON.stringify({ status: "busy", version: "9.0.0" }));
+    const d = makeDashboard();
+    d.refresh(now);
+    expect(d.formatIssues).toEqual([]);
+    d.refresh(now + 61);
+    expect(d.formatIssues).toEqual(["1 session file without a session id or pid"]);
+  });
+
+  it("draws rows working first, with the window's cost and the project's name", () => {
+    record(4242, "s-1", "idle");
+    transcript("s-1", [assistant(now - 20, "m1", [{ type: "text", text: "hi" }], "end_turn")]);
+    transcript("s-2", [assistant(now - 10, "m2", [{ type: "text", text: "bye" }], "end_turn")]);
+    const d = makeDashboard();
+    d.refresh(now);
+    const view = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now, { includeClosed: true, feedFor: null });
+    expect(view.sessions.map((r) => [r.sid, r.status])).toEqual([["s-1", "idle"], ["s-2", "closed"]]);
+    expect(view.sessions[0].project).toBe("proj");
+    expect(view.sessions[0].costWindow).toBeGreaterThan(0);
+    expect(view.usage).toMatchObject({ open: 1, working: 0, warning: "" });
+    expect(view.usage.todayOutput).toBe(200);
+    const open = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now, { includeClosed: false, feedFor: null });
+    expect(open.sessions.map((r) => r.sid)).toEqual(["s-1"]);
+  });
+});
