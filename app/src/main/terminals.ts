@@ -23,6 +23,16 @@ export interface TerminalEvents {
   changed(): void;
 }
 
+/** Something that keeps a copy of each terminal's screen (the dashboard reads questions from it). */
+export interface TerminalMirror {
+  open(id: string, size: TerminalSize): void;
+  write(id: string, data: string): void;
+  resize(id: string, size: TerminalSize): void;
+  close(id: string): void;
+}
+
+const NO_MIRROR: TerminalMirror = { open() {}, write() {}, resize() {}, close() {} };
+
 
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -33,6 +43,7 @@ export class TerminalService {
   constructor(
     private readonly spawn: SpawnPty,
     private readonly events: TerminalEvents,
+    private readonly mirror: TerminalMirror = NO_MIRROR,
   ) {}
 
   /** Opens a shell; with an agent, it starts it there (as if typed, so its tab stays a shell after it quits). */
@@ -41,9 +52,16 @@ export class TerminalService {
     if (this.terminals.has(id)) throw new Error(`Terminal ${id} is already open.`);
     const pty = this.spawn(validSize(size), launch.cwd);
     this.terminals.set(id, pty);
-    pty.onData((data) => this.events.data(id, data));
+    this.mirror.open(id, validSize(size));
+    pty.onData((data) => {
+      this.mirror.write(id, data);
+      this.events.data(id, data);
+    });
     pty.onExit(({ exitCode }) => {
-      if (this.terminals.get(id) === pty) this.terminals.delete(id);
+      if (this.terminals.get(id) === pty) {
+        this.terminals.delete(id);
+        this.mirror.close(id);
+      }
       this.events.exit(id, exitCode);
       this.events.changed();
     });
@@ -57,12 +75,16 @@ export class TerminalService {
 
   resize(id: string, size: TerminalSize): void {
     const { cols, rows } = validSize(size);
-    this.terminals.get(id)?.resize(cols, rows);
+    const pty = this.terminals.get(id);
+    if (!pty) return;
+    pty.resize(cols, rows);
+    this.mirror.resize(id, { cols, rows });
   }
 
   close(id: string): void {
     const pty = this.terminals.get(id);
     this.terminals.delete(id);
+    this.mirror.close(id);
     pty?.kill();
     if (pty) this.events.changed();
   }

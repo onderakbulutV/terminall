@@ -2,6 +2,7 @@
 import type { DashboardOptions, DashboardState, FeedLine, Project, SessionDetails, SessionRow, UsageSummary } from "@shared/dashboard";
 import { sparkCounts, todayStart } from "@shared/format";
 import { warningText } from "./claude/formatCheck";
+import { limitsSummary } from "./codex/limits";
 import type { Session } from "./claude/session";
 import type { Dashboard } from "./dashboard";
 import type { GitRoots } from "./git/root";
@@ -76,6 +77,7 @@ function usageSummary(dashboard: Dashboard, now: number, start: number | null): 
     windowOutput: inWindow.output,
     todayCost: today.cost,
     todayOutput: today.output,
+    codexLimits: limitsSummary(dashboard.codexLimits, now, false),
     warning: dashboard.formatIssues.length ? warningText(dashboard.formatIssues, dashboard.claudeVersion) : "",
   };
 }

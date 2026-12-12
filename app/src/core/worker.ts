@@ -4,13 +4,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parentPort } from "node:worker_threads";
 import { ClaudeSessions, claudeFolders } from "./claude/sessions";
+import { codexHome } from "./codex/codexHome";
+import { CodexSessions } from "./codex/sessions";
+import { parseQuestion } from "./questions/parse";
 import { Dashboard } from "./dashboard";
 import type { DashboardOptions } from "@shared/dashboard";
 import { dashboardView } from "./dashboardView";
 import { readTail } from "./files";
 import { GitRoots } from "./git/root";
 import { DEFAULT_SETTINGS } from "./settings";
-import { processTable } from "./system/processes";
+import { processTable, ttyProcessTable, workingDirs } from "./system/processes";
 import { terminalsByTty, type ShellProcess } from "./terminalLinks";
 import type { ToDashboard } from "./workerProtocol";
 
@@ -19,18 +22,28 @@ const REFRESH_MS = 1000;
 const home = homedir();
 const settings = DEFAULT_SETTINGS;
 const claude = new ClaudeSessions(claudeFolders(join(home, ".claude")), { read: readTail, processes: processTable, home, settings });
-const dashboard = new Dashboard(claude, settings);
+let shells: ShellProcess[] = [];
+let screens: Record<string, string> = {};
+let terminalOnTty = new Map<string, string>();      // tty -> the app's terminal on it
+const codex = settings.codex ? new CodexSessions(codexHome(process.env, home), {
+  read: readTail, processes: ttyProcessTable, workingDirs, home, settings, readOtherPrompt: parseQuestion,
+  // only the app's own terminals can be read; a codex elsewhere shows without its screen
+  screen: (tty) => {
+    const id = terminalOnTty.get(tty);
+    return id === undefined ? undefined : screens[id];
+  },
+}) : null;
+const dashboard = new Dashboard(claude, settings, codex);
 const git = new GitRoots(home);
 let options: DashboardOptions = { includeClosed: false, feedFor: null };
-let shells: ShellProcess[] = [];
 
 function post(): void {
-  const terminals = terminalsByTty(shells, processTable);
-  const state = dashboardView(dashboard, git, settings.feedWindow, Date.now() / 1000, options, terminals);
+  const state = dashboardView(dashboard, git, settings.feedWindow, Date.now() / 1000, options, terminalOnTty);
   parentPort?.postMessage({ type: "state", state });
 }
 
 function refresh(): void {
+  terminalOnTty = terminalsByTty(shells, processTable);
   dashboard.refresh(Date.now() / 1000);
   post();
   setTimeout(refresh, REFRESH_MS);
@@ -38,7 +51,13 @@ function refresh(): void {
 
 parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "options") options = message.options;
-  else if (message.type === "shells") shells = message.shells;
+  else if (message.type === "shells") {
+    shells = message.shells;
+    terminalOnTty = terminalsByTty(shells, processTable);
+  } else if (message.type === "screens") {
+    screens = message.screens;
+    return;                                     // read on the next refresh
+  }
   post();
 });
 

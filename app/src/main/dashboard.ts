@@ -4,14 +4,19 @@ import { DashboardChannel, type DashboardOptions, type DashboardState } from "@s
 import type { FromDashboard, ToDashboard } from "../core/workerProtocol";
 import createDashboardWorker from "../core/worker?nodeWorker";
 
+const SCREEN_MS = 1000;
+
 /** Runs the dashboard on its own thread and passes what it posts to the window. */
 export class DashboardService {
   private worker: Worker | null = null;
+  private screenTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly show: (state: DashboardState) => void) {}
 
-  start(isOwnPage: (url: string) => boolean): void {
+  /** `screens`: what each of the app's terminals shows (sent to the dashboard every second). */
+  start(isOwnPage: (url: string) => boolean, screens: () => Record<string, string>): void {
     this.worker = createDashboardWorker({});
+    this.screenTimer = setInterval(() => this.send({ type: "screens", screens: screens() }), SCREEN_MS);
     this.worker.on("message", (message: FromDashboard) => {
       if (message.type === "state") this.show(message.state);
     });
@@ -27,6 +32,7 @@ export class DashboardService {
   }
 
   stop(): void {
+    if (this.screenTimer) clearInterval(this.screenTimer);
     void this.worker?.terminate();
     this.worker = null;
   }
