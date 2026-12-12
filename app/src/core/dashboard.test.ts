@@ -118,6 +118,11 @@ describe("ClaudeSessions and Dashboard", () => {
     expect(view.usage).toMatchObject({ open: 1, working: 0, warning: "" });
     expect(view.usage.todayOutput).toBe(200);
     expect(view.projects).toEqual([{ name: "proj", path: "/tmp/proj" }]);
+    expect(view.details).toBeNull();
+    const chosen = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now, { includeClosed: true, feedFor: "s-1" });
+    expect(chosen.details).toMatchObject({ sid: "s-1", name: "demo", status: "idle", model: "claude-opus-5-5",
+      lastReply: { text: "hi" }, total: { output: 100 } });
+    expect(chosen.feed.every((l) => l.sid === "s-1")).toBe(true);
     const open = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now, { includeClosed: false, feedFor: null });
     expect(open.sessions.map((r) => r.sid)).toEqual(["s-1"]);
   });

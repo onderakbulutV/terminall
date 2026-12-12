@@ -1,5 +1,5 @@
 // The dashboard as the window draws it: plain rows, the usage summary and the feed (shared/dashboard.ts).
-import type { DashboardOptions, DashboardState, FeedLine, Project, SessionRow, UsageSummary } from "@shared/dashboard";
+import type { DashboardOptions, DashboardState, FeedLine, Project, SessionDetails, SessionRow, UsageSummary } from "@shared/dashboard";
 import { sparkCounts, todayStart } from "@shared/format";
 import { warningText } from "./claude/formatCheck";
 import type { Session } from "./claude/session";
@@ -16,10 +16,36 @@ export function dashboardView(
   const start = dashboard.windowStart(now);
   return {
     now,
+    home: git.home,
     usage: usageSummary(dashboard, now, start),
     sessions: dashboard.ordered(options.includeClosed, now).map((s) => sessionRow(s, git, now, start, terminals)),
     feed: feedLines(dashboard, now - feedWindow, options.feedFor),
     projects: recentProjects(dashboard.sessions, git),
+    details: details(dashboard.sessions.find((s) => s.sid === options.feedFor), now, start),
+  };
+}
+
+/** The selected session in full: what it is doing, where, its model, context, cost and its last exchange. */
+export function details(s: Session | undefined, now: number, windowStart: number | null): SessionDetails | null {
+  if (!s) return null;
+  const { status, doing } = s.activity(now);
+  const context = s.context();
+  const all = s.totals();
+  const since = s.started ? s.totals(s.started) : null;
+  const inWindow = windowStart === null ? { cost: 0, output: 0 } : s.totals(windowStart);
+  const reply = [...(s.main?.turns ?? [])].reverse().find((t) => t.role === "assistant");
+  return {
+    sid: s.sid, agent: s.agent, title: s.title || s.name, name: s.name, color: s.color, cwd: s.cwd,
+    status, doing, tty: s.tty, pid: s.pid, subagents: s.agents.length, model: s.model,
+    context: context.used
+      ? { used: context.used, window: context.window, percent: s.contextPercent(), estimated: s.agent === "claude" }
+      : null,
+    total: { cost: s.agent === "claude" ? all.cost : 0, output: all.output, tokens: all.total },
+    sinceOpened: since && s.agent === "claude" ? { cost: since.cost, output: since.output } : null,
+    inWindow: { cost: inWindow.cost, output: inWindow.output },
+    started: s.started,
+    lastPrompt: s.main?.lastPrompt ?? "",
+    lastReply: reply ? { ts: reply.ts, text: reply.text } : null,
   };
 }
 

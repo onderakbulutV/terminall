@@ -1,5 +1,6 @@
 import { useDashboard } from "../store/dashboard";
 import { useTabs } from "../store/tabs";
+import { DetailsPanel } from "./DetailsPanel";
 import { Feed } from "./Feed";
 import { MessageField } from "./MessageField";
 import { SessionsTable } from "./SessionsTable";
@@ -22,22 +23,25 @@ export function DashboardView() {
   return (
     <div className="flex h-full flex-col">
       <UsageBar usage={state.usage} now={state.now} />
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(260px,26%)]">
-        <section aria-label="Sessions" className="flex min-h-0 flex-col border-r border-border">
-          <header className="flex shrink-0 items-center justify-between border-b border-border px-3 py-1.5 text-xs">
-            <span className="font-medium text-bright">Sessions</span>
-            <label className="flex cursor-pointer items-center gap-1.5 text-muted hover:text-bright">
-              <input type="checkbox" className="cursor-pointer accent-accent" checked={options.includeClosed}
-                onChange={(e) => showClosed(e.target.checked)} />
-              Closed too
-            </label>
-          </header>
-          <div className="min-h-0 flex-1 overflow-auto">
-            <SessionsTable rows={state.sessions} now={state.now} selected={options.feedFor} onSelect={focus}
-              hasTab={hasTab} onShowTab={selectTab} />
-          </div>
-          <MessageField target={selected} />
-        </section>
+      <section aria-label="Sessions" className="flex max-h-[50%] min-h-40 shrink-0 flex-col border-b border-border">
+        <header className="flex shrink-0 items-center justify-between border-b border-border px-3 py-1.5 text-xs">
+          <span className="font-medium text-bright">Sessions</span>
+          <label className="flex cursor-pointer items-center gap-1.5 text-muted hover:text-bright">
+            <input type="checkbox" className="cursor-pointer accent-accent" checked={options.includeClosed}
+              onChange={(e) => showClosed(e.target.checked)} />
+            Closed too
+          </label>
+        </header>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <SessionsTable rows={state.sessions} now={state.now} selected={options.feedFor} onSelect={focus}
+            hasTab={hasTab} onShowTab={selectTab} />
+        </div>
+        <MessageField target={selected} />
+      </section>
+      <div className="grid min-h-0 flex-1 grid-cols-2">
+        <div className="flex min-h-0 flex-col border-r border-border">
+          <DetailsPanel details={state.details} now={state.now} home={state.home} />
+        </div>
         <Feed lines={state.feed} filtered={focused} onClear={() => focus(null)} />
       </div>
     </div>
