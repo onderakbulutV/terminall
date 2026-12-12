@@ -1,0 +1,61 @@
+// What the window shows of the dashboard: plain data (numbers, states, text) that the components format.
+// Times are seconds since the epoch.
+
+export type SessionStatus = "working" | "input?" | "idle" | "closed";
+
+export interface SessionRow {
+  sid: string;
+  agent: "claude" | "codex";
+  name: string;
+  color: string;
+  project: string;
+  live: boolean;
+  busy: boolean;
+  status: SessionStatus;
+  statusSince: number;
+  doing: string;
+  stuck: boolean;
+  started: number;
+  lastTs: number;
+  cost: number;           // all of it (Claude only: API-equivalent)
+  costWindow: number;     // in the current 5-hour window
+  output: number;         // output tokens
+  contextPercent: number | null;
+  model: string;
+  tty: string;
+  spark: number[];        // actions per bucket over the last 30 minutes, oldest first
+}
+
+export interface UsageSummary {
+  open: number;
+  working: number;
+  window: { start: number; end: number } | null;
+  windowCost: number;
+  windowOutput: number;
+  todayCost: number;
+  todayOutput: number;
+  /** Claude Code may have changed its file format: what looks wrong, for the user (empty when all is well). */
+  warning: string;
+}
+
+export type FeedKind = "tool" | "prompt" | "open" | "start" | "done" | "close";
+
+export interface FeedLine {
+  ts: number;
+  sid: string;
+  name: string;
+  color: string;
+  kind: FeedKind;
+  tool: string;           // for a tool: its name
+  text: string;
+  agent: boolean;         // from a subagent
+  error: boolean;
+  running: boolean;       // a tool still waiting for its result
+}
+
+export interface DashboardState {
+  now: number;
+  usage: UsageSummary;
+  sessions: SessionRow[];
+  feed: FeedLine[];
+}

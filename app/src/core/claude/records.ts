@@ -1,6 +1,6 @@
 // What the transcript parser reads out of single records: a tool call's one-line summary and full input, a tool
 // result's text, a prompt without paste markers, the folders a tool touched, and the context a reply saw.
-import { clip, shortPath } from "../format";
+import { clip, shortPath } from "@shared/format";
 import { arr, isObject, num, obj, str, type Json } from "../json";
 
 export const DETAIL_CHARS = 2000; // a tool's full input, kept for the timeline

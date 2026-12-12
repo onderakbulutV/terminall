@@ -1,7 +1,7 @@
 // Incremental parser for Claude Code transcripts (~/.claude/projects/<project>/<session>.jsonl): each update
 // reads only the lines appended since the last one.
 import { completeLines, type ReadTail } from "../files";
-import { clip, oneLine, parseTs } from "../format";
+import { clip, oneLine, parseTs } from "@shared/format";
 import { arr, isObject, obj, parseLine, str, type Json } from "../json";
 import { messageCost, type PriceTable } from "./pricing";
 import { contextTokens, extractDirs, resultText, toolDetail, toolSummary, unwrapPastes } from "./records";
