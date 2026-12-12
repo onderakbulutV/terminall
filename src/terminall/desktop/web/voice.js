@@ -48,9 +48,11 @@ export function voiceKey(type, e, s) {
   return none;
 }
 
-/** Which field a recording starting now writes into: the focused reply or General Agent Chat field, else
- *  the message field of the selected row. `now`: { selected, selectedName, message, reply: {node, key, name}
- *  or null, agent (node or null) }. */
+/** Which field a recording starting now writes into: `focused` (the field whose microphone was clicked, or the
+ *  one with the cursor for ⌃⇧V) when it is the reply, General Agent Chat's request or another field that names
+ *  itself for voice input (data-voice-name, and data-voice-key for whom it writes to, such as an agent's
+ *  message field), else the message field of the selected row. `now`: { selected, selectedName, message,
+ *  reply: {node, key, name} or null, agent (node or null) }. */
 export function pinTarget(focused, now) {
   if (focused && now.reply && focused === now.reply.node) {
     return { kind: "reply", key: now.reply.key, node: focused, name: now.reply.name || "this session" };
@@ -58,6 +60,8 @@ export function pinTarget(focused, now) {
   if (focused && now.agent && focused === now.agent) {
     return { kind: "agent", key: null, node: focused, name: "General Agent Chat" };
   }
+  const own = focused && focused.dataset;
+  if (own && own.voiceName) return { kind: "field", key: own.voiceKey ?? null, node: focused, name: own.voiceName };
   return { kind: "message", key: now.selected ?? null, node: now.message, name: now.selectedName || "the selected row" };
 }
 
@@ -65,8 +69,11 @@ const connected = (node) => Boolean(node) && node.isConnected !== false;
 
 /** "insert" when `target` (pinned at the start) is still there and still writes to the same session;
  *  "offer" otherwise. The message field is shared by every row, so it takes the text only while the row it
- *  was pinned with is selected; a reply only while its view (the same field, the same session) is open. */
+ *  was pinned with is selected; a reply only while its view (the same field, the same session) is open. A field
+ *  of its own (one agent's message field) only ever writes to its own, so it takes the text also while another
+ *  agent is shown, until it says it is gone (data-voice-gone: the agent was removed or the chat closed). */
 export function placement(target, now) {
+  if (target && target.kind === "field") return target.node && target.node.dataset && !target.node.dataset.voiceGone ? "insert" : "offer";
   if (!target || !connected(target.node)) return "offer";
   if (target.kind === "message") {
     return now.message === target.node && (now.selected ?? null) === target.key ? "insert" : "offer";
@@ -144,7 +151,8 @@ export function problemPlacement(field, view, box, gap = 8) {
 
 /** The recording controller. `opts`:
  *  - api: the bridge (or a function returning it); only its voice_* calls are used;
- *  - locale(), mode(): the settings when a recording starts; pin(): its target, taken at that moment;
+ *  - locale(), mode(): the settings when a recording starts; pin(field): its target, taken at that moment
+ *    (field: the one whose microphone was clicked; none for ⌃⇧V);
  *  - onChange(snapshot): redraw dictation; onText(text, target): the finished words, once per recording;
  *  - wait(ms): the pause between polls (tests pass their own clock). */
 export function createVoice(opts) {
@@ -166,9 +174,9 @@ export function createVoice(opts) {
   const end = () => { cur = null; held = false; };
   const quiet = (call) => { try { Promise.resolve(call()).catch(() => {}); } catch (e) { /* the bridge is gone: nothing to release */ } };
 
-  async function start() {
+  async function start(field) {
     if (cur) return false;
-    const rec = cur = { id: null, locale: locale(), mode: mode(), target: pin(), stopWanted: false, stopped: false };
+    const rec = cur = { id: null, locale: locale(), mode: mode(), target: pin(field), stopWanted: false, stopped: false };
     show({ phase: "starting", level: 0, partial: "", message: "", locale: rec.locale });
     let r;
     try {
@@ -280,9 +288,10 @@ export function createVoice(opts) {
     },
     /** The window lost the focus or was hidden: a key release may never come, so a recording is dropped. */
     blur() { return cancel(); },
-    /** The microphone button was clicked: start, stop (toggle-like in either mode), or try again after a problem. */
-    click() {
-      if (!cur) return start();
+    /** A field's microphone was clicked: start dictating into `field`, stop (toggle-like in either mode), or try
+     *  again after a problem. */
+    click(field) {
+      if (!cur) return start(field);
       if (!cur.stopped) return stop();
       return null;
     },

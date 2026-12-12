@@ -6,7 +6,7 @@
 // Python decides and checks everything; this only draws, and asks through the bridge.
 // Text from sessions is untrusted: it is only ever inserted with textContent.
 
-import { api, button, el, field, group, growField, notify, toggle } from "./app.js";
+import { api, button, el, field, group, growField, micButton, notify, toggle } from "./app.js";
 import { WORKERS, activityFor, autoGoesOn, branchFor, heldLine, bubbleFor, describeSettlement, dockMode, draftPayload, fieldFor, formProblem,
          mergeDescribed, nameFrom, navRow, newMessages, pickSelected, projectIn, roundBreak, sessionsLine, slotsLine,
          statusLabel, stepOf, typeEditing, typePayload, typeView } from "./agentlog.js";
@@ -31,9 +31,14 @@ const AUTO_LABEL = "Auto mode";
 
 /** Clears what belongs to one opening of the chat (the draft you were writing stays). */
 export function resetAgents() {
+  if (ui.top) letGo(ui.top.querySelector(".agents-text"));
+  for (const node of ui.nodes.values()) letGo(node.field);
   ui.top = null;
   ui.nodes.clear();
 }
+
+/** A field that is gone for good: words dictated for it are offered back instead of going into it. */
+const letGo = (field) => { if (field) field.dataset.voiceGone = "1"; };
 
 const kinds = () => ((ui.data && ui.data.agentTypes) || []).map((t) => typeView(t, ui.data.maxInstructions));
 const kindOf = (id) => kinds().find((k) => k.id === id) || kinds()[0];
@@ -67,7 +72,7 @@ export function drawAgents(box, data, ctx) {
     if (!node) { node = agentNode(a); ui.nodes.set(a.id, node); }
     drawAgent(node, a, data);
   }
-  for (const [id, node] of ui.nodes) if (!ids.has(id)) { node.root.remove(); ui.nodes.delete(id); }
+  for (const [id, node] of ui.nodes) if (!ids.has(id)) { letGo(node.field); node.root.remove(); ui.nodes.delete(id); }
   drawNav(box, data);
   showSelected(box);
   drawTypes(box);
@@ -241,12 +246,15 @@ function newAgentArea() {
   text.rows = 3;
   text.maxLength = 4000;
   text.setAttribute("aria-label", "What do you want done?");
+  text.dataset.voiceName = "the New agent text";
   text.addEventListener("input", () => {
     ui.draft.text = text.value;
     growField(text);
     onTextChanged();
   });
-  say.append(text);
+  const sayBar = el("div", "agents-say-bar");
+  sayBar.append(micButton(text));
+  say.append(text, sayBar);
   const type = el("select", "agent-select agents-type-select");
   type.setAttribute("aria-label", "Agent type");
   type.addEventListener("change", () => chooseKind(type.value));
@@ -650,7 +658,7 @@ function agentNode(a) {
   inspector.append(inspectorHead, el("span", "agents-section-title", "Done when"), checks, about);
   root.append(main, inspector);
   const node = { root, title, tools, line, phases, chip, ...conversation, dock, held, step, activity, composer: composer.box,
-                 field: composer.field, send: composer.send, extra: composer.extra, mode: composer.mode, inspector, checks, about,
+                 field: composer.field, send: composer.send, extra: composer.extra, mode: composer.mode, mic: composer.mic, inspector, checks, about,
                  shown: new Set(), look: "", stuck: true, unseen: 0, lastRound: undefined };
   activity.node = node;
   followLatest(node, main);
@@ -716,15 +724,18 @@ function composerArea(id) {
   field_.rows = 1;
   field_.maxLength = 2000;
   field_.setAttribute("aria-label", "Message to the agent");
+  field_.dataset.voiceKey = id;                       // dictation goes into this agent's field, whichever is shown
+  field_.dataset.voiceName = "the agent's message field";
   field_.addEventListener("input", () => growField(field_));
   const send = button("Send", () => sendMessage(id, field_), "primary small");
   send.classList.add("agents-send");
   const bar = el("div", "agents-composer-bar");
   const mode = el("div", "agents-mode");               // auto mode, under the field as Claude Code shows its mode
   const extra = el("div", "agents-tools");
-  bar.append(mode, extra, el("span", "agents-hint-key", "⌘Enter"), send);
+  const mic = micButton(field_);
+  bar.append(mode, extra, el("span", "agents-hint-key", "⌘Enter"), mic, send);
   box.append(field_, bar);
-  return { box, field: field_, send, extra, mode };
+  return { box, field: field_, send, extra, mode, mic };
 }
 
 /** The conversation stays at its newest message while you are there, also when the dock grows or shrinks;
@@ -952,7 +963,9 @@ function drawComposer(node, a) {
     ? "Not what you want? Say what to change, and it writes the step again."
     : a.over ? "Give it more to do, and it carries on." : `Message ${a.name}`;
   node.field.disabled = !a.canReply;
+  node.field.dataset.voiceName = `the message field of ${a.name}`;
   node.send.disabled = !a.canReply;
+  node.mic.disabled = !a.canReply && !(node.mic.getAttribute("aria-pressed") === "true");
   node.composer.classList.toggle("off", !a.canReply);
   node.mode.replaceChildren(...(a.over ? [] : [autoSwitch(a)]));
   node.extra.replaceChildren(...(a.canReply && a.state === "needs you"
