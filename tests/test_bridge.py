@@ -45,7 +45,7 @@ def test_only_the_page_calls_are_public():
         "preset_delete", "preset_from_current", "preset_open", "preset_save", "presets_view", "question",
         "replies", "reply", "save_settings", "send", "session_tags", "session_tags_save", "settings", "state",
         "tag_assignments", "tag_create", "tag_delete", "tag_rename", "tags_view", "test_notification", "timeline",
-        "worktree_create", "worktree_open", "worktree_preview", "worktree_result"]
+        "voice_cancel", "voice_start", "voice_state", "voice_stop", "worktree_create", "worktree_open", "worktree_preview", "worktree_result"]
 
 
 def test_terminal_command_runs_on_the_second_enter_and_esc_cancels(world):
@@ -729,3 +729,93 @@ def test_the_demo_shows_the_form_and_a_result_without_git_or_a_terminal(wt_world
     assert gw.calls == [] and _repo_state(wt_world.repo) == before
     _confirm(bridge, form, branch="has space", request="r2")
     assert _done(bridge, "r2")["result"]["status"] == "rejected"
+
+
+# ---------------------------------------------------------------------------- voice input
+@pytest.fixture
+def voice_bridge(world, tmp_path):
+    """A bridge whose voice input is a fake recognizer; its recordings are closed after the test, so no
+    timeout thread outlives it."""
+    from test_voice import FakeBackend
+    from terminall.desktop.voice import Voice
+    made = []
+
+    def make(**kw):
+        backend = FakeBackend(**kw)
+        v = Voice(backend)
+        made.append(v)
+        bridge, _ = bridge_for(world, voice=v, settings_path=str(tmp_path / "desktop.json"))
+        return bridge, backend
+    yield make
+    for v in made:
+        v.close()
+
+
+def test_voice_records_through_the_bridge_and_only_returns_text(voice_bridge):
+    bridge, backend = voice_bridge()
+    rec = bridge.voice_start("en-US")
+    assert set(rec) == {"id", "locale", "state", "level", "partial", "text", "message", "seconds", "maxSeconds"}
+    assert rec["state"] == "idle" and json.loads(json.dumps(rec)) == rec
+    wait_until(lambda: bridge.voice_state(rec["id"])["state"] == "listening")
+    capture = backend.captures[0]
+    capture.report("level", 0.5)
+    capture.report("partial", "fix the")
+    s = bridge.voice_state(rec["id"])
+    assert (s["level"], s["partial"]) == (0.5, "fix the")
+    assert bridge.voice_stop(rec["id"])["state"] == "transcribing" and not capture.mic_open
+    capture.report("final", "fix the build")
+    assert bridge.voice_state(rec["id"])["text"] == "fix the build"
+    assert bridge._gateway.calls == []                         # nothing typed or sent anywhere
+    assert bridge.state()["notices"] == []
+
+
+def test_voice_uses_the_language_in_settings_and_refuses_others(voice_bridge):
+    bridge, backend = voice_bridge()
+    assert bridge.save_settings({**bridge.settings()["settings"], "voice_locale": "tr-TR"})["problems"] == []
+    rid = bridge.voice_start()["id"]
+    assert bridge.voice_state(rid)["locale"] == "tr-TR"
+    assert bridge.voice_start(None)["locale"] == "tr-TR"            # not a string: the setting
+    assert bridge.voice_start("fr-FR") == {"error": "Voice input works in English (en-US) and Turkish (tr-TR) only."}
+    options = bridge.settings()["voice"]
+    assert options == {"locales": [{"id": "en-US", "label": "English"}, {"id": "tr-TR", "label": "Turkish"}],
+                       "modes": ["toggle", "push"]}
+
+
+def test_voice_refuses_unknown_and_stale_ids(voice_bridge):
+    bridge, backend = voice_bridge()
+    old = bridge.voice_start("en-US")["id"]
+    wait_until(lambda: bridge.voice_state(old)["state"] == "listening")
+    new = bridge.voice_start("en-US")["id"]                       # replaces the first
+    wait_until(lambda: bridge.voice_state(new)["state"] == "listening")
+    assert bridge.voice_stop(old)["state"] == "cancelled" and backend.captures[1].mic_open
+    assert bridge.voice_cancel(old)["state"] == "cancelled" and backend.captures[1].mic_open
+    for rid in ("missing", "", None, 3, {"id": new}):
+        for call in (bridge.voice_stop, bridge.voice_cancel, bridge.voice_state):
+            assert set(call(rid)) == {"error"}
+    assert backend.captures[1].mic_open
+
+
+def test_voice_is_released_when_the_window_closes(voice_bridge):
+    bridge, backend = voice_bridge()
+    rid = bridge.voice_start("en-US")["id"]
+    wait_until(lambda: bridge.voice_state(rid)["state"] == "listening")
+    bridge._shutdown()
+    assert backend.captures[0].cancelled and not backend.captures[0].mic_open
+    assert "error" in bridge.voice_start("en-US")
+
+
+def test_voice_permission_and_language_problems_come_back_as_states(voice_bridge):
+    bridge, _ = voice_bridge(mic="denied")
+    rid = bridge.voice_start("en-US")["id"]
+    wait_until(lambda: bridge.voice_state(rid)["state"] == "denied")
+    assert "System Settings › Privacy & Security › Microphone" in bridge.voice_state(rid)["message"]
+    bridge, _ = voice_bridge(on_device=("en-US",))
+    rid = bridge.voice_start("tr-TR")["id"]
+    wait_until(lambda: bridge.voice_state(rid)["state"] == "unavailable")
+    assert "Download Turkish under System Settings › Keyboard › Dictation" in bridge.voice_state(rid)["message"]
+
+
+def test_a_bridge_without_voice_input_never_opens_a_microphone(world):
+    bridge, _ = bridge_for(world)
+    rid = bridge.voice_start("en-US")["id"]
+    wait_until(lambda: bridge.voice_state(rid)["state"] == "unavailable")

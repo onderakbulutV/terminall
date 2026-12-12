@@ -19,7 +19,9 @@ Changelog = "https://terminall.io/changelog/"
 Issues = "https://github.com/onderakbulutV/terminall/issues"
 
 [project.optional-dependencies]
-app = ["pywebview>=6.2"]
+# voice input: on-device speech recognition (macOS only)
+app = ["pywebview>=6.2", "pyobjc-framework-Speech>=10; sys_platform == 'darwin'",
+       "pyobjc-framework-AVFoundation>=10; sys_platform == 'darwin'"]
 agent = ["anthropic>=2.0"]
 dev = ["pytest>=8"]
 

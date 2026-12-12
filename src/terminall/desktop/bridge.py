@@ -43,6 +43,7 @@ from ..store import Store, instance_process, is_terminal_key, terminal_key
 from ..system.terminal_app import TerminalGateway
 from . import settings as desktop_settings
 from .tags import Tags
+from .voice import LOCALES as VOICE_LOCALES, Voice
 
 NEW_WINDOW_WAIT = 30     # seconds to wait for a window opened with /create to show up as a row
 TAG_CLEANUP_EVERY = 120  # seconds between checks for shells and Codex windows that exited (their tags go)
@@ -57,11 +58,13 @@ class Bridge:
                  settings_path: str | None = None, config_base: dict | None = None,
                  locked: dict | None = None, keychain: Keychain | None = None, agent_demo: bool = False,
                  library_path: str | None = None, presets_path: str | None = None, inbox_path: str | None = None,
-                 runner: Runner | None = None, tags_path: str | None = None, agent_types_path: str | None = None):
+                 runner: Runner | None = None, tags_path: str | None = None, agent_types_path: str | None = None,
+                 voice: Voice | None = None):
         """settings_path: where the window's settings are saved; None keeps changes until the window closes.
         config_base: the notification and alert settings from config.toml and the command line
         (settings.config_values()), which the window's own changes are applied on top of; None leaves
-        config alone. locked: "section.key" -> value, settings the command line fixed for this run."""
+        config alone. locked: "section.key" -> value, settings the command line fixed for this run.
+        voice: the window's voice input (window.py makes it); without one every recording is unavailable."""
         self._store = store
         self._gateway = gateway
         self._claude = ClaudeMessenger(store, gateway)
@@ -80,6 +83,7 @@ class Bridge:
         self._agent_types = AgentTypes(agent_types_path)
         self._agents = Agents(self._agent, self._agent_supervisor, types=self._agent_types)
         self._on_restart = on_restart
+        self._voice = voice if voice is not None else Voice()
         self._lock = threading.Lock()
         self._notices: list[dict] = []
         self._replying: set[str] = set()       # sessions a reply from the Replies view is being typed into
@@ -244,6 +248,8 @@ class Bridge:
             "options": (desktop_settings.describe_options(self._config_base, self._locked)
                         if self._config_base is not None else {}),
             "sounds": desktop_settings.sounds(),
+            "voice": {"locales": [{"id": k, "label": v} for k, v in VOICE_LOCALES.items()],
+                      "modes": list(desktop_settings.VOICE_MODES)},
         }
 
     def _background(self) -> str:
@@ -261,6 +267,29 @@ class Bridge:
             if self._config_base is not None:
                 desktop_settings.apply_overrides(self._config_base, saved["overrides"], self._locked)
         return {"settings": json_copy(saved), "problems": problems}
+
+    # ------------------------------------------------------------------ voice input
+    # A recording only ever gives text back to the page, which puts it in a field: nothing is sent or typed
+    # from here, and what was said isn't kept, shown in a notice or logged.
+    def voice_start(self, locale: str = "") -> dict:
+        """Starts listening in `locale` ("en-US" or "tr-TR"; empty: the language in Settings). Returns at once
+        with the new recording's state; a recording still running is cancelled."""
+        locale = _text(locale)
+        if not locale:
+            with self._lock:
+                locale = self._settings.get("voice_locale", desktop_settings.DEFAULT_VOICE["voice_locale"])
+        return self._voice.start(locale)
+
+    def voice_stop(self, recording: str) -> dict:
+        """Stops listening; the text follows in voice_state once the last words are in."""
+        return self._voice.stop(_text(recording))
+
+    def voice_cancel(self, recording: str) -> dict:
+        """Stops listening and drops what was heard."""
+        return self._voice.cancel(_text(recording))
+
+    def voice_state(self, recording: str) -> dict:
+        return self._voice.state(_text(recording))
 
     # ------------------------------------------------------------------ tags
     def _catalog(self) -> list[dict]:
@@ -837,7 +866,8 @@ class Bridge:
 
     def _shutdown(self) -> None:
         """terminALL is closing (called by the window, never the page): background runs end with it, as
-        nobody would see what they ask."""
+        nobody would see what they ask. A recording stops and the microphone is released."""
+        self._voice.close()
         self._agent.stop_all()
 
     def _run_sessions(self) -> set[str]:

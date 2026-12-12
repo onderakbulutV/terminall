@@ -1290,3 +1290,56 @@ body:has(#overlay:not([hidden]) .agents-view:not([hidden])) #toasts { left: calc
   .wt-row { grid-template-columns: 1fr; gap: 4px; }
   .wt-keep { padding-left: 0; }
 }
+
+/* ------------------------------------------------------------------ voice input (the ring at the top right) */
+/* above the shade of an open view, so a reply or General Agent Chat can be dictated into */
+.voice { position: relative; z-index: 6; display: inline-flex; align-items: center; gap: 6px; }
+.voice-status { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11.5px; color: var(--muted); }
+.voice-status:empty { display: none; }
+.voice[data-state="listening"] .voice-status { color: var(--bright); }
+.voice[data-state="error"] .voice-status { color: var(--err); }
+.voice[data-state="denied"] .voice-status { color: var(--warn); }
+.voice-locale { height: 24px; padding: 0 7px; font: 10.5px var(--font-data); letter-spacing: .04em; }
+.voice-locale[hidden] { display: none; }
+.voice-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.voice-ring { --level: 0; position: relative; border-radius: 999px; }
+.voice-slash { display: none; }
+/* the ring: a circle around the button whose size and glow follow the microphone level while listening */
+.voice-ring::after {
+  content: ""; position: absolute; inset: -3px; border-radius: inherit; pointer-events: none;
+  border: 2px solid transparent; transform: scale(calc(1 + var(--level) * 0.28));
+  transition: transform 90ms linear, box-shadow 90ms linear, border-color 150ms;
+}
+.voice[data-state="starting"] .voice-ring { color: var(--bright); }
+.voice[data-state="starting"] .voice-ring::after { border-color: var(--border-focus); border-style: dotted; }
+.voice[data-state="listening"] .voice-ring { color: var(--accent); border-color: var(--accent); }
+.voice[data-state="listening"] .voice-ring::after {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 calc(3px + var(--level) * 14px) color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.voice[data-state="transcribing"] .voice-ring { color: var(--accent); }
+.voice[data-state="transcribing"] .voice-ring::after { border-color: var(--accent) transparent; animation: voice-turn 0.9s linear infinite; }
+.voice[data-state="error"] .voice-ring { color: var(--err); border-color: var(--err); }
+.voice[data-state="denied"] .voice-ring { color: var(--warn); border-color: var(--warn); }
+.voice[data-state="unavailable"] .voice-ring { color: var(--muted); border-style: dashed; }
+.voice[data-state="denied"] .voice-slash, .voice[data-state="unavailable"] .voice-slash { display: inline; }
+@keyframes voice-turn { to { transform: rotate(1turn); } }
+/* reduced motion: a still ring, the same in every state but its colour; nothing grows, glows or turns */
+@media (prefers-reduced-motion: reduce) {
+  .voice-ring::after { transform: none; transition: none; animation: none !important; box-shadow: none !important; }
+  .voice[data-state="listening"] .voice-ring::after { border-color: var(--accent); }
+  .voice[data-state="transcribing"] .voice-ring::after { border-color: var(--accent); border-style: dotted; }
+}
+/* what voice input has to say: a problem with the bridge's own words, or dictated text whose field is gone */
+.voice-panels { position: fixed; top: 46px; right: 12px; z-index: 9; display: flex; flex-direction: column; gap: 8px;
+  width: min(420px, calc(100vw - 24px)); pointer-events: none; }
+.voice-panel { pointer-events: auto; background: var(--bar); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: var(--radius); padding: 10px 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+.voice-panel[hidden] { display: none; }
+#voice-problem { border-left-color: var(--warn); }
+.voice-panel-title { color: var(--bright); font-weight: 650; margin-bottom: 4px; }
+.voice-panel-about { margin: 0 0 8px; color: var(--text); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.voice-heard { margin: 0 0 10px; padding: 6px 10px; border-left: 2px solid var(--border-focus); color: var(--bright);
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; max-height: 160px; overflow: auto; }
+.voice-panel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }

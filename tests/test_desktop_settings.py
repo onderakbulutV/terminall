@@ -106,3 +106,25 @@ def test_every_option_has_a_matching_config_setting():
         for row in rows:
             assert row["key"] in settings.config.SETTINGS[section]
             assert (row["min"] is None) == (row["kind"] != "number")
+
+
+def test_voice_settings_default_to_english_and_toggle():
+    assert (settings.defaults()["voice_locale"], settings.defaults()["voice_mode"]) == ("en-US", "toggle")
+
+
+def test_voice_settings_are_saved_and_loaded(tmp_path):
+    path = tmp_path / "desktop.json"
+    saved, problems = settings.save(str(path), {"voice_locale": "tr-TR", "voice_mode": "push"})
+    assert problems == [] and (saved["voice_locale"], saved["voice_mode"]) == ("tr-TR", "push")
+    loaded, warnings = settings.load(str(path))
+    assert warnings == [] and (loaded["voice_locale"], loaded["voice_mode"]) == ("tr-TR", "push")
+
+
+def test_other_voice_settings_are_refused(tmp_path):
+    for locale, mode in (("de-DE", "hold"), ("tr", "Toggle"), (None, 1), (["en-US"], {"m": "push"})):
+        cleaned, problems = settings.clean({"voice_locale": locale, "voice_mode": mode})
+        assert (cleaned["voice_locale"], cleaned["voice_mode"]) == ("en-US", "toggle") and len(problems) == 2
+    path = tmp_path / "desktop.json"
+    path.write_text(json.dumps({"voice_locale": "fr-FR", "voice_mode": "push"}))
+    loaded, warnings = settings.load(str(path))
+    assert (loaded["voice_locale"], loaded["voice_mode"]) == ("en-US", "push") and len(warnings) == 1

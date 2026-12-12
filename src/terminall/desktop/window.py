@@ -16,6 +16,7 @@ from ..store import Store
 from ..system.terminal_app import TerminalGateway
 from .bridge import Bridge
 from .tags import FILE_NAME as TAGS_FILE
+from .voice import AppleBackend, DemoBackend, Voice
 
 WINDOW_SIZE = (1440, 900)
 MIN_SIZE = (900, 560)
@@ -89,13 +90,15 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
 
     from ..agent.keychain import Keychain
     folder = os.path.dirname(settings_path) if settings_path else None      # None: the demo keeps nothing
+    # voice input: the demo hears a made-up sentence and never opens the microphone
+    voice = Voice(DemoBackend() if demo else AppleBackend())
     bridge = Bridge(store, gateway, on_restart=on_restart, settings_path=settings_path,
                     config_base=config_base, locked=locked, keychain=None if demo else Keychain(), agent_demo=demo,
                     library_path=os.path.join(folder, "library.json") if folder else None,
                     presets_path=os.path.join(folder, "presets.json") if folder else None,
                     inbox_path=os.path.join(folder, "agent-inbox.json") if folder else None,
                     tags_path=os.path.join(folder, TAGS_FILE) if folder else None,
-                    agent_types_path=os.path.join(folder, "agent-types.json") if folder else None)
+                    agent_types_path=os.path.join(folder, "agent-types.json") if folder else None, voice=voice)
     for w in warnings or []:
         bridge._notice_text(w, title="Config file", severity="warning", timeout=12)
 
@@ -126,5 +129,6 @@ def run(store: Store, gateway: TerminalGateway, interval: float = 1.0, warnings:
         webview.start(http_server=True, private_mode=True, icon=app_icon())
     finally:
         stop.set()
+        voice.close()                       # the microphone is released with the window, whatever happened
         bridge._shutdown()
     return restart.is_set()
