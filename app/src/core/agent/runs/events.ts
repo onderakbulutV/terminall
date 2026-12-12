@@ -1,0 +1,91 @@
+// What every background run has in common: the events it reports and the three things terminALL can do with it
+// (start, answer an approval, stop). Each coding agent speaks its own protocol; an adapter (claude.ts, codex.ts)
+// turns it into these events, so nothing else in terminALL knows the difference.
+//
+// A run is a coding agent working without a window, started by terminALL in a project folder with one prompt. It
+// asks terminALL (and so the user) before anything its own settings don't already allow, and it ends by itself
+// when its turn is over.
+
+/** The agent's own id for this conversation (its record on disk). */
+export interface Started {
+  type: "started";
+  session: string;
+}
+
+/** What it is doing now: a command, a file it edits. */
+export interface Activity {
+  type: "activity";
+  text: string;
+}
+
+/** Something it wrote to the user. */
+export interface Message {
+  type: "message";
+  text: string;
+}
+
+/** A request the user decides on. */
+export interface Approval {
+  type: "approval";
+  id: string;                  // what answer() takes
+  kind: string;                // "command", "file change", or the tool's name
+  title: string;               // one line: what it wants to do
+  detail: string;              // the full command or change, shown before the user decides
+}
+
+/** An approval that no longer waits (answered, or withdrawn by the agent). */
+export interface Resolved {
+  type: "resolved";
+  id: string;
+}
+
+/** The run is over, and what it started was ended first (so this comes after the processes, not before).
+ *  leftover: the processes still alive after it was forced to stop (none, nearly always). unverified: the
+ *  processes it started couldn't be listed when it ended, so whether they all have is unknown (leftover then
+ *  holds only the ones that were known). */
+export interface Finished {
+  type: "finished";
+  ok: boolean;                 // its turn completed (not failed, interrupted or stopped)
+  answer: string;              // its final answer ("" when there is none)
+  error: string;
+  leftover: number[];
+  unverified: boolean;
+}
+
+export type RunEvent = Started | Activity | Message | Approval | Resolved | Finished;
+
+/** Where a run reports its events. It is called from the run's own callbacks and must not throw. */
+export type EventSink = (event: RunEvent) => void;
+
+export const started = (session: string): Started => ({ type: "started", session });
+export const activity = (text: string): Activity => ({ type: "activity", text });
+export const message = (text: string): Message => ({ type: "message", text });
+export const approval = (id: string, kind: string, title: string, detail = ""): Approval =>
+  ({ type: "approval", id, kind, title, detail });
+export const resolved = (id: string): Resolved => ({ type: "resolved", id });
+export const finished = (ok: boolean, answer: string, error = "", leftover: number[] = [], unverified = false): Finished =>
+  ({ type: "finished", ok, answer, error, leftover, unverified });
+
+/** A run of one coding agent on one prompt. */
+export interface BackgroundRun {
+  readonly agent: string;      // "claude" / "codex"
+  readonly root: string;       // the project folder it works in
+
+  /** Starts the agent in `root` with this prompt. Rejects with a RunError when it can't. */
+  start(prompt: string): Promise<void>;
+
+  /** The user's decision on an Approval. False when nothing waits under that id. */
+  answer(approvalId: string, allow: boolean): boolean;
+
+  /** Ends the run now and resolves once its processes have ended or were forced to (the Finished event, ok=false,
+   *  comes before it resolves unless the run was already ending by itself). Safe to call during start(): the
+   *  process is then never started, or ended at once. */
+  stop(): Promise<void>;
+
+  /** The processes of a finished run that are still alive (they outlived even being forced to stop). */
+  leftover(): number[];
+
+  /** Whether the processes a finished run started couldn't be listed when it ended: what it left running is then
+   *  unknown, and stays so (once it has ended, what it started is no longer below it). */
+  unverified(): boolean;
+}
