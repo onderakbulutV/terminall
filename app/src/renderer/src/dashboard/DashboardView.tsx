@@ -1,0 +1,37 @@
+import { useDashboard } from "../store/dashboard";
+import { Feed } from "./Feed";
+import { SessionsTable } from "./SessionsTable";
+import { UsageBar } from "./UsageBar";
+
+/** The dashboard: usage over the sessions table, and the live feed beside it. */
+export function DashboardView() {
+  const state = useDashboard((s) => s.state);
+  const options = useDashboard((s) => s.options);
+  const showClosed = useDashboard((s) => s.showClosed);
+  const focus = useDashboard((s) => s.focus);
+
+  if (!state) return <p className="p-6 text-sm text-muted">Reading your sessions…</p>;
+  const focused = state.sessions.find((s) => s.sid === options.feedFor)?.name ?? null;
+
+  return (
+    <div className="flex h-full flex-col">
+      <UsageBar usage={state.usage} now={state.now} />
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(260px,26%)]">
+        <section aria-label="Sessions" className="flex min-h-0 flex-col border-r border-border">
+          <header className="flex shrink-0 items-center justify-between border-b border-border px-3 py-1.5 text-xs">
+            <span className="font-medium text-bright">Sessions</span>
+            <label className="flex cursor-pointer items-center gap-1.5 text-muted hover:text-bright">
+              <input type="checkbox" className="cursor-pointer accent-accent" checked={options.includeClosed}
+                onChange={(e) => showClosed(e.target.checked)} />
+              Closed too
+            </label>
+          </header>
+          <div className="min-h-0 flex-1 overflow-auto">
+            <SessionsTable rows={state.sessions} now={state.now} selected={options.feedFor} onSelect={focus} />
+          </div>
+        </section>
+        <Feed lines={state.feed} filtered={focused} onClear={() => focus(null)} />
+      </div>
+    </div>
+  );
+}

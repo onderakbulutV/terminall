@@ -1,5 +1,5 @@
 // The dashboard as the window draws it: plain rows, the usage summary and the feed (shared/dashboard.ts).
-import type { DashboardState, FeedLine, SessionRow, UsageSummary } from "@shared/dashboard";
+import type { DashboardOptions, DashboardState, FeedLine, SessionRow, UsageSummary } from "@shared/dashboard";
 import { sparkCounts, todayStart } from "@shared/format";
 import { warningText } from "./claude/formatCheck";
 import type { Session } from "./claude/session";
@@ -8,13 +8,7 @@ import type { GitRoots } from "./git/root";
 
 const FEED_LINES = 120;
 
-export interface ViewOptions {
-  includeClosed: boolean;
-  /** Only this session's feed (null: every session's). */
-  feedFor: string | null;
-}
-
-export function dashboardView(dashboard: Dashboard, git: GitRoots, feedWindow: number, now: number, options: ViewOptions): DashboardState {
+export function dashboardView(dashboard: Dashboard, git: GitRoots, feedWindow: number, now: number, options: DashboardOptions): DashboardState {
   const start = dashboard.windowStart(now);
   return {
     now,

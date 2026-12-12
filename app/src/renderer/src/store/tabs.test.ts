@@ -5,7 +5,7 @@ const state = () => useTabs.getState();
 const ids = () => state().tabs.map((t) => t.id);
 
 describe("tabs", () => {
-  beforeEach(() => useTabs.setState({ tabs: [], activeId: null, opened: 0 }));
+  beforeEach(() => useTabs.setState({ tabs: [], activeId: null, dashboard: true, opened: 0 }));
 
   it("shows a new tab at once", () => {
     state().add("a");
@@ -53,6 +53,18 @@ describe("tabs", () => {
     state().remove("a");
     state().add("d");
     expect(state().tabs.map((t) => t.name)).toEqual(["Terminal 2", "Terminal 3", "Terminal 4"]);
+  });
+
+  it("shows the dashboard until a terminal opens, and again when the last one closes", () => {
+    expect(state().dashboard).toBe(true);
+    state().add("a");
+    expect(state().dashboard).toBe(false);
+    state().showDashboard();
+    expect(state().dashboard).toBe(true);
+    state().selectNext(1);                                   // back to the terminal it showed
+    expect([state().dashboard, state().activeId]).toEqual([false, "a"]);
+    state().remove("a");
+    expect(state().dashboard).toBe(true);
   });
 
   it("takes the title the shell gives", () => {
