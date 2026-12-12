@@ -11,7 +11,7 @@ import { showWorktree, worktreeKey } from "./worktrees.js";
 import { clearAfter, fitHeight, insertText, isSubmitKey, keepNewer, oneAtATime, pickAnswer, promptChoices, repliesKey, restoredText,
          sendFrom, stageFor, stagedProblem } from "./composer.js";
 import { openPicker } from "./picker.js";
-import { PROBLEMS, createVoice, pinTarget, placement } from "./voice.js";
+import { PROBLEMS, createVoice, orbPlacement, orbView, pinTarget, placement } from "./voice.js";
 
 const POLL_MS = 1000;
 
@@ -2549,7 +2549,7 @@ document.getElementById("palette-input").addEventListener("keydown", paletteKey)
 document.getElementById("overlay").addEventListener("click", (e) => { if (e.target.id === "overlay") closeSheet(); });
 
 // ------------------------------------------------------------------ voice input
-// ⌃⇧V, or the ring at the top right, dictates into the field that had the cursor when it started: the
+// ⌃⇧V, or the microphone button at the top right, dictates into the field that had the cursor when it started: the
 // message field, a reply or General Agent Chat's request, else the selected row's message field. The words
 // go in at the cursor for the user to edit and send; nothing is ever sent from here (voice.js decides where
 // they may go). Recognition runs in Python, on this Mac (voice.py).
@@ -2559,6 +2559,8 @@ const VOICE_STATUS = { starting: "Starting…", listening: "Listening…", trans
                        denied: "Not allowed", unavailable: "Unavailable", error: "Didn't work" };
 const VOICE_PROBLEM_TITLE = { denied: "Voice input isn't allowed", unavailable: "Voice input isn't available",
                               error: "Voice input stopped" };
+// what the orb says under itself (with reduced motion, this is how the state shows)
+const ORB_LABEL = { starting: "Starting…", transcribing: "Finishing…", ...VOICE_PROBLEM_TITLE };
 const voiceSetting = (key) => (config && config.settings && config.settings[key]) || VOICE_DEFAULTS[key];
 const voiceLocales = () => (config && config.voice && config.voice.locales && config.voice.locales.length ? config.voice.locales : VOICE_LOCALES);
 const localeName = (id) => (voiceLocales().find((l) => l.id === id) || { label: id }).label;
@@ -2599,19 +2601,18 @@ function announce(text) {
 
 function drawVoice(s) {
   const box = document.getElementById("voice");
-  const ring = document.getElementById("voice-ring");
+  const mic = document.getElementById("voice-mic");
   const running = ["starting", "listening", "transcribing"].includes(s.phase);
   const name = localeName(s.locale || voiceSetting("voice_locale"));
   const push = s.mode === "push";
   box.dataset.state = s.phase;
-  ring.style.setProperty("--level", s.phase === "listening" ? String(Math.max(0, Math.min(1, Number(s.level) || 0))) : "0");
-  ring.setAttribute("aria-pressed", String(running));
-  ring.setAttribute("aria-label", running ? "Stop dictating" : `Dictate in ${name}`);
-  ring.title = s.phase === "transcribing" ? "Finishing the last words · Esc: cancel"
+  mic.setAttribute("aria-pressed", String(running));
+  mic.setAttribute("aria-label", running ? "Stop dictating" : `Dictate in ${name}`);
+  mic.title = s.phase === "transcribing" ? "Finishing the last words · Esc: cancel"
     : running ? `Listening in ${name} · ${push && s.held ? "let go of ⌃⇧V" : "⌃⇧V or click"} to stop · Esc: cancel`
     : `Dictate in ${name} into the field with the cursor (${push ? "hold ⌃⇧V" : "⌃⇧V"})`;
-  const status = document.getElementById("voice-status");
-  status.textContent = running ? s.partial || VOICE_STATUS[s.phase] : PROBLEMS.includes(s.phase) ? VOICE_STATUS[s.phase] : s.message || "";
+  const status = document.getElementById("voice-status");             // a short note once a recording ends
+  status.textContent = s.phase === "ready" ? s.message || "" : "";
   status.title = status.textContent;
   const locale = document.getElementById("voice-locale");          // the quick switch, while nothing runs
   locale.hidden = running;
@@ -2620,19 +2621,55 @@ function drawVoice(s) {
   locale.setAttribute("aria-label", locale.title);
   announce(s.phase === "starting" ? `Starting to listen in ${name}` : s.phase === "listening" ? `Listening in ${name}`
     : s.phase === "transcribing" ? "Finishing" : PROBLEMS.includes(s.phase) ? s.message : s.message || voiceSaid);
-  drawVoiceProblem(s);
+  drawOrb(s, name);
   clearTimeout(voiceNoteTimer);
   if (s.phase === "ready" && s.message) voiceNoteTimer = setTimeout(() => voice.dismiss(), 5000);
 }
 
-/** Why voice input can't run (not allowed, a language to download, an error), with the bridge's own words. */
-function drawVoiceProblem(s) {
-  const panel = document.getElementById("voice-problem");
-  if (!PROBLEMS.includes(s.phase)) { panel.hidden = true; panel.replaceChildren(); return; }
-  const actions = el("div", "voice-panel-actions");
-  actions.append(button("Try again", () => { voice.dismiss(); voice.start(); }), button("Close", () => voice.dismiss(), "primary"));
-  panel.replaceChildren(el("div", "voice-panel-title", VOICE_PROBLEM_TITLE[s.phase]), el("p", "voice-panel-about", s.message), actions);
-  panel.hidden = false;
+// ------------------------------------------------------------------ the dictation orb
+// Not a dialog: it lets every click through but its own buttons and never takes the cursor from the field
+// being dictated into. voice.js says what it shows (orbView) and where it goes (orbPlacement); this draws it.
+const orb = {
+  layer: document.getElementById("voice-orb"),
+  target: null,              // the field the last recording was pinned to: where the orb stays for a problem too
+  partial: "",
+};
+const orbPart = (sel) => orb.layer.querySelector(sel);
+
+function drawOrb(s, name) {
+  const v = orbView(s);
+  if (s.target) orb.target = s.target;
+  orb.layer.hidden = !v.visible;
+  orb.layer.dataset.state = v.state;
+  if (!v.visible) { orb.partial = ""; orbPart(".voice-partial").textContent = ""; return; }
+  orbPart(".voice-orb").style.setProperty("--level", String(v.level));
+  orbPart(".voice-orb-label").textContent = v.state === "listening" ? `Listening in ${name}` : ORB_LABEL[v.state] || "";
+  if (v.partial !== orb.partial) {                    // only when it changed: what is read aloud stays put
+    orb.partial = v.partial;
+    orbPart(".voice-partial").textContent = v.partial;
+  }
+  const problem = Boolean(v.message);
+  orbPart(".voice-orb-message").hidden = !problem;
+  orbPart(".voice-orb-title").textContent = problem ? VOICE_PROBLEM_TITLE[v.state] : "";
+  orbPart(".voice-orb-about").textContent = v.message;
+  orbPart(".voice-cancel").hidden = !v.cancel;
+  placeOrb();
+}
+
+/** Centred above the field being dictated into, or in free space beside it, never over it. */
+function placeOrb() {
+  if (orb.layer.hidden) return;
+  const stage = orbPart(".voice-stage");
+  const node = orb.target && orb.target.node;
+  const shown = node && node.isConnected && node.offsetParent !== null;
+  const r = shown ? node.getBoundingClientRect() : null;
+  const field = r && r.width && r.height ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+  const view = { width: window.innerWidth, height: window.innerHeight, top: document.getElementById("bar").getBoundingClientRect().bottom };
+  const at = orbPlacement(field, view, { width: stage.offsetWidth, height: stage.offsetHeight });
+  stage.style.setProperty("--orb-x", `${Math.round(at.left)}px`);
+  stage.style.setProperty("--orb-y", `${Math.round(at.top)}px`);
+  stage.style.setProperty("--orb-scale", at.scale.toFixed(3));
+  stage.dataset.where = at.where;
 }
 
 /** The finished words: into the field they were dictated for, or kept and offered back. */
@@ -2738,18 +2775,23 @@ function voiceSettings(page) {
           choice(voiceLocales().map((l) => [l.id, l.label]), voiceSetting("voice_locale"), "voice_locale", "Language")),
     field("Shortcut ⌃⇧V", "Press to start and stop: press once to listen and again to stop. Hold to talk: it listens while you hold the keys and stops when you let go.",
           choice(modes.map((m) => [m, MODE_LABELS[m] || m]), voiceSetting("voice_mode"), "voice_mode", "Shortcut"))));
-  page.append(el("p", "settings-note", "Your voice is turned into text on this Mac and never sent to a server. The words go where the cursor was when you started (the message field, a reply or General Agent Chat), for you to edit and send. Nothing is sent by voice. Esc, or switching to another app, cancels. The ring at the top right shows the microphone level, and its language button switches between the languages."));
+  page.append(el("p", "settings-note", "Your voice is turned into text on this Mac and never sent to a server. The words go where the cursor was when you started (the message field, a reply or General Agent Chat), for you to edit and send. Nothing is sent by voice. Esc, Cancel, or switching to another app, cancels. While it listens, an orb above the field follows your voice and shows the words heard so far. The microphone button at the top right starts and stops it, and the language button next to it switches between the languages."));
 }
 
 function voiceSetup() {
-  const ring = document.getElementById("voice-ring");
+  const mic = document.getElementById("voice-mic");
   const locale = document.getElementById("voice-locale");
-  for (const b of [ring, locale]) {
+  const cancel = orbPart(".voice-cancel"), retry = orbPart(".voice-retry"), dismiss = orbPart(".voice-dismiss");
+  for (const b of [mic, locale, cancel, retry, dismiss]) {
     b.addEventListener("mousedown", (e) => e.preventDefault());    // the cursor stays in the field it dictates into
     b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
   }
-  ring.addEventListener("click", () => voice.click());
+  mic.addEventListener("click", () => voice.click());
   locale.addEventListener("click", () => switchVoiceLocale());
+  cancel.addEventListener("click", () => voice.cancel());
+  retry.addEventListener("click", () => { voice.dismiss(); voice.start(); });
+  dismiss.addEventListener("click", () => voice.dismiss());
+  window.addEventListener("resize", () => placeOrb());
   // before every other key handler (the palette, the views, the fields): ⌃⇧V and, while listening, Esc are voice input's
   for (const type of ["keydown", "keyup"]) {
     window.addEventListener(type, (e) => {
@@ -2793,7 +2835,7 @@ async function start() {
   config = await api.settings();            // before the first build, so the saved layout shows at once
   applyAppearance(config.settings.appearance);
   buildLayout(config.settings.layout);
-  drawVoice(voice.snapshot());              // the saved language on the ring
+  drawVoice(voice.snapshot());              // the saved language on the language button
   refresh();
 }
 
