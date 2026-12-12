@@ -3,12 +3,15 @@ import type { AppCommand } from "@shared/commands";
 import { TabBar } from "./components/TabBar";
 import { TerminalView } from "./components/TerminalView";
 import { DashboardView } from "./dashboard/DashboardView";
+import { Palette } from "./palette/Palette";
+import { usePalette } from "./store/palette";
 import { useTabs } from "./store/tabs";
 import { terminals } from "./terminal/sessions";
 
 function runCommand(command: AppCommand): void {
   const { activeId, dashboard, selectNext, showDashboard } = useTabs.getState();
-  if (command === "show-dashboard") showDashboard();
+  if (command === "open-palette") usePalette.getState().show();
+  else if (command === "show-dashboard") showDashboard();
   else if (command === "new-terminal") terminals.open();
   else if (command === "close-terminal" && activeId && !dashboard) terminals.close(activeId);
   else if (command === "next-terminal") selectNext(1);
@@ -32,6 +35,7 @@ export function App() {
         ))}
         {dashboard && <DashboardView />}
       </main>
+      <Palette />
     </div>
   );
 }

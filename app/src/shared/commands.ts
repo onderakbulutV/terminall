@@ -2,7 +2,7 @@
 
 export const CommandChannel = "app:command";
 
-export type AppCommand = "show-dashboard" | "new-terminal" | "close-terminal" | "next-terminal" | "previous-terminal";
+export type AppCommand = "open-palette" | "show-dashboard" | "new-terminal" | "close-terminal" | "next-terminal" | "previous-terminal";
 
 export interface CommandApi {
   onCommand(listener: (command: AppCommand) => void): () => void;
