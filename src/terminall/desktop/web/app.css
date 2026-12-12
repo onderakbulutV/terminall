@@ -841,7 +841,8 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agents-text, .agents-message { display: block; width: 100%; box-sizing: border-box; min-height: 44px; resize: none; border: 0;
   background: transparent; color: var(--bright); font: 15px/1.45 var(--font-ui); padding: 12px 14px; outline: none;
   white-space: pre-wrap; overflow-wrap: anywhere; }
-.agents-text { min-height: 76px; }
+.agents-text { min-height: 76px; padding-bottom: 4px; }
+.agents-say-bar { display: flex; justify-content: flex-end; padding: 0 8px 8px; }
 .agents-text::placeholder, .agents-message::placeholder { color: var(--dim); }
 .agents .agents-type-select, .agents .agents-project { min-width: 200px; }
 .agents-customize > summary { padding: 2px 0; width: max-content; }
@@ -1297,19 +1298,25 @@ body:has(#overlay:not([hidden]) .agents-view:not([hidden])) #toasts { left: calc
 }
 
 /* ------------------------------------------------------------------ voice input */
-/* the header's part: a short note once a recording ends, the language switch and a plain microphone button.
-   It sits above the shade of an open view, so a reply or General Agent Chat can be dictated into. */
-.voice { position: relative; z-index: 6; display: inline-flex; align-items: center; gap: 6px; }
-.voice-status { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11.5px; color: var(--muted); }
-.voice-status:empty { display: none; }
-.voice-locale { height: 24px; padding: 0 7px; font: 10.5px var(--font-data); letter-spacing: .04em; }
-.voice-locale[hidden] { display: none; }
+/* each field's microphone, just before its Send button, as ChatGPT, Claude and Gemini place it: a quiet round icon
+   that fills with the accent while that field is being dictated into (the bar inside the field shows the rest) */
 .voice-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.voice-mic { border-radius: 999px; }
-.voice-mic[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
-.voice[data-state="error"] .voice-mic { color: var(--err); }
-.voice[data-state="denied"] .voice-mic, .voice[data-state="unavailable"] .voice-mic { color: var(--warn); }
+.field-mic { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 999px;
+  border-color: transparent; background: transparent; color: var(--muted); cursor: pointer;
+  transition: background .15s ease, color .15s ease; }
+.field-mic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+  stroke-linejoin: round; }
+.field-mic:hover { color: var(--bright); background: var(--row-hover); border-color: transparent; }
+.field-mic:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field-mic[aria-pressed="true"] { color: var(--bg); background: var(--accent); }
+.field-mic[aria-pressed="true"]:hover { color: var(--bg); background: color-mix(in srgb, var(--accent) 85%, var(--bright)); }
+.field-mic[data-state="listening"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.field-mic:disabled { cursor: default; }
+.composer-line .field-mic { align-self: center; }
+.reply-composer-bar .field-mic { margin-left: auto; }
+.reply-composer-bar .field-mic + .reply-send { margin-left: 0; }
+.composer.mode-command .field-mic { display: none; }
+@media (prefers-reduced-motion: reduce) { .field-mic { transition: none; } }
 
 /* dictation in the field: the field being dictated into gets an accent ring and keeps room on its right for
    a bar (a live level, the newest words, Cancel and Done), placed over its right end by app.js, as a send

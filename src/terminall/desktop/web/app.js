@@ -703,7 +703,7 @@ function replyComposer(data) {
   const send = button("Type into session", () => sendReply(), "primary");
   send.classList.add("reply-send");
   bar.append(toggle, el("span", "reply-target"), el("span", "reply-hint muted", "Enter: new line · ⌘Enter: send"),
-             el("span", "reply-note"), send);
+             el("span", "reply-note"), micButton(area), send);
   area.addEventListener("input", () => { growField(area); reply.drafts.set(key, area.value); });
   box.append(area, bar, info);
   reply.area = area;
@@ -1639,7 +1639,7 @@ const SETTINGS_PAGES = [
     ["agent", "General Agent Chat", "Turns one request into a reviewed prompt for each project.", "ai claude codex subscription plan api key model instructions prompt provider"],
   ]],
   ["Input", [
-    ["voice", "Voice", "Dictate a prompt with ⌃⇧V, in English or Turkish. It is recognised on this Mac.", "voice microphone dictation dictate speech speak talk language english turkish push hold toggle"],
+    ["voice", "Voice", "Dictate a prompt with a field's microphone or ⌃⇧V, in English or Turkish. It is recognised on this Mac.", "voice microphone dictation dictate speech speak talk language english turkish push hold toggle"],
   ]],
   ["Help", [
     ["shortcuts", "Keyboard shortcuts", "Every key terminALL listens to, by where it works.", "keys keyboard shortcuts hotkeys"],
@@ -2529,8 +2529,9 @@ document.getElementById("palette-input").addEventListener("keydown", paletteKey)
 document.getElementById("overlay").addEventListener("click", (e) => { if (e.target.id === "overlay") closeSheet(); });
 
 // ------------------------------------------------------------------ voice input
-// ⌃⇧V, or the microphone button at the top right, dictates into the field that had the cursor when it started: the
-// message field, a reply or General Agent Chat's request, else the selected row's message field. The words
+// A field's microphone button dictates into that field, as in ChatGPT, Claude or Gemini: the message field, a reply,
+// General Agent Chat's request or an agent's message field. ⌃⇧V dictates into the field that had the cursor when it
+// started, else the selected row's message field. The words
 // go in at the cursor for the user to edit and send; nothing is ever sent from here (voice.js decides where
 // they may go). Recognition runs in Python, on this Mac (voice.py).
 const VOICE_DEFAULTS = { voice_locale: "en-US", voice_mode: "toggle" };
@@ -2544,11 +2545,6 @@ const BAR_LABEL = { starting: "Starting…", transcribing: "Finishing…" };
 const voiceSetting = (key) => (config && config.settings && config.settings[key]) || VOICE_DEFAULTS[key];
 const voiceLocales = () => (config && config.voice && config.voice.locales && config.voice.locales.length ? config.voice.locales : VOICE_LOCALES);
 const localeName = (id) => (voiceLocales().find((l) => l.id === id) || { label: id }).label;
-function nextLocale() {
-  const ids = voiceLocales().map((l) => l.id);
-  return ids[(ids.indexOf(voiceSetting("voice_locale")) + 1) % ids.length];
-}
-
 /** The fields a recording could write into now, and the session each writes to. */
 function voiceNow() {
   return {
@@ -2565,13 +2561,12 @@ const voice = createVoice({
   api: () => api,
   locale: () => voiceSetting("voice_locale"),
   mode: () => voiceSetting("voice_mode"),
-  pin: () => pinTarget(document.activeElement, voiceNow()),
+  pin: (field) => pinTarget(field || document.activeElement, voiceNow()),
   onChange: (s) => drawVoice(s),
   onText: (text, target) => voiceText(text, target),
 });
 
 let voiceSaid = "";          // what the live region last announced: a phase, never every word heard
-let voiceNoteTimer = null;
 
 function announce(text) {
   if (text === voiceSaid) return;
@@ -2580,30 +2575,71 @@ function announce(text) {
 }
 
 function drawVoice(s) {
-  const box = document.getElementById("voice");
-  const mic = document.getElementById("voice-mic");
-  const running = ["starting", "listening", "transcribing"].includes(s.phase);
   const name = localeName(s.locale || voiceSetting("voice_locale"));
-  const push = s.mode === "push";
-  box.dataset.state = s.phase;
-  mic.setAttribute("aria-pressed", String(running));
-  mic.setAttribute("aria-label", running ? "Stop dictating" : `Dictate in ${name}`);
-  mic.title = s.phase === "transcribing" ? "Finishing the last words · Esc: cancel"
-    : running ? `Listening in ${name} · ${push && s.held ? "let go of ⌃⇧V" : "⌃⇧V or click"} to stop · Esc: cancel`
-    : `Dictate in ${name} into the field with the cursor (${push ? "hold ⌃⇧V" : "⌃⇧V"})`;
-  const status = document.getElementById("voice-status");             // a short note once a recording ends
-  status.textContent = s.phase === "ready" ? s.message || "" : "";
-  status.title = status.textContent;
-  const locale = document.getElementById("voice-locale");          // the quick switch, while nothing runs
-  locale.hidden = running;
-  locale.textContent = voiceSetting("voice_locale").slice(0, 2).toUpperCase();
-  locale.title = `Dictation language: ${localeName(voiceSetting("voice_locale"))} — click for ${localeName(nextLocale())}`;
-  locale.setAttribute("aria-label", locale.title);
+  for (const ref of mics) {                                  // also those not shown now (another agent's)
+    const mic = ref.deref();
+    if (mic) drawMic(mic, s); else mics.delete(ref);
+  }
   announce(s.phase === "starting" ? `Starting to listen in ${name}` : s.phase === "listening" ? `Listening in ${name}`
     : s.phase === "transcribing" ? "Finishing" : PROBLEMS.includes(s.phase) ? s.message : s.message || voiceSaid);
   drawDictation(s, name);
-  clearTimeout(voiceNoteTimer);
-  if (s.phase === "ready" && s.message) voiceNoteTimer = setTimeout(() => voice.dismiss(), 5000);
+  if (s.phase === "ready" && s.message) {                 // a short note once a recording ends ("Nothing was heard.")
+    notify(s.message, "information", 4);
+    voice.dismiss();
+  }
+}
+
+/** A field's microphone: pressed while that field is being dictated into; its title says how to stop. */
+function drawMic(mic, s) {
+  const running = ["starting", "listening", "transcribing"].includes(s.phase);
+  const mine = running && Boolean(s.target) && s.target.node === mic.voiceField();
+  const name = localeName(s.locale || voiceSetting("voice_locale"));
+  const push = s.mode === "push";
+  mic.setAttribute("aria-pressed", String(mine));
+  mic.dataset.state = mine ? s.phase : "ready";
+  mic.setAttribute("aria-label", running ? "Stop dictating" : `Dictate in ${name}`);
+  mic.title = s.phase === "transcribing" ? "Finishing the last words · Esc: cancel"
+    : running ? `Listening in ${name} · ${push && s.held ? "let go of ⌃⇧V" : "click or ⌃⇧V"} to stop · Esc: cancel`
+    : `Dictate in ${name} (${push ? "or hold ⌃⇧V" : "or ⌃⇧V"}) · the language is in Settings › Voice`;
+}
+
+/** Makes `mic` the microphone of `field()`: a click starts dictating into that field (the cursor goes there),
+ *  and again stops. The field it writes to is the one it was made for, wherever the cursor is. */
+const mics = new Set();       // every microphone made, held weakly: one of a closed view goes with it
+
+function wireMic(mic, field) {
+  mic.voiceField = field;
+  mics.add(new WeakRef(mic));
+  mic.addEventListener("mousedown", (e) => e.preventDefault());     // the cursor stays in the field it dictates into
+  mic.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
+  mic.addEventListener("click", () => {
+    const node = field();
+    if (!voice.running()) {
+      if (!node || node.disabled) return;
+      node.focus();
+    }
+    voice.click(node);
+  });
+  drawMic(mic, voice.snapshot());
+  return mic;
+}
+
+/** A microphone button for a composer's bar, dictating into `field`. */
+function micButton(field) {
+  const mic = el("button", "btn field-mic");
+  mic.type = "button";
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const rect = document.createElementNS(NS, "rect");
+  for (const [k, v] of [["x", "9"], ["y", "3"], ["width", "6"], ["height", "11"], ["rx", "3"]]) rect.setAttribute(k, v);
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21");
+  svg.append(rect, path);
+  mic.append(svg);
+  return wireMic(mic, () => field);
 }
 
 // ------------------------------------------------------------------ dictation in the field
@@ -2648,7 +2684,7 @@ function dictationField() {
 }
 
 // the box a field is drawn in: a composer around a text area, else the field itself
-const fieldBox = (node) => node.closest(".agent-composer, .reply-composer, .agents-composer") || node;
+const fieldBox = (node) => node.closest(".agent-composer, .reply-composer, .agents-composer, .agents-say") || node;
 
 /** Rings the field being dictated into (its box) and keeps room on its right for the bar; takes them back. */
 function markField(node) {
@@ -2688,7 +2724,8 @@ function voiceText(text, target) {
   if (placement(target, voiceNow()) === "insert") {
     insertInto(target.node, text);
     if (target.kind === "message" && composer.mode !== "session") notify("The dictated words are in Write to session (i).", "information", 4);
-    announce(`Dictated text put in ${target.kind === "agent" ? "General Agent Chat" : "the field"}`);
+    if (target.kind === "field" && target.node.offsetParent === null) notify(`The dictated words are in ${target.name}.`, "information", 5);
+    announce(`Dictated text put in ${target.kind === "agent" ? "General Agent Chat" : target.kind === "field" ? target.name : "the field"}`);
     return;
   }
   offerVoice(text, target);
@@ -2701,7 +2738,7 @@ function insertInto(node, text) {
   node.value = r.value;
   node.dispatchEvent(new Event("input", { bubbles: true }));
   const at = document.activeElement;
-  if (node.offsetParent !== null && (!at || at === document.body || at === node || at.closest("#voice"))) node.focus();
+  if (node.offsetParent !== null && (!at || at === document.body || at === node || at.closest(".field-mic"))) node.focus();
   node.setSelectionRange(r.cursor, r.cursor);
 }
 
@@ -2710,12 +2747,13 @@ const offerName = (t) => (t.kind === "agent" ? "General Agent Chat" : t.name);
 /** The words, kept when their field is gone or now writes to another session; they go only back to it. */
 function offerVoice(text, target) {
   const panel = document.getElementById("voice-offer");
-  const listed = target.kind !== "message"
+  const listed = target.kind === "field" ? false : target.kind !== "message"
     || (target.key !== null && state && state.sessions.rows.some((r) => r.key === target.key));
   const about = target.kind === "message"
     ? (listed ? `You dictated this for ${target.name}, but another row is selected now, so nothing was put in the field.`
               : `You dictated this for ${target.key === null ? "no row" : target.name}, which isn't listed now, so nothing was put in a field. Select the words to copy them.`)
     : target.kind === "reply" ? `You dictated this as a reply to ${target.name}, and that view has closed.`
+    : target.kind === "field" ? `You dictated this into ${target.name}, which has closed. Select the words to copy them.`
     : "You dictated this into General Agent Chat, which has closed.";
   const actions = el("div", "voice-panel-actions");
   const close = () => { panel.hidden = true; panel.replaceChildren(); };
@@ -2755,14 +2793,6 @@ async function insertOffered(text, target) {
   else offerVoice(text, target);                           // the chat didn't open: the words stay on offer
 }
 
-async function switchVoiceLocale() {
-  if (voice.running() || !config) return;
-  if (await saveSettings({ ...config.settings, voice_locale: nextLocale() })) {
-    drawVoice(voice.snapshot());
-    if (sheet.mode === "settings" && settingsTab === "voice") drawSettings();
-  }
-}
-
 /** Settings › Voice: the language and how ⌃⇧V works. */
 function voiceSettings(page) {
   const modes = (config.voice && config.voice.modes) || ["toggle", "push"];
@@ -2786,23 +2816,24 @@ function voiceSettings(page) {
           choice(voiceLocales().map((l) => [l.id, l.label]), voiceSetting("voice_locale"), "voice_locale", "Language")),
     field("Shortcut ⌃⇧V", "Press to start and stop: press once to listen and again to stop. Hold to talk: it listens while you hold the keys and stops when you let go.",
           choice(modes.map((m) => [m, MODE_LABELS[m] || m]), voiceSetting("voice_mode"), "voice_mode", "Shortcut"))));
-  page.append(el("p", "settings-note", "Your voice is turned into text on this Mac and never sent to a server. The words go where the cursor was when you started (the message field, a reply or General Agent Chat), for you to edit and send. Nothing is sent by voice. Esc, Cancel, or switching to another app, cancels. While it listens, the field shows it: a bar at its right end follows your voice and shows the newest words heard, with Cancel and Done. The microphone button at the top right starts and stops it, and the language button next to it switches between the languages."));
+  page.append(el("p", "settings-note", "Your voice is turned into text on this Mac and never sent to a server. The microphone button next to a field's Send button (the message field, a reply, General Agent Chat or an agent's message field) starts and stops it, and the words go into that field; ⌃⇧V puts them where the cursor was when you started. Either way you edit and send them: nothing is sent by voice. Esc, Cancel, or switching to another app, cancels. While it listens, the field shows it: a bar at its right end follows your voice and shows the newest words heard, with Cancel and Done."));
 }
 
 function voiceSetup() {
-  const mic = document.getElementById("voice-mic");
-  const locale = document.getElementById("voice-locale");
+  wireMic(document.getElementById("message-mic"), message);
   const cancel = dictationPart(".dictation-cancel"), done = dictationPart(".dictation-done");
   const retry = dictationPart(".voice-retry"), dismiss = dictationPart(".voice-dismiss");
-  for (const b of [mic, locale, cancel, done, retry, dismiss]) {
+  for (const b of [cancel, done, retry, dismiss]) {
     b.addEventListener("mousedown", (e) => e.preventDefault());    // the cursor stays in the field it dictates into
     b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
   }
-  mic.addEventListener("click", () => voice.click());
-  locale.addEventListener("click", () => switchVoiceLocale());
   cancel.addEventListener("click", () => voice.cancel());
   done.addEventListener("click", () => voice.stop());
-  retry.addEventListener("click", () => { voice.dismiss(); voice.start(); });
+  retry.addEventListener("click", () => {                         // into the same field, while it is there
+    const field = dictation.target && dictation.target.node;
+    voice.dismiss();
+    voice.start(field && field.isConnected ? field : undefined);
+  });
   dismiss.addEventListener("click", () => voice.dismiss());
   window.addEventListener("resize", () => placeDictation());
   // before every other key handler (the palette, the views, the fields): ⌃⇧V and, while listening, Esc are voice input's
@@ -2848,7 +2879,7 @@ async function start() {
   config = await api.settings();            // before the first build, so the saved layout shows at once
   applyAppearance(config.settings.appearance);
   buildLayout(config.settings.layout);
-  drawVoice(voice.snapshot());              // the saved language on the language button
+  drawVoice(voice.snapshot());              // the saved language in the microphones' titles
   refresh();
 }
 
@@ -2861,4 +2892,4 @@ startOnce();
 // for timeline.js and agent.js
 
 // for timeline.js and agent.js
-export { api, button, closePalette, closeSheet, config, drawSettings, el, field, group, growField, notify, openSettings, openSheet, palette, refresh, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle, view };
+export { api, button, closePalette, micButton, closeSheet, config, drawSettings, el, field, group, growField, notify, openSettings, openSheet, palette, refresh, saveSettings, select, setSettingsTab, setSheetTitle, sheet, sheetBody, state, toggle, view };

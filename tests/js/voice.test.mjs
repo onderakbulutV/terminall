@@ -394,6 +394,26 @@ test("the field is pinned when the recording starts", () => {
   assert.deepEqual(pinTarget(request, now), { kind: "agent", key: null, node: request, name: "General Agent Chat" });
   assert.deepEqual(pinTarget(other, now), { kind: "message", key: "row-a", node: message, name: "acme-api" });   // the selected row's prompt
   assert.deepEqual(pinTarget(null, { ...now, reply: null, agent: null }).kind, "message");
+  // a field that names itself, such as one agent's message field: it is its own target, for that agent
+  const own = { dataset: { voiceName: "Fix the tests", voiceKey: "m1" } };
+  assert.deepEqual(pinTarget(own, now), { kind: "field", key: "m1", node: own, name: "Fix the tests" });
+  assert.deepEqual(pinTarget({ dataset: {} }, now).kind, "message");             // a field that doesn't: the selected row's
+});
+
+test("a field's microphone dictates into that field, wherever the cursor is", async () => {
+  const pinned = [];
+  const bridge = fakeBridge();
+  const clock = fakeClock();
+  const voice = createVoice({ api: bridge, wait: clock.wait, pin: (field) => { pinned.push(field); return { kind: "field", node: field }; } });
+  live.push({ voice, bridge });
+  const field = { id: "agent-message" };
+  voice.click(field);
+  await clock.tick();
+  assert.deepEqual(pinned, [field]);
+  assert.equal(voice.snapshot().target.node, field);
+  voice.click(field);                                                // the same microphone again: stop
+  await clock.tick();
+  assert.deepEqual(pinned, [field]);                                 // one recording, pinned once
 });
 
 test("the words go in only where they were dictated for, never into another session", () => {
@@ -413,6 +433,10 @@ test("the words go in only where they were dictated for, never into another sess
   assert.equal(placement(a, { ...now, agent: null }), "offer");
   assert.equal(placement({ ...a, node: { isConnected: false } }, { ...now, agent: { isConnected: false } }), "offer");
   assert.equal(placement(null, now), "offer");
+  const own = { kind: "field", key: "m1", node: { isConnected: true, dataset: {} } };
+  assert.equal(placement(own, { ...now, selected: "row-c", reply: null, agent: null }), "insert");   // it only writes to its own
+  assert.equal(placement({ ...own, node: { isConnected: false, dataset: {} } }, now), "insert");     // another agent is shown
+  assert.equal(placement({ ...own, node: { isConnected: false, dataset: { voiceGone: "1" } } }, now), "offer");   // removed: offered back
 });
 
 // ------------------------------------------------------------------ dictation in the field
