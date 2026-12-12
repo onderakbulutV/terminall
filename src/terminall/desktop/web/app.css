@@ -887,6 +887,20 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agents-status.tone-ok { color: var(--ok); }
 .agents-status.tone-error { color: var(--err); }
 .agents-head-tools { display: flex; align-items: center; gap: 6px; }
+/* auto mode: a switch among the tools, and a badge by the state while it is on (as Claude Code shows it) */
+.agents-auto { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.agents-auto-track { position: relative; width: 22px; height: 12px; border-radius: 999px; background: var(--border-focus);
+  transition: background .15s ease; }
+.agents-auto-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--bright); transition: transform .15s ease; }
+.agents-auto[aria-checked="true"] { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 60%, var(--border)); }
+.agents-auto[aria-checked="true"] .agents-auto-track { background: var(--orange); }
+.agents-auto[aria-checked="true"] .agents-auto-track::after { transform: translateX(10px); }
+.agents-auto:disabled { opacity: .6; cursor: default; }
+.agents-auto-badge { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
+  color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, transparent); font: 600 11px/18px var(--font-ui); }
+.agents-auto-badge .agents-icon { width: 12px; height: 12px; stroke-width: 1.8; }
+@media (prefers-reduced-motion: reduce) { .agents-auto-track, .agents-auto-track::after { transition: none; } }
 .agents-tool { border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--muted); padding: 2px 9px;
   font: 12px/18px var(--font-ui); cursor: pointer; }
 .agents-tool:hover { color: var(--bright); }
@@ -944,6 +958,7 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agents-bubble.t-good { border-color: color-mix(in srgb, var(--ok) 55%, var(--border)); }
 .agents-bubble.t-warn { border-color: color-mix(in srgb, var(--orange) 60%, var(--border)); }
 .agents-bubble.from-system.t-warn .agents-bubble-title { color: var(--orange); }
+.agents-bubble.from-system.t-auto .agents-bubble-title { color: var(--orange); opacity: .85; }   /* what auto mode allowed */
 .agents-bubble-head { display: flex; gap: 8px; align-items: baseline; font-size: 11.5px; margin-bottom: 2px; }
 .agents-bubble-who { color: var(--muted); font-weight: 600; }
 .agents-bubble-time { color: var(--dim); }

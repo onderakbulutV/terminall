@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { branchFor, bubbleFor, describeSettlement, draftPayload, fieldFor, formProblem, mergeDescribed, nameFrom, newMessages,
          projectIn, sessionsLine, statusLabel, slotsLine, splitCards, typeEditing, typePayload, typeView, waitingCount, needsYou, navRow, pickSelected,
-         dockMode, activityFor, roundBreak, stepOf } from "../../src/terminall/desktop/web/agentlog.js";
+         dockMode, activityFor, roundBreak, stepOf, autoGoesOn } from "../../src/terminall/desktop/web/agentlog.js";
 
 const PM = { id: "product-manager", label: "Product manager", oneProject: true, rounds: 12, slots: [{ id: "planner" }],
              criteria: ["Plan agreed", "Tests pass"] };
@@ -199,4 +199,27 @@ test("a divider starts each round of the conversation", () => {
   assert.equal(roundBreak(1, { round: 1 }), "");
   assert.equal(roundBreak(1, { round: 2 }), "Round 2");
   assert.equal(roundBreak(undefined, { round: 0 }), "");
+});
+
+test("what auto mode allowed, and when it was switched, is always shown in the conversation", () => {
+  const note = (text) => bubbleFor({ type: "note", from: "terminall", body: { text } }, "R");
+  assert.deepEqual([note("Auto mode allowed: run npm test.").detail, note("Auto mode allowed: run npm test.").tone], [false, "auto"]);
+  assert.equal(note("Auto mode on: the agent approves its steps itself.").detail, false);
+  assert.equal(note("Plan the next step.").detail, true);                         // a routine note waits for All messages
+});
+
+test("in auto mode a step to approve or a run's request is the agent's to take care of, not a card for you", () => {
+  const goingOn = { mode: "auto", state: "step under way", card: "c1" };
+  assert.equal(autoGoesOn(goingOn), true);
+  assert.equal(autoGoesOn({ ...goingOn, paused: true }), false);
+  assert.equal(autoGoesOn({ ...goingOn, state: "waiting for you to approve the step" }), false);   // it may not approve this one
+  assert.equal(autoGoesOn({ ...goingOn, mode: "ask" }), false);
+  assert.equal(dockMode({ state: "awaiting approval" }, true), "working");
+  assert.equal(dockMode({ state: "waiting for your answer", running: true }, true), "working");
+  assert.equal(dockMode({ state: "blocked" }, true), "decide");                       // what didn't go through is yours
+  assert.equal(needsYou(goingOn, [{ id: "c1", state: "waiting for your answer", running: true }]), false);
+  assert.equal(needsYou({ ...goingOn, mode: "ask" }, [{ id: "c1", state: "waiting for your answer", running: true }]), true);
+  const bg = { background: true, target: { provider: "Codex" } };
+  assert.equal(activityFor({ ...bg, state: "awaiting approval" }).text, "Auto mode is approving the step for Codex in the background…");
+  assert.equal(activityFor({ ...bg, state: "waiting for your answer" }).text, "Auto mode is allowing what Codex in the background asks…");
 });

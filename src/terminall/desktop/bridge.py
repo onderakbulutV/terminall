@@ -24,7 +24,7 @@ from ..agent.chat import AgentChat
 from ..agent.inbox import Inbox
 from ..agent.keychain import Keychain
 from ..agent.runs import Runner, demo_runner
-from ..agent.missions import MAX_INSTRUCTIONS
+from ..agent.missions import ASK_EACH, MAX_INSTRUCTIONS, ON_ITS_OWN
 from ..agent.types import AgentTypes
 from ..agent.protocol import MAX_DESCRIPTION
 from ..agent.supervisor import Agents, ScriptedSupervisor
@@ -711,6 +711,10 @@ class Bridge:
 
     def agents_pause(self, agent_id: str, paused: bool) -> dict:
         return self._agents.pause(_text(agent_id), paused is True)
+
+    def agents_mode(self, agent_id: str, auto: bool) -> dict:
+        """Auto mode on (the agent approves its steps and allows what its runs ask) or off."""
+        return self._agents.set_mode(_text(agent_id), ON_ITS_OWN if auto is True else ASK_EACH)
 
     def agents_stop(self, agent_id: str) -> dict:
         return self._agents.stop(_text(agent_id))
