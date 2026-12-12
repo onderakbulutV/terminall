@@ -7,13 +7,16 @@ interface Props {
   now: number;
   selected: string | null;
   onSelect(sid: string): void;
+  /** Whether the app has a terminal tab with this id. */
+  hasTab(id: string): boolean;
+  onShowTab(id: string): void;
 }
 
 const COLUMNS = ["", "Type", "Session", "Project", "Status", "Up", "Activity 30m", "5h $", "Total $", "Out", "Ctx", "Last"];
 
 /** The sessions: working first, then waiting for you, idle and closed. Each takes two lines: its numbers, and
  *  under them what it is doing, so that stays in view at any width. A click shows only that session's feed. */
-export function SessionsTable({ rows, now, selected, onSelect }: Props) {
+export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab }: Props) {
   if (!rows.length) {
     return <p className="p-6 text-sm text-muted">No Claude Code session is open. Start one in a terminal tab (⌘T) with claude.</p>;
   }
@@ -27,13 +30,22 @@ export function SessionsTable({ rows, now, selected, onSelect }: Props) {
         </tr>
       </thead>
       {rows.map((row) => (
-        <Row key={row.sid} row={row} now={now} selected={row.sid === selected} onSelect={onSelect} />
+        <Row key={row.sid} row={row} now={now} selected={row.sid === selected} onSelect={onSelect}
+          where={<OpenTab row={row} hasTab={hasTab} onShowTab={onShowTab} />} />
       ))}
     </table>
   );
 }
 
-function Row({ row, now, selected, onSelect }: { row: SessionRow; now: number; selected: boolean; onSelect(sid: string): void }) {
+interface RowProps {
+  row: SessionRow;
+  now: number;
+  selected: boolean;
+  onSelect(sid: string): void;
+  where: React.ReactNode;
+}
+
+function Row({ row, now, selected, onSelect, where }: RowProps) {
   const tone = STATUS_TONE[row.status];
   const muted = !row.live;
   return (
@@ -64,11 +76,30 @@ function Row({ row, now, selected, onSelect }: { row: SessionRow; now: number; s
       <tr>
         <td className="border-b border-border/60" />
         <td colSpan={COLUMNS.length - 1} className="max-w-0 truncate border-b border-border/60 px-2 pb-2 text-[11px]" title={row.doing}>
+          {where}
           <span className={row.stuck ? "font-semibold text-warn" : muted ? "" : "text-muted"}>{row.doing || "-"}</span>
           {row.model && <span className="text-faint"> · {modelName(row.model)}</span>}
         </td>
       </tr>
     </tbody>
+  );
+}
+
+/** For a session running in one of the app's terminals: a button that shows its tab. */
+function OpenTab({ row, hasTab, onShowTab }: { row: SessionRow; hasTab(id: string): boolean; onShowTab(id: string): void }) {
+  if (!row.live || !row.terminal || !hasTab(row.terminal)) return null;
+  return (
+    <button
+      type="button"
+      title="Show the terminal tab it runs in"
+      onClick={(event) => {
+        event.stopPropagation();          // the row's own click filters the feed
+        onShowTab(row.terminal!);
+      }}
+      className="mr-2 cursor-pointer rounded border border-accent/40 px-1.5 font-sans text-accent hover:bg-accent/15"
+    >
+      Open tab ↗
+    </button>
   );
 }
 

@@ -8,12 +8,15 @@ import type { GitRoots } from "./git/root";
 
 const FEED_LINES = 120;
 
-export function dashboardView(dashboard: Dashboard, git: GitRoots, feedWindow: number, now: number, options: DashboardOptions): DashboardState {
+export function dashboardView(
+  dashboard: Dashboard, git: GitRoots, feedWindow: number, now: number, options: DashboardOptions,
+  terminals: Map<string, string> = new Map(),
+): DashboardState {
   const start = dashboard.windowStart(now);
   return {
     now,
     usage: usageSummary(dashboard, now, start),
-    sessions: dashboard.ordered(options.includeClosed, now).map((s) => sessionRow(s, git, now, start)),
+    sessions: dashboard.ordered(options.includeClosed, now).map((s) => sessionRow(s, git, now, start, terminals)),
     feed: feedLines(dashboard, now - feedWindow, options.feedFor),
   };
 }
@@ -35,7 +38,9 @@ function usageSummary(dashboard: Dashboard, now: number, start: number | null): 
   };
 }
 
-export function sessionRow(s: Session, git: GitRoots, now: number, windowStart: number | null): SessionRow {
+export function sessionRow(
+  s: Session, git: GitRoots, now: number, windowStart: number | null, terminals: Map<string, string> = new Map(),
+): SessionRow {
   const { status, doing } = s.activity(now);
   const all = s.totals();
   return {
@@ -58,6 +63,7 @@ export function sessionRow(s: Session, git: GitRoots, now: number, windowStart: 
     contextPercent: s.live ? s.contextPercent() : null,
     model: s.model,
     tty: s.tty,
+    terminal: s.live ? (terminals.get(s.tty) ?? null) : null,
     spark: sparkCounts(s.transcripts.flatMap((t) => t.events.map((e) => e.ts)), now),
   };
 }

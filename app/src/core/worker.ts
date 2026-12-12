@@ -11,6 +11,7 @@ import { readTail } from "./files";
 import { GitRoots } from "./git/root";
 import { DEFAULT_SETTINGS } from "./settings";
 import { processTable } from "./system/processes";
+import { terminalsByTty, type ShellProcess } from "./terminalLinks";
 import type { ToDashboard } from "./workerProtocol";
 
 const REFRESH_MS = 1000;
@@ -21,9 +22,11 @@ const claude = new ClaudeSessions(claudeFolders(join(home, ".claude")), { read: 
 const dashboard = new Dashboard(claude, settings);
 const git = new GitRoots(home);
 let options: DashboardOptions = { includeClosed: false, feedFor: null };
+let shells: ShellProcess[] = [];
 
 function post(): void {
-  const state = dashboardView(dashboard, git, settings.feedWindow, Date.now() / 1000, options);
+  const terminals = terminalsByTty(shells, processTable);
+  const state = dashboardView(dashboard, git, settings.feedWindow, Date.now() / 1000, options, terminals);
   parentPort?.postMessage({ type: "state", state });
 }
 
@@ -34,10 +37,9 @@ function refresh(): void {
 }
 
 parentPort?.on("message", (message: ToDashboard) => {
-  if (message.type === "options") {
-    options = message.options;
-    post();
-  }
+  if (message.type === "options") options = message.options;
+  else if (message.type === "shells") shells = message.shells;
+  post();
 });
 
 refresh();
