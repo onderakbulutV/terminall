@@ -1,0 +1,62 @@
+// General Agent Chat's settings in the window's settings file: off until turned on. The API key itself
+// is kept in the Keychain, never in this file.
+import { isObject } from "../json";
+import { cut, length, type Cleaned } from "./cleaning";
+
+export const AGENT_PROVIDERS = ["fake", "claude-code", "codex", "anthropic"] as const;
+export const AGENT_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] as const;
+export const DRAFT_LANGUAGES = ["English", "Turkish", "German", "French", "Spanish", "same"] as const;
+export const MAX_INSTRUCTIONS = 2000;
+export const MAX_RULES = 600;
+
+/** Added to every prompt the agent sends (one line; the user can change or clear it in Settings › Agent). */
+export const DEFAULT_RULES = "When you commit, write each commit message as a single English sentence, add no Co-Authored-By "
+  + "or other trailer lines, and make a separate commit for each feature. Create a new branch for each "
+  + "development or new feature and do the work there, never directly on main.";
+/** Earlier defaults: a saved copy of one of these was never edited, so it moves to the current default. */
+const OLD_DEFAULT_RULES: readonly string[] = [
+  "When you commit, write each commit message as a single English sentence, add no "
+  + "Co-Authored-By or other trailer lines, and make a separate commit for each feature.",
+];
+
+export interface AgentSettings {
+  enabled: boolean;
+  provider: (typeof AGENT_PROVIDERS)[number];
+  model: (typeof AGENT_MODELS)[number];
+  instructions: string;
+  rules: string;
+  language: (typeof DRAFT_LANGUAGES)[number];
+}
+
+export const DEFAULT_AGENT: Readonly<AgentSettings> = {
+  enabled: false, provider: "fake", model: "claude-opus-5-5", instructions: "", rules: DEFAULT_RULES, language: "English",
+};
+
+export const defaultAgent = (): AgentSettings => ({ ...DEFAULT_AGENT });
+
+const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
+
+export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
+  const out = defaultAgent();
+  if (!isObject(value)) return { value: out, problems: ["agent is not an object — General Agent Chat stays off"] };
+  const problems: string[] = [];
+  const has = (key: string) => Object.hasOwn(value, key);
+  if (typeof value.enabled === "boolean") out.enabled = value.enabled;
+  if (oneOf(AGENT_PROVIDERS, value.provider)) out.provider = value.provider;
+  else if (has("provider")) problems.push("agent.provider: unknown provider — using the built-in splitter");
+  if (oneOf(AGENT_MODELS, value.model)) out.model = value.model;
+  else if (has("model")) problems.push(`agent.model: unknown model — using ${DEFAULT_AGENT.model}`);
+  if (typeof value.instructions === "string") {
+    const text = value.instructions.replace(/\r/g, "").trim();
+    out.instructions = cut(text, MAX_INSTRUCTIONS);
+    if (length(text) > MAX_INSTRUCTIONS) problems.push(`agent.instructions: cut to ${MAX_INSTRUCTIONS} characters`);
+  } else if (has("instructions")) problems.push("agent.instructions: not text — left empty");
+  if (typeof value.rules === "string") {
+    const text = value.rules.split(/\s+/).filter(Boolean).join(" ");      // typed as one line
+    out.rules = OLD_DEFAULT_RULES.includes(text) ? DEFAULT_RULES : cut(text, MAX_RULES);
+    if (length(text) > MAX_RULES) problems.push(`agent.rules: cut to ${MAX_RULES} characters`);
+  } else if (has("rules")) problems.push("agent.rules: not text — using the default");
+  if (oneOf(DRAFT_LANGUAGES, value.language)) out.language = value.language;
+  else if (has("language")) problems.push("agent.language: unknown language — drafting in English");
+  return { value: out, problems };
+}
