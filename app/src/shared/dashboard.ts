@@ -55,11 +55,19 @@ export interface FeedLine {
   running: boolean;       // a tool still waiting for its result
 }
 
+/** A folder sessions ran in (its repository when it has one), to start a new session there. */
+export interface Project {
+  name: string;
+  path: string;
+}
+
 export interface DashboardState {
   now: number;
   usage: UsageSummary;
   sessions: SessionRow[];
   feed: FeedLine[];
+  /** Where sessions ran, most recent first. */
+  projects: Project[];
 }
 
 /** What the window chooses to see. */

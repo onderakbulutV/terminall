@@ -1,4 +1,6 @@
-import type { TerminalSize } from "@shared/terminal";
+import { existsSync, statSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import { AGENTS, type Agent, type Launch, type TerminalSize } from "@shared/terminal";
 import type { ShellProcess } from "../core/terminalLinks";
 
 /** The part of a pseudo-terminal the service uses (node-pty's IPty has it). */
@@ -11,7 +13,8 @@ export interface Pty {
   onExit(listener: (event: { exitCode: number }) => void): unknown;
 }
 
-export type SpawnPty = (size: TerminalSize) => Pty;
+/** Starts a shell at `size`, in `cwd` (the home folder when it has none). */
+export type SpawnPty = (size: TerminalSize, cwd?: string) => Pty;
 
 export interface TerminalEvents {
   data(id: string, data: string): void;
@@ -32,10 +35,11 @@ export class TerminalService {
     private readonly events: TerminalEvents,
   ) {}
 
-  open(id: string, size: TerminalSize): void {
+  /** Opens a shell; with an agent, it starts it there (as if typed, so its tab stays a shell after it quits). */
+  open(id: string, size: TerminalSize, launch: Launch = {}): void {
     if (!ID.test(id)) throw new Error("A terminal id is letters, digits and dashes.");
     if (this.terminals.has(id)) throw new Error(`Terminal ${id} is already open.`);
-    const pty = this.spawn(validSize(size));
+    const pty = this.spawn(validSize(size), launch.cwd);
     this.terminals.set(id, pty);
     pty.onData((data) => this.events.data(id, data));
     pty.onExit(({ exitCode }) => {
@@ -44,6 +48,7 @@ export class TerminalService {
       this.events.changed();
     });
     this.events.changed();
+    if (launch.agent) pty.write(`${launch.agent}\r`);
   }
 
   write(id: string, data: string): void {
@@ -73,6 +78,22 @@ export class TerminalService {
 
   get count(): number {
     return this.terminals.size;
+  }
+}
+
+/** A launch the app can do, whatever the window sent: an existing absolute folder, and a known agent. */
+export function validLaunch(launch: unknown): Launch {
+  const l = (typeof launch === "object" && launch !== null ? launch : {}) as Record<string, unknown>;
+  const cwd = typeof l.cwd === "string" && isAbsolute(l.cwd) && isFolder(l.cwd) ? l.cwd : undefined;
+  const agent = typeof l.agent === "string" && Object.hasOwn(AGENTS, l.agent) ? (l.agent as Agent) : undefined;
+  return { cwd, agent };
+}
+
+function isFolder(path: string): boolean {
+  try {
+    return existsSync(path) && statSync(path).isDirectory();
+  } catch {
+    return false;
   }
 }
 
