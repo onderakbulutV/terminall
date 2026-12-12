@@ -58,7 +58,11 @@ def is_envelope(d) -> bool:
 
 
 def _text(value, limit: int) -> str:
-    return " ".join(value.split())[:limit] if isinstance(value, str) else ""
+    """The text on one line, at most `limit` characters; a cut one ends with "…", so a reader knows there was more."""
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(value.split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
 def _items(value, limit: int = MAX_FIELD) -> list[str]:

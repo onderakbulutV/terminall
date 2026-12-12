@@ -90,6 +90,13 @@ def test_a_report_is_read_from_the_last_block_of_an_answer():
     assert protocol.parse_report(fenced)["status"] == "done"
 
 
+def test_a_text_too_long_for_the_log_says_it_was_cut():
+    r = protocol.parse_report(report("done", "word " * 400, changes=["x" * 1500]))
+    assert len(r["summary"]) == protocol.MAX_FIELD and r["summary"].endswith("…")
+    assert len(r["changes"][0]) == protocol.MAX_FIELD and r["changes"][0].endswith("…")
+    assert protocol.parse_report(report("done", "Short"))["summary"] == "Short"          # nothing added when it fits
+
+
 @pytest.mark.parametrize("answer", ["I did it, all good.", f"{protocol.REPORT_OPEN}not json{protocol.REPORT_CLOSE}",
                                     f"{protocol.REPORT_OPEN}{json.dumps({'status': 'great'})}{protocol.REPORT_CLOSE}",
                                     f"{protocol.REPORT_OPEN}[1]{protocol.REPORT_CLOSE}"])
