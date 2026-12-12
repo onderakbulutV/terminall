@@ -106,7 +106,8 @@ def main(argv: list[str] | None = None) -> None:
             remove_demo_files()
         sys.stdout.flush()
         sys.stderr.flush()
-        os.execv(sys.executable, restart_argv())
+        argv = restart_argv()
+        os.execv(argv[0], argv)
 
 
 def run_window(store, gateway, interval: float, warnings: list[str], demo: bool = False,
@@ -137,8 +138,13 @@ def relaunch() -> None:
 
 def restart_argv() -> list[str]:
     """The command line this process was started with, interpreter options included (-m terminall,
-    or the pipx entry point), for os.execv."""
-    return [sys.executable, *sys.orig_argv[1:]]
+    or the pipx entry point), for os.execv. Started by a clone's ./terminall launcher, it is the launcher
+    again, with the same arguments: it installs what an update added to requirements.txt first."""
+    args = sys.orig_argv[1:]
+    launcher = os.environ.get("TERMINALL_LAUNCHER", "")
+    if launcher and os.access(launcher, os.X_OK) and args[:2] == ["-m", "terminall"]:
+        return [launcher, *args[2:]]
+    return [sys.executable, *args]
 
 
 APP_TITLE = "terminALL"

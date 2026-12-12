@@ -89,7 +89,7 @@ terminall
 
 Update later with `pipx upgrade terminall`.
 
-Or run it from a clone, without installing anything globally. The launcher creates a virtualenv on first run:
+Or run it from a clone, without installing anything globally. The launcher creates a virtualenv on first run, and installs the requirements again whenever an update changed `requirements.txt` (also on `/restart`):
 
 ```sh
 git clone https://github.com/onderakbulutV/terminall.git
