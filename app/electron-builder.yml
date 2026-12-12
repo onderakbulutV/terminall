@@ -5,6 +5,8 @@ directories:
 files:
   - out/**
   - package.json
+  # node-pty loads the copy built for Electron (build/Release); its prebuilt copies are never used
+  - "!node_modules/node-pty/prebuilds/**"
 # node-pty's native module and its spawn-helper must be real files on disk, not inside app.asar
 asarUnpack:
   - node_modules/node-pty/**
