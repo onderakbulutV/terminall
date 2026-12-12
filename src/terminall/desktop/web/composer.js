@@ -141,15 +141,6 @@ export function insertText(value, start, end, text) {
   return { value: out, cursor: (before + lead + text + trail).length };
 }
 
-/** The saved entries that fit the selected row: prompts for a Claude Code or Codex session, commands
- *  for a terminal (both with no row). Chains make cards in General Agent Chat, never a message. */
-export function promptChoices(entries, rowKind) {
-  const fits = rowKind === "terminal" ? ["command"] : rowKind === "session" ? ["prompt"] : ["prompt", "command"];
-  return (entries || []).filter((e) => fits.includes(e.kind)).map((e) => ({
-    ...e, label: e.name, sub: [e.kind, e.params.length ? `asks for ${e.params.map((p) => p.name).join(", ")}` : "", e.description || ""]
-      .filter(Boolean).join(" · ") }));
-}
-
 /** The answer view's two steps: the first pick of a choice arms it, the same pick again (same choice, text
  *  and question) sends it. A choice terminALL can't pick (some Codex choices) is never armed, and nothing is
  *  sent again while an answer to the same question is on its way. `state`: { armed, sending }; `pick`:

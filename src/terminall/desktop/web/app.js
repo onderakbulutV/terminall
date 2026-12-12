@@ -8,9 +8,8 @@ import { TIMELINE_RELOAD_MS, loadTimeline, showTimeline, timelineKey, tl } from 
 import { agentKey, agentSettings, draftAgent, loadAgent, resetAgentTools, showAgent } from "./agent.js";
 import { openTagSettings, tagSettings } from "./tags.js";
 import { showWorktree, worktreeKey } from "./worktrees.js";
-import { clearAfter, fitHeight, insertText, isSubmitKey, keepNewer, oneAtATime, pickAnswer, promptChoices, repliesKey, restoredText,
+import { clearAfter, fitHeight, insertText, isSubmitKey, keepNewer, oneAtATime, pickAnswer, repliesKey, restoredText,
          sendFrom, stageFor, stagedProblem } from "./composer.js";
-import { openPicker } from "./picker.js";
 import { PROBLEMS, barPlacement, createVoice, dictationView, pinTarget, placement, problemPlacement, wordsTail } from "./voice.js";
 
 const POLL_MS = 1000;
@@ -366,31 +365,12 @@ function composerSetup() {
   // the buttons do what Enter in their field does
   document.getElementById("message-action").addEventListener("click", () => { message().focus(); sendMessage(); });
   document.getElementById("command-action").addEventListener("click", () => { command().focus(); runCommand(); });
-  document.getElementById("message-saved").addEventListener("click", () => pickSaved());
   // Enter and Space on these buttons press them: the dashboard's own Enter (and other keys) aren't theirs
   for (const b of document.querySelectorAll("#composer button")) {
     b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
   }
 }
 composerSetup();
-
-/** Saved prompts: the Library's entries that fit the selected row. One without parameters is staged
- *  at once (checked for this row, like the Library does); one with parameters opens in the Library to
- *  fill them in. Either way it only lands in the message field, bound to this row, for the user to send. */
-async function pickSaved() {
-  const data = await api.library_view();
-  const kind = composer.fields && composer.fields.target ? composer.fields.target.kind : undefined;
-  openPicker({
-    anchor: document.getElementById("composer"), title: "Saved prompts", restore: message(),
-    empty: kind === "terminal" ? "No saved commands — add one in the Library (s)" : "No saved prompts — add one in the Library (s)",
-    items: promptChoices(data.entries || [], kind),
-    onPick: (entry) => {
-      if (entry.params.length) { showLibrary(entry.id); return; }
-      lib.values = {};
-      stageEntry(entry);
-    },
-  });
-}
 
 async function sendMessage() {
   const field = message();
@@ -1610,7 +1590,7 @@ const SHORTCUTS = [
     ["⌘Enter", "Draft the request into task cards (nothing is sent)"], ["Enter", "New line in the request"],
     ["← / → · Home / End", "On the Ongoing and Completed tabs: switch tabs"], ["Esc", "Close the chat"],
   ]],
-  ["Lists and pickers", "Command palette, Project and Saved prompts.", [
+  ["Lists and pickers", "Command palette and Project.", [
     ["↑ / ↓", "Choose"], ["Enter", "Pick (it only fills a field: nothing is sent)"], ["Esc", "Close and go back to the field"],
   ]],
   ["Views", "Replies, timeline, git diff, Library and the other views.", [
