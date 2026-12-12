@@ -5,6 +5,7 @@ import { TerminalView } from "./components/TerminalView";
 import { Toasts } from "./components/Toasts";
 import { DashboardView } from "./dashboard/DashboardView";
 import { Palette } from "./palette/Palette";
+import { Sheet } from "./sheets/Sheet";
 import { usePalette } from "./store/palette";
 import { useTabs } from "./store/tabs";
 import { terminals } from "./terminal/sessions";
@@ -35,6 +36,7 @@ export function App() {
           <TerminalView key={tab.id} id={tab.id} active={!dashboard && tab.id === activeId} />
         ))}
         {dashboard && <DashboardView />}
+        {dashboard && <Sheet />}
       </main>
       <Palette />
       <Toasts />
