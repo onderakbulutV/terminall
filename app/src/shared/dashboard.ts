@@ -55,6 +55,29 @@ export interface FeedLine {
   running: boolean;       // a tool still waiting for its result
 }
 
+/** The selected session in full, for the Details panel. */
+export interface SessionDetails {
+  sid: string;
+  agent: "claude" | "codex";
+  title: string;
+  name: string;
+  color: string;
+  cwd: string;
+  status: SessionStatus;
+  doing: string;
+  tty: string;
+  pid: number | null;
+  subagents: number;
+  model: string;
+  context: { used: number; window: number; percent: number | null; estimated: boolean } | null;
+  total: { cost: number; output: number; tokens: number };
+  sinceOpened: { cost: number; output: number } | null;
+  inWindow: { cost: number; output: number };
+  started: number;
+  lastPrompt: string;
+  lastReply: { ts: number; text: string } | null;
+}
+
 /** A folder sessions ran in (its repository when it has one), to start a new session there. */
 export interface Project {
   name: string;
@@ -63,11 +86,15 @@ export interface Project {
 
 export interface DashboardState {
   now: number;
+  /** The user's home folder, to show paths with "~". */
+  home: string;
   usage: UsageSummary;
   sessions: SessionRow[];
   feed: FeedLine[];
   /** Where sessions ran, most recent first. */
   projects: Project[];
+  /** The selected session (DashboardOptions.feedFor) in full; null when none is selected. */
+  details: SessionDetails | null;
 }
 
 /** What the window chooses to see. */

@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 export class GitRoots {
   private readonly cache = new Map<string, string | null>();
 
-  constructor(private readonly home: string) {}
+  constructor(readonly home: string) {}
 
   /** The nearest folder at or above `dir` with a .git, looked for only inside the home folder. */
   rootOf(dir: string): string | null {
