@@ -1,0 +1,261 @@
+// Agent types: what an agent is, defined once and used for any number of agents, the way agent frameworks define an
+// agent (a name, a description, instructions, the sub-agents it hands work to, how it knows it is done, and its
+// limits). No UI code. Kept in ~/.config/terminall/agent-types.json, next to the library (typesStore.ts).
+//
+// Two types are built in and can't be changed: Product manager and Custom agent. Duplicate one to make your own. A
+// running agent keeps a copy of its type from the moment it started (missions.ts Mission.agentType), so editing or
+// deleting a type never changes an agent that is already working.
+//
+// What a type can't set, because the workers are your own sessions: the model and the tools of each worker. Those
+// are the sessions' own settings.
+import { arr, isObject, type Json } from "../json";
+import { cpSlice, squeeze } from "./text";
+import { rstrip, splitLines, strip } from "./runs/lines";
+
+export const CUSTOM = "custom";
+export const PRODUCT_MANAGER = "product-manager";
+export const WORKERS = ["claude", "codex"] as const;
+export type Worker = (typeof WORKERS)[number];
+export const WORKER_NAMES: Record<Worker, string> = { claude: "Claude Code", codex: "Codex" };
+export const MAX_TYPES = 50;
+export const MAX_SUB_AGENTS = 4;
+export const MAX_NAME = 80, MAX_LABEL = 40, MAX_DESCRIPTION = 300, MAX_SUB_INSTRUCTIONS = 600, MAX_INSTRUCTIONS = 6000;
+export const MAX_CHECKS = 12, MAX_CHECK = 600;
+export const MAX_STEPS = 30;
+
+export const READ_ONLY_RULE = "Don't change any files, don't commit and don't run commands that change anything: answer in " +
+  "words only.";
+
+export const isWorker = (value: unknown): value is Worker => value === "claude" || value === "codex";
+
+/** A part of an agent that takes steps: one kind of worker, one session. */
+export class SubAgent {
+  constructor(
+    public id: string,                 // from its label: "planner", "developer-1"
+    public label: string,              // "Planner"
+    public worker: Worker,             // claude / codex: the only kind of session it takes
+    public instructions = "",          // added to every step it gets (one line, shown in the prompt you approve)
+    public readOnly = false,           // its steps are told not to change files (an instruction, not a sandbox)
+    public keepsPlan = false,          // its latest answer is kept whole as "the plan", which the supervisor reads
+  ) {}
+}
+
+export interface AgentTypeInit {
+  id: string;
+  name: string;
+  description?: string;
+  instructions?: string;
+  subAgents?: SubAgent[];
+  checks?: string[];
+  maxSteps?: number;
+  oneProject?: boolean;
+  oneBranch?: boolean;
+  builtin?: boolean;
+}
+
+export class AgentType {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;                // who the agent is: "You are …" (its supervisor's own prompt)
+  subAgents: SubAgent[];               // none: any session of the workers you choose
+  checks: string[];                    // "Done when", as a new agent starts with them
+  maxSteps: number;
+  oneProject: boolean;
+  oneBranch: boolean;                  // every step of a sub-agent that may change files works on the agent's one branch
+  builtin: boolean;
+
+  constructor(init: AgentTypeInit) {
+    this.id = init.id;
+    this.name = init.name;
+    this.description = init.description ?? "";
+    this.instructions = init.instructions ?? "";
+    this.subAgents = init.subAgents ?? [];
+    this.checks = init.checks ?? [];
+    this.maxSteps = init.maxSteps ?? 6;
+    this.oneProject = init.oneProject ?? false;
+    this.oneBranch = init.oneBranch ?? false;
+    this.builtin = init.builtin ?? false;
+  }
+
+  sub(subId: string): SubAgent | null {
+    return this.subAgents.find((s) => s.id === subId) ?? null;
+  }
+
+  planKeeper(): SubAgent | null {
+    return this.subAgents.find((s) => s.keepsPlan) ?? null;
+  }
+
+  workers(): Worker[] {
+    return [...new Set(this.subAgents.map((s) => s.worker))].sort();
+  }
+
+  /** How many sessions of each kind it may use at most (sub-agents never share one). */
+  sessions(): Partial<Record<Worker, number>> {
+    const out: Partial<Record<Worker, number>> = {};
+    for (const s of this.subAgents) out[s.worker] = (out[s.worker] ?? 0) + 1;
+    return out;
+  }
+
+  /** How its sub-agents work, for its supervisor: always added after the instructions, whatever they say. */
+  mechanics(): string {
+    if (!this.subAgents.length) return "";
+    const lines = ["This agent works through these sub-agents, one step at a time; each keeps its own session:"];
+    for (const s of this.subAgents) {
+      const extra = (s.readOnly ? " It is told not to change files." : "") +
+        (s.keepsPlan ? " Its latest answer is kept in full as the plan." : "");
+      lines.push(`- ${s.id} (${WORKER_NAMES[s.worker]}): ${s.instructions || s.label}.${extra}`);
+    }
+    lines.push("Set task.slot to the sub-agent that should do the step; its kind of worker is fixed.");
+    const keeper = this.planKeeper();
+    if (keeper) {
+      lines.push(`The latest plan is given to you in full as "plan". Only you and ${keeper.id} see it: no ` +
+        "other sub-agent ever does. When a step builds on the plan, review the plan and write that " +
+        "sub-agent's part of it yourself, in your own words: the goal; in changes, the concrete steps " +
+        "in order, naming the files they touch; in constraints, what it must keep to or leave alone; " +
+        "in acceptance, the tests and checks that prove the step. Leave out what you found wrong in " +
+        "the plan and what isn't that sub-agent's part, and don't refer to \"the plan\" as if they " +
+        `had it. A step to ${keeper.id} gets its own latest plan attached by terminALL, so a revision ` +
+        "only needs to say what to change.");
+    }
+    lines.push("A sub-agent remembers its own earlier steps in its session, but a background run starts fresh: " +
+      "put what a step needs from other sub-agents' reports into its task.");
+    return lines.join("\n");
+  }
+}
+
+// ---------------------------------------------------------------------------- the built-in types
+export const PM_INSTRUCTIONS = `You are a product manager. You turn a developer's feature request into a feature that is planned,
+built, tested and delivered, and you are responsible for its quality from start to finish.
+
+Your responsibilities are:
+1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests
+   that will prove the feature works. Give it the feature request and the constraints in full.
+2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the
+   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the
+   developer if it still isn't.
+3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your
+   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the
+   files they touch, what to keep to, and the tests that prove it. Give the whole feature to developer 1.
+   Only for a feature with two separate parts that touch different files, give one part to developer 1 and
+   the other to developer 2, one after the other, each step holding only that developer's part.
+4. Verify. Have a developer add the tests the plan calls for, run the whole test suite, fix what fails, and
+   commit. You may ask the planner to review the changes against the plan.
+5. Deliver. Say the feature is done only when every success criterion is shown met by a report. Your summary
+   says what was built, which tests pass, and the branch it is on.
+
+Your way of working: one small, clear step at a time; never more than the request asks for; ask the
+developer instead of guessing when a decision is theirs.`;
+
+export const CUSTOM_INSTRUCTIONS = `You are a careful engineering lead. Your responsibilities are: break the goal into small steps, give
+each step to the worker best suited to it, check every report against the success criteria, and ask the
+developer instead of guessing when something is unclear.`;
+
+/** A built-in type, frozen: it is shared by everyone who reads it and never changes. */
+function frozen(t: AgentType): AgentType {
+  t.subAgents.forEach((s) => Object.freeze(s));
+  Object.freeze(t.subAgents);
+  Object.freeze(t.checks);
+  return Object.freeze(t);
+}
+
+export const BUILTIN: readonly AgentType[] = Object.freeze([
+  frozen(new AgentType({
+    id: PRODUCT_MANAGER, name: "Product manager",
+    description: "Plans a feature with Codex and revises the plan until it is right, then has Claude Code build it, add and " +
+      "run the tests, and deliver it on its own branch.",
+    instructions: PM_INSTRUCTIONS,
+    subAgents: [
+      new SubAgent("planner", "Planner", "codex", "Writes and revises the implementation plan", true, true),
+      new SubAgent("developer-1", "Developer 1", "claude", "Builds the feature"),
+      new SubAgent("developer-2", "Developer 2", "claude", "Builds a separate part of the feature, in its own session"),
+    ],
+    checks: ["The planner's implementation plan was reviewed and covers the whole request",
+      "The feature is implemented as the plan describes",
+      "Tests for the feature exist and the whole test suite passes",
+      "The work is committed on the feature branch"],
+    maxSteps: 12, oneProject: true, oneBranch: true, builtin: true,
+  })),
+  frozen(new AgentType({
+    id: CUSTOM, name: "Custom agent",
+    description: "Your own goal and workers: each step goes to any session of the workers you " +
+      "choose when you start it.",
+    instructions: CUSTOM_INSTRUCTIONS, subAgents: [], checks: [], maxSteps: 6, builtin: true,
+  })),
+]);
+
+// ---------------------------------------------------------------------------- checking one
+/** One line of text, its whitespace squeezed, at most `limit` characters ("" for anything but text). */
+export const line = (value: unknown, limit: number): string =>
+  typeof value === "string" ? cpSlice(squeeze(value), 0, limit) : "";
+
+/** Text kept in lines, each without trailing spaces, at most `limit` characters ("" for anything but text). */
+export const text = (value: unknown, limit: number): string =>
+  typeof value === "string" ? cpSlice(strip(splitLines(value).map(rstrip).join("\n")), 0, limit) : "";
+
+/** A whole number that isn't a boolean (Python's isinstance(x, int) without bool). */
+export const isInt = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
+
+/** An id from a label: its lowercase letters and digits, joined by "-", at most 40 characters. */
+export const slug = (label: string): string => (label.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-").slice(0, 40);
+
+export type Checked = { type: AgentType; problem: "" } | { type: null; problem: string };
+
+const refuse = (problem: string): Checked => ({ type: null, problem });
+
+/** A type from the page or the file, checked: the type, or what to fix. */
+export function check(data: unknown): Checked {
+  if (!isObject(data)) return refuse("The agent type didn't arrive — try again.");
+  const name = line(data.name, MAX_NAME);
+  if (!name) return refuse("Give the agent type a name.");
+  const instructions = text(data.instructions, MAX_INSTRUCTIONS);
+  if (!instructions) return refuse("Write its instructions: who the agent is and what it is responsible for.");
+  const raw = arr(data.sub_agents);
+  if (raw.length > MAX_SUB_AGENTS) return refuse(`An agent type has at most ${MAX_SUB_AGENTS} sub-agents.`);
+  const subs: SubAgent[] = [];
+  for (const s of raw) {
+    if (!isObject(s)) return refuse("A sub-agent didn't arrive whole — try again.");
+    const label = line(s.label, MAX_LABEL);
+    if (!label || !slug(label)) return refuse("Give every sub-agent a name (letters or digits).");
+    if (!isWorker(s.worker)) return refuse(`Choose Claude Code or Codex for ${label}.`);
+    const sub = new SubAgent(slug(label), label, s.worker, line(s.instructions, MAX_SUB_INSTRUCTIONS),
+      s.read_only === true, s.keeps_plan === true);
+    if (subs.some((x) => x.id === sub.id)) return refuse(`Two sub-agents are called “${label}” — give each its own name.`);
+    subs.push(sub);
+  }
+  if (subs.filter((s) => s.keepsPlan).length > 1) return refuse("Only one sub-agent's answer can be the plan.");
+  const checks = arr(data.checks).map((x) => line(x, MAX_CHECK)).filter(Boolean).slice(0, MAX_CHECKS);
+  const steps = isInt(data.max_steps) ? data.max_steps : 6;
+  const type = new AgentType({
+    id: typeof data.id === "string" ? line(data.id, 60) : "", name,
+    description: line(data.description, MAX_DESCRIPTION), instructions, subAgents: subs, checks,
+    maxSteps: Math.max(1, Math.min(MAX_STEPS, steps)),
+    oneProject: data.one_project === true,
+    oneBranch: data.one_branch === true && subs.some((s) => !s.readOnly),
+  });
+  return { type, problem: "" };
+}
+
+/** A type as it is saved and shown (Python's field names, in Python's order). */
+export function toJson(t: AgentType): Json {
+  return {
+    id: t.id, name: t.name, description: t.description, instructions: t.instructions,
+    sub_agents: t.subAgents.map((s) => ({ id: s.id, label: s.label, worker: s.worker, instructions: s.instructions,
+      read_only: s.readOnly, keeps_plan: s.keepsPlan })),
+    checks: [...t.checks], max_steps: t.maxSteps, one_project: t.oneProject, one_branch: t.oneBranch,
+    builtin: t.builtin,
+  };
+}
+
+/** A type as a running agent keeps it (or as saved): checked like a new one; null when it can't be used. */
+export function fromJson(d: unknown): AgentType | null {
+  const { type } = check(d);
+  if (!type || !isObject(d)) return null;
+  if (typeof d.id === "string") type.id = d.id;
+  type.builtin = d.builtin === true;
+  return type;
+}
+
+export function builtin(typeId: string): AgentType | null {
+  return BUILTIN.find((t) => t.id === typeId) ?? null;
+}
