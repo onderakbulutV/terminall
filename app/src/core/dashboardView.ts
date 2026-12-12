@@ -1,5 +1,5 @@
 // The dashboard as the window draws it: plain rows, the usage summary and the feed (shared/dashboard.ts).
-import type { DashboardOptions, DashboardState, FeedLine, SessionRow, UsageSummary } from "@shared/dashboard";
+import type { DashboardOptions, DashboardState, FeedLine, Project, SessionRow, UsageSummary } from "@shared/dashboard";
 import { sparkCounts, todayStart } from "@shared/format";
 import { warningText } from "./claude/formatCheck";
 import type { Session } from "./claude/session";
@@ -7,6 +7,7 @@ import type { Dashboard } from "./dashboard";
 import type { GitRoots } from "./git/root";
 
 const FEED_LINES = 120;
+const PROJECTS = 12;
 
 export function dashboardView(
   dashboard: Dashboard, git: GitRoots, feedWindow: number, now: number, options: DashboardOptions,
@@ -18,7 +19,22 @@ export function dashboardView(
     usage: usageSummary(dashboard, now, start),
     sessions: dashboard.ordered(options.includeClosed, now).map((s) => sessionRow(s, git, now, start, terminals)),
     feed: feedLines(dashboard, now - feedWindow, options.feedFor),
+    projects: recentProjects(dashboard.sessions, git),
   };
+}
+
+/** The folders sessions ran in, as their repositories when they have one, most recently used first. */
+export function recentProjects(sessions: Session[], git: GitRoots): Project[] {
+  const byPath = new Map<string, number>();
+  for (const s of sessions) {
+    if (!s.cwd) continue;
+    const path = git.rootOf(s.cwd) ?? s.cwd;
+    byPath.set(path, Math.max(byPath.get(path) ?? 0, s.lastTs, s.live ? Infinity : 0));
+  }
+  return [...byPath]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, PROJECTS)
+    .map(([path]) => ({ name: path.slice(path.lastIndexOf("/") + 1) || path, path }));
 }
 
 function usageSummary(dashboard: Dashboard, now: number, start: number | null): UsageSummary {

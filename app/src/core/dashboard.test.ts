@@ -117,6 +117,7 @@ describe("ClaudeSessions and Dashboard", () => {
     expect(view.sessions[0].costWindow).toBeGreaterThan(0);
     expect(view.usage).toMatchObject({ open: 1, working: 0, warning: "" });
     expect(view.usage.todayOutput).toBe(200);
+    expect(view.projects).toEqual([{ name: "proj", path: "/tmp/proj" }]);
     const open = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now, { includeClosed: false, feedFor: null });
     expect(open.sessions.map((r) => r.sid)).toEqual(["s-1"]);
   });

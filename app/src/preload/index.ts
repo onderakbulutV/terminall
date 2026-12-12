@@ -10,7 +10,8 @@ function listen<T extends unknown[]>(channel: string, listener: (...args: T) => 
 }
 
 const terminals: TerminalApi = {
-  open: (id, size) => ipcRenderer.invoke(TerminalChannel.open, id, size),
+  open: (id, size, launch) => ipcRenderer.invoke(TerminalChannel.open, id, size, launch),
+  chooseFolder: () => ipcRenderer.invoke(TerminalChannel.chooseFolder),
   write: (id, data) => ipcRenderer.send(TerminalChannel.write, id, data),
   resize: (id, size) => ipcRenderer.send(TerminalChannel.resize, id, size),
   close: (id) => ipcRenderer.send(TerminalChannel.close, id),

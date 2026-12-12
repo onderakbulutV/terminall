@@ -12,9 +12,9 @@ import { createMainWindow, isOwnPage } from "./window";
 
 let window: BrowserWindow | null = null;
 
-const spawnShell: SpawnPty = ({ cols, rows }) => {
+const spawnShell: SpawnPty = ({ cols, rows }, cwd) => {
   const shell = loginShell();
-  return spawn(shell.file, shell.args, { name: "xterm-256color", cols, rows, cwd: shell.cwd, env: shell.env });
+  return spawn(shell.file, shell.args, { name: "xterm-256color", cols, rows, cwd: cwd ?? shell.cwd, env: shell.env });
 };
 
 const send = (channel: string, ...args: unknown[]) => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TerminalService, validSize, type Pty } from "./terminals";
+import { tmpdir } from "node:os";
+import { TerminalService, validLaunch, validSize, type Pty } from "./terminals";
 
 /** A pseudo-terminal that records what it was asked, and can print or end on demand. */
 class FakePty implements Pty {
@@ -23,14 +24,15 @@ class FakePty implements Pty {
 function setup() {
   const ptys: FakePty[] = [];
   const sizes: { cols: number; rows: number }[] = [];
+  const folders: (string | undefined)[] = [];
   const output: [string, string][] = [];
   const exits: [string, number][] = [];
   const changes: string[][] = [];
   const service: TerminalService = new TerminalService(
-    (size) => { sizes.push(size); const pty = new FakePty(); ptys.push(pty); return pty; },
+    (size, cwd) => { sizes.push(size); folders.push(cwd); const pty = new FakePty(); ptys.push(pty); return pty; },
     { data: (id, data) => output.push([id, data]), exit: (id, code) => exits.push([id, code]), changed: () => changes.push(service.shells().map((s) => s.id)) },
   );
-  return { service, ptys, sizes, output, exits, changes };
+  return { service, ptys, sizes, folders, output, exits, changes };
 }
 
 describe("TerminalService", () => {
@@ -93,6 +95,25 @@ describe("TerminalService shells", () => {
     service.close("a");
     ptys[1].end(0);
     expect(changes).toEqual([["a"], ["a", "b"], ["b"], []]);
+  });
+});
+
+describe("launching an agent", () => {
+  it("opens the shell in the folder and starts the agent in it", () => {
+    const { service, ptys, folders } = setup();
+    service.open("a", { cols: 80, rows: 24 }, { cwd: "/tmp", agent: "claude" });
+    service.open("b", { cols: 80, rows: 24 });
+    expect(folders).toEqual(["/tmp", undefined]);
+    expect(ptys[0].written).toEqual(["claude\r"]);
+    expect(ptys[1].written).toEqual([]);
+  });
+
+  it("takes only an existing absolute folder and a known agent", () => {
+    const real = tmpdir();
+    expect(validLaunch({ cwd: real, agent: "codex" })).toEqual({ cwd: real, agent: "codex" });
+    expect(validLaunch({ cwd: "relative/path", agent: "rm -rf /" })).toEqual({ cwd: undefined, agent: undefined });
+    expect(validLaunch({ cwd: "/no/such/folder", agent: "toString" })).toEqual({ cwd: undefined, agent: undefined });
+    expect(validLaunch(null)).toEqual({ cwd: undefined, agent: undefined });
   });
 });
 
