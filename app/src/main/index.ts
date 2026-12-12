@@ -7,6 +7,7 @@ import { DashboardService } from "./dashboard";
 import { registerTerminalIpc } from "./ipc";
 import { loginShell } from "./loginShell";
 import { buildMenu } from "./menu";
+import { registerVoiceIpc } from "./voice";
 import { TerminalService, type SpawnPty } from "./terminals";
 import { createMainWindow, isOwnPage } from "./window";
 
@@ -44,6 +45,8 @@ function openWindow(): void {
 app.whenReady().then(() => {
   registerTerminalIpc(terminals, isOwnPage);
   dashboard.start(isOwnPage);
+  const voice = registerVoiceIpc(isOwnPage, () => "en-US");   // the saved language comes with Settings
+  app.on("before-quit", () => voice.close());
   Menu.setApplicationMenu(buildMenu((command) => send(CommandChannel, command)));
   openWindow();
   app.on("activate", () => {

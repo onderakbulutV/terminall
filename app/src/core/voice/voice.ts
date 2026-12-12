@@ -10,29 +10,14 @@ import { randomUUID } from "node:crypto";
 import { systemClock, type Clock, type VoiceEngine, type VoiceEvent } from "./engine";
 import { CLOSED, couldntStart, NOTHING_HEARD, REPLACED, stoppedAfter, stoppedBecause, UNKNOWN, WRONG_LOCALE } from "./messages";
 import { isVoiceLocale, type VoiceLocale } from "./options";
+import type { VoiceReply, VoiceState, VoiceView } from "@shared/voice";
+export type { VoiceReply, VoiceState, VoiceView } from "@shared/voice";
 
-export type VoiceState = "idle" | "listening" | "transcribing" | "done" | "cancelled" | "error" | "denied" | "unavailable";
 const ACTIVE: readonly VoiceState[] = ["idle", "listening", "transcribing"];
 
 export const MAX_LISTEN = 60;   // seconds a recording listens before it stops by itself
 export const FINAL_WAIT = 8;    // seconds after stop to wait for the last words; then the words heard so far are kept
 export const KEPT = 10;         // ended recordings remembered, so the page can still read how one ended
-
-/** A recording as the page reads it (voice_start, voice_state, voice_stop, voice_cancel). */
-export interface VoiceView {
-  id: string;
-  locale: VoiceLocale;
-  state: VoiceState;
-  level: number;       // 0 to 1
-  partial: string;     // the words heard so far
-  text: string;        // the finished words, once DONE
-  message: string;
-  seconds: number;     // how long it has listened
-  maxSeconds: number;
-}
-
-/** What every call returns: the recording, or why there is none. */
-export type VoiceReply = VoiceView | { error: string };
 
 export interface VoiceOptions {
   engine: VoiceEngine;
