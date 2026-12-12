@@ -1,6 +1,7 @@
 import { ipcMain } from "electron";
 import type { Worker } from "node:worker_threads";
 import { DashboardChannel, type DashboardOptions, type DashboardState } from "@shared/dashboard";
+import { QueryChannel, type QueryKind, type QueryReply } from "@shared/queries";
 import type { FromDashboard, ToDashboard } from "../core/workerProtocol";
 import createDashboardWorker from "../core/worker?nodeWorker";
 
@@ -10,6 +11,8 @@ const SCREEN_MS = 1000;
 export class DashboardService {
   private worker: Worker | null = null;
   private screenTimer: ReturnType<typeof setInterval> | null = null;
+  private nextQuery = 1;
+  private readonly waiting = new Map<number, (reply: QueryReply<QueryKind>) => void>();
 
   constructor(private readonly show: (state: DashboardState) => void) {}
 
@@ -19,7 +22,15 @@ export class DashboardService {
     this.screenTimer = setInterval(() => this.send({ type: "screens", screens: screens() }), SCREEN_MS);
     this.worker.on("message", (message: FromDashboard) => {
       if (message.type === "state") this.show(message.state);
+      else if (message.type === "answer") {
+        this.waiting.get(message.id)?.(message.reply);
+        this.waiting.delete(message.id);
+      }
     });
+    ipcMain.handle(QueryChannel, (event, kind: unknown, args: unknown) =>
+      isOwnPage(event.senderFrame?.url ?? "") && typeof kind === "string"
+        ? this.query(kind as QueryKind, args)
+        : { ok: false, error: "Queries are only for terminALL's own window." });
     this.worker.on("error", (error) => console.error("The dashboard stopped:", error));
     ipcMain.on(DashboardChannel.options, (event, options: DashboardOptions) => {
       if (isOwnPage(event.senderFrame?.url ?? "")) this.send({ type: "options", options: validOptions(options) });
@@ -29,6 +40,16 @@ export class DashboardService {
   /** The app's terminals, so the dashboard can tell which session runs in which. */
   setShells(shells: { id: string; pid: number }[]): void {
     this.send({ type: "shells", shells });
+  }
+
+  /** Asks the dashboard's thread; the answer comes back with the same id. */
+  query(kind: QueryKind, args: unknown): Promise<QueryReply<QueryKind>> {
+    if (!this.worker) return Promise.resolve({ ok: false, error: "The dashboard isn't running." });
+    const id = this.nextQuery++;
+    return new Promise((resolve) => {
+      this.waiting.set(id, resolve);
+      this.send({ type: "query", id, kind, args });
+    });
   }
 
   stop(): void {

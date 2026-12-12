@@ -1,25 +1,14 @@
 // A session's latest messages, for the replies view and the details panel. Data only: the page shows the
 // text as text, never as HTML.
 import { ago, oneLine } from "@shared/format";
+import type { Replies } from "@shared/queries";
 import type { Session } from "../claude/session";
 import { AGENT_LABEL } from "./entry";
 import { hm } from "./localTime";
 
 export const REPLIES_SHOWN = 12;   // messages in a session's replies view
 
-export interface ReplyTurn {
-  role: "you" | "claude";
-  time: string;    // "14:05", local time
-  text: string;
-}
-
-export interface Replies {
-  title: string;
-  agent: string;
-  sub: string;
-  working: boolean;
-  turns: ReplyTurn[];
-}
+export type { Replies, ReplyTurn } from "@shared/queries";
 
 /** The session's last messages, oldest first. */
 export function replies(s: Session, now: number, shown = REPLIES_SHOWN): Replies {

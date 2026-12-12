@@ -15,6 +15,7 @@ import { GitRoots } from "./git/root";
 import { DEFAULT_SETTINGS } from "./settings";
 import { processTable, ttyProcessTable, workingDirs } from "./system/processes";
 import { terminalsByTty, type ShellProcess } from "./terminalLinks";
+import { answer } from "./queries";
 import type { ToDashboard } from "./workerProtocol";
 
 const REFRESH_MS = 1000;
@@ -50,6 +51,11 @@ function refresh(): void {
 }
 
 parentPort?.on("message", (message: ToDashboard) => {
+  if (message.type === "query") {
+    void answer(message.kind, message.args as never, { dashboard, now: Date.now() / 1000 })
+      .then((reply) => parentPort?.postMessage({ type: "answer", id: message.id, reply }));
+    return;
+  }
   if (message.type === "options") options = message.options;
   else if (message.type === "shells") {
     shells = message.shells;
