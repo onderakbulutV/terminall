@@ -10,8 +10,12 @@ export interface Tab {
 
 interface TabsState {
   tabs: Tab[];
+  /** The terminal shown, or the last one shown while the dashboard is. */
   activeId: string | null;
+  /** The dashboard is shown instead of a terminal. */
+  dashboard: boolean;
   opened: number;
+  showDashboard(): void;
   add(id: string): void;
   remove(id: string): void;
   select(id: string): void;
@@ -19,16 +23,21 @@ interface TabsState {
   rename(id: string, title: string): void;
 }
 
-/** The terminal tabs and which one is shown. Only state: opening and ending terminals is done elsewhere. */
+/** The tabs (the dashboard, then the terminals) and which one is shown. Only state: opening and ending
+ *  terminals is done elsewhere. */
 export const useTabs = create<TabsState>()((set) => ({
   tabs: [],
   activeId: null,
+  dashboard: true,
   opened: 0,
+
+  showDashboard: () => set({ dashboard: true }),
 
   add: (id) =>
     set((s) => ({
       tabs: [...s.tabs, { id, name: `Terminal ${s.opened + 1}`, title: "" }],
       activeId: id,
+      dashboard: false,
       opened: s.opened + 1,
     })),
 
@@ -39,14 +48,15 @@ export const useTabs = create<TabsState>()((set) => ({
       const tabs = s.tabs.filter((t) => t.id !== id);
       // the closed tab's neighbour is shown: the one after it, else the one before
       const activeId = s.activeId === id ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? null) : s.activeId;
-      return { tabs, activeId };
+      return { tabs, activeId, dashboard: s.dashboard || !tabs.length };   // no terminal left: the dashboard
     }),
 
-  select: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? { activeId: id } : s)),
+  select: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? { activeId: id, dashboard: false } : s)),
 
   selectNext: (step) =>
     set((s) => {
-      if (s.tabs.length < 2) return s;
+      if (!s.tabs.length) return s;
+      if (s.dashboard) return { dashboard: false, activeId: s.activeId ?? s.tabs[0].id };   // back to the terminals
       const index = s.tabs.findIndex((t) => t.id === s.activeId);
       return { activeId: s.tabs[(index + step + s.tabs.length) % s.tabs.length].id };
     }),

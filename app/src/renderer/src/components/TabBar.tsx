@@ -1,17 +1,33 @@
 import { useTabs } from "../store/tabs";
 import { terminals } from "../terminal/sessions";
 
-/** The window's title bar: the terminal tabs and New Terminal. Dragging its empty space moves the window. */
+/** The window's title bar: the dashboard, the terminal tabs and New Terminal. Dragging its empty space moves
+ *  the window. */
 export function TabBar() {
   const tabs = useTabs((s) => s.tabs);
   const activeId = useTabs((s) => s.activeId);
+  const dashboard = useTabs((s) => s.dashboard);
   const select = useTabs((s) => s.select);
+  const showDashboard = useTabs((s) => s.showDashboard);
 
   return (
     <header className="drag flex h-10 shrink-0 items-center gap-1 border-b border-border bg-bar pr-2 pl-20">
-      <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+      <div role="tablist" aria-label="Views" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={dashboard}
+          title="Dashboard (⌘0)"
+          onClick={showDashboard}
+          className={`no-drag flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs ${
+            dashboard ? "border-border-focus bg-panel text-bright" : "border-transparent text-muted hover:text-bright"
+          }`}
+        >
+          <DashboardIcon />
+          Dashboard
+        </button>
         {tabs.map((tab) => {
-          const active = tab.id === activeId;
+          const active = !dashboard && tab.id === activeId;
           const title = tab.title || tab.name;
           return (
             <div
@@ -53,6 +69,15 @@ export function TabBar() {
         <PlusIcon />
       </button>
     </header>
+  );
+}
+
+function DashboardIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+      <rect x="2" y="2.5" width="12" height="11" rx="2" />
+      <path d="M2 6h12M6 6v7.5" />
+    </svg>
   );
 }
 

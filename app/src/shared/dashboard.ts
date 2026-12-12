@@ -59,3 +59,21 @@ export interface DashboardState {
   sessions: SessionRow[];
   feed: FeedLine[];
 }
+
+/** What the window chooses to see. */
+export interface DashboardOptions {
+  includeClosed: boolean;
+  /** Only this session's feed (null: every session's). */
+  feedFor: string | null;
+}
+
+export const DashboardChannel = {
+  state: "dashboard:state",
+  options: "dashboard:options",
+} as const;
+
+export interface DashboardApi {
+  /** The dashboard, about every second; returns a function that stops listening. */
+  onState(listener: (state: DashboardState) => void): () => void;
+  setOptions(options: DashboardOptions): void;
+}

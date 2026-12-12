@@ -1,7 +1,9 @@
 import { app, BrowserWindow, Menu } from "electron";
 import { spawn } from "node-pty";
 import { CommandChannel } from "@shared/commands";
+import { DashboardChannel } from "@shared/dashboard";
 import { TerminalChannel } from "@shared/terminal";
+import { DashboardService } from "./dashboard";
 import { registerTerminalIpc } from "./ipc";
 import { loginShell } from "./loginShell";
 import { buildMenu } from "./menu";
@@ -18,6 +20,8 @@ const spawnShell: SpawnPty = ({ cols, rows }) => {
 const send = (channel: string, ...args: unknown[]) => {
   if (window && !window.isDestroyed()) window.webContents.send(channel, ...args);
 };
+
+const dashboard = new DashboardService((state) => send(DashboardChannel.state, state));
 
 const terminals = new TerminalService(spawnShell, {
   data: (id, data) => send(TerminalChannel.data, id, data),
@@ -38,6 +42,7 @@ function openWindow(): void {
 
 app.whenReady().then(() => {
   registerTerminalIpc(terminals, isOwnPage);
+  dashboard.start(isOwnPage);
   Menu.setApplicationMenu(buildMenu((command) => send(CommandChannel, command)));
   openWindow();
   app.on("activate", () => {
@@ -49,4 +54,7 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => terminals.closeAll());
+app.on("before-quit", () => {
+  terminals.closeAll();
+  dashboard.stop();
+});

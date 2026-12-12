@@ -13,6 +13,7 @@ export function buildMenu(send: (command: AppCommand) => void): Menu {
     {
       label: "Shell",
       submenu: [
+        command("Show Dashboard", "CmdOrCtrl+0", "show-dashboard"),
         command("New Terminal", "CmdOrCtrl+T", "new-terminal"),
         command("Close Terminal", "CmdOrCtrl+W", "close-terminal"),
         { type: "separator" },
