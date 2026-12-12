@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { branchFor, bubbleFor, describeSettlement, draftPayload, fieldFor, formProblem, mergeDescribed, nameFrom, newMessages,
          projectIn, sessionsLine, statusLabel, slotsLine, splitCards, typeEditing, typePayload, typeView, waitingCount, needsYou, navRow, pickSelected,
-         dockMode, activityFor, roundBreak, stepOf, autoGoesOn } from "../../src/terminall/desktop/web/agentlog.js";
+         dockMode, activityFor, roundBreak, stepOf, autoGoesOn, heldLine } from "../../src/terminall/desktop/web/agentlog.js";
 
 const PM = { id: "product-manager", label: "Product manager", oneProject: true, rounds: 12, slots: [{ id: "planner" }],
              criteria: ["Plan agreed", "Tests pass"] };
@@ -222,4 +222,15 @@ test("in auto mode a step to approve or a run's request is the agent's to take c
   const bg = { background: true, target: { provider: "Codex" } };
   assert.equal(activityFor({ ...bg, state: "awaiting approval" }).text, "Auto mode is approving the step for Codex in the background…");
   assert.equal(activityFor({ ...bg, state: "waiting for your answer" }).text, "Auto mode is allowing what Codex in the background asks…");
+});
+
+test("a request the safety check left for you stops auto mode there, and the dock says why", () => {
+  const a = { mode: "auto", state: "step under way", card: "c1", held: [{ id: "r1", why: "it pushes to a remote" }] };
+  const cards = [{ id: "c1", state: "waiting for your answer", running: true }];
+  assert.equal(autoGoesOn(a), false);
+  assert.equal(needsYou(a, cards), true);
+  assert.equal(heldLine(a), "Auto mode didn't allow this because it pushes to a remote. Allow or deny it yourself.");
+  assert.equal(heldLine({ held: [] }), "");
+  const note = bubbleFor({ type: "note", from: "terminall", body: { text: "Auto mode left this for you: run git push — it pushes to a remote." } }, "R");
+  assert.deepEqual([note.tone, note.detail], ["warn", false]);
 });

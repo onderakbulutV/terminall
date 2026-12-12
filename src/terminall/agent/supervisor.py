@@ -18,6 +18,7 @@ from .types import CUSTOM, READ_ONLY_RULE, AgentType, AgentTypes, builtin
 from .chat import (AMBIGUOUS, CLOSED, DONE as TURN_DONE, INTERRUPTED, SILENT, UNSEEN, AgentChat)
 from .drafts import (ASKING, AWAITING, BLOCKED, DELIVERED, FAILED as CARD_FAILED, IN_FLIGHT, NEEDS_INPUT, RUNNING,
                      UNCERTAIN, WAITING, Card, is_background)
+from . import safety
 from .missions import (APPROVAL, ACTIVE, DONE, FAILED, MODES, NEEDS_YOU, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED,
                        Mission, new_mission)
 from .protocol import (AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, BRIEF, DECISION, DECISION_SCHEMA, FAIL,
@@ -55,6 +56,7 @@ AUTO_ON = ("Auto mode on: the agent approves its steps itself and allows what it
            "asking you.")
 AUTO_OFF = "Auto mode off: every step waits for your approval again."
 AUTO_ALLOWED = "Auto mode allowed:"
+AUTO_HELD = "Auto mode left this for you:"
 
 class Agents:
     def __init__(self, chat: AgentChat, supervisor_factory: Callable[[], object | None],
@@ -67,6 +69,7 @@ class Agents:
         self.clock = clock or chat.clock
         self.thinking: dict[str, int] = {}       # agent id -> the supervisor call in flight for it
         self._tokens = itertools.count(1)
+        self.held: dict[tuple[str, str], str] = {}  # (card, request) auto mode left for you -> why
         self.notices: list[tuple[str, Mission]] = []   # (state, agent) for the window to tell
         self.described: dict[str, dict] = {}     # request id -> how filling in a form from a description ended
 
@@ -313,12 +316,28 @@ class Agents:
         return think, send
 
     def _auto_answers(self, m: Mission) -> list[tuple[Mission, str, str, str]]:
-        """What the background run of an agent in auto mode asks, to allow: (agent, card, request, what). Chat
-        lock held."""
+        """What the background run of an agent in auto mode asks, to allow: (agent, card, request, what). A
+        request the safety check stops is left for you instead, once written in the agent's log. Chat lock held."""
         card = self.chat.find(m.card) if m.mode == ON_ITS_OWN and m.card and m.reported != m.card else None
         if not card or card.state != ASKING or card.id not in self.chat.runs:
             return []
-        return [(m, card.id, a["id"], a["title"]) for a in card.run_approvals]
+        allow = []
+        for a in card.run_approvals:
+            why = safety.check(a.get("kind", ""), a["title"], a.get("detail", ""), card.root)
+            if not why:
+                allow.append((m, card.id, a["id"], a["title"]))
+            elif (card.id, a["id"]) not in self.held:
+                self.held[(card.id, a["id"])] = why
+                m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round,
+                               {"text": f"{AUTO_HELD} {a['title']} — {why}. Allow or deny it yourself."}, self.clock()))
+        return allow
+
+    def _held(self, m: Mission, card: Card | None) -> list[dict]:
+        """The requests of the agent's current step that auto mode left for you: [{id, why}]. Chat lock held."""
+        if not card or m.mode != ON_ITS_OWN:
+            return []
+        return [{"id": a["id"], "why": self.held[(card.id, a["id"])]} for a in card.run_approvals
+                if (card.id, a["id"]) in self.held]
 
     def _allow(self, asked: list[tuple[Mission, str, str, str]]) -> int:
         """Allows each request as you would with Allow (outside the chat lock, as the run is answered), and
@@ -554,7 +573,7 @@ class Agents:
                     "constraints": m.constraints, "projects": [p["name"] for p in m.projects],
                     "agents": m.agents, "mode": m.mode, "rounds": m.rounds, "limit": m.limit, "round": m.round,
                     "state": m.state, "note": m.note, "paused": m.paused, "thinking": m.id in self.thinking,
-                    "supervisor": m.supervisor, "card": card.id if card else "",
+                    "supervisor": m.supervisor, "card": card.id if card else "", "held": self._held(m, card),
                     "created": time.strftime("%d %b %H:%M", time.localtime(m.created)) if m.created else "",
                     "over": m.state in OVER, "active": m.state in ACTIVE,
                     "canReply": m.state != PLANNING and not (card and (card.state in IN_FLIGHT or (

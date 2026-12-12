@@ -72,7 +72,7 @@ class ClaudeRun(ProcessRun):
         inp = request.get("input") or {}
         self._pending[rid] = inp
         title = one_line(request.get("description") or f"{name} {tool_summary(tool, inp)}", 200)
-        self.on_event(Approval(rid, name, title, change_detail(tool, inp)))
+        self.on_event(Approval(rid, tool or name, title, change_detail(tool, inp)))    # the tool's own name: what auto mode checks
 
     def reply(self, approval_id: str, allow: bool) -> bool:
         inp = self._pending.pop(approval_id, None)

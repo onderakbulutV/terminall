@@ -46,9 +46,19 @@ export function dockMode(card, auto = false) {
 }
 
 /** Whether an agent in auto mode is going on by itself now: not paused or over, and not stopped for you (a
- *  step it may not approve itself, a question, a step that didn't go through). */
+ *  step it may not approve itself, a question, a step that didn't go through, or a request of its run that the
+ *  safety check left for you). */
 export function autoGoesOn(a) {
-  return a.mode === "auto" && !a.paused && !a.over && !["waiting for you to approve the step", "needs you"].includes(a.state);
+  return a.mode === "auto" && !a.paused && !a.over && !(a.held || []).length
+    && !["waiting for you to approve the step", "needs you"].includes(a.state);
+}
+
+/** What the dock says over a request auto mode left for you, or "" when there is none. */
+export function heldLine(a) {
+  const held = a.held || [];
+  if (!held.length) return "";
+  const why = [...new Set(held.map((h) => h.why))].join("; ");
+  return `Auto mode didn't allow this because ${why}. Allow or deny it yourself.`;
 }
 
 /** The dock's line about a step under way: {text, doing, tone}. `slotLabel` names the sub-agent that has it.
@@ -208,8 +218,9 @@ export function bubbleFor(m, agentName, labels = {}) {
   if (m.from === "you") return { side: "you", who: "You", tone: "", title: b.text || "", lines: [], detail: false };
   const text = b.text || "";
   const warn = /refused|didn't get an answer|no usable answer|has closed/.test(text);   // a rewrite you asked for isn't one
+  const held = /^Auto mode left this for you/.test(text);   // the safety check stopped it: yours to answer
   const auto = /^Auto mode /.test(text);              // what auto mode allowed, and when it changed: always shown
-  return { side: "system", who: "terminALL", tone: warn ? "warn" : auto ? "auto" : "", title: text, lines: [],
+  return { side: "system", who: "terminALL", tone: warn || held ? "warn" : auto ? "auto" : "", title: text, lines: [],
            detail: !warn && !auto };
 }
 

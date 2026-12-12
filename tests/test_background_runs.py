@@ -1046,3 +1046,40 @@ def test_auto_mode_approves_an_agents_steps_and_allows_what_its_run_asks_and_off
     assert agents.set_mode(m.id, "sometimes")["error"] and agents.set_mode("nope", missions.ON_ITS_OWN)["error"]
     texts = [x["body"].get("text", "") for x in m.messages]
     assert any(t.startswith("Auto mode on") for t in texts) and any(t.startswith("Auto mode off") for t in texts)
+
+
+def test_auto_mode_leaves_a_risky_request_for_you_says_why_once_and_allows_the_rest(world):
+    from terminall.agent.supervisor import AUTO_ALLOWED, AUTO_HELD, Agents, ScriptedSupervisor
+    from test_agents import FORM
+    no_codex_window(world)
+    runs = Runs()
+    chat = world.chat(runner=runs.runner)
+    agents = Agents(chat, ScriptedSupervisor)
+    m = agents.find(agents.create(dict(FORM, projects=[world.roots["paperbell"]], mode="auto"))["id"])
+
+    def refresh():
+        think, send = agents.tick()
+        for mid, token in think:
+            agents.think(mid, token)
+        return send
+
+    refresh()
+    chat.send(refresh()[0])
+    run = runs.made[0]
+    run.emit(Approval("a1", "command", "run git push origin main", "git push origin main"))
+    run.emit(Approval("a2", "command", "run npm test", "npm test"))
+    refresh()
+    refresh()                                                          # a second refresh says nothing new
+    assert run.answers == [("a2", True)]                               # the test run is allowed, the push is not
+    card = chat.find(m.card)
+    assert card.state == ASKING and [a["id"] for a in card.run_approvals] == ["a1"]
+    texts = [x["body"].get("text", "") for x in m.messages]
+    assert [t for t in texts if t.startswith(AUTO_HELD)] == [
+        f"{AUTO_HELD} run git push origin main — it pushes to a remote. Allow or deny it yourself."]
+    assert any(t.startswith(AUTO_ALLOWED + " run npm test") for t in texts)
+    view = next(v for v in agents.view() if v["id"] == m.id)
+    assert view["held"] == [{"id": "a1", "why": "it pushes to a remote"}]
+
+    assert chat.answer_run(card.id, "a1", False) == {"ok": True}        # you decide; then it goes on
+    assert run.answers == [("a2", True), ("a1", False)]
+    assert next(v for v in agents.view() if v["id"] == m.id)["held"] == []

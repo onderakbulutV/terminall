@@ -974,6 +974,9 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agents-agent .agents-timeline { min-height: clamp(80px, 20vh, 280px); }
 .agents-dock > .agents-step, .agents-dock > .agents-activity-details { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .agents-dock > .agents-composer, .agents-dock > .agents-activity { flex: none; }
+.agents-held { margin: 0; padding: 8px 12px; border-radius: 10px; color: var(--bright); overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--orange) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--orange) 55%, var(--border)); }
+.agents-held[hidden] { display: none; }
 .agents-step .agent-run-log { max-height: 96px; }   /* what a run asking you did so far: its latest lines */
 /* what you decide with stays in view however little room the step has: its buttons stick to the bottom, and its
    goal shows three lines (the conversation above has it whole, and so has "Review and edit the step") */
