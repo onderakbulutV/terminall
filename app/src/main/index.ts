@@ -7,6 +7,7 @@ import { DashboardService } from "./dashboard";
 import { registerTerminalIpc } from "./ipc";
 import { loginShell } from "./loginShell";
 import { buildMenu } from "./menu";
+import { Screens } from "./screens";
 import { registerVoiceIpc } from "./voice";
 import { TerminalService, type SpawnPty } from "./terminals";
 import { createMainWindow, isOwnPage } from "./window";
@@ -24,11 +25,13 @@ const send = (channel: string, ...args: unknown[]) => {
 
 const dashboard = new DashboardService((state) => send(DashboardChannel.state, state));
 
+const screens = new Screens();
+
 const terminals = new TerminalService(spawnShell, {
   data: (id, data) => send(TerminalChannel.data, id, data),
   exit: (id, exitCode) => send(TerminalChannel.exit, id, exitCode),
   changed: () => dashboard.setShells(terminals.shells()),
-});
+}, screens);
 
 function openWindow(): void {
   window = createMainWindow();
@@ -44,7 +47,7 @@ function openWindow(): void {
 
 app.whenReady().then(() => {
   registerTerminalIpc(terminals, isOwnPage);
-  dashboard.start(isOwnPage);
+  dashboard.start(isOwnPage, () => screens.texts());
   const voice = registerVoiceIpc(isOwnPage, () => "en-US");   // the saved language comes with Settings
   app.on("before-quit", () => voice.close());
   Menu.setApplicationMenu(buildMenu((command) => send(CommandChannel, command)));

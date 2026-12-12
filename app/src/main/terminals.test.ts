@@ -117,6 +117,31 @@ describe("launching an agent", () => {
   });
 });
 
+describe("the screen mirror", () => {
+  it("gets every terminal's output, size and end", () => {
+    const calls: string[] = [];
+    const mirror = {
+      open: (id: string, s: { cols: number }) => calls.push(`open ${id} ${s.cols}`),
+      write: (id: string, d: string) => calls.push(`write ${id} ${d}`),
+      resize: (id: string, s: { cols: number }) => calls.push(`resize ${id} ${s.cols}`),
+      close: (id: string) => calls.push(`close ${id}`),
+    };
+    const ptys: Pty[] = [];
+    const service = new TerminalService((): Pty => {
+      let print: (d: string) => void = () => {};
+      const pty = { pid: 1, write() {}, resize() {}, kill() {}, onData: (l: (d: string) => void) => { print = l; }, onExit() {},
+        print: (d: string) => print(d) };
+      ptys.push(pty);
+      return pty;
+    }, { data() {}, exit() {}, changed() {} }, mirror);
+    service.open("a", { cols: 80, rows: 24 });
+    (ptys[0] as unknown as { print(d: string): void }).print("$ ");
+    service.resize("a", { cols: 100, rows: 30 });
+    service.close("a");
+    expect(calls).toEqual(["open a 80", "write a $ ", "resize a 100", "close a"]);
+  });
+});
+
 describe("validSize", () => {
   it("keeps whole numbers from 1 to 1000, whatever it is sent", () => {
     expect(validSize({ cols: 80.7, rows: 24 })).toEqual({ cols: 80, rows: 24 });

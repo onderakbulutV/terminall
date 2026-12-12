@@ -3,6 +3,8 @@
 import { currentWindow, type UsageWindow } from "./claude/usage";
 import { FormatWatch, formatIssues } from "./claude/formatCheck";
 import type { ClaudeSessions } from "./claude/sessions";
+import type { CodexSessions } from "./codex/sessions";
+import type { CodexLimits } from "./codex/limits";
 import { STATUS_ORDER, type Session } from "./claude/session";
 import type { CoreSettings } from "./settings";
 import { StatusFeed } from "./statusFeed";
@@ -14,22 +16,27 @@ export class Dashboard {
   usageWindow: UsageWindow | null = null;
   formatIssues: string[] = [];
   claudeVersion = "";
+  codexLimits: CodexLimits | null = null;
   readonly feed = new StatusFeed();
   private readonly formatWatch = new FormatWatch(FORMAT_GRACE);
 
   constructor(
     private readonly claude: ClaudeSessions,
     private readonly settings: CoreSettings,
+    /** Codex's sessions too; null leaves Codex out. */
+    private readonly codex: CodexSessions | null = null,
   ) {}
 
   refresh(now: number): void {
     const scan = this.claude.scan(now);
-    this.sessions = scan.sessions;
+    const codex = this.codex?.scan(now);
+    this.sessions = [...scan.sessions, ...(codex?.sessions ?? [])];
+    this.codexLimits = codex?.limits ?? null;
     const replies = scan.sessions
       .filter((s) => s.agent === "claude")      // the window is Claude's plan
       .flatMap((s) => s.transcripts.flatMap((t) => [...t.msgs.values()].map((m) => m.ts)));
     this.usageWindow = currentWindow(replies, now, this.settings.usageWindow);
-    this.feed.track(scan.sessions, now);
+    this.feed.track(this.sessions, now);
     this.formatIssues = this.formatWatch.update(formatIssues(scan.records, scan.malformed, scan.sessions), now);
     this.claudeVersion = String(scan.records.find((r) => r.version)?.version ?? "");
   }

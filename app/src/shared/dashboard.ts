@@ -36,6 +36,8 @@ export interface UsageSummary {
   windowOutput: number;
   todayCost: number;
   todayOutput: number;
+  /** Codex's plan limits ("5h 12% · week 3%"); empty when unknown. */
+  codexLimits: string;
   /** Claude Code may have changed its file format: what looks wrong, for the user (empty when all is well). */
   warning: string;
 }

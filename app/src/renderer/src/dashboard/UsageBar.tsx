@@ -36,6 +36,12 @@ export function UsageBar({ usage, now }: { usage: UsageSummary; now: number }) {
           <b className="text-blue">{fmtTok(usage.todayOutput)} out</b>
           <span className="text-warn"> ≈{dollars(usage.todayCost)}</span>
         </span>
+        {usage.codexLimits && (
+          <span>
+            <span className="text-muted">Codex </span>
+            <span className="text-ok">{usage.codexLimits}</span>
+          </span>
+        )}
       </div>
       {usage.warning && <p className="bg-warn/10 px-4 py-1.5 text-xs text-warn">{usage.warning}</p>}
     </div>
