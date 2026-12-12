@@ -1,0 +1,24 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { CommandChannel, type AppCommand, type CommandApi } from "@shared/commands";
+import { TerminalChannel, type TerminalApi } from "@shared/terminal";
+
+function listen<T extends unknown[]>(channel: string, listener: (...args: T) => void): () => void {
+  const handler = (_event: IpcRendererEvent, ...args: unknown[]) => listener(...(args as T));
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+const terminals: TerminalApi = {
+  open: (id, size) => ipcRenderer.invoke(TerminalChannel.open, id, size),
+  write: (id, data) => ipcRenderer.send(TerminalChannel.write, id, data),
+  resize: (id, size) => ipcRenderer.send(TerminalChannel.resize, id, size),
+  close: (id) => ipcRenderer.send(TerminalChannel.close, id),
+  onData: (listener) => listen<[string, string]>(TerminalChannel.data, listener),
+  onExit: (listener) => listen<[string, number]>(TerminalChannel.exit, listener),
+};
+
+const commands: CommandApi = {
+  onCommand: (listener) => listen<[AppCommand]>(CommandChannel, listener),
+};
+
+contextBridge.exposeInMainWorld("terminall", { terminals, commands });

@@ -1,0 +1,68 @@
+import { FitAddon } from "@xterm/addon-fit";
+import { Terminal } from "@xterm/xterm";
+import type { TerminalApi } from "@shared/terminal";
+import { terminalTheme } from "./theme";
+
+/**
+ * One terminal on the page: an xterm.js view joined to its shell in the main process. It lives outside
+ * React, so a re-render (or React's double mount in development) never opens a second shell.
+ */
+export class TerminalSession {
+  private readonly term: Terminal;
+  private readonly fitAddon = new FitAddon();
+  private readonly stopListening: () => void;
+  private started = false;
+
+  constructor(
+    readonly id: string,
+    private readonly api: TerminalApi,
+    onTitle: (title: string) => void,
+  ) {
+    this.term = new Terminal({
+      fontFamily: '"SF Mono", Menlo, monospace',
+      fontSize: 13,
+      lineHeight: 1.15,
+      cursorBlink: true,
+      macOptionIsMeta: true,
+      scrollback: 10_000,
+      theme: terminalTheme,
+    });
+    this.term.loadAddon(this.fitAddon);
+    this.term.onData((data) => api.write(id, data));
+    this.term.onResize((size) => api.resize(id, size));
+    this.term.onTitleChange(onTitle);
+    this.stopListening = api.onData((from, data) => {
+      if (from === id) this.term.write(data);
+    });
+  }
+
+  /** Shows the terminal in `parent`; the first time, its shell starts at the size that fits. */
+  mount(parent: HTMLElement): void {
+    if (this.term.element) {
+      if (this.term.element.parentElement !== parent) parent.append(this.term.element);
+    } else {
+      this.term.open(parent);
+    }
+    this.fit();
+    if (!this.started) {
+      this.started = true;
+      this.api.open(this.id, { cols: this.term.cols, rows: this.term.rows }).catch(() => {
+        this.term.write("\r\nterminALL couldn't start your shell. Close this tab and open a new one (⌘T).\r\n");
+      });
+    }
+  }
+
+  /** Fits the terminal to its box (only while it is shown: a hidden box has no size). */
+  fit(): void {
+    if (this.term.element?.offsetParent) this.fitAddon.fit();
+  }
+
+  focus(): void {
+    this.term.focus();
+  }
+
+  dispose(): void {
+    this.stopListening();
+    this.term.dispose();
+  }
+}

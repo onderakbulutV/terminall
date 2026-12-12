@@ -1,0 +1,56 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { useTabs } from "./tabs";
+
+const state = () => useTabs.getState();
+const ids = () => state().tabs.map((t) => t.id);
+
+describe("tabs", () => {
+  beforeEach(() => useTabs.setState({ tabs: [], activeId: null }));
+
+  it("shows a new tab at once", () => {
+    state().add("a");
+    state().add("b");
+    expect(ids()).toEqual(["a", "b"]);
+    expect(state().activeId).toBe("b");
+  });
+
+  it("shows the neighbour of a closed tab: the next one, else the one before", () => {
+    for (const id of ["a", "b", "c"]) state().add(id);
+    state().select("b");
+    state().remove("b");
+    expect(state().activeId).toBe("c");
+    state().remove("c");
+    expect(state().activeId).toBe("a");
+    state().remove("a");
+    expect(state().activeId).toBeNull();
+  });
+
+  it("keeps the shown tab when another one closes", () => {
+    for (const id of ["a", "b", "c"]) state().add(id);
+    state().select("a");
+    state().remove("c");
+    expect(state().activeId).toBe("a");
+  });
+
+  it("moves to the next and previous tab, round the ends", () => {
+    for (const id of ["a", "b", "c"]) state().add(id);
+    state().selectNext(1);
+    expect(state().activeId).toBe("a");
+    state().selectNext(-1);
+    expect(state().activeId).toBe("c");
+  });
+
+  it("ignores a tab it doesn't have", () => {
+    state().add("a");
+    state().select("zzz");
+    state().remove("zzz");
+    expect(ids()).toEqual(["a"]);
+    expect(state().activeId).toBe("a");
+  });
+
+  it("takes the title the shell gives", () => {
+    state().add("a");
+    state().rename("a", "~/projects");
+    expect(state().tabs[0].title).toBe("~/projects");
+  });
+});
