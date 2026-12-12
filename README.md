@@ -539,8 +539,8 @@ src/terminall/
                               tags, no UI code), voice.py (voice input: on-device speech recognition in English or Turkish,
                               no UI code), window.py, web/ (app.js draws the dashboard; timeline.js, agent.js, tags.js and
                               worktrees.js are the timeline, General Agent Chat, Settings › Tags and the
-                              Create worktree and open session form; voice.js is the ⌃⇧V key and the recording behind the
-                              mic ring, and only ever puts the words in a field)
+                              Create worktree and open session form; voice.js is the ⌃⇧V key, the recording behind the
+                              microphone button and the dictation orb, and only ever puts the words in a field)
 scripts/                      make_app.py (the launcher app), screenshot.py and window_screenshots.py (the README pictures), timeline_bench.py
 tests/                        pytest suite with synthetic transcripts and a fake gateway
 ```

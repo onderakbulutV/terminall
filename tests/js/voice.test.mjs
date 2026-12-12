@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { NOTHING_HEARD, START_FAILED, createVoice, isVoiceKey, pinTarget, placement, voiceKey } from "../../src/terminall/desktop/web/voice.js";
+import { NOTHING_HEARD, ORB_GAP, START_FAILED, clampLevel, createVoice, isVoiceKey, orbPlacement, orbView, pinTarget, placement,
+         voiceKey } from "../../src/terminall/desktop/web/voice.js";
 
 const flush = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
@@ -313,7 +314,7 @@ test("refusals keep the bridge's message: not allowed, a language to download, a
   assert.deepEqual([broken.voice.snapshot().phase, broken.voice.snapshot().message], ["error", START_FAILED]);
 });
 
-test("the state transitions the ring is drawn from", async () => {
+test("the state transitions the orb is drawn from", async () => {
   const { voice, bridge, clock, shots } = setup();
   voice.key("keydown", down());
   await clock.tick();
@@ -412,4 +413,107 @@ test("the words go in only where they were dictated for, never into another sess
   assert.equal(placement(a, { ...now, agent: null }), "offer");
   assert.equal(placement({ ...a, node: { isConnected: false } }, { ...now, agent: { isConnected: false } }), "offer");
   assert.equal(placement(null, now), "offer");
+});
+
+// ------------------------------------------------------------------ the dictation orb
+test("the orb shows while a recording runs and after a problem, and is gone otherwise", () => {
+  for (const phase of ["starting", "listening", "transcribing", "error", "denied", "unavailable"]) {
+    assert.equal(orbView({ phase }).visible, true, phase);
+    assert.equal(orbView({ phase }).state, phase);
+  }
+  for (const phase of ["ready", undefined]) {
+    assert.deepEqual(orbView({ phase, message: "Nothing was heard." }), { visible: false, state: "hidden", level: 0, partial: "",
+                                                                         message: "", cancel: false, actions: [] });
+  }
+  assert.equal(orbView(null).visible, false);
+  assert.equal(orbView({ phase: "listening" }).cancel, true);
+  assert.equal(orbView({ phase: "transcribing" }).cancel, true);
+  assert.equal(orbView({ phase: "error" }).cancel, false);
+});
+
+test("the level is clamped, and moves the orb only while listening", () => {
+  assert.deepEqual([-1, 0, 0.42, 1, 7, NaN, "0.5", null, undefined].map(clampLevel), [0, 0, 0.42, 1, 1, 0, 0.5, 0, 0]);
+  assert.equal(orbView({ phase: "listening", level: 3 }).level, 1);
+  assert.equal(orbView({ phase: "transcribing", level: 0.8 }).level, 0);
+  assert.equal(orbView({ phase: "starting", level: 0.8 }).level, 0);
+});
+
+test("the words heard so far show while listening and transcribing only", () => {
+  assert.equal(orbView({ phase: "listening", partial: "fix the" }).partial, "fix the");
+  assert.equal(orbView({ phase: "transcribing", partial: "fix the build" }).partial, "fix the build");
+  assert.equal(orbView({ phase: "starting", partial: "old" }).partial, "");
+  assert.equal(orbView({ phase: "error", partial: "old", message: "x" }).partial, "");
+});
+
+test("a problem keeps the bridge's own words and offers Try again and Close", () => {
+  const denied = orbView({ phase: "denied", message: "Allow terminALL under Privacy & Security › Speech Recognition." });
+  assert.equal(denied.message, "Allow terminALL under Privacy & Security › Speech Recognition.");
+  assert.deepEqual(denied.actions, ["retry", "dismiss"]);
+  assert.equal(orbView({ phase: "error" }).message, START_FAILED);              // no words from the bridge: ours
+  assert.deepEqual(orbView({ phase: "listening" }).actions, []);
+});
+
+test("cancelling while listening or while transcribing hides the orb, and a late result is dropped", async () => {
+  for (const when of ["listening", "transcribing"]) {
+    const { voice, bridge, clock, texts, shots } = setup();
+    voice.key("keydown", down());
+    await clock.tick();
+    bridge.hear("rec1", "never mind");
+    await clock.tick();
+    if (when === "transcribing") {
+      let answer;
+      bridge.voice_stop = () => new Promise((r) => { answer = r; });
+      voice.key("keydown", down());                                  // stop: the last words are being finished
+      await flush();
+      assert.equal(voice.snapshot().phase, "transcribing");
+      voice.cancel();
+      answer({ id: "rec1", state: "done", text: "never mind", partial: "", level: 0, message: "" });
+    } else {
+      assert.equal(orbView(voice.snapshot()).visible, true);
+      voice.cancel();
+    }
+    await clock.tick();
+    await flush();
+    assert.deepEqual(texts, [], when);
+    assert.equal(orbView(shots.at(-1)).visible, false, when);
+    assert.ok(bridge.calls.some(([c]) => c === "cancel"), when);
+  }
+});
+
+test("a finished recording puts its words in once and hides the orb; nothing is ever sent", async () => {
+  const { voice, bridge, clock, texts, shots, target } = setup();
+  voice.key("keydown", down());
+  await clock.tick();
+  bridge.hear("rec1", "add a retry", 0.9);
+  await clock.tick();
+  assert.equal(orbView(voice.snapshot()).level, 0.9);
+  voice.key("keydown", down());
+  await clock.tick();
+  await clock.tick();
+  assert.deepEqual(texts, [["add a retry", target]]);
+  assert.equal(orbView(shots.at(-1)).visible, false);
+  assert.deepEqual(bridge.sent, []);
+});
+
+test("the orb sits centred above its field, beside it when there is no room, never over it", () => {
+  const view = { width: 1440, height: 900, top: 40 };
+  const stack = { width: 440, height: 360 };
+  const field = { left: 300, right: 1100, top: 800, bottom: 850 };
+  const above = orbPlacement(field, view, stack);
+  assert.equal(above.where, "above");
+  assert.equal(above.scale, 1);
+  assert.equal(above.left, 700 - 220);                                    // centred on the field
+  assert.equal(above.top + stack.height, field.top - ORB_GAP);           // just above it
+  const high = orbPlacement({ ...field, top: 120, bottom: 170 }, view, stack);   // a field near the top: below it
+  assert.equal(high.where, "below");
+  assert.ok(high.top >= 170 + ORB_GAP);
+  const short = orbPlacement({ ...field, top: 300, bottom: 340 }, { width: 960, height: 520, top: 40 }, stack);
+  assert.ok(short.scale < 1);                                             // a short window: smaller, still beside it
+  const h = stack.height * short.scale;
+  assert.ok(short.top + h <= 300 - ORB_GAP + 0.01 || short.top >= 340 + ORB_GAP - 0.01, "never over the field");
+  const none = orbPlacement(null, view, stack);                          // no field shown: centred under the header
+  assert.equal(none.where, "free");
+  assert.equal(none.left, 720 - 220);
+  const edge = orbPlacement({ left: 0, right: 100, top: 800, bottom: 850 }, view, stack);
+  assert.equal(edge.left, ORB_GAP);                                       // kept inside the window
 });

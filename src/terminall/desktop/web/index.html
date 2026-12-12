@@ -24,11 +24,12 @@
       <button id="bar-agent" class="bar-agent" type="button" title="General Agent Chat (g)" hidden></button>
       <span id="bar-clock" class="bar-item t-muted"></span>
       <span class="bar-actions">
-        <!-- voice input: what is being heard, the language switch (while idle) and the ring, whose glow follows the microphone -->
+        <!-- voice input: a short note once it ends, the language switch (while idle) and the microphone button,
+             which starts and stops like ⌃⇧V; the orb above the field shows the rest -->
         <span id="voice" class="voice" data-state="ready">
           <span id="voice-status" class="voice-status"></span>
           <button id="voice-locale" class="btn bar-button voice-locale" type="button">EN</button>
-          <button id="voice-ring" class="btn bar-button icon voice-ring" type="button" aria-pressed="false" aria-label="Dictate"><svg class="bar-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path class="voice-slash" d="M4 4 20 20"/></svg></button>
+          <button id="voice-mic" class="btn bar-button icon voice-mic" type="button" aria-pressed="false" aria-label="Dictate"><svg class="bar-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
           <span id="voice-live" class="voice-live" aria-live="polite" role="status"></span>
         </span>
         <button id="attention" class="btn bar-button icon" type="button" title="Show only the rows that need you (n)" aria-label="Needs attention"><svg class="bar-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 21 12 12 21 3 12Z"/></svg><span id="attention-count" class="bar-count"></span></button>
@@ -94,8 +95,35 @@
     </section>
   </div>
   <div id="toasts" aria-live="polite"></div>
+  <!-- the dictation orb: not a dialog; it lets every click through but its buttons, and never takes the cursor
+       from the field being dictated into. Its look follows data-state and --level (app.css). -->
+  <div id="voice-orb" class="voice-orb-layer" data-state="hidden" hidden>
+    <section class="voice-stage" aria-label="Voice input">
+      <div class="voice-orb" aria-hidden="true">
+        <span class="orb-halo orb-halo-outer"></span>
+        <span class="orb-halo orb-halo-inner"></span>
+        <span class="orb-core"></span>
+        <span class="orb-outline"></span>
+        <svg class="orb-glyph" viewBox="0 0 24 24" focusable="false">
+          <g class="orb-mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></g>
+          <path class="orb-slash" d="M4 4 20 20"/>
+          <g class="orb-bang"><path d="M12 5v9"/><path d="M12 18.5v.5"/></g>
+        </svg>
+      </div>
+      <div class="voice-orb-label"></div>
+      <p class="voice-partial"></p>
+      <div class="voice-orb-message" hidden>
+        <div class="voice-orb-title"></div>
+        <p class="voice-orb-about"></p>
+        <div class="voice-orb-actions">
+          <button class="btn voice-retry" type="button">Try again</button>
+          <button class="btn primary voice-dismiss" type="button">Close</button>
+        </div>
+      </div>
+      <button class="btn voice-cancel" type="button" title="Stop and drop what was heard (Esc)">Cancel</button>
+    </section>
+  </div>
   <div class="voice-panels">
-    <section id="voice-problem" class="voice-panel" aria-label="Voice input problem" hidden></section>
     <section id="voice-offer" class="voice-panel" aria-label="Dictated text" hidden></section>
   </div>
 </body>

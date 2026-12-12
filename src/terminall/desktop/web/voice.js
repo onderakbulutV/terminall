@@ -1,12 +1,13 @@
 // Voice input on the page, without the page: the ⌃⇧V key in its two modes, one recording at a time through
 // the bridge (voice_start, voice_state, voice_stop, voice_cancel), and where the finished text may go.
-// Tested by tests/js/voice.test.mjs; app.js draws the ring and puts the text in a field.
+// Also what the dictation orb shows (orbView) and where it goes (orbPlacement), as data.
+// Tested by tests/js/voice.test.mjs; app.js draws the orb and puts the text in a field.
 //
 // The text is only ever put into a field, for the user to edit and send: nothing here sends, types or
 // drafts. A recording belongs to the field that had the cursor when it started; when that field is gone,
 // or the composer now writes to another session, the text is offered back instead of going elsewhere.
 
-export const POLL_MS = 150;            // ms between two questions about a running recording (the ring's level)
+export const POLL_MS = 150;            // ms between two questions about a running recording (the orb's level)
 export const START_FAILED = "Voice input couldn't start. Try again.";
 export const NOTHING_HEARD = "Nothing was heard.";
 
@@ -76,10 +77,64 @@ export function placement(target, now) {
   return "offer";
 }
 
+/** A microphone level as the orb takes it: a number from 0 to 1, whatever the bridge sent. */
+export function clampLevel(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+}
+
+/** What the dictation orb shows for a snapshot. It is there while a recording runs (starting: the bridge's
+ *  idle; listening; transcribing) and after a problem, and gone once nothing runs (nothing started yet,
+ *  done or cancelled). `level` moves only while listening; `partial` is what was heard so far; a problem
+ *  carries the bridge's own words and its two actions. */
+export function orbView(s) {
+  const phase = s && s.phase;
+  const running = RUNNING.includes(phase);
+  const problem = PROBLEMS.includes(phase);
+  return {
+    visible: running || problem,
+    state: running || problem ? phase : "hidden",
+    level: phase === "listening" ? clampLevel(s.level) : 0,
+    partial: phase === "listening" || phase === "transcribing" ? String(s.partial || "") : "",
+    message: problem ? String(s.message || START_FAILED) : "",
+    cancel: running,
+    actions: problem ? ["retry", "dismiss"] : [],
+  };
+}
+
+export const ORB_GAP = 12;             // px kept between the orb and the field, and the window's edges
+
+/** Where the orb (with its text and buttons, `stack`: {width, height}) goes. Centred above the field it
+ *  dictates into (`field`: its rect, or null when hidden), in the free space beside it when that is too
+ *  short (above or below, whichever is taller), shrunk to fit there, and never over the field. With no
+ *  field it is centred in the window below `view.top` (the header). Returns { left, top, scale, where }. */
+export function orbPlacement(field, view, stack, gap = ORB_GAP) {
+  const top0 = (view.top || 0) + gap;
+  const bottom0 = view.height - gap;
+  let band, where;
+  if (!field) {
+    band = [top0, bottom0];
+    where = "free";
+  } else {
+    const above = [top0, field.top - gap], below = [field.bottom + gap, bottom0];
+    const room = ([a, b]) => b - a;
+    where = room(above) >= stack.height || room(above) >= room(below) ? "above" : "below";
+    band = where === "above" ? above : below;
+  }
+  const avail = Math.max(0, band[1] - band[0]);
+  const fitWidth = Math.max(0, view.width - 2 * gap);
+  const scale = Math.min(1, stack.height > 0 ? avail / stack.height : 1, stack.width > 0 ? fitWidth / stack.width : 1);
+  const h = stack.height * scale, w = stack.width * scale;
+  const top = where === "above" ? band[1] - h : where === "below" ? band[0] : band[0] + (avail - h) / 2;
+  const centre = field ? (field.left + field.right) / 2 : view.width / 2;
+  const left = Math.min(Math.max(gap, centre - w / 2), Math.max(gap, view.width - gap - w));
+  return { left, top, scale, where };
+}
+
 /** The recording controller. `opts`:
  *  - api: the bridge (or a function returning it); only its voice_* calls are used;
  *  - locale(), mode(): the settings when a recording starts; pin(): its target, taken at that moment;
- *  - onChange(snapshot): redraw the ring; onText(text, target): the finished words, once per recording;
+ *  - onChange(snapshot): redraw the orb; onText(text, target): the finished words, once per recording;
  *  - wait(ms): the pause between polls (tests pass their own clock). */
 export function createVoice(opts) {
   const bridge = () => (typeof opts.api === "function" ? opts.api() : opts.api);
@@ -214,7 +269,7 @@ export function createVoice(opts) {
     },
     /** The window lost the focus or was hidden: a key release may never come, so a recording is dropped. */
     blur() { return cancel(); },
-    /** The ring was clicked: start, stop (toggle-like in either mode), or try again after a problem. */
+    /** The microphone button was clicked: start, stop (toggle-like in either mode), or try again after a problem. */
     click() {
       if (!cur) return start();
       if (!cur.stopped) return stop();
