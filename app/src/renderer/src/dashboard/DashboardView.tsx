@@ -1,6 +1,7 @@
 import { useDashboard } from "../store/dashboard";
 import { useTabs } from "../store/tabs";
 import { Feed } from "./Feed";
+import { MessageField } from "./MessageField";
 import { SessionsTable } from "./SessionsTable";
 import { UsageBar } from "./UsageBar";
 
@@ -15,7 +16,8 @@ export function DashboardView() {
   const hasTab = (id: string) => tabs.some((t) => t.id === id);
 
   if (!state) return <p className="p-6 text-sm text-muted">Reading your sessions…</p>;
-  const focused = state.sessions.find((s) => s.sid === options.feedFor)?.name ?? null;
+  const selected = state.sessions.find((s) => s.sid === options.feedFor) ?? null;
+  const focused = selected?.name ?? null;
 
   return (
     <div className="flex h-full flex-col">
@@ -34,6 +36,7 @@ export function DashboardView() {
             <SessionsTable rows={state.sessions} now={state.now} selected={options.feedFor} onSelect={focus}
               hasTab={hasTab} onShowTab={selectTab} />
           </div>
+          <MessageField target={selected} />
         </section>
         <Feed lines={state.feed} filtered={focused} onClear={() => focus(null)} />
       </div>
