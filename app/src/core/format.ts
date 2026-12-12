@@ -65,6 +65,12 @@ export function clip(text: string, n: number, tail = false): string {
   return tail ? "…" + chars.slice(-(n - 1)).join("") : chars.slice(0, n - 1).join("") + "…";
 }
 
+/** Rounds to a whole number, halves to the even one (as Python's round()). */
+export function roundHalfEven(x: number): number {
+  const r = Math.round(x);
+  return Math.abs(x % 1) === 0.5 ? 2 * Math.round(x / 2) : r;
+}
+
 /** Midnight today, local time, in seconds. */
 export function todayStart(now: number): number {
   const d = new Date(now * 1000);
