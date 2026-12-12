@@ -795,7 +795,8 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agents-nav-item.selected { background: var(--row-selected); }
 .agents-nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .agents-nav-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bright); font-weight: 500; }
-.agents-nav-line { grid-column: 2 / 4; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.agents-nav-line { grid-column: 2 / 4; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }   /* two lines; the tooltip has it whole */
 .agents-nav-line:empty { display: none; }
 .agents-badge { padding: 0 7px; border-radius: 999px; background: var(--orange); color: var(--bg); font: 600 10.5px/17px var(--font-ui); white-space: nowrap; }
 .agents-badge[hidden] { display: none; }
@@ -893,7 +894,7 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agents-tool[aria-pressed="true"], .agents-info[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .agents-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agents-info .agents-icon { width: 16px; height: 16px; }
-.agents-head-line { grid-column: 1 / -1; margin: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agents-head-line { grid-column: 1 / -1; margin: 0; color: var(--muted); overflow-wrap: anywhere; }   /* wraps: a question is read in full */
 .agents-progress { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; margin-top: 8px; }
 .agents-phases { flex: 1; display: flex; margin: 0; padding: 0; list-style: none; font-size: 12px; }
 .agents-phases li { flex: 1; padding: 0 0 5px; color: var(--dim); border-bottom: 2px solid var(--border); text-align: center; }
@@ -906,13 +907,36 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agents-checks-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* the scrollbar's 10px always has its place, and the dock gives up the same 10px, so both centre one column */
 .agents-timeline { flex: 1; min-height: 0; overflow-y: scroll; padding: 20px 14px 20px 24px; }
-.agents-talk { max-width: 860px; margin: 0 auto; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.agents-talk { max-width: 860px; margin: 0 auto; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
 .agents-talk:not(.show-details) .detail, .agents-talk:not(.show-details) .agents-raw-toggle { display: none; }
-.agents-bubble { max-width: 78%; padding: 8px 12px 9px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border);
+/* the agent speaks without a bubble, as in a document; a worker's report is a card under it; yours is a bubble */
+.agents-bubble { max-width: 78%; padding: 10px 14px 11px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border);
   overflow-wrap: anywhere; }
-.agents-bubble.from-agent { align-self: flex-start; }
-.agents-bubble.from-worker { align-self: flex-start; margin-left: 24px; }
-.agents-bubble.from-you { align-self: flex-end; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border-color: transparent; }
+.agents-bubble.from-agent { align-self: stretch; max-width: none; padding: 0 0 0 32px; background: none; border: 0; border-radius: 0; }
+.agents-bubble.from-agent .agents-bubble-head { margin-left: -32px; }
+.agents-bubble.from-worker { align-self: flex-start; margin-left: 32px; border-left: 3px solid var(--border-focus); border-radius: 6px 14px 14px 6px; }
+.agents-bubble.from-you { align-self: flex-end; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border-color: transparent;
+  border-bottom-right-radius: 4px; }
+.agents-bubble.from-you .agents-avatar { display: none; }
+.agents-avatar { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 2px; border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel)); color: var(--bright); font: 600 11px/1 var(--font-ui); align-self: center; }
+.agents-bubble.from-worker .agents-avatar { background: color-mix(in srgb, var(--blue) 22%, var(--panel)); }
+.agents-round { align-self: stretch; display: flex; align-items: center; gap: 12px; margin: 6px 0 -2px; color: var(--dim);
+  font: 600 11px var(--font-ui); letter-spacing: .04em; text-transform: uppercase; }
+.agents-round::before, .agents-round::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.agents-thinking { max-width: 860px; margin: 14px auto 0; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
+.agents-thinking[hidden], .agents-jump[hidden], .agents-activity[hidden], .agents-activity-details[hidden],
+.agents-activity-doing[hidden], .agents-activity-stop[hidden] { display: none; }
+.agents-thinking-dots { width: 22px; height: 6px; background: radial-gradient(circle, var(--accent) 2.5px, transparent 3px) 0 50% / 8px 6px repeat-x;
+  animation: agents-breathe 1.2s ease-in-out infinite; }
+.agents-jump { position: sticky; bottom: 6px; display: block; width: max-content; margin: 10px auto 0; padding: 5px 14px; border-radius: 999px;
+  border: 1px solid var(--border-focus); background: var(--bar); color: var(--bright); font: 500 12px var(--font-ui); cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+.agents-jump { display: flex; align-items: center; gap: 6px; }
+.agents-jump[hidden] { display: none; }
+.agents-jump .agents-icon { width: 13px; height: 13px; }
+.agents-jump:hover { border-color: var(--accent); }
+.agents-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agents-bubble.from-system { align-self: center; max-width: 86%; border: 0; background: none; padding: 0; text-align: center; }
 .agents-bubble.from-system .agents-bubble-head { display: none; }
 .agents-talk.show-details .agents-bubble.from-system .agents-bubble-head { display: flex; justify-content: center; }   /* As sent too */
@@ -930,7 +954,45 @@ button:disabled, select:disabled, input:disabled, label.provider.missing { curso
 .agents-raw { margin: 6px 0 0; padding: 8px 10px; background: var(--bg); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* the dock: never scrolls away. The step's review scrolls inside it, so Approve stays in view */
 .agents-dock { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 24px 16px 24px; border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bar) 55%, var(--panel)); }
+  background: color-mix(in srgb, var(--bar) 55%, var(--panel)); flex: 0 1 auto; min-height: 0; box-sizing: border-box; }
+/* the conversation keeps its share however tall the step is: the dock gives way, and the step scrolls inside it */
+.agents-agent .agents-timeline { min-height: clamp(80px, 20vh, 280px); }
+.agents-dock > .agents-step, .agents-dock > .agents-activity-details { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.agents-dock > .agents-composer, .agents-dock > .agents-activity { flex: none; }
+.agents-step .agent-run-log { max-height: 96px; }   /* what a run asking you did so far: its latest lines */
+/* what you decide with stays in view however little room the step has: its buttons stick to the bottom, and its
+   goal shows three lines (the conversation above has it whole, and so has "Review and edit the step") */
+.agents-step .agent-card-goal { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.agents-step .agent-card > .agent-actions:not(:empty), .agents-step .agent-ask > .agent-actions { position: sticky; bottom: -1px; z-index: 1;
+  margin-bottom: -1px; padding: 8px 0 1px; background: inherit; }
+.agents-step .agent-card, .agents-step .agent-ask { background: var(--panel); }
+.agents-step .agent-card.state-waiting-for-your-answer > .agent-actions { position: static; }   /* Allow and Deny stick instead */
+/* what a run asks comes first, right under who asks it: the step it works on follows */
+.agents-step .agent-card.state-waiting-for-your-answer { display: flex; flex-direction: column; }
+.agents-step .agent-card.state-waiting-for-your-answer > * { order: 2; }
+.agents-step .agent-card.state-waiting-for-your-answer > .agent-card-head { order: 0; }
+.agents-step .agent-card.state-waiting-for-your-answer > .agent-asks { order: 1; margin: 10px 0 4px; }
+/* in the Agents tab, notices sit over the sidebar's empty lower part, never over the step or the message field */
+body:has(#overlay:not([hidden]) .agents-view:not([hidden])) #toasts { left: calc(3vw + 12px); right: auto; bottom: calc(4vh + 56px);
+  max-width: 216px; }
+@media (max-width: 900px) { body:has(#overlay:not([hidden]) .agents-view:not([hidden])) #toasts { max-width: 176px; } }
+/* a step under way: one line, who has it and what it does, its details and Stop */
+.agents-activity { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--panel); }
+.agents-pulse { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--blue);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue) 55%, transparent); animation: agents-pulse 1.8s ease-out infinite; }
+.agents-activity.tone-ask { border-color: color-mix(in srgb, var(--orange) 60%, var(--border)); }
+.agents-activity.tone-ask .agents-pulse { background: var(--orange); }
+.agents-activity.still .agents-pulse { animation: none; background: var(--dim); }
+.agents-activity-words { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 8px; align-items: baseline; }
+.agents-activity-text { color: var(--bright); overflow-wrap: anywhere; }
+.agents-activity-doing { color: var(--muted); font: 12px var(--font-data); overflow-wrap: anywhere; }
+.agents-activity .agents-tool { flex: none; }
+.agents-activity-details .agent-card { margin: 0; }
+@keyframes agents-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue) 55%, transparent); }
+  80%, 100% { box-shadow: 0 0 0 7px transparent; } }
+@keyframes agents-breathe { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .agents-pulse, .agents-thinking-dots { animation: none; } }
 .agents-dock > * { width: 100%; max-width: 860px; margin: 0 auto; box-sizing: border-box; }   /* one column with the conversation */
 .agents-composer { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
 .agents-composer:focus-within { border-color: var(--accent); }

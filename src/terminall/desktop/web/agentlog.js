@@ -30,22 +30,60 @@ export function waitingCount(agents, cards = []) {
 
 const ASKING = "waiting for your answer";            // a card's background run asks to run a command or change a file
 
-/** Whether an agent waits for you now: a step to approve, a question, or its step's background run asking to
- *  be allowed something (the agent itself is "working" then). A paused or finished one doesn't. */
+// ------------------------------------------------------------------ an agent's step: yours to decide, or under way
+// A step waits for you while it is to approve, has no session, was blocked, failed or may not have arrived, and
+// while its background run asks to be allowed something. Once it is on its way it is no longer yours: the dock
+// shows one line about it instead of the whole card, until the agent has read its answer.
+const DECIDE = new Set(["awaiting approval", "needs input", "blocked", "failed", "delivery uncertain", ASKING]);
+
+/** Where an agent's current step goes in the dock: "decide" while it waits for you, "working" while it is on
+ *  its way or with its session, "" when there is no step. */
+export function dockMode(card) {
+  if (!card) return "";
+  return DECIDE.has(card.state) || card.approvable || card.retry ? "decide" : "working";
+}
+
+/** The dock's line about a step under way: {text, doing, tone}. `slotLabel` names the sub-agent that has it.
+ *  The tone is "ask" while its session asks something in its window (answer it there, or with q). */
+export function activityFor(card, slotLabel = "") {
+  const t = card.target;
+  const worker = !t ? "its session" : card.background ? `${t.provider} in the background` : t.label;
+  const who = slotLabel ? `${slotLabel} · ${worker}` : worker;
+  const p = card.progress || {};
+  const after = card.state === "delivered" ? {                 // what its session does with the step
+    "input?": [`${who} is asking something in its window: answer it there, or with q on the dashboard.`, "ask"],
+    closed: [`${who} has closed before the agent read its answer.`, "ask"],
+    idle: [`${who} has answered. The agent is reading it.`, ""],
+  }[p.status] : null;
+  if (after) return { text: after[0], doing: "", tone: after[1] };
+  const text = card.stopping ? `Stopping ${who}…`
+    : { sending: `Sending the step to ${who}…`, staged: `Typed into ${who}, submitting it…`,
+        submitted: `Submitted to ${who}, checking that it arrived…` }[card.state] || `${who} is working on it`;
+  return { text, doing: p.doing || "", tone: "" };
+}
+
+/** Whether an agent waits for you now: a step to approve, a question, or its step waiting for you (its
+ *  background run asking to be allowed something, say). A paused or finished one doesn't. */
 export function needsYou(a, cards = []) {
   if (a.paused || a.over) return false;
   if (["needs you", "waiting for you to approve the step"].includes(a.state)) return true;
-  const card = a.card ? (cards || []).find((c) => c.id === a.card) : null;
-  return Boolean(card && card.state === ASKING);
+  return dockMode(stepOf(a, cards)) === "decide";
+}
+
+/** The card of an agent's current step, or null. */
+export function stepOf(a, cards = []) {
+  return a.card ? (cards || []).find((c) => c.id === a.card) || null : null;
 }
 
 /** A row of the agents list: its name, the dot's tone, a short state and the line under the name. */
 export function navRow(a, cards = []) {
   const s = statusLabel(a);
   const need = needsYou(a, cards);
-  const card = a.card ? (cards || []).find((c) => c.id === a.card) : null;
-  const asking = need && card && card.state === ASKING;
-  const label = asking ? "Asks you" : a.state === "waiting for you to approve the step" && need ? "To approve" : s.label;
+  const card = stepOf(a, cards);
+  const label = !need ? s.label
+    : card && card.state === ASKING ? "Asks you"
+    : a.state === "waiting for you to approve the step" ? "To approve"
+    : a.state === "needs you" ? s.label : "Check the step";
   return { name: a.name, tone: need ? "attention" : s.tone, label, need, line: a.note || a.goal || "" };
 }
 
@@ -161,6 +199,11 @@ export function bubbleFor(m, agentName, labels = {}) {
   const text = b.text || "";
   const warn = /refused|didn't get an answer|no usable answer|has closed/.test(text);   // a rewrite you asked for isn't one
   return { side: "system", who: "terminALL", tone: warn ? "warn" : "", title: text, lines: [], detail: !warn };
+}
+
+/** The divider that starts round `m.round` when the conversation's last round was `last`, or "" for none. */
+export function roundBreak(last, m) {
+  return m.round > 0 && m.round !== last ? `Round ${m.round}` : "";
 }
 
 /** The messages to add to a conversation already showing `shown` (their keys), in order. */

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { branchFor, bubbleFor, describeSettlement, draftPayload, fieldFor, formProblem, mergeDescribed, nameFrom, newMessages,
-         projectIn, sessionsLine, statusLabel, slotsLine, splitCards, typeEditing, typePayload, typeView, waitingCount, needsYou, navRow, pickSelected } from "../../src/terminall/desktop/web/agentlog.js";
+         projectIn, sessionsLine, statusLabel, slotsLine, splitCards, typeEditing, typePayload, typeView, waitingCount, needsYou, navRow, pickSelected,
+         dockMode, activityFor, roundBreak, stepOf } from "../../src/terminall/desktop/web/agentlog.js";
 
 const PM = { id: "product-manager", label: "Product manager", oneProject: true, rounds: 12, slots: [{ id: "planner" }],
              criteria: ["Plan agreed", "Tests pass"] };
@@ -154,4 +155,48 @@ test("the tab keeps what you chose while it exists, and never moves on a refresh
   assert.equal(pickSelected("new", [a], cards), "new");
   assert.equal(pickSelected("gone", [a], cards), "a1");               // removed: the next one
   assert.equal(pickSelected("a9", [a], cards, "a9"), "a9");           // just started, not listed yet
+});
+
+test("the dock keeps a step only while it waits for you; once approved it is one line until its answer is read", () => {
+  for (const state of ["awaiting approval", "needs input", "blocked", "failed", "delivery uncertain", "waiting for your answer"]) {
+    assert.equal(dockMode({ state }), "decide", state);
+  }
+  for (const state of ["sending", "staged", "submitted", "running in the background", "delivered"]) {
+    assert.equal(dockMode({ state }), "working", state);
+  }
+  assert.equal(dockMode(null), "");
+  assert.equal(dockMode({ state: "delivered", retry: true }), "decide");          // you are asked to retry it
+});
+
+test("the line about a step under way says who has it and what it does", () => {
+  const bg = { state: "running in the background", background: true, target: { provider: "Codex", label: "Codex · in the background (no window)" },
+               progress: { status: "running in the background", doing: "Read README.md" } };
+  assert.deepEqual(activityFor(bg, "Planner"), { text: "Planner · Codex in the background is working on it", doing: "Read README.md", tone: "" });
+  const session = { state: "delivered", target: { provider: "Claude", label: "Claude · mobile-app (ttys003)" },
+                    progress: { status: "idle", doing: "" } };
+  assert.equal(activityFor(session).text, "Claude · mobile-app (ttys003) has answered. The agent is reading it.");
+  assert.equal(activityFor({ ...session, progress: { status: "working", doing: "Edit app.ts" } }).doing, "Edit app.ts");
+  assert.equal(activityFor({ ...session, state: "sending" }).text, "Sending the step to Claude · mobile-app (ttys003)…");
+  assert.equal(activityFor({ ...bg, stopping: true }).text, "Stopping Codex in the background…");
+  assert.equal(activityFor({ state: "sending" }).text, "Sending the step to its session…");
+  const asks = activityFor({ ...session, progress: { status: "input?", doing: "" } });
+  assert.equal(asks.tone, "ask");
+  assert.match(asks.text, /asking something in its window/);
+  assert.match(activityFor({ ...session, progress: { status: "closed" } }).text, /has closed/);
+});
+
+test("a blocked step counts as waiting for you, in the list too", () => {
+  const cards = [{ id: "c1", state: "blocked" }];
+  const a = { id: "a1", name: "Retry", state: "step under way", card: "c1", note: "Blocked" };
+  assert.equal(stepOf(a, cards).id, "c1");
+  assert.equal(needsYou(a, cards), true);
+  assert.equal(navRow(a, cards).label, "Check the step");
+  assert.equal(stepOf({ card: "" }, cards), null);
+});
+
+test("a divider starts each round of the conversation", () => {
+  assert.equal(roundBreak(undefined, { round: 1 }), "Round 1");
+  assert.equal(roundBreak(1, { round: 1 }), "");
+  assert.equal(roundBreak(1, { round: 2 }), "Round 2");
+  assert.equal(roundBreak(undefined, { round: 0 }), "");
 });
