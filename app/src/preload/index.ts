@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import { CommandChannel, type AppCommand, type CommandApi } from "@shared/commands";
 import { DashboardChannel, type DashboardApi, type DashboardState } from "@shared/dashboard";
+import { QueryChannel, type QueryApi } from "@shared/queries";
 import { VoiceChannel, type VoiceApi } from "@shared/voice";
 import { TerminalChannel, type TerminalApi } from "@shared/terminal";
 
@@ -37,4 +38,8 @@ const voice: VoiceApi = {
   options: () => ipcRenderer.invoke(VoiceChannel.options),
 };
 
-contextBridge.exposeInMainWorld("terminall", { terminals, commands, dashboard, voice });
+const queries: QueryApi = {
+  query: (kind, args) => ipcRenderer.invoke(QueryChannel, kind, args),
+};
+
+contextBridge.exposeInMainWorld("terminall", { terminals, commands, dashboard, voice, queries });
