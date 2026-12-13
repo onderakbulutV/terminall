@@ -10,21 +10,16 @@ export function VoicePage({ view }: { view: SettingsView }) {
   return (
     <>
       <Group>
-        <Field name="Language" help="The language you dictate in. If it isn't downloaded for dictation yet, download it under System Settings › Keyboard › Dictation.">
+        <Field name="Language" help="Download it first under System Settings › Keyboard › Dictation.">
           <Segmented<VoiceLocale> label="Language" items={view.voice.locales.map((l) => [l.id, l.label])}
             value={view.settings.voice_locale} onChange={(voice_locale) => void change({ voice_locale })} />
         </Field>
-        <Field name="Shortcut ⌃⇧V" help="Press to start and stop: press once to listen and again to stop. Hold to talk: it listens while you hold the keys and stops when you let go.">
+        <Field name="Shortcut ⌃⇧V" help="Press once to start and again to stop, or hold the keys while you talk.">
           <Segmented<VoiceMode> label="Shortcut" items={view.voice.modes.map((m) => [m, MODE_LABELS[m] ?? m])}
             value={view.settings.voice_mode} onChange={(voice_mode) => void change({ voice_mode })} />
         </Field>
       </Group>
-      <Note>
-        Your voice is turned into text on this Mac and never sent to a server. The microphone button next to a field's Send
-        button starts and stops it, and the words go into that field; ⌃⇧V puts them where the cursor was when you started.
-        Either way you edit and send them: nothing is sent by voice. Esc, or switching to another app, cancels. While
-        it listens, the field's microphone is filled with the accent colour.
-      </Note>
+      <Note>Recognised on this Mac; nothing is sent by voice. Esc cancels.</Note>
     </>
   );
 }

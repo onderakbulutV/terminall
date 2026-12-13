@@ -5,6 +5,7 @@ import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { approvalDisabled, chainApprovalHelp, chainStepLines, type ChainStepView } from "../chains";
 import { Button, LABEL } from "../ui";
+import { InfoTip } from "../../../components/InfoTip";
 
 /** The chain's steps and where each goes, with its two approvals (on its first step's card). */
 export function ChainApproval({ card, steps, waits }: { card: AgentCard; steps: ChainStepView[]; waits: boolean }) {
@@ -35,16 +36,16 @@ export function ChainApproval({ card, steps, waits }: { card: AgentCard; steps: 
       </ol>
       {card.chainMode ? (
         <p className="mt-1 text-ok">
-          {card.chainMode === "auto" ? "Approved to run automatically: each step is sent as soon as the one before it has answered."
-            : "Approved: each step's prompt is sent after you approve it."}
+          {card.chainMode === "auto" ? "Runs automatically: each step goes when the one before answers."
+            : "Approved: you approve each step before it goes."}
         </p>
       ) : (
         <>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button primary disabled={disabled} onClick={() => void approve("steps")}>Approve chain</Button>
-            <Button disabled={disabled} onClick={() => void approve("auto")}>Approve all and run automatically</Button>
+            <Button disabled={disabled} onClick={() => void approve("auto")}>Run automatically</Button>
+            <InfoTip text={chainApprovalHelp(steps)} label="About approving a chain" />
           </div>
-          <p className="mt-1 text-body text-muted">{chainApprovalHelp(steps)}</p>
         </>
       )}
     </div>

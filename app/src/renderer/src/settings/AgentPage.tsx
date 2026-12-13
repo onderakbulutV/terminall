@@ -31,7 +31,7 @@ export function AgentPage({ view }: { view: SettingsView }) {
       </section>
       {s.provider === "claude-code" && (
         <Group title="Claude Code">
-          <Field name="Model" help="The model that drafts the task cards and supervises your agents. It is set for every run, so it doesn't depend on Claude Code's own settings. Each run counts toward your plan.">
+          <Field name="Model" help="Drafts task cards and supervises agents. Each run counts toward your plan.">
             {models}
           </Field>
         </Group>
@@ -39,29 +39,27 @@ export function AgentPage({ view }: { view: SettingsView }) {
       {s.provider === "anthropic" && (
         <Group title="Claude API">
           <Field name="Model">{models}</Field>
-          <Field name="API key" help="Kept in the macOS Keychain. It isn't written to the settings file or shown again."><AgentKey /></Field>
+          <Field name="API key" help="Kept in the macOS Keychain and never shown again."><AgentKey /></Field>
         </Group>
       )}
       <Group title="Drafts">
-        <Field name="Language" help="The language task cards are written in. The built-in splitter keeps your words as they are.">
+        <Field name="Language" help="The language task cards are written in.">
           <Select aria-label="Draft language" value={s.language} onChange={(e) => void set({ language: e.target.value })}>
             {view.agent.languages.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
           </Select>
         </Field>
       </Group>
-      <Group title="Added to every prompt">
+      <Group title="Added to every prompt" tip="Added to the end of every card. Clear it to add nothing.">
         <Wide>
           <TextSetting label="Added to every prompt" rows={3} max={view.agent.maxRules} saved={s.rules} saveLabel="Save"
             placeholder="Nothing is added" fallback={view.agent.defaultRules}
-            help={'Typed at the end of every card as "Rules: …", so each session reads it with its task. You see it in the card before you approve. Clear it to add nothing.'}
             onSave={(rules) => void set({ rules }).then((ok) => ok && notify("Saved: new cards end with it", "information", 3))} />
         </Wide>
       </Group>
-      <Group title="Instructions">
+      <Group title="Instructions" tip="Added to every draft. They shape the prompts and aren't typed on their own.">
         <Wide>
           <TextSetting label="Your instructions" rows={4} max={view.agent.maxInstructions} saved={s.instructions} saveLabel="Save instructions"
             placeholder="For example: Add or update tests for every change. Keep code comments in English."
-            help="Added after the built-in instructions in every draft, whoever drafts it. They shape the prompts; they aren't typed into your sessions on their own."
             onSave={(instructions) => void set({ instructions }).then((ok) => ok && notify("Instructions saved", "information", 3))} />
         </Wide>
         <Wide><BuiltinInstructions language={s.language} /></Wide>

@@ -52,8 +52,7 @@ export function TagsPage({ spot }: { spot: string | null }) {
   return (
     <>
       <p className="mb-4 rounded-lg border border-accent/30 bg-accent/8 px-3 py-2 text-body text-text">
-        Give each session a role, such as release, developer or reviewer, and tell your agents apart at a glance: a
-        session's tags show next to its name in the Sessions table.
+        Give sessions roles like release or reviewer. Their tags show next to their names.
       </p>
       {roster.problems.map((p) => <p key={p} role="alert" className="mb-3 text-body text-warn">{p}</p>)}
       <TagList tags={roster.tags} onTags={onTags} />

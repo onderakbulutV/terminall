@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useDashboard } from "../../../store/dashboard";
 import { notify } from "../../../store/toasts";
 import { insertText } from "../../../voice/insertText";
@@ -10,7 +10,7 @@ import { counter, isSubmitKey, privacyText, projectChoices, requestProblem } fro
 import { useRequests } from "../requestsStore";
 import { useGrow } from "../ui";
 import { Composer, composerSelect } from "../../../components/Composer";
-import { InfoIcon } from "../../../components/icons";
+import { InfoTip } from "../../../components/InfoTip";
 import { requestField } from "../voiceFields";
 
 /** The request field docked under the cards, centred: it grows with the request up to a cap, then scrolls inside.
@@ -20,7 +20,6 @@ export function RequestComposer() {
   const { view, reload } = useAgentContext();
   const text = useRequests((s) => s.request);
   const pending = useRequests((s) => s.pending);
-  const [privacy, setPrivacy] = useState(false);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const projects = useDashboard((s) => s.state?.projects ?? []);
   const dictating = useDictating(requestField);
@@ -78,15 +77,13 @@ export function RequestComposer() {
                 <option key={p.path} value={p.path} title={p.sub}>{p.duplicate ? `${p.label} — ${p.path}` : p.label}</option>
               ))}
             </select>
-            <button type="button" aria-expanded={privacy} aria-controls="agent-privacy" title="What drafting sends, and to whom"
-              onClick={() => setPrivacy(!privacy)}
-              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-body text-muted hover:bg-row-hover hover:text-bright">
-              {`${view.providerLabel}${view.model ? " · " + view.model : ""}`}<InfoIcon className="size-4" />
-            </button>
+            <span className="flex h-8 items-center gap-1.5 px-2 text-body text-muted">
+              {`${view.providerLabel}${view.model ? " · " + view.model : ""}`}
+              <InfoTip text={privacyText(view.provider)} label="What drafting sends" />
+            </span>
           </>}
           status={text.length > max * 0.8 ? <span className={count.over ? "text-err" : ""}>{count.text}</span> : null}
           mic={<MicButton field={requestField} />} />
-        <p id="agent-privacy" hidden={!privacy} className="mt-2 px-1 text-body text-muted">{privacyText(view.provider)}</p>
       </div>
     </div>
   );

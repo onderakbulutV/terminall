@@ -21,16 +21,16 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
       keywords: "tag tags label labels role roles session release developer rename delete create assign" },
   ]],
   ["Attention", [
-    { id: "notifications", title: "Notifications", about: "macOS notifications when a session needs you. Nothing leaves your Mac.",
+    { id: "notifications", title: "Notifications", about: "Get notified when a session needs you.",
       keywords: "sound banner notify" },
     { id: "alerts", title: "Alerts", about: "When the sessions table warns about a session.", keywords: "context stuck warning threshold" },
   ]],
   ["Agent", [
-    { id: "agent", title: "General Agent Chat", about: "Turns one request into a reviewed prompt for each project.",
+    { id: "agent", title: "General Agent Chat", about: "Turns one request into a prompt per project.",
       keywords: "ai claude codex subscription plan api key model instructions prompt provider" },
   ]],
   ["Input", [
-    { id: "voice", title: "Voice", about: "Dictate a prompt with a field's microphone or ⌃⇧V, in English or Turkish. It is recognised on this Mac.",
+    { id: "voice", title: "Voice", about: "Dictate with a field's microphone or ⌃⇧V.",
       keywords: "voice microphone dictation dictate speech speak talk language english turkish push hold toggle" },
   ]],
   ["Help", [
