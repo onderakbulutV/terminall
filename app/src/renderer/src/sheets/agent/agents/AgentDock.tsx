@@ -15,7 +15,7 @@ export function AgentDock({ agent, labels }: { agent: AgentMission; labels: Reco
   const held = heldLine(agent);
   const slotLabel = card ? labels[card.slot] ?? "" : "";
   return (
-    <div className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-t border-border px-4 py-2">
+    <div className="mx-auto flex max-h-[60%] w-full max-w-3xl shrink-0 flex-col gap-2 overflow-y-auto px-4 pt-2 pb-4">
       {card && mode === "decide" && (
         <div aria-label="The step that waits for you" className="flex flex-col gap-1.5">
           {held && <p role="alert" className="text-body text-warn">{held}</p>}

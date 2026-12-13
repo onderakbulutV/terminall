@@ -40,6 +40,10 @@ export const ForwardIcon = make(IconPlayerTrackNext);
 export const UndoIcon = make(IconArrowBackUp);
 export const PlayIcon = make(IconPlayerPlayFilled);
 export const RobotIcon = make(IconRobot);
+/** Something under way: a turning spinner. */
+export function SpinnerIcon({ className = "size-4" }: { className?: string }) {
+  return <IconLoader2 className={`${className} animate-spin motion-reduce:animate-none`} stroke={2.25} aria-hidden />;
+}
 export const SearchIcon = make(IconSearch, "size-4");
 export const BoltIcon = make(IconBolt, "size-3");
 export const ArrowUpIcon = make(IconArrowUp, "size-3");

@@ -50,7 +50,7 @@ export function Conversation({ agent, labels }: { agent: AgentMission; labels: R
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <ol aria-label="Conversation" aria-live="polite" className="flex flex-col gap-2">
+        <ol aria-label="Conversation" aria-live="polite" className="mx-auto flex w-full max-w-3xl flex-col gap-2">
           {items.map((i) => i.kind === "round"
             ? <li key={i.key} role="separator" className="my-1 flex items-center gap-2 text-body text-faint before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">{i.label}</li>
             : <MessageBubble key={i.key} message={i.message} labels={labels} />)}
