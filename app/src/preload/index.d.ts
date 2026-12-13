@@ -11,6 +11,7 @@ import type { SettingsApi } from "@shared/settings";
 import type { VoiceApi } from "@shared/voice";
 import type { WindowApi } from "@shared/windowState";
 import type { ChatApi } from "@shared/chat";
+import type { TabLayoutApi } from "@shared/tabLayout";
 import type { WorkspacesApi } from "@shared/workspaces";
 import type { TerminalApi } from "@shared/terminal";
 
@@ -33,6 +34,7 @@ declare global {
       workspaces: WorkspacesApi;
       windowState: WindowApi;
       chat: ChatApi;
+      tabLayout: TabLayoutApi;
     };
   }
 }

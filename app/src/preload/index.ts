@@ -12,6 +12,7 @@ import { SettingsChannel, type SettingsApi } from "@shared/settings";
 import { VoiceChannel, type VoiceApi } from "@shared/voice";
 import { WindowChannel, type WindowApi } from "@shared/windowState";
 import { ChatChannel, type ChatApi, type ChatState } from "@shared/chat";
+import { TabLayoutChannel, type TabLayoutApi } from "@shared/tabLayout";
 import { WorkspaceChannel, type Workspace, type WorkspacesApi } from "@shared/workspaces";
 import { TerminalChannel, type TerminalApi } from "@shared/terminal";
 
@@ -122,6 +123,11 @@ const chat: ChatApi = {
   onState: (listener) => listen<[ChatState]>(ChatChannel.state, listener),
 };
 
+const tabLayout: TabLayoutApi = {
+  load: () => ipcRenderer.invoke(TabLayoutChannel.load),
+  save: (layout) => ipcRenderer.send(TabLayoutChannel.save, layout),
+};
+
 contextBridge.exposeInMainWorld("terminall", {
-  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent, workspaces, windowState, chat,
+  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent, workspaces, windowState, chat, tabLayout,
 });
