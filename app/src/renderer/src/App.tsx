@@ -28,7 +28,7 @@ function runCommand(command: AppCommand): void {
   else if (command === "new-terminal") terminals.open();
   else if (command === "close-terminal") {
     const shown = activeTab(tabs);
-    if (shown) closeTab(shown);
+    if (shown) void closeTab(shown);
   } else if (command === "next-terminal") tabs.selectNext(1);
   else if (command === "previous-terminal") tabs.selectNext(-1);
   else if (command === "open-settings") openSettings();
