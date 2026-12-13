@@ -11,6 +11,7 @@ import { useDashboard } from "../store/dashboard";
 import type { Tab } from "../store/tabs";
 import { terminalField, useTerminalDrafts } from "../terminal/sessionInput";
 import { terminals } from "../terminal/sessions";
+import { tabDragSource } from "../panes/tabDrag";
 import { ChatItemView, useStickToBottom } from "./ChatItems";
 
 /** How often the conversation is read again from the session's transcript. */
@@ -30,7 +31,7 @@ export function FollowTab({ tab }: { tab: Tab }) {
   const terminal = row?.live && row.terminal && terminals.get(row.terminal) ? row.terminal : null;
   return (
     <div className="absolute inset-0 flex flex-col bg-bg">
-      <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
+      <header {...tabDragSource(tab.id, name)} className="flex h-10 shrink-0 cursor-grab items-center gap-2.5 border-b border-border pr-2 pl-4 active:cursor-grabbing">
         {row && <AgentMark agent={row.agent} className="size-4 shrink-0" />}
         <span className="min-w-0 truncate text-title text-bright" title={row?.cwd || name}>{name}</span>
         <span className={`flex shrink-0 items-center gap-1.5 text-body ${STATUS_TONE[status].className}`}>
