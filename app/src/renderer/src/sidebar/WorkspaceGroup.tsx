@@ -1,92 +1,92 @@
 import { useState } from "react";
-import { ChevronIcon, TerminalIcon } from "../components/icons";
+import { ChatIcon, ChevronIcon, DotsIcon, PlusIcon } from "../components/icons";
 import { ClaudeMark, CodexMark } from "../components/ProviderMark";
-import { launchIn, type SessionKind } from "../terminal/launch";
-import { terminals } from "../terminal/sessions";
 import { useLayout } from "../store/layout";
 import { useWorkspaces } from "../store/workspaces";
 import type { SidebarGroup } from "./groups";
+import { Menu, MenuItem } from "./Menu";
 import { SidebarRow } from "./SidebarRow";
+import { createAgentIn, openSessionIn } from "./workspaceActions";
 
-const KIND_NAME: Record<SessionKind, string> = { terminal: "Terminal", claude: "Claude Code", codex: "Codex" };
-
-/** A workspace with its sessions and terminals: fold it, start a terminal, Claude Code or Codex in it, rename it,
- *  add a folder, remove it. "Other" (no workspace) only lists. */
-export function WorkspaceGroup({ group, isActive }: { group: SidebarGroup; isActive(key: string): boolean }) {
-  const id = group.workspace?.id ?? "";
+/** A workspace with the sessions opened from it. Its + starts a Claude Code or Codex session in its folder, or a new
+ *  agent; its "More" menu renames it, adds a folder or removes it. The last group (no workspace) only lists. */
+export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; activeTab: string | null }) {
+  const w = group.workspace;
+  const id = w?.id ?? "";
   const folded = useLayout((s) => s.collapsed.includes(id));
   const toggle = useLayout((s) => s.toggleGroup);
   const [renaming, setRenaming] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const w = group.workspace;
-
-  const start = (kind: SessionKind) => {
-    if (!w) return;
-    terminals.open({ launch: launchIn(w.folders[0], kind), name: `${KIND_NAME[kind]} · ${w.name}` });
+  const [menu, setMenu] = useState<"" | "new" | "more">("");
+  const close = () => setMenu("");
+  const rename = (name: string) => {
+    if (w) void useWorkspaces.getState().rename(w.id, name);
+    setRenaming(false);
   };
 
   return (
     <section className="mb-1">
-      <div className="group flex items-center gap-1 rounded-md pr-1 hover:bg-row-hover">
+      <div className="group relative flex items-center gap-0.5 rounded-md pr-1 hover:bg-row-hover">
         <button type="button" onClick={() => toggle(id)} aria-expanded={!folded}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 pl-1.5 text-left text-[11px] font-semibold tracking-wide text-muted uppercase">
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 pl-1.5 text-left text-[12px] font-semibold text-text">
           <ChevronIcon open={!folded} />
           {renaming && w ? (
-            <input autoFocus defaultValue={w.name} aria-label="Workspace name"
-              onClick={(e) => e.stopPropagation()}
+            <input autoFocus defaultValue={w.name} aria-label="Workspace name" onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
-                if (e.key === "Enter") { void useWorkspaces.getState().rename(w.id, e.currentTarget.value); setRenaming(false); }
+                if (e.key === "Enter") rename(e.currentTarget.value);
                 if (e.key === "Escape") setRenaming(false);
               }}
-              onBlur={(e) => { void useWorkspaces.getState().rename(w.id, e.currentTarget.value); setRenaming(false); }}
-              className="min-w-0 flex-1 rounded border border-accent bg-bg px-1 text-[12px] font-normal tracking-normal text-bright normal-case outline-none" />
+              onBlur={(e) => rename(e.currentTarget.value)}
+              className="min-w-0 flex-1 rounded border border-accent bg-bg px-1 text-[12px] font-normal text-bright outline-none" />
           ) : (
-            <span className="truncate" title={w ? w.folders.join("\n") : "Sessions outside every workspace"}>{w?.name ?? "Other"}</span>
+            <span className="truncate" title={w ? w.folders.join("\n") : "Terminals opened outside every workspace"}>
+              {w?.name ?? "Other terminals"}
+            </span>
           )}
-          <span className="ml-1 font-normal text-faint">{group.items.length || ""}</span>
         </button>
         {w && (
-          <div className="flex shrink-0 items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-            <IconButton label={`New terminal in ${w.name}`} onClick={() => start("terminal")}><TerminalIcon /></IconButton>
-            <IconButton label={`Start Claude Code in ${w.name}`} onClick={() => start("claude")}><ClaudeMark /></IconButton>
-            <IconButton label={`Start Codex in ${w.name}`} onClick={() => start("codex")}><CodexMark /></IconButton>
-            <div className="relative">
-              <IconButton label="More" onClick={() => setMenu((m) => !m)}><span className="text-xs leading-none">⋯</span></IconButton>
-              {menu && (
-                <div role="menu" onMouseLeave={() => setMenu(false)}
-                  className="absolute top-6 right-0 z-20 w-40 rounded-md border border-border-focus bg-panel py-1 text-xs shadow-xl">
-                  <MenuItem onClick={() => { setMenu(false); setRenaming(true); }}>Rename</MenuItem>
-                  <MenuItem onClick={() => { setMenu(false); void useWorkspaces.getState().addFolder(w.id); }}>Add a folder…</MenuItem>
-                  <MenuItem onClick={() => { setMenu(false); void useWorkspaces.getState().remove(w.id); }} danger>Remove workspace</MenuItem>
-                </div>
-              )}
-            </div>
-          </div>
+          <>
+            <HeaderButton label={`New in ${w.name}`} pressed={menu === "new"} onClick={() => setMenu(menu === "new" ? "" : "new")}>
+              <PlusIcon />
+            </HeaderButton>
+            <HeaderButton label="More" pressed={menu === "more"} hidden onClick={() => setMenu(menu === "more" ? "" : "more")}>
+              <DotsIcon />
+            </HeaderButton>
+            {menu === "new" && (
+              <Menu onClose={close}>
+                <MenuItem icon={<ClaudeMark />} onClick={() => { close(); openSessionIn(w, "claude"); }}>Open new Claude session</MenuItem>
+                <MenuItem icon={<CodexMark />} onClick={() => { close(); openSessionIn(w, "codex"); }}>Open new Codex session</MenuItem>
+                <MenuItem icon={<ChatIcon />} onClick={() => { close(); createAgentIn(w); }}>Create agent</MenuItem>
+              </Menu>
+            )}
+            {menu === "more" && (
+              <Menu onClose={close}>
+                <MenuItem onClick={() => { close(); setRenaming(true); }}>Rename</MenuItem>
+                <MenuItem onClick={() => { close(); void useWorkspaces.getState().addFolder(w.id); }}>Add a folder…</MenuItem>
+                <MenuItem danger onClick={() => { close(); void useWorkspaces.getState().remove(w.id); }}>Remove workspace</MenuItem>
+              </Menu>
+            )}
+          </>
         )}
       </div>
       {!folded && (
         <div className="mt-0.5 flex flex-col gap-px">
-          {group.items.map((item) => <SidebarRow key={item.key} item={item} active={isActive(item.key)} />)}
-          {!group.items.length && w && <p className="py-1 pl-6 text-[12px] text-faint">Nothing open here yet.</p>}
+          {group.items.map((item) => <SidebarRow key={item.key} item={item} active={activeTab === item.tabId} />)}
+          {!group.items.length && w && (
+            <p className="py-1 pl-6 text-[12px] text-faint">Nothing open yet — + starts a session here.</p>
+          )}
         </div>
       )}
     </section>
   );
 }
 
-function IconButton({ label, onClick, children }: { label: string; onClick(): void; children: React.ReactNode }) {
+/** A small button on the workspace's line; `hidden` ones show only while the line is hovered (or the menu is open). */
+function HeaderButton({ label, pressed, hidden, onClick, children }:
+  { label: string; pressed: boolean; hidden?: boolean; onClick(): void; children: React.ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick}
-      className="grid size-6 cursor-pointer place-items-center rounded text-muted hover:bg-bar hover:text-bright">
-      {children}
-    </button>
-  );
-}
-
-function MenuItem({ onClick, danger, children }: { onClick(): void; danger?: boolean; children: React.ReactNode }) {
-  return (
-    <button type="button" role="menuitem" onClick={onClick}
-      className={`block w-full cursor-pointer px-3 py-1.5 text-left hover:bg-row-hover ${danger ? "text-err" : "text-text"}`}>
+    <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={pressed} onClick={onClick}
+      className={`grid size-6 shrink-0 cursor-pointer place-items-center rounded text-muted hover:bg-bar hover:text-bright ${
+        hidden && !pressed ? "opacity-0 group-hover:opacity-100 focus-visible:opacity-100" : ""} ${pressed ? "bg-bar text-bright" : ""}`}>
       {children}
     </button>
   );

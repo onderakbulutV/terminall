@@ -3,25 +3,30 @@ import type { SessionRow } from "@shared/dashboard";
 import type { Workspace } from "@shared/workspaces";
 import { sidebarGroups } from "./groups";
 
-const row = (sid: string, cwd: string, extra: Partial<SessionRow> = {}) => ({ sid, cwd, live: true, terminal: null, name: sid, ...extra }) as SessionRow;
-const api: Workspace = { id: "api", name: "API", folders: ["/code/acme-api"] };
-const docs: Workspace = { id: "docs", name: "Docs", folders: ["/code/docs-site"] };
+const row = (sid: string, terminal: string | null, extra: Partial<SessionRow> = {}) =>
+  ({ sid, cwd: "/code/acme-api", live: true, terminal, name: sid, ...extra }) as SessionRow;
+const api: Workspace = { id: "api", name: "acme-api", folders: ["/code/acme-api"] };
+const docs: Workspace = { id: "docs", name: "docs-site", folders: ["/code/docs-site"] };
 
 describe("sidebarGroups", () => {
-  it("lists open sessions under the workspace holding their folder, and the rest under Other", () => {
-    const groups = sidebarGroups([api, docs], [
-      row("s1", "/code/acme-api/src"), row("s2", "/tmp/elsewhere"), row("s3", "/code/acme-api", { live: false }),
-    ], []);
-    expect(groups.map((g) => [g.workspace?.id ?? "other", g.items.map((i) => i.key)])).toEqual([
-      ["api", ["s:s1"]], ["docs", []], ["other", ["s:s2"]],
+  it("lists only what was opened from each workspace, never other sessions on the Mac", () => {
+    const groups = sidebarGroups([api, docs], [row("outside", null), row("s1", "t1")], [
+      { id: "t1", name: "Claude Code · acme-api", workspace: "api" },
+      { id: "t2", name: "Codex · docs-site", workspace: "docs" },
+    ]);
+    expect(groups.map((g) => [g.workspace?.id, g.items.map((i) => [i.kind, i.key])])).toEqual([
+      ["api", [["session", "t:t1"]]],
+      ["docs", [["terminal", "t:t2"]]],
     ]);
   });
 
-  it("shows a plain terminal by its folder, and a terminal running a session only as the session", () => {
-    const groups = sidebarGroups([api], [row("s1", "/code/acme-api", { terminal: "t1" })], [
-      { id: "t1", name: "Terminal 1", cwd: "/code/acme-api" }, { id: "t2", name: "Terminal 2", cwd: "/code/acme-api/web" },
-    ]);
-    expect(groups[0].items.map((i) => i.key)).toEqual(["s:s1", "t:t2"]);
-    expect(groups).toHaveLength(1);                          // nothing outside: no Other
+  it("shows a terminal as its session only while the session is open", () => {
+    const [group] = sidebarGroups([api], [row("s1", "t1", { live: false })], [{ id: "t1", name: "Terminal 1", workspace: "api" }]);
+    expect(group.items[0].kind).toBe("terminal");
+  });
+
+  it("keeps the terminals opened from no workspace (or a removed one) in a last group", () => {
+    const groups = sidebarGroups([api], [], [{ id: "t1", name: "Terminal 1" }, { id: "t2", name: "Terminal 2", workspace: "gone" }]);
+    expect(groups.map((g) => [g.workspace?.id ?? null, g.items.length])).toEqual([["api", 0], [null, 2]]);
   });
 });

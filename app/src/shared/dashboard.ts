@@ -171,8 +171,6 @@ export interface DashboardState {
   agent?: AgentSummary | null;
   /** What General Agent Chat and the agents tell since the last state, to show for a few seconds. */
   agentNotices?: AgentNotice[];
-  /** The app's terminals and the folder each one's shell is in now (for the sidebar's workspaces). */
-  terminalFolders?: { id: string; cwd: string }[];
 }
 
 /** What the window chooses to see. */

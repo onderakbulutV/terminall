@@ -39,6 +39,8 @@ export interface AgentWorkerDeps {
   ttyProcesses: TtyProcessTable;
   /** The folders the app's terminals are in (pid -> folder), so a repository with only a plain terminal is a project. */
   terminalFolders: () => ReadonlyMap<number, string>;
+  /** The workspaces' folders, projects too even before anything runs in them. */
+  workspaceFolders?: () => readonly string[];
   /** Asks the main process about one of its terminals; the answer comes to `requests.answered`. */
   postTerminal: (id: number, op: TerminalOp) => void;
   notify: (notice: SessionNotice) => void;
@@ -74,7 +76,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   const settings = (): AgentSettings => service?.settings() ?? deps.init?.settings ?? defaultAgent();
   const requests = new MainRequests(deps.postTerminal);
   const chat = new AgentChat({
-    world: dashboardWorld(deps.dashboard, deps.git, clock, cached(() => [...deps.terminalFolders().values()], FOLDERS_EVERY, clock)),
+    world: dashboardWorld(deps.dashboard, deps.git, clock, cached(() => [...deps.terminalFolders().values(), ...(deps.workspaceFolders?.() ?? [])], FOLDERS_EVERY, clock)),
     writer: new TerminalWriter(appTerminals(requests.ask, deps.terminalOnTty, deps.ttyProcesses)),
     provider: () => providerFor(settings(), providerDeps),
     clock, sleep: (s) => new Promise((resolve) => setTimeout(resolve, s * 1000)),

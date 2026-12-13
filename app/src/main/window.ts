@@ -21,6 +21,8 @@ export function createMainWindow(background = "#0b0d10"): BrowserWindow {
     show: false,
     backgroundColor: background,
     titleBarStyle: "hiddenInset",
+    // the window buttons centred in the page's 40px title strip (TitleBar.tsx), with the sidebar button beside them
+    trafficLightPosition: { x: 16, y: 13 },
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,

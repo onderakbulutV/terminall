@@ -14,6 +14,8 @@ export interface Tab {
   view?: { kind: string; args: Record<string, unknown> };
   /** The session a session tab shows (kind "session"). */
   sid?: string;
+  /** The workspace a terminal was opened from; it is listed under it in the sidebar. */
+  workspace?: string;
 }
 
 export const OVERVIEW_ID = "overview";
@@ -25,8 +27,9 @@ interface TabsState {
   opened: number;
   /** Shows the overview tab, opening it when it is closed. */
   showOverview(): void;
-  /** Adds a terminal tab, named `name` (else "Terminal n"), shown at once unless `background`. */
-  add(id: string, name?: string, background?: boolean): void;
+  /** Adds a terminal tab, named `name` (else "Terminal n"), shown at once unless `background`, belonging to
+   *  `workspace` when opened from one. */
+  add(id: string, name?: string, background?: boolean, workspace?: string): void;
   /** Shows the view `kind`, in its one tab (opened if needed, and given `args`). */
   openView(kind: string, title: string, args?: Record<string, unknown>): void;
   /** Shows a session that runs outside the app's terminals, in its one tab. */
@@ -56,9 +59,9 @@ export const useTabs = create<TabsState>()((set) => ({
   showOverview: () =>
     set((s) => ({ tabs: s.tabs.some((t) => t.id === OVERVIEW_ID) ? s.tabs : [OVERVIEW, ...s.tabs], activeId: OVERVIEW_ID })),
 
-  add: (id, name, background = false) =>
+  add: (id, name, background = false, workspace) =>
     set((s) => ({
-      tabs: [...s.tabs, { id, kind: "terminal", name: name || `Terminal ${s.opened + 1}`, title: "" }],
+      tabs: [...s.tabs, { id, kind: "terminal", name: name || `Terminal ${s.opened + 1}`, title: "", ...(workspace ? { workspace } : {}) }],
       activeId: background ? (s.activeId ?? id) : id,
       opened: s.opened + 1,
     })),
