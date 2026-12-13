@@ -13,9 +13,9 @@ export function openSessionIn(w: Workspace, agent: "claude" | "codex"): void {
   terminals.open({ launch: launchIn(w.folders[0], agent), name: `${agent === "codex" ? "Codex" : "Claude Code"} · ${w.name}`, workspace: w.id });
 }
 
-/** Starts a Claude chat in the workspace's folder, in a tab under it. */
-export function openChatIn(w: Workspace): void {
-  void startChat(w.folders[0], w.id);
+/** Starts a chat with Claude or Codex in the workspace's folder, in a tab under it. */
+export function openChatIn(w: Workspace, agent: "claude" | "codex"): void {
+  void startChat(agent, w.folders[0], w.id);
 }
 
 /** Opens the New agent form with the workspace's folder as its project. */

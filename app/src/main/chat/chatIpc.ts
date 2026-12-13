@@ -1,31 +1,37 @@
-// Lets the window start Claude chats and talk to them, only from the app's own page; each chat's state goes back to
-// the window as it changes.
+// Lets the window start chats (Claude Code or Codex) and talk to them, only from the app's own page; each chat's state
+// goes back to the window as it changes.
 import { join } from "node:path";
 import { app, ipcMain } from "electron";
-import { ChatChannel, type ChatStart } from "@shared/chat";
-import { ChatService, type StartQuery } from "./chatService";
+import { ChatChannel, type ChatAgent, type ChatStart } from "@shared/chat";
+import { ChatService } from "./chatService";
+import { claudeEngine, type StartQuery } from "./claude/claudeEngine";
+import { codexEngine, type MakeCodex } from "./codex/codexEngine";
 
-/** The SDK's query function (loaded when the first chat starts). */
-const loadQuery = async (): Promise<StartQuery> => {
-  const sdk = await import("@anthropic-ai/claude-agent-sdk");
-  return sdk.query as unknown as StartQuery;
+/** The SDKs, loaded when the first chat of each agent starts. */
+const loadClaude = async (): Promise<StartQuery> => (await import("@anthropic-ai/claude-agent-sdk")).query as unknown as StartQuery;
+const loadCodex = async (): Promise<MakeCodex> => {
+  const { Codex } = await import("@openai/codex-sdk");
+  return (options) => new Codex(options) as unknown as ReturnType<MakeCodex>;
 };
 
-/** In the packaged app the SDK's executable is unpacked next to the archive, where it can run; in development the SDK
- *  finds it itself. */
-const packagedExecutable = (): string => (app.isPackaged
-  ? join(`${app.getAppPath()}.unpacked`, "node_modules", "@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude")
-  : "");
+/** In the packaged app each SDK's executable is unpacked next to the archive, where it can run; in development the
+ *  SDKs find their own. */
+const unpacked = (...parts: string[]): string => (app.isPackaged ? join(`${app.getAppPath()}.unpacked`, "node_modules", ...parts) : "");
+const CODEX_TRIPLE = `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
 
 export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (channel: string, ...args: unknown[]) => void): ChatService {
-  const service = new ChatService(loadQuery, (state) => send(ChatChannel.state, state), 50, packagedExecutable());
+  const service = new ChatService({
+    claude: claudeEngine(loadClaude, unpacked("@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude")),
+    codex: codexEngine(loadCodex, unpacked("@openai", `codex-${process.platform}-${process.arch}`, "vendor", CODEX_TRIPLE, "bin", "codex")),
+  }, (state) => send(ChatChannel.state, state));
   const own = (event: Electron.IpcMainInvokeEvent) => isOwnPage(event.senderFrame?.url ?? "");
   const text = (v: unknown) => (typeof v === "string" ? v : "");
+  const agent = (v: unknown): ChatAgent => (v === "codex" ? "codex" : "claude");
 
   ipcMain.handle(ChatChannel.start, (event, options: unknown) => {
     if (!own(event)) return { error: "Chats are only for terminALL's own window." };
     const o = (typeof options === "object" && options !== null ? options : {}) as Partial<ChatStart>;
-    return service.start({ cwd: text(o.cwd), model: text(o.model) || undefined, resume: text(o.resume) || undefined,
+    return service.start({ agent: agent(o.agent), cwd: text(o.cwd), model: text(o.model) || undefined, resume: text(o.resume) || undefined,
       from: text(o.from) || undefined });
   });
   ipcMain.handle(ChatChannel.send, (event, id: unknown, message: unknown) => { if (own(event)) service.send(text(id), text(message)); });

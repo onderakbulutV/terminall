@@ -1,7 +1,7 @@
 // What the sidebar lists: each workspace with the sessions in its folders (those running in the app's terminals and
 // those running elsewhere, in Terminal.app or an editor), then Other: the open sessions and the app's terminals that
 // belong to no workspace. DOM-free, so it is tested in node.
-import type { ChatStatus } from "@shared/chat";
+import type { ChatAgent, ChatStatus } from "@shared/chat";
 import type { SessionRow } from "@shared/dashboard";
 import { workspaceOf, type Workspace } from "@shared/workspaces";
 import { sessionTabId } from "../store/tabs";
@@ -14,7 +14,7 @@ export type SidebarItem =
   /** A session running outside the app; it opens in a tab to read. */
   | { kind: "elsewhere"; key: string; tabId: string; row: SessionRow }
   /** A Claude chat. */
-  | { kind: "chat"; key: string; tabId: string; name: string; status: ChatStatus };
+  | { kind: "chat"; key: string; tabId: string; name: string; status: ChatStatus; agent: ChatAgent };
 
 export interface SidebarGroup {
   /** The workspace; null for Other (what belongs to none). */
@@ -25,6 +25,7 @@ export interface SidebarGroup {
 export interface ChatInfo {
   /** Its tab's id. */
   id: string;
+  agent: ChatAgent;
   name: string;
   workspace?: string;
   status: ChatStatus;
@@ -55,7 +56,7 @@ export function sidebarGroups(workspaces: Workspace[], rows: SessionRow[], termi
     const w = workspaceOf(r.cwd, workspaces);
     (w ? placed.get(w.id)! : other).push({ kind: "elsewhere", key: `s:${r.sid}`, tabId: sessionTabId(r.sid), row: r });
   }
-  const chat = (c: ChatInfo): SidebarItem => ({ kind: "chat", key: `c:${c.id}`, tabId: c.id, name: c.name, status: c.status });
+  const chat = (c: ChatInfo): SidebarItem => ({ kind: "chat", key: `c:${c.id}`, tabId: c.id, name: c.name, status: c.status, agent: c.agent });
   const groups: SidebarGroup[] = workspaces.map((w) => ({
     workspace: w,
     items: [...chats.filter((c) => c.workspace === w.id).map(chat), ...terminals.filter((t) => t.workspace === w.id).map(item), ...placed.get(w.id)!],
