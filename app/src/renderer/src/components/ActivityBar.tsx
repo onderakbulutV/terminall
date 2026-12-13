@@ -5,8 +5,8 @@ import { useLayout, type Activity } from "../store/layout";
 import { openLibrary } from "../sheets/openWorkViews";
 import { BookIcon, ChatIcon, FolderIcon, GearIcon, OverviewIcon } from "./icons";
 
-/** The strip along the left edge: what the sidebar shows (workspaces, the overview, General Agent Chat), and the
- *  Library and Settings at the bottom. Choosing the one shown hides the sidebar. */
+/** The strip along the left edge: what the sidebar shows (workspaces, the overview, General Agent Chat; choosing the
+ *  one shown hides the sidebar), the Library (a tab in the middle), and Settings alone at the bottom. */
 export function ActivityBar() {
   const activity = useLayout((s) => s.activity);
   const sidebar = useLayout((s) => s.sidebar);
@@ -35,11 +35,11 @@ export function ActivityBar() {
       {item("workspaces", "Workspaces", <FolderIcon className="size-5" />)}
       {item("overview", "Overview", <OverviewIcon className="size-5" />, attention)}
       {item("agents", "General Agent Chat", <ChatIcon className="size-5" />, agentWaits)}
-      <span className="flex-1" />
-      <button type="button" onClick={() => openLibrary()} aria-label="Library" title="Library: saved prompts and agents"
-        className="grid h-11 w-full cursor-pointer place-items-center text-muted hover:text-bright">
+      <button type="button" onClick={() => openLibrary()} aria-label="Library" title="Library: saved prompts and chains (opens as a tab)"
+        className="grid h-11 w-full cursor-pointer place-items-center border-l-2 border-transparent text-muted hover:text-bright">
         <BookIcon className="size-5" />
       </button>
+      <span className="flex-1" />
       <button type="button" onClick={() => openSettings()} aria-label="Settings" title="Settings (⌘,)"
         className="grid h-11 w-full cursor-pointer place-items-center text-muted hover:text-bright">
         <GearIcon className="size-5" />
