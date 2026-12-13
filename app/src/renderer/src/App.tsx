@@ -4,7 +4,7 @@ import { ActivityBar } from "./components/ActivityBar";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 import { WindowCorner } from "./components/SidebarToggle";
 import { closeTab, TabStrip } from "./components/TabStrip";
-import { TerminalView } from "./components/TerminalView";
+import { TerminalPane } from "./components/TerminalPane";
 import { Toasts } from "./components/Toasts";
 import { ViewTab } from "./components/ViewTab";
 import { DashboardView } from "./dashboard/DashboardView";
@@ -62,7 +62,7 @@ export function App() {
           <main className="relative min-h-0 flex-1">
             {/* every terminal keeps its view (and scrollback) while another tab is shown */}
             {terminalTabs(tabs).map((tab) => (
-              <TerminalView key={tab.id} id={tab.id} active={shown?.id === tab.id} />
+              <TerminalPane key={tab.id} tab={tab} active={shown?.id === tab.id} />
             ))}
             {shown?.kind === "overview" && <DashboardView />}
             {shown?.kind === "view" && <ViewTab key={shown.id} tab={shown} />}
