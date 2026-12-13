@@ -1,7 +1,7 @@
 // Every icon in the window comes from one library (Tabler Icons, MIT), at one stroke width, so they look alike.
 // Components ask for an icon by what it means here; the size comes from the className (Tailwind size-*).
 import {
-  IconAlertTriangle, IconRobot, IconArrowBackUp, IconPlayerPlayFilled, IconSearch, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
+  IconAlertTriangle, IconRobot, IconArrowBackUp, IconPlayerPlayFilled, IconPlayerStopFilled, IconSearch, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
   IconLoader2, IconCornerDownRight, IconHelpCircleFilled, IconDots, IconFolder, IconFolderPlus, IconInfoCircle, IconLayoutDashboard,
   IconLayoutSidebar, IconList, IconMessageChatbot, IconMicrophone, IconPlayerTrackNext, IconPlus, IconPoint,
   IconSettings, IconTerminal2, IconFileText, IconX, type Icon as TablerIcon,
@@ -39,6 +39,7 @@ export const DownIcon = make(IconArrowDown);
 export const ForwardIcon = make(IconPlayerTrackNext);
 export const UndoIcon = make(IconArrowBackUp);
 export const PlayIcon = make(IconPlayerPlayFilled);
+export const StopIcon = make(IconPlayerStopFilled);
 export const RobotIcon = make(IconRobot);
 /** Something under way: a turning spinner. */
 export function SpinnerIcon({ className = "size-4" }: { className?: string }) {

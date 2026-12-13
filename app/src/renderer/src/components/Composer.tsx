@@ -1,52 +1,60 @@
-import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
-import { ArrowUpIcon, SpinnerIcon } from "./icons";
+import type { ReactNode } from "react";
+import type { TextBox } from "../voice/insertAtCursor";
+import { MicButton } from "../voice/MicButton";
+import type { VoiceField } from "../voice/target";
+import { useDictating } from "../voice/useDictating";
+import { voice as dictation } from "../voice/voiceInput";
+import { ArrowUpIcon, SpinnerIcon, StopIcon } from "./icons";
+import { isSubmitKey } from "./submitKey";
 
 export interface ComposerProps {
   /** Takes the text box (for growing it, focusing it, and voice input). */
   boxRef(el: HTMLTextAreaElement | null): void;
   value: string;
   onChange(value: string): void;
-  /** ⌘Enter or the send button. */
-  onSubmit(): void;
   label: string;
   placeholder: string;
   disabled?: boolean;
   maxLength?: number;
   /** The fewest lines it shows (it grows with the text from there). */
   rows?: number;
-  /** Voice input's look while the field is dictated into (useDictating). */
-  dictating?: { className: string; style: CSSProperties | undefined };
-  /** Submitting: the send button turns into a spinner. */
-  busy?: boolean;
-  /** Whether the send button works (else it is greyed). */
-  canSubmit: boolean;
-  /** What the send button does, for its tip and screen readers ("Draft tasks", "Send"); none: no send button (the
-   *  form around it has its own). */
-  submitLabel?: string;
-  /** Under the text, on the left: choices that shape what is sent (a project, auto mode…). */
+  /** The field voice input dictates into: it gets a microphone, and while it listens the send button stops it. */
+  voice?: VoiceField<TextBox>;
+  /** The send button and ⌘Enter; none: the form around it has its own button. */
+  send?: {
+    /** What it does, for its tip and screen readers ("Draft tasks", "Send"). */
+    label: string;
+    run(): void;
+    /** Whether it works now (else it is greyed). */
+    can: boolean;
+    /** Under way: it turns into a spinner. */
+    busy?: boolean;
+  };
+  /** Under the text, on the left: what shapes what is sent (a + menu, auto mode…). */
   tools?: ReactNode;
-  /** Under the text, on the right before the microphone: a counter, a note. */
+  /** On the right, first: a counter, a note. */
   status?: ReactNode;
-  /** Just before the microphone: who answers (a model menu). */
+  /** On the right, before the microphone: who answers (a model menu). */
   model?: ReactNode;
-  /** The field's microphone (MicButton). */
-  mic?: ReactNode;
-  /** The key handler for anything besides submitting (e.g. a page's own keys). */
-  isSubmitKey(e: KeyboardEvent<HTMLTextAreaElement>): boolean;
 }
 
 /** A message field as chat apps make it: one rounded box with the text on top (no border of its own, growing with the
  *  text) and a line of 32px controls under it: tools on the left (their first icon lines up with the text), then the
- *  model, the microphone and a round send button on the right. */
+ *  model, the microphone and a round send button on the right. While its voice input listens, the send button is a
+ *  square that stops it. */
 export function Composer(p: ComposerProps) {
-  const dictating = p.dictating ?? { className: "", style: undefined };
+  const dictating = useDictating(p.voice);
+  const send = p.send;
+  const submit = () => { if (send && send.can && !send.busy) send.run(); };
   return (
     <div className={`composer rounded-2xl border border-border bg-panel px-3 pt-3 pb-3 shadow-sm transition-colors focus-within:border-accent/60 has-[.dictating]:border-accent ${
       p.disabled ? "opacity-60" : ""}`}>
       <textarea ref={p.boxRef} rows={p.rows ?? 1} value={p.value} maxLength={p.maxLength} disabled={p.disabled}
         aria-label={p.label} placeholder={p.placeholder} spellCheck
         onChange={(e) => p.onChange(e.target.value)}
-        onKeyDown={(e) => { if (p.isSubmitKey(e)) { e.preventDefault(); if (p.canSubmit && !p.busy) p.onSubmit(); } }}
+        onKeyDown={(e) => {
+          if (send && isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); submit(); }
+        }}
         className={`block w-full resize-none bg-transparent px-2 text-title text-bright outline-none placeholder:text-faint disabled:cursor-default ${dictating.className}`}
         style={dictating.style} />
       <div className="mt-3 flex h-8 items-center gap-1">
@@ -54,13 +62,25 @@ export function Composer(p: ComposerProps) {
         <span className="flex-1" />
         {p.status && <span className="shrink-0 px-2 text-body text-faint">{p.status}</span>}
         {p.model}
-        {p.mic}
-        {p.submitLabel && <button type="button" onClick={p.onSubmit} disabled={!p.canSubmit || p.busy || p.disabled}
-          aria-label={p.submitLabel} title={`${p.submitLabel} (⌘Enter)`}
-          className="ml-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-bg transition hover:brightness-110 disabled:cursor-default disabled:bg-border disabled:text-faint disabled:hover:brightness-100">
-          {p.busy ? <SpinnerIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}
-        </button>}
+        {p.voice && !(dictating.on && send) && <MicButton field={p.voice} />}
+        {send && (dictating.on ? (
+          <RoundButton label="Stop dictating" onClick={() => void dictation.stop()}><StopIcon className="size-3.5" /></RoundButton>
+        ) : (
+          <RoundButton label={send.label} disabled={!send.can || send.busy || p.disabled} onClick={submit}>
+            {send.busy ? <SpinnerIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}
+          </RoundButton>
+        ))}
       </div>
     </div>
+  );
+}
+
+function RoundButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick(): void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-label={label} title={`${label} (⌘Enter)`}
+      onMouseDown={(e) => e.preventDefault()}
+      className="ml-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-bg transition hover:brightness-110 disabled:cursor-default disabled:bg-border disabled:text-faint disabled:hover:brightness-100">
+      {children}
+    </button>
   );
 }
