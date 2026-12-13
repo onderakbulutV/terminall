@@ -53,13 +53,13 @@ export function AgentsPanel() {
               const on = agentTabShown && selected === a.id;
               return (
                 <button key={a.id} type="button" onClick={() => showAgent(a.id)} title={`${r.name} — ${r.label}\n${r.line}`}
-                  className={`flex w-full cursor-pointer flex-col rounded-md px-2 py-1.5 text-left ${on ? "bg-accent/15" : "hover:bg-row-hover"}`}>
-                  <span className="flex w-full items-center gap-2.5 text-title">
-                    <span className={`size-2 shrink-0 rounded-full ${TONE_DOT[r.tone]}`} />
-                    <span className="min-w-0 flex-1 truncate text-text">{r.name}</span>
-                    {r.need && <span className="shrink-0 rounded-full bg-warn/15 px-2 text-body text-warn">{r.label}</span>}
+                  className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left ${on ? "bg-accent/15" : "hover:bg-row-hover"}`}>
+                  <span className={`size-2 shrink-0 rounded-full ${TONE_DOT[r.tone]}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-title text-text">{r.name}</span>
+                    <span className="block truncate text-body text-muted">{r.need ? r.line : `${r.label} · ${r.line}`}</span>
                   </span>
-                  <span className="truncate pl-[18px] text-body text-muted">{r.need ? r.line : `${r.label} · ${r.line}`}</span>
+                  {r.need && <span className="shrink-0 rounded-full bg-warn/15 px-2 text-body text-warn">{r.label}</span>}
                 </button>
               );
             })}
