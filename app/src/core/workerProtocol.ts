@@ -24,6 +24,8 @@ export interface DashboardInit {
 export type ToDashboard =
   | { type: "options"; options: DashboardOptions }
   | { type: "shells"; shells: ShellProcess[] }
+  /** The workspaces' folders: General Agent Chat counts each as a project. */
+  | { type: "workspaceFolders"; folders: string[] }
   /** What each of the app's terminals shows now, by terminal id. */
   | { type: "screens"; screens: Record<string, string> }
   /** A query from the window, answered with the same id. */

@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { STATUS_TONE } from "../dashboard/present";
 import { useDashboard } from "../store/dashboard";
+import { useLayout } from "../store/layout";
 import { useTabs, type Tab } from "../store/tabs";
 import { terminals } from "../terminal/sessions";
-import { CloseIcon, OverviewIcon, PlusIcon, TerminalIcon, ViewIcon } from "./icons";
+import { CloseIcon, OverviewIcon, PlusIcon, StatusIcon, TerminalIcon, ViewIcon } from "./icons";
+import { SidebarToggle, WINDOW_BUTTONS } from "./SidebarToggle";
 
 /** Closes a tab: a terminal's ends its shell too. */
 export function closeTab(tab: Tab): void {
@@ -11,15 +13,19 @@ export function closeTab(tab: Tab): void {
   else useTabs.getState().remove(tab.id);
 }
 
-/** The tabs over the middle of the window, in the order they were opened, with New terminal at the end. */
+/** The tabs along the top of the middle, in the order they were opened, with New terminal at the end. With the
+ *  sidebar hidden it starts after the window buttons, with the button that shows the sidebar again. Its empty
+ *  space moves the window. */
 export function TabStrip() {
   const tabs = useTabs((s) => s.tabs);
   const activeId = useTabs((s) => s.activeId);
   const select = useTabs((s) => s.select);
   const rows = useDashboard((s) => s.state?.sessions);
+  const sidebar = useLayout((s) => s.sidebar);
 
   return (
-    <div className="flex h-9 shrink-0 items-stretch border-b border-border bg-bar">
+    <div data-window-bar={sidebar ? undefined : ""} className={`drag flex h-10 shrink-0 items-stretch border-b border-border bg-bar ${sidebar ? "" : WINDOW_BUTTONS}`}>
+      {!sidebar && <div className="flex items-center pr-2"><SidebarToggle /></div>}
       <div role="tablist" aria-label="Open tabs" className="flex min-w-0 items-stretch overflow-x-auto">
         {tabs.map((tab) => {
           // a terminal running a Claude Code or Codex session is named after it, with its status
@@ -27,13 +33,13 @@ export function TabStrip() {
           const tone = session ? STATUS_TONE[session.status] : null;
           const label = session?.name || tab.title || tab.name;
           const icon: ReactNode = tone
-            ? <span aria-label={session!.status} className={`text-[10px] ${tone.className}`}>{tone.dot}</span>
+            ? <span className={tone.className}><StatusIcon status={session!.status} /></span>
             : tab.kind === "terminal" ? <TerminalIcon /> : tab.kind === "overview" ? <OverviewIcon /> : <ViewIcon />;
           const active = tab.id === activeId;
           return (
             <div key={tab.id}
               onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } }}
-              className={`group flex max-w-56 min-w-0 items-center border-r border-border text-xs ${
+              className={`no-drag group flex max-w-56 min-w-0 items-center border-r border-border text-xs ${
                 active ? "border-t-2 border-t-accent bg-bg text-bright" : "border-t-2 border-t-transparent text-muted hover:text-bright"}`}>
               <button type="button" role="tab" aria-selected={active} title={label} onClick={() => select(tab.id)}
                 className="flex h-full min-w-0 cursor-pointer items-center gap-2 pr-1 pl-3">
@@ -50,7 +56,7 @@ export function TabStrip() {
         })}
       </div>
       <button type="button" aria-label="New terminal" title="New terminal (⌘T)" onClick={() => terminals.open()}
-        className="grid w-9 shrink-0 cursor-pointer place-items-center text-muted hover:bg-row-hover hover:text-bright">
+        className="no-drag grid w-9 shrink-0 cursor-pointer place-items-center text-muted hover:bg-row-hover hover:text-bright">
         <PlusIcon />
       </button>
     </div>

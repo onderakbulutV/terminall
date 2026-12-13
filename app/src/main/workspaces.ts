@@ -58,12 +58,15 @@ export class WorkspaceStore {
 }
 
 /** Lets the window load and save the workspaces, only from the app's own page. */
-export function registerWorkspaceIpc(store: WorkspaceStore, isOwnPage: (url: string) => boolean): void {
+export function registerWorkspaceIpc(store: WorkspaceStore, isOwnPage: (url: string) => boolean,
+  changed: (workspaces: Workspace[]) => void = () => {}): void {
+  changed(store.load().workspaces);
   const refused = { workspaces: [], problem: "Workspaces are only for terminALL's own window." };
   ipcMain.handle(WorkspaceChannel.load, (event) => (isOwnPage(event.senderFrame?.url ?? "") ? store.load() : refused));
   ipcMain.handle(WorkspaceChannel.save, (event, list: unknown) => {
     if (!isOwnPage(event.senderFrame?.url ?? "")) return refused;
     const reply = store.save(list);
+    changed(reply.workspaces);
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send(WorkspaceChannel.load, reply);
     return reply;
   });

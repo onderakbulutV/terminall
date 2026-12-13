@@ -67,6 +67,11 @@ export class DashboardService {
     this.send({ type: "shells", shells });
   }
 
+  /** The workspaces' folders, so General Agent Chat counts them as projects. */
+  setWorkspaceFolders(folders: string[]): void {
+    this.send({ type: "workspaceFolders", folders });
+  }
+
   /** New settings from the window's Settings (they apply from the next refresh). */
   setSettings(settings: CoreSettings): void {
     this.send({ type: "settings", settings });

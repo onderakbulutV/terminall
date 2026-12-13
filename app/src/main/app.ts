@@ -108,13 +108,15 @@ export function startApp(): void {
   app.whenReady().then(() => {
     registerTerminalIpc(terminals, isOwnPage);
     registerLibraryIpc(library, isOwnPage);
-    registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage);
     registerCommandBarIpc(commandBar, isOwnPage, () => {
       app.relaunch();
       app.quit();                    // quits as usual (before-quit closes the terminals), then starts again
     });
     dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
       tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window) } });
+    // after the dashboard's thread is up: it gets the folders at once
+    registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage,
+      (workspaces) => dashboard.setWorkspaceFolders(workspaces.flatMap((w) => w.folders)));
     agentIpc = registerAgentIpc({ dashboard, screens: () => screens.texts(),
       terminals: { isOpen: (id) => terminals.shells().some((t) => t.id === id), write: (id, data) => terminals.write(id, data) } },
     isOwnPage);

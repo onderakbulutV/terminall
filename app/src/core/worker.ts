@@ -53,33 +53,23 @@ const views: ViewServices = {
 // General Agent Chat and the agents: they type only into the app's own terminals, through the main process
 const agents = startAgentWorker({
   init: init.agent, demo: Boolean(init.demo), home, dashboard, git, settings, terminalOnTty: () => terminalOnTty,
-  ttyProcesses: sources.ttyProcesses, terminalFolders: () => sources.workingDirs(shells.map((t) => t.pid)), postTerminal: (id, op) => send({ type: "terminal", id, op }),
+  ttyProcesses: sources.ttyProcesses, terminalFolders: () => sources.workingDirs(shells.map((t) => t.pid)), workspaceFolders: () => workspaceFolders, postTerminal: (id, op) => send({ type: "terminal", id, op }),
   notify: (notice) => send({ type: "notify", notice }),
 });
 
-// the folder each of the app's terminals is in, asked of lsof every few seconds (it isn't free)
-const FOLDERS_EVERY = 3;
-let terminalFolders: { id: string; cwd: string }[] = [];
-let foldersAt = -Infinity;
-function readTerminalFolders(now: number): void {
-  if (now - foldersAt < FOLDERS_EVERY) return;
-  foldersAt = now;
-  const dirs = sources.workingDirs(shells.map((t) => t.pid));
-  terminalFolders = shells.flatMap((t) => (dirs.has(t.pid) ? [{ id: t.id, cwd: dirs.get(t.pid)! }] : []));
-}
+let workspaceFolders: string[] = [];
 
 function post(): void {
   const state = dashboardView(dashboard, git, settings.feedWindow, Date.now() / 1000, options, terminalOnTty, tags.chipsOf(),
     { recent, questions });
   parentPort?.postMessage({ type: "state",
-    state: { ...state, terminalFolders, agent: agents.service.summary(), agentNotices: agents.service.takeNotices() } });
+    state: { ...state, agent: agents.service.summary(), agentNotices: agents.service.takeNotices() } });
 }
 
 function refresh(): void {
   terminalOnTty = terminalsByTty(shells, sources.processes);
   const now = Date.now() / 1000;
   sources.tick(now);
-  readTerminalFolders(now);
   dashboard.refresh(now);
   const runs = agents.service.chat.runSessions();         // a background run's question and end are told on its card
   notifier.send(notifier.check(dashboard.sessions.filter((s) => !runs.has(s.sid)), now, settings), settings);
@@ -117,6 +107,10 @@ parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "agentSettings") return agents.service.updateSettings(message.settings);
   if (message.type === "shutdown") {
     void agents.service.shutdown().finally(() => send({ type: "shutdownDone" }));
+    return;
+  }
+  if (message.type === "workspaceFolders") {
+    workspaceFolders = message.folders;
     return;
   }
   if (message.type === "settings") Object.assign(settings, message.settings);

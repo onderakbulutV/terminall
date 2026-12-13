@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import type { AppCommand } from "@shared/commands";
 import { closeTab, TabStrip } from "./components/TabStrip";
 import { TerminalView } from "./components/TerminalView";
-import { TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { ViewTab } from "./components/ViewTab";
 import { DashboardView } from "./dashboard/DashboardView";
@@ -33,7 +32,7 @@ function runCommand(command: AppCommand): void {
   else if (command === "toggle-sidebar") useLayout.getState().toggleSidebar();
 }
 
-/** The window: the title strip, the sidebar of workspaces, the tabs in the middle, the status bar. */
+/** The window: the sidebar of workspaces, the tabs in the middle, the status bar. */
 export function App() {
   const tabs = useTabs((s) => s.tabs);
   const shown = useTabs((s) => activeTab(s));
@@ -45,7 +44,6 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">
-      <TitleBar />
       <div className="flex min-h-0 flex-1">
         {sidebar && <Sidebar />}
         <div className="flex min-w-0 flex-1 flex-col">
