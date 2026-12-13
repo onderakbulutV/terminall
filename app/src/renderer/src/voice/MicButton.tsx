@@ -8,6 +8,7 @@ import { useVoice } from "./store";
 import type { VoiceField } from "./target";
 import { voice } from "./voiceInput";
 import { micView } from "./wording";
+import { MicIcon } from "../components/icons";
 
 /** Keeps the cursor in the field being dictated into, and Enter or Space on the button out of the page's keys. */
 export const keepFocus = {
@@ -40,10 +41,7 @@ export function MicButton({ field }: { field: VoiceField<TextBox> }) {
   return (
     <button type="button" className="field-mic" data-voice-control aria-pressed={view.pressed} data-state={view.state}
       aria-label={view.label} title={view.title} onClick={click} {...keepFocus}>
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <rect x="9" y="3" width="6" height="11" rx="3" />
-        <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
-      </svg>
+      <MicIcon className="size-4" />
     </button>
   );
 }

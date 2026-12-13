@@ -3,10 +3,11 @@
 import type { FeedLine } from "@shared/dashboard";
 
 /** The feed's title and why it is empty. `all`: every session's lines (else only the selected row's). */
-export function feedHeading(lines: FeedLine[], all: boolean, now: number): { title: string; empty: string } {
+export function feedHeading(lines: FeedLine[], all: boolean, now: number): { title: string; recent: number; empty: string } {
   const recent = lines.filter((l) => now - l.ts < 60).length;
   return {
-    title: `Live feed · ${all ? "all" : "selected only"}  ⚡ last 1m: ${recent}`,
+    title: `Live feed · ${all ? "all" : "selected only"}`,
+    recent,
     empty: all ? "Nothing in the feed yet — activity appears here as sessions work"
       : "No activity on the selected row in the last 3 hours  (f: show all)",
   };

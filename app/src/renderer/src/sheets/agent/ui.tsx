@@ -1,5 +1,6 @@
 // Small pieces the agent sheet shares: buttons, a two-click button, line icons, a switch and a growing text field.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { CheckIcon, ChevronIcon, CloseIcon, DownIcon, ForwardIcon, InfoIcon, ListIcon, PlusIcon } from "../../components/icons";
 
 const BUTTON = "cursor-pointer rounded-md border disabled:cursor-default disabled:opacity-50";
 const SIZE = { normal: "px-3 py-1 text-xs", small: "px-2 py-0.5 text-[11px]" };
@@ -49,21 +50,21 @@ export function TwoClicks({ label, ask, act, small = true }: { label: string; as
   );
 }
 
-const PATHS = {
-  check: "M3.5 8.5 6.5 11.5 12.5 4.5", close: "M4 4 12 12M12 4 4 12", chevron: "M6 3.5 10.5 8 6 12.5", plus: "M8 3v10M3 8h10",
-  list: "M6 4.5h7M6 8h7M6 11.5h7M3 4.5h.01M3 8h.01M3 11.5h.01",
-  info: "M8 7.2V11.5M8 4.6v.01M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z", down: "M8 3v10M3.5 8.5 8 13l4.5-4.5",
-  forward: "M2.5 4 7 8l-4.5 4M8.5 4 13 8l-4.5 4",
+const ICONS = {
+  check: CheckIcon, close: CloseIcon, chevron: ChevronRight, plus: PlusIcon, list: ListIcon, info: InfoIcon, down: DownIcon,
+  forward: ForwardIcon,
 };
-export type IconName = keyof typeof PATHS;
+export type IconName = keyof typeof ICONS;
 
-/** A small line icon. */
-export const Icon = ({ name, className = "" }: { name: IconName; className?: string }) => (
-  <svg viewBox="0 0 16 16" aria-hidden="true" className={`inline-block h-3.5 w-3.5 shrink-0 ${className}`}
-    fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-    <path d={PATHS[name]} />
-  </svg>
-);
+/** A small icon from the app's icon library, by name. */
+export const Icon = ({ name, className = "" }: { name: IconName; className?: string }) => {
+  const Mark = ICONS[name];
+  return <Mark className={`inline-block size-3.5 shrink-0 ${className}`} />;
+};
+
+function ChevronRight({ className }: { className?: string }) {
+  return <ChevronIcon open={false} className={className} />;
+}
 
 export function IconButton({ name, label, onClick, pressed }: { name: IconName; label: string; onClick(): void; pressed?: boolean }) {
   return (

@@ -3,6 +3,7 @@ import type { TagAssignment, TagInfo, TagRosterRow } from "@shared/tags";
 import { notify } from "../store/toasts";
 import { inputClass, Note, Toggle } from "./controls";
 import { flipTag, saveQueue } from "./tagEdits";
+import { CheckIcon } from "../components/icons";
 
 const KIND = { claude: "Claude Code", codex: "Codex" } as const;
 
@@ -104,7 +105,7 @@ function RosterRow({ row, tags, error, spot, onFlip }: RowProps) {
             <button key={tag.id} type="button" aria-pressed={on} onClick={() => onFlip(tag.id)}
               title={on ? `Take “${tag.name}” off ${row.name}` : `Put “${tag.name}” on ${row.name}`}
               className={`tag-toggle tag-tone-${tag.tone}`}>
-              {on && <span aria-hidden="true">✓</span>}
+              {on && <CheckIcon className="size-3" />}
               {tag.name}
             </button>
           );

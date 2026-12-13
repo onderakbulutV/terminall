@@ -1,6 +1,8 @@
 import type { CommitRow } from "@shared/dashboard";
 import { ago, oneLine } from "@shared/format";
 import { COMMITS_TITLE, freshCommit, NO_COMMITS } from "./recentPresent";
+import { ClaudeMark } from "../components/ProviderMark";
+import { ArrowUpIcon } from "../components/icons";
 
 const COLUMNS = ["When", "Repo", "Message", "Commit", "Session"];
 
@@ -8,7 +10,11 @@ const COLUMNS = ["When", "Repo", "Message", "Commit", "Session"];
 export function CommitsPanel({ commits, now }: { commits: CommitRow[]; now: number }) {
   return (
     <section aria-label="Recent commits" className="flex min-h-0 flex-col">
-      <header className="shrink-0 border-b border-border px-3 py-1.5 text-xs font-medium text-bright">{COMMITS_TITLE}</header>
+      <header className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-1.5 text-xs font-medium text-bright">
+        {COMMITS_TITLE}
+        <span className="flex items-center gap-1 font-normal text-muted"><ClaudeMark className="size-3" />Claude</span>
+        <span className="flex items-center gap-0.5 font-normal text-muted"><ArrowUpIcon className="size-3" />not pushed</span>
+      </header>
       <div className="min-h-0 flex-1 overflow-auto">
         {commits.length ? (
           <table className="w-full border-separate border-spacing-0 font-mono text-xs">
@@ -33,7 +39,7 @@ function Commit({ c, fresh, now }: { c: CommitRow; fresh: boolean; now: number }
       <td className={`px-2 py-0.5 whitespace-nowrap ${fresh ? "font-semibold text-ok" : "text-muted"}`}>{ago(c.ts, now)}</td>
       <td className="px-2 py-0.5 whitespace-nowrap text-blue">{oneLine(c.repo, 16)}</td>
       <td className="w-full max-w-0 truncate px-2 py-0.5" title={c.subject}>
-        {c.claude && <span className="text-accent">✦ </span>}
+        {c.claude && <ClaudeMark className="mr-1 inline size-3 align-[-2px]" />}
         <span className={fresh ? "font-semibold text-text" : "text-text"}>{oneLine(c.subject, 200)}</span>
         {c.tags.map((t) => <span key={t} className="font-semibold text-ok">  {t}</span>)}
       </td>

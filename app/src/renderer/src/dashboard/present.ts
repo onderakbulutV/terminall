@@ -18,15 +18,14 @@ export const clockSeconds = (ts: number) =>
 export const modelName = (model: string) => (model || "-").replace(/^claude-/, "");
 
 export interface Tone {
-  dot: string;          // the status mark
   className: string;    // its colour
 }
 
 export const STATUS_TONE: Record<SessionStatus, Tone> = {
-  working: { dot: "●", className: "text-ok font-semibold" },
-  "input?": { dot: "◆", className: "text-warn font-semibold" },
-  idle: { dot: "○", className: "text-muted" },
-  closed: { dot: "·", className: "text-faint" },
+  working: { className: "text-ok font-semibold" },
+  "input?": { className: "text-warn font-semibold" },
+  idle: { className: "text-muted" },
+  closed: { className: "text-faint" },
 };
 
 /** The context column's colour: yellow from `limits.warn` percent, red from `limits.alert` (Settings › Alerts). */

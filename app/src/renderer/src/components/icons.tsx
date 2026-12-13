@@ -1,43 +1,51 @@
-// Small line icons drawn with SVG, so they render the same size everywhere.
-import type { ReactNode } from "react";
+// Every icon in the window comes from one library (Tabler Icons, MIT), at one stroke width, so they look alike.
+// Components ask for an icon by what it means here; the size comes from the className (Tailwind size-*).
+import {
+  IconAlertTriangle, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
+  IconCircleFilled, IconCornerDownRight, IconDiamondFilled, IconDots, IconFolder, IconInfoCircle, IconLayoutDashboard,
+  IconLayoutSidebar, IconList, IconMessageChatbot, IconMicrophone, IconPlayerTrackNext, IconPlus, IconPoint,
+  IconSettings, IconTerminal2, IconFileText, IconX, type Icon as TablerIcon,
+} from "@tabler/icons-react";
 
-function Icon({ children, className = "size-3.5", strokeWidth = 1.5 }: { children: ReactNode; className?: string; strokeWidth?: number }) {
-  return (
-    <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth={strokeWidth}
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
-  );
+const STROKE = 1.75;
+
+/** One library icon with the app's stroke and a default size. */
+function make(Base: TablerIcon, size = "size-3.5") {
+  return function AppIcon({ className = size, title }: { className?: string; title?: string }) {
+    return <Base className={className} stroke={STROKE} aria-hidden={title ? undefined : true} aria-label={title} />;
+  };
 }
 
-export const CloseIcon = ({ className = "size-3" }: { className?: string }) => (
-  <Icon className={className} strokeWidth={1.6}><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></Icon>
-);
-export const PlusIcon = ({ className }: { className?: string }) => <Icon className={className}><path d="M8 3v10M3 8h10" /></Icon>;
-export const OverviewIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M2 6h12M6 6v7.5" /></Icon>
-);
-export const TerminalIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="M4.5 6.5l2 1.5-2 1.5M8.5 10h3" /></Icon>
-);
-export const ViewIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}><rect x="2.5" y="2" width="11" height="12" rx="1.5" /><path d="M5 5.5h6M5 8h6M5 10.5h3.5" /></Icon>
-);
-export const SidebarIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="M6 2.5v11" /></Icon>
-);
-export const ChevronIcon = ({ open, className = "size-3" }: { open: boolean; className?: string }) => (
-  <Icon className={`${className} transition-transform ${open ? "rotate-90" : ""}`}><path d="M6 4l4 4-4 4" /></Icon>
-);
-export const FolderIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}><path d="M1.5 4.5a1 1 0 011-1h3.5l1.5 1.5h6a1 1 0 011 1v6.5a1 1 0 01-1 1h-11a1 1 0 01-1-1z" /></Icon>
-);
-export const GearIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></Icon>
-);
-export const ChatIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" /></Icon>
-);
-export const BookIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}><path d="M3 2.5h7.5a1.5 1.5 0 011.5 1.5v9.5H4.5A1.5 1.5 0 013 12z" /><path d="M3 12a1.5 1.5 0 011.5-1.5H12" /></Icon>
-);
+export const CloseIcon = make(IconX, "size-3");
+export const PlusIcon = make(IconPlus);
+export const OverviewIcon = make(IconLayoutDashboard);
+export const TerminalIcon = make(IconTerminal2);
+export const ViewIcon = make(IconFileText);
+export const SidebarIcon = make(IconLayoutSidebar);
+export const FolderIcon = make(IconFolder);
+export const GearIcon = make(IconSettings);
+export const ChatIcon = make(IconMessageChatbot);
+export const BookIcon = make(IconBook2);
+export const DotsIcon = make(IconDots);
+export const CheckIcon = make(IconCheck);
+export const WarningIcon = make(IconAlertTriangle);
+export const OpenIcon = make(IconArrowUpRight, "size-3");
+export const SubagentIcon = make(IconCornerDownRight, "size-3");
+export const MicIcon = make(IconMicrophone);
+export const InfoIcon = make(IconInfoCircle);
+export const ListIcon = make(IconList);
+export const DownIcon = make(IconArrowDown);
+export const ForwardIcon = make(IconPlayerTrackNext);
+export const BoltIcon = make(IconBolt, "size-3");
+export const ArrowUpIcon = make(IconArrowUp, "size-3");
+
+/** A chevron that turns down when its section is open. */
+export function ChevronIcon({ open, className = "size-3" }: { open: boolean; className?: string }) {
+  return <IconChevronRight className={`${className} transition-transform ${open ? "rotate-90" : ""}`} stroke={STROKE} aria-hidden />;
+}
+
+/** A session's status as a mark: working (filled), waiting for you (diamond), idle (ring), closed (point). */
+export function StatusIcon({ status, className = "size-2.5" }: { status: "working" | "input?" | "idle" | "closed"; className?: string }) {
+  const Mark = status === "working" ? IconCircleFilled : status === "input?" ? IconDiamondFilled : status === "idle" ? IconCircle : IconPoint;
+  return <Mark className={className} stroke={2} aria-label={status} />;
+}
