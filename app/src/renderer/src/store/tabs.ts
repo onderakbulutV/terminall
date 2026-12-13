@@ -42,7 +42,7 @@ interface TabsState {
 
 const OVERVIEW: Tab = { id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" };
 const viewId = (kind: string) => `view:${kind}`;
-const sessionId = (sid: string) => `session:${sid}`;
+export const sessionTabId = (sid: string) => `session:${sid}`;
 
 /** Adds `tab` at the end, or replaces the tab with its id. */
 function upsert(tabs: Tab[], tab: Tab): Tab[] {
@@ -73,7 +73,7 @@ export const useTabs = create<TabsState>()((set) => ({
     })),
 
   openSession: (sid, name) =>
-    set((s) => ({ tabs: upsert(s.tabs, { id: sessionId(sid), kind: "session", name, title: "", sid }), activeId: sessionId(sid) })),
+    set((s) => ({ tabs: upsert(s.tabs, { id: sessionTabId(sid), kind: "session", name, title: "", sid }), activeId: sessionTabId(sid) })),
 
   remove: (id) =>
     set((s) => {
