@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { OptionRow, OverrideSection, OverrideValue, SettingsView } from "@shared/settings";
 import { useSettings } from "../store/settings";
 import { notify } from "../store/toasts";
-import { Actions, Button, Field, Group, inputClass, Note, Select, Toggle } from "./controls";
+import { Actions, Button, Field, Group, inputClass, Select, Toggle } from "./controls";
 import { isChanged, overrideValue, readNumber, shownValue, withOverride } from "./values";
 import { PlayIcon, UndoIcon } from "../components/icons";
 
@@ -25,7 +25,7 @@ export function OverridesPage({ view, section }: { view: SettingsView; section: 
               <Control row={row} value={value} disabled={disabled} sounds={view.sounds} onChange={(v) => set(row.key, v)} />
               {row.locked && <span className="text-body text-muted">off for this run</span>}
               {!row.locked && isChanged(settings, section, row.key) && (
-                <button type="button" title="Back to config.toml's value" onClick={() => set(row.key, row.base)}
+                <button type="button" title="Back to the default" onClick={() => set(row.key, row.base)}
                   className="flex cursor-pointer items-center gap-1 text-body text-accent hover:underline"><UndoIcon />{shownValue(row, row.base)}</button>
               )}
             </Field>
@@ -35,10 +35,9 @@ export function OverridesPage({ view, section }: { view: SettingsView; section: 
       <Actions>
         {section === "notifications" && <TestButton />}
         {Object.keys(settings.overrides[section] ?? {}).length > 0 && (
-          <Button onClick={() => void save({ ...settings, overrides: { ...settings.overrides, [section]: {} } })}>Use config.toml's values</Button>
+          <Button onClick={() => void save({ ...settings, overrides: { ...settings.overrides, [section]: {} } })}>Reset to defaults</Button>
         )}
       </Actions>
-      <Note>Changes here apply to this window. The terminal dashboard reads config.toml.</Note>
     </>
   );
 }

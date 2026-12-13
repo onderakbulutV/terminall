@@ -13,7 +13,7 @@ export interface SettingsPage {
 }
 
 export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
-  ["Dashboard", [
+  ["General", [
     { id: "appearance", title: "Appearance", about: "Theme, accent colour, text size and the font for data.",
       keywords: "theme dark light dimmed colour color accent font size" },
     { id: "columns", title: "Columns", about: "Which columns the sessions table shows.", keywords: "table sessions hide" },
