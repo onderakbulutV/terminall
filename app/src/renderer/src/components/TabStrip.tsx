@@ -4,9 +4,13 @@ import { useDashboard } from "../store/dashboard";
 import { useTabs, type Tab } from "../store/tabs";
 import { terminals } from "../terminal/sessions";
 import { CloseIcon, OverviewIcon, PlusIcon, StatusIcon, TerminalIcon, ViewIcon } from "./icons";
+import { askToConfirm } from "../dialogs/confirm";
+import { closeQuestion } from "../terminal/closeQuestion";
 
-/** Closes a tab: a terminal's ends its shell too. */
-export function closeTab(tab: Tab): void {
+/** Closes a tab (a terminal's ends its shell too); a terminal with a session still running in it asks first. */
+export async function closeTab(tab: Tab): Promise<void> {
+  const question = closeQuestion(tab, useDashboard.getState().state?.sessions ?? []);
+  if (question && !(await askToConfirm(question))) return;
   if (tab.kind === "terminal") terminals.close(tab.id);
   else useTabs.getState().remove(tab.id);
 }
@@ -32,7 +36,7 @@ export function TabStrip() {
           const active = tab.id === activeId;
           return (
             <div key={tab.id}
-              onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } }}
+              onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); void closeTab(tab); } }}
               className={`no-drag group flex max-w-56 min-w-0 items-center border-r border-border text-xs ${
                 active ? "border-t-2 border-t-accent bg-bg text-bright" : "border-t-2 border-t-transparent text-muted hover:text-bright"}`}>
               <button type="button" role="tab" aria-selected={active} title={label} onClick={() => select(tab.id)}
@@ -40,7 +44,7 @@ export function TabStrip() {
                 <span className="shrink-0 text-muted">{icon}</span>
                 <span className="truncate">{label}</span>
               </button>
-              <button type="button" aria-label={`Close ${label}`} title="Close (⌘W)" onClick={() => closeTab(tab)}
+              <button type="button" aria-label={`Close ${label}`} title="Close (⌘W)" onClick={() => void closeTab(tab)}
                 className={`mr-1.5 grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted hover:bg-row-hover hover:text-bright focus-visible:opacity-100 ${
                   active ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
                 <CloseIcon />
