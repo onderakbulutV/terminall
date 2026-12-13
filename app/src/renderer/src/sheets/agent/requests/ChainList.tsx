@@ -20,7 +20,7 @@ export function ChainList({ chains, cards }: { chains: ChainGroup<AgentCard>[]; 
         {/* the other tab's chains stay drawn, hidden, so what you opened or typed in them stays */}
         {chains.map((chain) => <Chain key={chain.id} chain={chain} cards={cards} hidden={!shownIn(chain, tab)} />)}
         {!counts[tab] && (
-          <p className="text-xs text-muted">
+          <p className="text-body text-muted">
             {tab === "completed" ? "No completed chains yet — a chain is listed here once its last step's session has finished."
               : "No chains under way."}
           </p>
@@ -47,7 +47,7 @@ function ChainTabs({ tab, counts }: { tab: ChainTab; counts: Record<ChainTab, nu
       {CHAIN_TABS.map(([id, label]) => (
         <button key={id} id={`agent-chain-tab-${id}`} type="button" role="tab" aria-selected={id === tab} tabIndex={id === tab ? 0 : -1}
           onClick={() => setTab(id)} onKeyDown={(e) => onKey(e, id)}
-          className={`cursor-pointer rounded-md px-2.5 py-0.5 text-xs ${id === tab ? "bg-accent/15 text-bright" : "text-muted hover:text-bright"}`}>
+          className={`cursor-pointer rounded-md px-2.5 py-0.5 text-body ${id === tab ? "bg-accent/15 text-bright" : "text-muted hover:text-bright"}`}>
           {label} <span className="text-faint">{counts[id]}</span>
         </button>
       ))}
@@ -66,7 +66,7 @@ function Chain({ chain, cards, hidden }: { chain: ChainGroup<AgentCard>; cards: 
   return (
     <details hidden={hidden} open={open} onToggle={(e) => useRequests.getState().setExpanded(chain.id, e.currentTarget.open)}
       className={`rounded-lg border border-border ${chain.status === "completed" ? "opacity-80" : ""}`}>
-      <summary className="flex cursor-pointer flex-col gap-0.5 px-3 py-2 text-xs hover:bg-row-hover">
+      <summary className="flex cursor-pointer flex-col gap-0.5 px-3 py-2 text-body hover:bg-row-hover">
         <span className="flex flex-wrap items-center gap-2">
           <b className="text-bright">{chain.title}</b>
           <span className={PILL}>{`${chain.steps} step${chain.steps === 1 ? "" : "s"}`}</span>

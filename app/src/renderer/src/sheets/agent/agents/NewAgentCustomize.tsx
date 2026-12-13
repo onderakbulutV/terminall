@@ -46,7 +46,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
                 return (
                   <button key={id} type="button" aria-pressed={on}
                     onClick={() => update({ agents: on ? d.agents.filter((a) => a !== id) : [...d.agents, id] })}
-                    className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] ${on ? "border-accent/60 bg-accent/15 text-bright" : "border-border text-muted"}`}>
+                    className={`cursor-pointer rounded-md border px-2 py-0.5 text-body ${on ? "border-accent/60 bg-accent/15 text-bright" : "border-border text-muted"}`}>
                     {label}
                   </button>
                 );
@@ -77,7 +77,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
           </Button>
         </Row>
       </Group>
-      {branch && <p className="text-[11px] text-muted">{`Its work goes on the branch ${branch}.`}</p>}
+      {branch && <p className="text-body text-muted">{`Its work goes on the branch ${branch}.`}</p>}
     </div>
   );
 }

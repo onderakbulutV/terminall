@@ -22,7 +22,7 @@ export function ChainApproval({ card, steps, waits }: { card: AgentCard; steps: 
   };
 
   return (
-    <div className="rounded-md border border-border bg-bar/50 px-3 py-2 text-xs">
+    <div className="rounded-md border border-border bg-bar/50 px-3 py-2 text-body">
       <p className={LABEL}>A chain: each step's answer is attached to the next step</p>
       <ol className="mt-1 ml-4 list-decimal">
         {chainStepLines(steps).map((s, i) => (
@@ -44,7 +44,7 @@ export function ChainApproval({ card, steps, waits }: { card: AgentCard; steps: 
             <Button primary disabled={disabled} onClick={() => void approve("steps")}>Approve chain</Button>
             <Button disabled={disabled} onClick={() => void approve("auto")}>Approve all and run automatically</Button>
           </div>
-          <p className="mt-1 text-[11px] text-muted">{chainApprovalHelp(steps)}</p>
+          <p className="mt-1 text-body text-muted">{chainApprovalHelp(steps)}</p>
         </>
       )}
     </div>

@@ -37,7 +37,7 @@ export function NewAgentPane() {
   useEffect(() => text.current?.focus(), []);
 
   const kind = d ? kindOf(d.kind) : undefined;
-  if (!d || !kind) return <p className="p-4 text-xs text-muted">Loading the agent types…</p>;
+  if (!d || !kind) return <p className="p-4 text-body text-muted">Loading the agent types…</p>;
 
   const onText = (value: string) => {
     const change: Partial<AgentDraft> = { text: value };
@@ -64,8 +64,8 @@ export function NewAgentPane() {
       onKeyDown={(e) => { if (isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); start(); } }}>
       <div className="mx-auto flex max-w-2xl flex-col gap-3 px-6 py-5">
         <header>
-          <h2 className="text-base font-semibold text-bright">New agent</h2>
-          <p className="text-xs text-muted">Say what you want done. An agent works on it through your Claude Code and Codex sessions, one step at a time.</p>
+          <h2 className="text-headline font-bold text-bright">New agent</h2>
+          <p className="text-body text-muted">Say what you want done. An agent works on it through your Claude Code and Codex sessions, one step at a time.</p>
         </header>
         <div className="rounded-lg border border-border bg-panel p-2">
           <textarea ref={(el) => { text.current = el; newAgentField.box.current = el; }} rows={3} maxLength={4000} value={d.text}
@@ -73,7 +73,7 @@ export function NewAgentPane() {
             placeholder={kind.id === "product-manager"
               ? "What feature do you want? For example: in mobile-app, retry a request that got a 429 once, after its Retry-After time."
               : "What do you want done, and how will you know it's done? For example: get docs-site's tests passing on the new Node."}
-            className={`w-full resize-none bg-transparent text-xs text-bright outline-none placeholder:text-faint ${dictating.className}`} style={dictating.style} />
+            className={`w-full resize-none bg-transparent text-body text-bright outline-none placeholder:text-faint ${dictating.className}`} style={dictating.style} />
           <div className="flex justify-end"><MicButton field={newAgentField} /></div>
         </div>
         <Group>
@@ -95,14 +95,14 @@ export function NewAgentPane() {
           </Row>
         </Group>
         <details open={customize} onToggle={(e) => setCustomize(e.currentTarget.open)}>
-          <summary className="cursor-pointer text-xs text-muted hover:text-bright">Customize</summary>
+          <summary className="cursor-pointer text-body text-muted hover:text-bright">Customize</summary>
           <NewAgentCustomize d={d} kind={kind} />
         </details>
         {d.preparedText !== null && d.preparedText !== d.text.trim() && (
-          <p className="text-xs text-warn">Your text changed since the supervisor prepared this — prepare again, or start as it is.</p>
+          <p className="text-body text-warn">Your text changed since the supervisor prepared this — prepare again, or start as it is.</p>
         )}
         <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1 text-xs">
+          <div className="min-w-0 flex-1 text-body">
             <p className="text-bright">{draftSummary(d, kind, projects)}</p>
             {problem && <button type="button" onClick={showMissing} className="cursor-pointer text-left text-warn hover:underline">{problem}</button>}
             <p className={privacy.warn ? "text-warn" : "text-muted"}>{privacy.text}</p>

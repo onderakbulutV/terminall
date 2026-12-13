@@ -41,12 +41,12 @@ export function AgentComposer({ agent: a }: { agent: AgentMission }) {
         aria-label="Message to the agent" placeholder={placeholder}
         onChange={(e) => useAgents.getState().setMessage(a.id, e.target.value)}
         onKeyDown={(e) => { if (isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); void send(true); } }}
-        className={`w-full resize-none bg-transparent text-xs text-bright outline-none placeholder:text-faint ${dictating.className}`} style={dictating.style} />
+        className={`w-full resize-none bg-transparent text-body text-bright outline-none placeholder:text-faint ${dictating.className}`} style={dictating.style} />
       <div className="mt-1 flex items-center gap-2">
         {!a.over && <AutoSwitch agent={a} />}
         {a.canReply && a.state === "needs you" && <Button small onClick={() => void send(false)}>Try again</Button>}
         <span className="flex-1" />
-        <span className="text-[10px] text-faint">⌘Enter</span>
+        <span className="text-body text-faint">⌘Enter</span>
         <MicButton field={field} />
         <Button small primary disabled={!a.canReply} onClick={() => void send(true)}>Send</Button>
       </div>

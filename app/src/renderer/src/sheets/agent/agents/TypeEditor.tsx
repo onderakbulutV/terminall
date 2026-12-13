@@ -15,7 +15,7 @@ const Field = ({ label, hint, children }: { label: string; hint?: string; childr
   <label className="flex flex-col gap-0.5">
     <span className={LABEL}>{label}</span>
     {children}
-    {hint && <span className="text-[11px] text-muted">{hint}</span>}
+    {hint && <span className="text-body text-muted">{hint}</span>}
   </label>
 );
 
@@ -50,7 +50,7 @@ export function TypeEditor({ start }: { start: TypeEditing }) {
 
   return (
     <div aria-label={e.id ? "Edit agent type" : "New agent type"} className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-panel px-3 py-3">
-      <h3 className="text-sm font-medium text-bright">{e.id ? "Edit agent type" : "New agent type"}</h3>
+      <h3 className="text-heading font-semibold text-bright">{e.id ? "Edit agent type" : "New agent type"}</h3>
       <Field label="Name"><input ref={name} type="text" maxLength={80} value={e.name} placeholder="e.g. Reviewer and fixer" onChange={(x) => change({ name: x.target.value })} className={INPUT} /></Field>
       <Field label="Description (optional)"><input type="text" maxLength={300} value={e.description} placeholder="One line: what it is for" onChange={(x) => change({ description: x.target.value })} className={INPUT} /></Field>
       <Field label="Instructions" hint="Who the agent is and what it is responsible for: its supervisor's own prompt.">
@@ -58,7 +58,7 @@ export function TypeEditor({ start }: { start: TypeEditing }) {
           onChange={(x) => change({ instructions: x.target.value })} className={INPUT} />
       </Field>
       <p className={LABEL}>Sub-agents (optional, up to 4)</p>
-      <p className="text-[11px] text-muted">Each gets its own session and keeps it. Without sub-agents, an agent of this type uses any session of the workers chosen when it starts.</p>
+      <p className="text-body text-muted">Each gets its own session and keeps it. Without sub-agents, an agent of this type uses any session of the workers chosen when it starts.</p>
       {e.subs.map((sub, i) => (
         <div key={i} className="flex flex-col gap-1 rounded-md border border-border px-2 py-2">
           <div className="flex items-center gap-1">

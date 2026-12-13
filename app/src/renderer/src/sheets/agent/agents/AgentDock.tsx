@@ -18,7 +18,7 @@ export function AgentDock({ agent, labels }: { agent: AgentMission; labels: Reco
     <div className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-t border-border px-4 py-2">
       {card && mode === "decide" && (
         <div aria-label="The step that waits for you" className="flex flex-col gap-1.5">
-          {held && <p role="alert" className="text-xs text-warn">{held}</p>}
+          {held && <p role="alert" className="text-body text-warn">{held}</p>}
           <TaskCard key={card.id} card={card} compact slotLabel={slotLabel} />
         </div>
       )}

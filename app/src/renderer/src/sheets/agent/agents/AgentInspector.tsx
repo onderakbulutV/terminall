@@ -15,13 +15,13 @@ export function AgentInspector({ agent: a }: { agent: AgentMission }) {
     ["Steps go", a.mode === "auto" ? "Auto mode: approved by the agent, and what its runs ask is allowed" : "After you approve each one"]);
   if (a.supervisor) facts.push(["Supervised by", a.supervisor]);
   return (
-    <aside aria-label="About this agent" className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-bar/40 px-3 py-2 text-xs">
+    <aside aria-label="About this agent" className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-bar/40 px-3 py-2 text-body">
       <div className="flex items-center justify-between">
         <span className="font-medium text-bright">About this agent</span>
         <IconButton name="close" label="Close the inspector" onClick={() => useAgents.getState().set({ inspector: false })} />
       </div>
       <div>
-        <p className="mb-1 text-[11px] font-medium text-faint">Done when</p>
+        <p className="mb-1 text-body font-medium text-faint">Done when</p>
         <ul aria-label="Done when" className="flex flex-col gap-1">
           {a.criteria.map((c) => {
             const seen = met.get(c);
@@ -37,7 +37,7 @@ export function AgentInspector({ agent: a }: { agent: AgentMission }) {
         </ul>
       </div>
       <div>
-        <p className="mb-1 text-[11px] font-medium text-faint">Details</p>
+        <p className="mb-1 text-body font-medium text-faint">Details</p>
         <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1">
           {facts.map(([k, v]) => <Fact key={k} name={k} value={v} />)}
           {a.slots.length > 0 && <><dt className="text-muted">Sub-agents</dt><dd>{a.slots.map((s) => <div key={s.id}>{slotsLine([s])}</div>)}</dd></>}

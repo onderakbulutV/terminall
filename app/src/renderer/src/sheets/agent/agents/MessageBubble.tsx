@@ -15,18 +15,18 @@ export function MessageBubble({ message: m, labels }: { message: AgentMessage; l
   const [raw, setRaw] = useState(false);
   const b = bubbleFor(m, "Agent", labels);
   return (
-    <li className={`flex max-w-[85%] flex-col gap-1 rounded-lg border px-3 py-2 text-xs ${SIDE[b.side]} ${TONE[b.tone]}`}>
-      <div className="flex items-center gap-1.5 text-[11px]">
-        <span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold ${AVATAR[b.side]}`}>{initial(b.who)}</span>
+    <li className={`flex max-w-[85%] flex-col gap-1 rounded-lg border px-3 py-2 text-body ${SIDE[b.side]} ${TONE[b.tone]}`}>
+      <div className="flex items-center gap-1.5 text-body">
+        <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full text-body font-bold ${AVATAR[b.side]}`}>{initial(b.who)}</span>
         <span className="font-medium text-bright">{b.who}</span>
         <span className="text-faint">{m.time}</span>
         <button type="button" aria-expanded={raw} onClick={() => setRaw(!raw)}
           title="This message as it was sent, in the agents' format (terminall-agents/1)"
-          className="ml-auto cursor-pointer text-[10px] text-faint hover:text-bright">As sent</button>
+          className="ml-auto cursor-pointer text-body text-faint hover:text-bright">As sent</button>
       </div>
       <p className={`whitespace-pre-wrap ${b.tone === "warn" ? "text-warn" : b.side === "system" ? "text-muted" : "text-text"}`}>{b.title}</p>
       {b.lines.length > 0 && <ul className="ml-4 list-disc text-text">{b.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}
-      {raw && <pre className="max-h-64 overflow-auto rounded bg-bar p-2 font-mono text-[10.5px] whitespace-pre-wrap text-muted">{m.raw}</pre>}
+      {raw && <pre className="max-h-64 overflow-auto rounded bg-bar p-2 font-mono text-body whitespace-pre-wrap text-muted">{m.raw}</pre>}
     </li>
   );
 }

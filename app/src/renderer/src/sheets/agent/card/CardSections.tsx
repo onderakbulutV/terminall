@@ -29,7 +29,7 @@ export function CardSections({ card, edits, onEdit, onSave }: {
       {card.assumptions.length > 0 && (
         <div>
           <span className={LABEL}>Assumptions — check them before approving</span>
-          <ul className="ml-4 list-disc text-xs text-text">{card.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>
+          <ul className="ml-4 list-disc text-body text-text">{card.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>
         </div>
       )}
       {card.input && (                          // shown in full: approving it means having seen it
