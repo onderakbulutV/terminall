@@ -1,27 +1,26 @@
 import { useRef } from "react";
 import type { AgentMission } from "@shared/agent";
 import { notify } from "../../../store/toasts";
-import { MicButton } from "../../../voice/MicButton";
-import { useDictating } from "../../../voice/useDictating";
 import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
-import { clearAfter, isSubmitKey } from "../requestRules";
+import { clearAfter } from "../requestRules";
+import { ModelMenu } from "../requests/ModelMenu";
 import { Button, useGrow } from "../ui";
 import { Composer } from "../../../components/Composer";
 import { agentField } from "../voiceFields";
 import { AutoSwitch } from "./AutoSwitch";
 
-/** Talking to the agent: the field (what it invites follows the agent's state), auto mode under it, Try again after a
- *  step that didn't go through, the microphone and Send (⌘Enter). Your message goes to this agent only. */
+/** Talking to the agent: the window's message field (what it invites follows the agent's state) with auto mode and,
+ *  after a step that didn't go through, Try again on its left, and the supervisor's model on its right. Your message
+ *  goes to this agent only. */
 export function AgentComposer({ agent: a }: { agent: AgentMission }) {
-  const { reload } = useAgentContext();
+  const { view, reload } = useAgentContext();
   const text = useAgents((s) => s.messages[a.id] ?? "");
   const box = useRef<HTMLTextAreaElement | null>(null);
   const name = useRef(a.name);
   name.current = a.name;
   const field = agentField(a.id, () => name.current);
-  const dictating = useDictating(field);
   useGrow(box, text);
 
   const send = async (withText: boolean) => {
@@ -39,14 +38,13 @@ export function AgentComposer({ agent: a }: { agent: AgentMission }) {
   return (
     <Composer
       boxRef={(el) => { box.current = el; field.box.current = el; }}
-      value={text} onChange={(v) => useAgents.getState().setMessage(a.id, v)} onSubmit={() => void send(true)}
-      isSubmitKey={(e) => isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })}
-      label="Message to the agent" placeholder={placeholder} maxLength={2000} disabled={!a.canReply} dictating={dictating}
-      canSubmit={a.canReply && Boolean(text.trim())} submitLabel="Send"
+      value={text} onChange={(v) => useAgents.getState().setMessage(a.id, v)} voice={field}
+      label="Message to the agent" placeholder={placeholder} maxLength={2000} disabled={!a.canReply}
+      send={{ label: "Send", run: () => void send(true), can: a.canReply && Boolean(text.trim()) }}
       tools={<>
         {!a.over && <AutoSwitch agent={a} />}
-        {a.canReply && a.state === "needs you" && <Button small onClick={() => void send(false)}>Try again</Button>}
+        {a.canReply && a.state === "needs you" && <Button quiet onClick={() => void send(false)}>Try again</Button>}
       </>}
-      mic={<MicButton field={field} />} />
+      model={<ModelMenu provider={view.provider} model={view.model} about="Supervises the agent and reads each step's answer." />} />
   );
 }

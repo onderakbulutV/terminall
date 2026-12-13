@@ -2,11 +2,9 @@ import { useEffect, useRef } from "react";
 import { useDashboard } from "../../../store/dashboard";
 import { notify } from "../../../store/toasts";
 import { insertText } from "../../../voice/insertText";
-import { MicButton } from "../../../voice/MicButton";
-import { useDictating } from "../../../voice/useDictating";
 import { call, failed } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
-import { counter, isSubmitKey, privacyText, projectChoices, requestProblem } from "../requestRules";
+import { counter, privacyText, projectChoices, requestProblem } from "../requestRules";
 import { useRequests } from "../requestsStore";
 import { useGrow } from "../ui";
 import { Composer } from "../../../components/Composer";
@@ -23,7 +21,6 @@ export function RequestComposer() {
   const pending = useRequests((s) => s.pending);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const projects = useDashboard((s) => s.state?.projects ?? []);
-  const dictating = useDictating(requestField);
   useGrow(box, text);
   useEffect(() => box.current?.focus(), []);
   const max = view.maxRequest || 4000;
@@ -56,7 +53,6 @@ export function RequestComposer() {
     requestAnimationFrame(() => { area.focus(); area.setSelectionRange(r.cursor, r.cursor); });
   };
 
-  const submitKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing });
   const choices = projectChoices(projects.map((p) => ({ name: p.name, path: p.path })));
 
   return (
@@ -64,9 +60,9 @@ export function RequestComposer() {
       <div className="mx-auto w-full max-w-3xl">
         <Composer
           boxRef={(el) => { box.current = el; requestField.box.current = el; }}
-          value={text} onChange={(v) => useRequests.getState().setRequest(v)} onSubmit={() => void draft()} isSubmitKey={submitKey}
-          label="Request for General Agent Chat" rows={2} dictating={dictating} busy={busy}
-          canSubmit={Boolean(text.trim()) && !count.over} submitLabel={busy ? "Drafting…" : "Draft tasks"}
+          value={text} onChange={(v) => useRequests.getState().setRequest(v)} voice={requestField}
+          label="Request for General Agent Chat" rows={2}
+          send={{ label: busy ? "Drafting…" : "Draft tasks", run: () => void draft(), can: Boolean(text.trim()) && !count.over, busy }}
           placeholder={view.demo
             ? "Try a chain: In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends."
             : "Describe the work, e.g. add a command palette to docs-site and improve search in mobile-app"}
@@ -75,8 +71,7 @@ export function RequestComposer() {
               onProject={pickProject} />
           </>}
           status={text.length > max * 0.8 ? <span className={count.over ? "text-err" : ""}>{count.text}</span> : null}
-          model={<ModelMenu provider={view.provider} model={view.model} about={privacyText(view.provider)} />}
-          mic={<MicButton field={requestField} />} />
+          model={<ModelMenu provider={view.provider} model={view.model} about={privacyText(view.provider)} />} />
       </div>
     </div>
   );

@@ -20,9 +20,7 @@ export function requestProblem(text: string, max: number): string {
   return "";
 }
 
-/** ⌘Enter, and not while an input method is composing (its Enter picks a candidate). */
-export const isSubmitKey = (e: { metaKey: boolean; key: string; isComposing?: boolean; keyCode?: number }): boolean =>
-  e.metaKey && e.key === "Enter" && !e.isComposing && e.keyCode !== 229;
+export { isSubmitKey } from "../../components/submitKey";
 
 /** Whether a field may be emptied after its text was sent: only if it still holds what was sent. */
 export const clearAfter = (sent: string, now: string): boolean => now.trim() === sent.trim();
