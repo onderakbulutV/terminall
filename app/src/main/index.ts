@@ -1,5 +1,6 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { app, BrowserWindow, Menu } from "electron";
 import { spawn } from "node-pty";
 import { CommandChannel } from "@shared/commands";
@@ -45,8 +46,10 @@ const send = (channel: string, ...args: unknown[]) => {
 };
 
 const home = demo?.home ?? homedir();
-// where terminALL's own files go (settings, tags, library): the demo keeps its own
-const configHome = demo ? demo.configHome : process.env.XDG_CONFIG_HOME;
+// where terminALL's own files go (settings, tags, library, General Agent Chat's cards): the demo keeps its own.
+// Until this app replaces the Python one, it keeps them apart from the Python app's ~/.config/terminall, so the two
+// never save the same cards or supervise the same agents (TERMINALL_CONFIG_HOME moves them, for tests).
+const configHome = demo ? demo.configHome : (process.env.TERMINALL_CONFIG_HOME || join(app.getPath("userData"), "config"));
 const settings = new SettingsStore(settingsPaths(home, configHome));
 
 /** A clicked notification: the window comes to the front and shows that session. */
