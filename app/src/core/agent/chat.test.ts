@@ -59,7 +59,7 @@ describe("approval", () => {
     t.approved = "stale";
     t.state = SENDING;
     expect(await chat.send(t)).toBe(BLOCKED);
-    expect(t.note).toContain("changed after approval");
+    expect(t.note).toContain("session changed. Approve it again");
     expect(writer.calls).toEqual([]);
   });
 
