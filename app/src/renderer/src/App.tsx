@@ -1,24 +1,20 @@
 import { useEffect } from "react";
 import type { AppCommand } from "@shared/commands";
 import { ActivityBar } from "./components/ActivityBar";
-import { ChatTab } from "./chat/ChatTab";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 import { WindowCorner } from "./components/SidebarToggle";
 import { closeTab, TabStrip } from "./components/TabStrip";
-import { TerminalPane } from "./components/TerminalPane";
 import { Toasts } from "./components/Toasts";
-import { ViewTab } from "./components/ViewTab";
-import { DashboardView } from "./dashboard/DashboardView";
 import { useDashboardKeys } from "./dashboard/useDashboardKeys";
 import { showNoticeTarget } from "./dashboard/showSession";
 import { Palette } from "./palette/Palette";
-import { SessionTab } from "./session/SessionTab";
 import { openSettings } from "./settings/openSettings";
 import { Sidebar } from "./sidebar/Sidebar";
 import { StatusBar } from "./status/StatusBar";
 import { useLayout } from "./store/layout";
 import { usePalette } from "./store/palette";
-import { activeTab, terminalTabs, useTabs } from "./store/tabs";
+import { focusedTab, useTabs } from "./store/tabs";
+import { Panes } from "./panes/Panes";
 import { terminals } from "./terminal/sessions";
 import { VoiceLayer } from "./voice/VoiceLayer";
 
@@ -28,7 +24,7 @@ function runCommand(command: AppCommand): void {
   else if (command === "show-dashboard") tabs.showOverview();
   else if (command === "new-terminal") terminals.open();
   else if (command === "close-terminal") {
-    const shown = activeTab(tabs);
+    const shown = focusedTab(tabs);
     if (shown) void closeTab(shown);
   } else if (command === "next-terminal") tabs.selectNext(1);
   else if (command === "previous-terminal") tabs.selectNext(-1);
@@ -40,8 +36,6 @@ function runCommand(command: AppCommand): void {
 /** The window: the top line (window buttons and tabs), the activity bar and the sidebar on the left, the tab shown in
  *  the middle, the status bar. */
 export function App() {
-  const tabs = useTabs((s) => s.tabs);
-  const shown = useTabs((s) => activeTab(s));
   const sidebar = useLayout((s) => s.sidebar);
 
   useEffect(() => window.terminall.commands.onCommand(runCommand), []);
@@ -60,17 +54,7 @@ export function App() {
         <ActivityBar />
         {sidebar && <Sidebar />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className="relative min-h-0 flex-1">
-            {/* every terminal keeps its view (and scrollback) while another tab is shown */}
-            {terminalTabs(tabs).map((tab) => (
-              <TerminalPane key={tab.id} tab={tab} active={shown?.id === tab.id} />
-            ))}
-            {shown?.kind === "overview" && <DashboardView />}
-            {shown?.kind === "view" && <ViewTab key={shown.id} tab={shown} />}
-            {shown?.kind === "session" && <SessionTab key={shown.id} tab={shown} />}
-            {shown?.kind === "chat" && <ChatTab key={shown.id} tab={shown} />}
-            {!shown && <Empty />}
-          </main>
+          <Panes empty={<Empty />} />
         </div>
       </div>
       <StatusBar />
