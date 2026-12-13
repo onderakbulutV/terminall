@@ -12,9 +12,9 @@ import { startAgent } from "./newAgentActions";
 import { Group, Row } from "./rows";
 import { useKinds } from "./useKinds";
 import { Composer } from "../../../components/Composer";
+import { InfoTip } from "../../../components/InfoTip";
 
-const AUTO_HELP = "Off: each step waits for your approval (recommended). On: it approves its steps and allows what its background "
-  + "runs ask, within its limits; anything risky still waits for you. You can switch it at any time, under the agent's message field.";
+const AUTO_HELP = "On: steps are approved for you. Anything risky still waits for you.";
 
 /** A new agent: what you want, in your words, then its type, project and auto mode, a one-line summary of what will
  *  start, Customize for the rest, and Start. ⌘Enter anywhere in it starts the agent. */
@@ -51,6 +51,7 @@ export function NewAgentPane() {
   };
   const problem = !d.text.trim() || !view.supervisor ? "" : formProblem(draftPayload(d, kind), kind);
   const privacy = startPrivacy(view.supervisor, view.provider, d.ask);
+  const summary = d.text.trim() ? draftSummary(d, kind, projects) : "";
   const showMissing = () => {
     const where = fieldFor(formProblem(draftPayload(d, kind), kind));
     if (where === "text") { text.current?.focus(); return; }
@@ -66,16 +67,14 @@ export function NewAgentPane() {
       <div className="mx-auto flex max-w-2xl flex-col gap-3 px-6 py-5">
         <header>
           <h2 className="text-headline font-bold text-bright">New agent</h2>
-          <p className="text-body text-muted">Say what you want done. An agent works on it through your Claude Code and Codex sessions, one step at a time.</p>
+          <p className="text-body text-muted">Describe a goal. The agent works on it step by step in your sessions.</p>
         </header>
         <Composer
           boxRef={(el) => { text.current = el; newAgentField.box.current = el; }}
           value={d.text} onChange={onText} onSubmit={start} isSubmitKey={() => false}
           label="What do you want done?" rows={3} maxLength={4000} dictating={dictating} busy={creating}
           canSubmit={Boolean(d.text.trim()) && !problem && Boolean(view.supervisor)}
-          placeholder={kind.id === "product-manager"
-            ? "What feature do you want? For example: in mobile-app, retry a request that got a 429 once, after its Retry-After time."
-            : "What do you want done, and how will you know it's done? For example: get docs-site's tests passing on the new Node."}
+          placeholder={kind.id === "product-manager" ? "Describe the feature you want" : "Describe what you want done"}
           mic={<MicButton field={newAgentField} />} />
         <Group>
           <Row label="Type" help={kind.about}>
@@ -102,11 +101,16 @@ export function NewAgentPane() {
         {d.preparedText !== null && d.preparedText !== d.text.trim() && (
           <p className="text-body text-warn">Your text changed since the supervisor prepared this — prepare again, or start as it is.</p>
         )}
-        <div className="flex items-start gap-3">
+        <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1 text-body">
-            <p className="text-bright">{draftSummary(d, kind, projects)}</p>
+            {summary && (
+              <p className="flex items-center gap-1.5 text-muted">
+                <span className="min-w-0 truncate" title={summary}>{summary}</span>
+                {!privacy.warn && <InfoTip text={privacy.text} label="What starting sends" />}
+              </p>
+            )}
             {problem && <button type="button" onClick={showMissing} className="cursor-pointer text-left text-warn hover:underline">{problem}</button>}
-            <p className={privacy.warn ? "text-warn" : "text-muted"}>{privacy.text}</p>
+            {privacy.warn && <p className="text-warn">{privacy.text}</p>}
           </div>
           <Button primary disabled={!d.text.trim() || Boolean(problem) || !view.supervisor || creating} onClick={start}>Start</Button>
         </div>

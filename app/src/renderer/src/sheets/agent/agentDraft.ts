@@ -165,8 +165,7 @@ export function startPrivacy(supervisor: string, provider: string, ask: boolean)
     return { text: "An agent needs an AI supervisor: in Settings › Agent, choose Claude Code or Codex with your plan, or your Anthropic API key.",
       warn: true };
   }
-  return { warn: false, text: `${supervisor} supervises it and reads each step's answer, which can include code`
+  return { warn: false, text: `${supervisor} supervises it and reads each step's answer`
     + (provider === "anthropic" ? " (sent to the Anthropic API)" : "") + ". "
-    + (ask ? "Nothing reaches a session before you approve the step."
-      : "Auto mode: it approves its steps and allows what its background runs ask, without asking you.") };
+    + (ask ? "Nothing reaches a session before you approve." : "Auto mode: steps are approved for you.") };
 }
