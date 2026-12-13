@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { AWAITING, CardIds, NEEDS_INPUT, newCard } from "./drafts";
 import { byProject, CLAUDE_SID, CODE, CODEX_SID, draft, FakeSession, FakeWorld } from "./fixtures";
-import { projects, refreshChoices, route } from "./routing";
+import { isAgentScratch, projects, refreshChoices, route } from "./routing";
 
 let world: FakeWorld;
 let ids: CardIds;
@@ -29,6 +29,13 @@ describe("projects", () => {
     const known = projects(world);
     expect(known.map((p) => p.name)).toEqual(["terminall"]);
     expect(known[0].sessions).toEqual([]);
+  });
+
+  it("leave out Claude Code's own scratch folders", () => {
+    world.folders = ["/private/tmp/claude-501/-Users-test-code/91b7d2e1/scratchpad/wt", "/var/folders/xy/T/claude-501/job", "/tmp/claude-notes"];
+    expect(projects(world).map((p) => p.name)).toEqual(["claude-notes", "mobile-app", "terminall"]);
+    expect(isAgentScratch("/private/tmp/claude-501")).toBe(true);
+    expect(isAgentScratch(`${CODE}/claude-501-ideas`)).toBe(false);
   });
 });
 
