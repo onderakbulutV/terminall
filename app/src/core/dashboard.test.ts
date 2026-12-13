@@ -57,6 +57,19 @@ describe("ClaudeSessions and Dashboard", () => {
     expect(d.usageWindow).not.toBeNull();
   });
 
+  it("leaves out a background process Claude Code keeps ready, and marks a background job as one", () => {
+    running.set(5000, { tty: "??", command: "claude bg-spare" });
+    running.set(5001, { tty: "??", command: "claude bg-spare" });
+    record(4242, "s-1", "idle");
+    record(5000, "spare-1", "idle", { kind: "bg", name: "spare-1" });                // no job yet: no conversation
+    record(5001, "job-1", "busy", { kind: "bg" });                                   // a job, named after its session
+    transcript("s-1", [user(now - 30, "fix it")]);
+    transcript("job-1", [user(now - 30, "fix it"), user(now - 5, "and the docs")]);
+    const d = makeDashboard();
+    d.refresh(now);
+    expect(d.sessions.map((s) => [s.sid, s.background])).toEqual([["s-1", false], ["job-1", true]]);
+  });
+
   it("takes a session whose process is gone, or isn't Claude, as closed", () => {
     record(4242, "s-1", "busy");
     record(5000, "s-2", "idle");

@@ -33,6 +33,8 @@ export interface SessionRow {
   terminal: string | null;
   /** The id its agent continues it by (Claude Code's session id, Codex's thread id); "" when not known. */
   resume: string;
+  /** A background job Claude Code runs on its own; it often has the name of the session it was started from. */
+  background: boolean;
   spark: number[];        // actions per bucket over the last 30 minutes, oldest first
   tags: TagChip[];        // its session tags (Settings › Tags)
 }
