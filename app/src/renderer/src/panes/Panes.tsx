@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { SideIcon } from "../components/icons";
 import { SIDE_MIN, useLayout } from "../store/layout";
 import { activeTab, OVERVIEW_ID, sideTab, terminalTabs, useTabs } from "../store/tabs";
 import { PlaceContext } from "./place";
@@ -8,12 +9,13 @@ import { TabView } from "./TabView";
 /** The room the middle keeps beside the side panel. */
 const MIDDLE_MIN = 360;
 
-/** The middle of the window and, when a tab is opened to the side, the side panel on its right with a divider to
- *  drag. Every terminal keeps its view (and scrollback) while another tab is shown. */
+/** The middle of the window and, while it is shown, the side panel on its right (its tab, or how to put one there)
+ *  with a divider to drag. Every terminal keeps its view (and scrollback) while another tab is shown. */
 export function Panes({ empty }: { empty: ReactNode }) {
   const tabs = useTabs((s) => s.tabs);
   const shown = useTabs((s) => activeTab(s));
   const side = useTabs((s) => sideTab(s));
+  const sideOpen = useTabs((s) => s.sideOpen);
   const row = useRef<HTMLDivElement>(null);
   return (
     <main ref={row} className="relative flex min-h-0 flex-1">
@@ -24,12 +26,12 @@ export function Panes({ empty }: { empty: ReactNode }) {
         {!shown && empty}
         <DropTarget area="middle" />
       </div>
-      {side && (
+      {sideOpen && (
         <>
           <Divider row={row} />
           <PlaceContext.Provider value="side">
-            <SidePanel key={side.id}>
-              <TabView tab={side} active />
+            <SidePanel key={side?.id ?? ""}>
+              {side ? <TabView tab={side} active /> : <EmptySide />}
             </SidePanel>
           </PlaceContext.Provider>
         </>
@@ -46,6 +48,16 @@ function SidePanel({ children }: { children: ReactNode }) {
       {children}
       <DropTarget area="side" />
     </section>
+  );
+}
+
+/** The side panel with no tab in it: how to put one there. */
+function EmptySide() {
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-8 text-center">
+      <SideIcon className="size-8 text-faint" />
+      <p className="max-w-64 text-body text-muted">Drag a tab here, or right-click a tab and choose Open to the side.</p>
+    </div>
   );
 }
 
@@ -102,7 +114,7 @@ function DropTarget({ area }: { area: "middle" | "side" }) {
     e.preventDefault();
     const moved = e.dataTransfer.getData(TAB_DRAG_TYPE) || dragging;
     const tabs = useTabs.getState();
-    if (landing.at && dragging === sideId && area === "middle") { tabs.closeSide(); tabs.select(moved); }
+    if (landing.at && dragging === sideId && area === "middle") tabs.toMiddle(moved);
     else if (landing.at) tabs.openToSide(moved);
     setLanding({ at: null, width: 0 });
     useTabDrag.getState().set(null);

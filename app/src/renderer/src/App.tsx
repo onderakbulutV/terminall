@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { AppCommand } from "@shared/commands";
 import { ActivityBar } from "./components/ActivityBar";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
-import { WindowCorner } from "./components/SidebarToggle";
+import { SidePanelToggle, WindowCorner } from "./components/SidebarToggle";
 import { closeTab, TabStrip } from "./components/TabStrip";
 import { Toasts } from "./components/Toasts";
 import { useDashboardKeys } from "./dashboard/useDashboardKeys";
@@ -30,6 +30,7 @@ function runCommand(command: AppCommand): void {
   else if (command === "previous-terminal") tabs.selectNext(-1);
   else if (command === "open-settings") openSettings();
   else if (command === "toggle-sidebar") useLayout.getState().toggleSidebar();
+  else if (command === "toggle-side-panel") tabs.toggleSide();
   else if (command.startsWith("select-tab-")) tabs.selectAt(Number(command.slice("select-tab-".length)));
 }
 
@@ -49,6 +50,7 @@ export function App() {
       <header data-window-bar className="drag flex h-10 shrink-0 items-stretch border-b border-border bg-bar">
         <WindowCorner />
         <TabStrip />
+        <SidePanelToggle />
       </header>
       <div className="flex min-h-0 flex-1">
         <ActivityBar />
