@@ -35,6 +35,7 @@ function actions(includeClosed: boolean, attention: boolean): PaletteItem[] {
     { kind: "Action", label: "Project presets", sub: "open a set of windows in one go", shortcut: "p", run: openPresets },
     { kind: "Action", label: "General Agent Chat", sub: "one request → a reviewed prompt per project, sent to its session",
       shortcut: "g", run: () => openAgent() },
+    { kind: "Action", label: "Agents", sub: "agents that work on a goal one step at a time", run: () => openAgent("agents") },
     { kind: "Action", label: "Create worktree and open session",
       sub: "a new branch and folder from the selected row's checkout, with a terminal, Claude Code or Codex in it", run: openWorktree },
     { kind: "Action", label: includeClosed ? "Hide closed sessions" : "Show closed sessions", sub: "in the sessions table",

@@ -5,7 +5,7 @@ import { statusLabel } from "../agentState";
 import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
 import { Button, Icon, IconButton, TwoClicks } from "../ui";
-import { TONE_DOT } from "./AgentsSidebar";
+import { TONE_DOT } from "./toneDot";
 
 const TOOL = "cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-bright aria-pressed:border-accent/60 aria-pressed:text-bright";
 

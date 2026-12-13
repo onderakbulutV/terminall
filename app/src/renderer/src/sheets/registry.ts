@@ -1,7 +1,7 @@
 // Every view, by kind: it opens as a tab in the middle of the window (useSheet.getState().open(kind, args)). A view
 // adds itself here with one line, and its title in titles.ts.
 import type { ComponentType } from "react";
-import { AgentSheet } from "./agent/AgentSheet";
+import { AgentSheet, AgentsSheet } from "./agent/AgentSheet";
 import { AnswerSheet } from "./answer/AnswerSheet";
 import { ChangesSheet } from "./changes/ChangesSheet";
 import { CompareSheet } from "./compare/CompareSheet";
@@ -34,4 +34,5 @@ export const SHEETS: Record<string, SheetDefinition> = {
   presets: { title: SHEET_TITLES.presets, component: PresetsSheet },
   worktree: { title: SHEET_TITLES.worktree, component: WorktreeSheet },
   agent: { title: SHEET_TITLES.agent, component: AgentSheet },
+  agents: { title: SHEET_TITLES.agents, component: AgentsSheet },
 };

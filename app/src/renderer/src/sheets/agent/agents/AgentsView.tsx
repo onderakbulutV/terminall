@@ -5,14 +5,13 @@ import { freshDraft } from "../agentDraft";
 import { useAgents } from "../agentsStore";
 import { setListedAgents } from "../voiceFields";
 import { AgentPane } from "./AgentPane";
-import { AgentsSidebar } from "./AgentsSidebar";
 import { AgentTypesPane } from "./AgentTypesPane";
 import { NewAgentPane } from "./NewAgentPane";
 import { useDescribeSettlement } from "./useDescribeSettlement";
 import { useKinds } from "./useKinds";
 
-/** The Agents tab: a sidebar with the agents (those waiting for you marked), New agent and Agent types; what you
- *  chose fills the rest. What you chose changes only when you choose, start an agent, or the one shown is removed. */
+/** The Agents tab: the agent chosen in the sidebar's Agents list, the New agent form, or Agent types. What you chose
+ *  changes only when you choose, start an agent, or the one shown is removed. */
 export function AgentsView() {
   const { view } = useAgentContext();
   const { kinds, kindOf } = useKinds();
@@ -34,9 +33,8 @@ export function AgentsView() {
 
   const agent = view.agents.find((a) => a.id === selected);
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[15rem_1fr]">
-      <AgentsSidebar selected={selected} />
-      <section className="flex min-h-0 min-w-0 flex-col">
+    <div className="flex min-h-0 flex-1">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {selected === "new" ? <NewAgentPane />
           : selected === "types" ? <AgentTypesPane />
             : agent ? <AgentPane key={agent.id} agent={agent} />

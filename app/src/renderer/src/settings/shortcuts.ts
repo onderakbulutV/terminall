@@ -27,6 +27,9 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ["n", "Needs attention: only the sessions waiting for you or possibly stuck"],
     ["t", "Recently edited files: all or the selected session's"],
     ["f", "Live feed: all or the selected session's"],
+    ["s", "Library"],
+    ["p", "Project presets"],
+    ["g", "General Agent Chat"],
   ] },
   { title: "Search", about: "In the search (⌘K).", keys: [
     ["↑ / ↓", "Choose"], ["Enter", "Open"], ["Esc", "Close"],

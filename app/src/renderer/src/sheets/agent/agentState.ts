@@ -20,6 +20,9 @@ export function splitCards(cards: AgentCard[]): { chat: AgentCard[]; steps: Agen
 // while its background run asks to be allowed something. Once it is on its way the dock shows one line about it.
 const DECIDE = new Set(["awaiting approval", "needs input", "blocked", "failed", "delivery uncertain", ASKING]);
 
+/** Whether a card waits for you (to approve it, choose its session, or answer its run). */
+export const cardNeedsYou = (card: AgentCard): boolean => DECIDE.has(card.state);
+
 export type DockMode = "decide" | "working" | "";
 
 /** Where an agent's current step goes in the dock: "decide" while it waits for you, "working" while it is on its

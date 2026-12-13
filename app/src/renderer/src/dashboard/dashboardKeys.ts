@@ -3,7 +3,7 @@
 
 export type DashboardKey = "library" | "presets" | "agent" | "command" | "cancel";
 
-const KEYS: Record<string, DashboardKey> = { s: "library", p: "presets", g: "agent", "/": "command", Escape: "cancel" };
+export const KEYS: Record<string, DashboardKey> = { s: "library", p: "presets", g: "agent", "/": "command", Escape: "cancel" };
 
 export interface KeyContext {
   /** The dashboard is shown, with no view over it and the palette closed. */
