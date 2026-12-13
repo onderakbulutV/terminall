@@ -1,11 +1,11 @@
 import type { AgentCard } from "@shared/agent";
-import { notify } from "../../../store/toasts";
 import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { chainStepsOf, type ChainGroup } from "../chains";
 import { TaskCard } from "../card/TaskCard";
 import { useRequests } from "../requestsStore";
 import { PILL, TwoClicks } from "../ui";
+import { succeed } from "../../../feedback/feedback";
 
 /** A chain: an accordion, closed until you open it (here or in the sidebar), whose steps are the usual cards.
  *  Opening one sends nothing. `focused`: chosen in the sidebar, so it is marked. */
@@ -14,7 +14,7 @@ export function Chain({ chain, cards, focused }: { chain: ChainGroup<AgentCard>;
   const open = useRequests((s) => Boolean(s.expanded[chain.id]));
   const remove = async () => {
     const r = await call("agentRemoveChain", { chain: chain.id });
-    if (!warnIf(r) && "removed" in r) notify(`Chain removed (${r.removed} card${r.removed === 1 ? "" : "s"})`, "information", 3);
+    if (!warnIf(r) && "removed" in r) succeed("Chain removed");
     await reload();
   };
   return (

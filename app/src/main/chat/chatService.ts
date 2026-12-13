@@ -8,6 +8,7 @@ import type { ChatAgent, ChatStart, ChatState } from "@shared/chat";
 import { noArchive, type ChatArchive } from "./chatArchive";
 import { Conversation } from "./conversation";
 import type { ChatEngine, EngineFactory } from "./engine";
+import { problemText } from "@shared/problems";
 
 interface Chat {
   conversation: Conversation;
@@ -56,7 +57,7 @@ export class ChatService {
     } catch (e) {
       this.chats.delete(id);
       if (earlier) this.remember(earlier);
-      return { error: `${NAMES[options.agent]} couldn't start: ${e instanceof Error ? e.message : String(e)}` };
+      return { error: `${NAMES[options.agent]} couldn't start: ${problemText(e)}` };
     }
     if (conversation.state().status === "starting") conversation.idle();   // its engine is ready for your first message
     this.emit(id, true);

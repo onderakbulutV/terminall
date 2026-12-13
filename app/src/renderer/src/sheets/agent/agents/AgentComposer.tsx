@@ -1,6 +1,5 @@
 import { useRef } from "react";
 import type { AgentMission } from "@shared/agent";
-import { notify } from "../../../store/toasts";
 import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
@@ -10,6 +9,7 @@ import { Button, useGrow } from "../ui";
 import { Composer } from "../../../components/Composer";
 import { agentField } from "../voiceFields";
 import { AutoSwitch } from "./AutoSwitch";
+import { warn } from "../../../feedback/feedback";
 
 /** Talking to the agent: the window's message field (what it invites follows the agent's state) with auto mode and,
  *  after a step that didn't go through, Try again on its left, and the supervisor's model on its right. Your message
@@ -25,7 +25,7 @@ export function AgentComposer({ agent: a }: { agent: AgentMission }) {
 
   const send = async (withText: boolean) => {
     const id = a.id, sent = withText ? text.trim() : "";
-    if (withText && !sent) { notify("Write your message first", "warning", 3); return; }
+    if (withText && !sent) { warn("Write your message first"); return; }
     const r = await call("agentsReply", { id, text: sent });
     if (warnIf(r)) return;
     const now = useAgents.getState().messages[id] ?? "";

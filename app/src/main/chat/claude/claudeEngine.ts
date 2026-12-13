@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { ChatEngine, EngineFactory, EngineHost } from "../engine";
 import { permissionDetail, toolSummary } from "../toolText";
 import { ClaudeReader } from "./claudeReader";
+import { problemText } from "@shared/problems";
 
 /** What a running query offers (the SDK's Query, as far as chats use it). */
 export interface ClaudeQuery extends AsyncIterable<unknown> {
@@ -105,7 +106,7 @@ class ClaudeEngine implements ChatEngine {
     try {
       for await (const message of this.query) if (this.reader.take(message)) this.host.changed(false);
     } catch (e) {
-      this.host.conversation.note(`Claude Code stopped: ${e instanceof Error ? e.message : String(e)}`, "error");
+      this.host.conversation.note(`Claude Code stopped: ${problemText(e)}`, "error");
     }
     this.host.ended();
   }

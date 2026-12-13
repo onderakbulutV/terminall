@@ -2,11 +2,11 @@
 import { useComposer } from "../store/composer";
 import { useDashboard } from "../store/dashboard";
 import { useTabs } from "../store/tabs";
-import { notify } from "../store/toasts";
 import { inSight } from "./inSight";
 import { announce, useVoice, type Target } from "./store";
 import { placement } from "./target";
 import { insertedAnnouncement, insertedNotice, stillListed } from "./wording";
+import { inform, warn } from "../feedback/feedback";
 
 /** The row the message field writes to now. */
 export function selectedRow(): { sid: string; name: string } | null {
@@ -22,7 +22,7 @@ export function deliver(text: string, target: Target): void {
   }
   target.node.insert(text);
   const note = insertedNotice(target, inSight(target.node.element()));
-  if (note) notify(note, "information", 5);
+  if (note) inform(note);
   announce(insertedAnnouncement(target));
 }
 
@@ -30,7 +30,7 @@ export function deliver(text: string, target: Target): void {
 export function insertOffered(text: string, target: Target): void {
   useVoice.setState({ offer: null });
   if (!stillListed(target, useDashboard.getState().state?.sessions ?? [])) {
-    notify(`${target.name} isn't listed any more, so the words weren't put anywhere.`, "warning", 6);
+    warn(`${target.name} has closed`, "Your words weren't put anywhere.");
     return;
   }
   useTabs.getState().showOverview();

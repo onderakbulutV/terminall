@@ -3,7 +3,6 @@ import type { Completion } from "@shared/commandBar";
 import type { SessionRow } from "@shared/dashboard";
 import { useComposer } from "../store/composer";
 import { useDashboard } from "../store/dashboard";
-import { notify } from "../store/toasts";
 import { cancelClose } from "./cancelClose";
 import { perform } from "./commandActions";
 import { commandFieldText } from "./commandFieldText";
@@ -11,6 +10,7 @@ import { completionStep, cycle } from "./completion";
 import { showNotices } from "./notices";
 import { appTerminals } from "./terminalHands";
 import { useFocusRequest } from "./useFocusRequest";
+import { fail } from "../feedback/feedback";
 
 interface Menu {
   items: Completion[];
@@ -47,7 +47,7 @@ export function CommandField({ selected }: { selected: SessionRow | null }) {
       useComposer.getState().setCloseWaiting(reply.pending);
       showNotices(perform(reply.action, appTerminals, home));
     } catch (e) {
-      notify(`The command couldn't run: ${e instanceof Error ? e.message : String(e)}`, "error", 6);
+      fail(e, "The command couldn't run");
     }
   };
 

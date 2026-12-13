@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { Appearance, SettingsView, Theme } from "@shared/settings";
 import { useSettings } from "../store/settings";
-import { notify } from "../store/toasts";
 import { ACCENTS, appearanceStyle, FONT_STACKS, isColor, tint } from "../theme/appearance";
 import { Actions, Button, Field, Group, inputClass, Segmented, Select } from "./controls";
+import { warn } from "../feedback/feedback";
 
 const title = (theme: string) => theme[0].toUpperCase() + theme.slice(1);
 
@@ -47,7 +47,7 @@ function Accents({ accent, theme, onChange }: { accent: string; theme: Theme; on
     const v = typed.trim();
     setTyped(null);
     if (v === "" || isColor(v)) onChange(v.toLowerCase());
-    else notify("Use a colour like #d2a8ff", "warning", 3);
+    else warn("Use a colour like #d2a8ff");
   };
   return (
     <span className="flex items-center gap-1.5">

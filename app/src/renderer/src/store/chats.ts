@@ -3,7 +3,7 @@ import type { ChatAgent, ChatState } from "@shared/chat";
 import { AGENT_NAMES, chatTitle } from "../chat/chatTitle";
 import { askToConfirm } from "../dialogs/confirm";
 import { chatTabId, useTabs } from "./tabs";
-import { notify } from "./toasts";
+import { warn } from "../feedback/feedback";
 
 export { AGENT_NAMES };
 
@@ -43,7 +43,7 @@ export function openChat(chat: ChatState): void {
  *  tab's id, or null when it couldn't start. */
 export async function startChat(agent: ChatAgent, cwd: string, workspace?: string): Promise<string | null> {
   const reply = await window.terminall.chat.start({ agent, cwd, workspace });
-  if ("error" in reply) { notify(reply.error, "warning", 5); return null; }
+  if ("error" in reply) { warn(reply.error); return null; }
   useTabs.getState().openChat(reply.id, chatTitle({ agent, cwd, items: [] }), workspace);
   return chatTabId(reply.id);
 }
@@ -52,7 +52,7 @@ export async function startChat(agent: ChatAgent, cwd: string, workspace?: strin
  *  could. */
 export async function continueChat(chat: ChatState): Promise<boolean> {
   const reply = await window.terminall.chat.start({ agent: chat.agent, cwd: chat.cwd, from: chat.id });
-  if ("error" in reply) { notify(reply.error, "warning", 5); return false; }
+  if ("error" in reply) { warn(reply.error); return false; }
   return true;
 }
 

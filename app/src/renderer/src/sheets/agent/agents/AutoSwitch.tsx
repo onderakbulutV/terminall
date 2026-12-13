@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { AgentMission } from "@shared/agent";
-import { notify } from "../../../store/toasts";
 import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { Switch } from "../ui";
+import { inform } from "../../../feedback/feedback";
 
 /** Auto mode, under the agent's message field. The agent it was drawn for is the one it changes. */
 export function AutoSwitch({ agent }: { agent: AgentMission }) {
@@ -15,7 +15,7 @@ export function AutoSwitch({ agent }: { agent: AgentMission }) {
     setBusy(true);
     const r = await call("agentsMode", { id, auto: want });
     setBusy(false);
-    if (!warnIf(r)) notify(want ? "Auto mode on: the agent goes on without asking you" : "Auto mode off: each step waits for you", "information", 4);
+    if (!warnIf(r)) inform(want ? "Auto mode on: the agent goes on without asking you" : "Auto mode off: each step waits for you");
     await reload();
   };
   return (

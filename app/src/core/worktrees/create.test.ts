@@ -147,11 +147,11 @@ describe("create", () => {
   it("rejects when git can't start", async () => {
     const p = await pinned();
     const cannotStart: Runner = async (args, cwd, timeout, write) => {
-      if (isAdd(args)) throw new Error("spawn git ENOENT");
+      if (isAdd(args)) throw new Error("git isn't installed, or isn't on your PATH.");
       return spawnGit(args, cwd, timeout, write);
     };
     const r = await create(p.source, p.base, "x", join(parent, "x"), { home: HOME, run: cannotStart });
-    expect(r).toMatchObject({ status: "rejected", retry: true, message: "Couldn't run git.", detail: "spawn git ENOENT" });
+    expect(r).toMatchObject({ status: "rejected", retry: true, message: "Couldn't run git.", detail: "git isn't installed, or isn't on your PATH." });
   });
 
   it("says uncertain when git reports success that doesn't match the disk", async () => {

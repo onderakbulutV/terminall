@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { WORKTREE_KINDS, kindLabel, type WorktreeStart } from "@shared/worktree";
-import { notify } from "../../store/toasts";
 import { launchIn } from "../../terminal/launch";
 import { terminals } from "../../terminal/sessions";
 import { Actions, Button, INPUT } from "../library/ui";
 import type { SheetProps } from "../registry";
 import { settle, startForm, withBranch, withDest, type FormErrors, type WorktreeForm } from "./worktreeForm";
+import { succeed, warn } from "../../feedback/feedback";
 
 type Ready = Extract<WorktreeStart, { ok: true }>;
 
@@ -60,12 +60,12 @@ function Form({ sid, start, close }: { sid: string; start: Ready; close(): void 
     const result = settle(reply.ok ? reply.result : { error: reply.error });
     if (result.kind === "created") {
       terminals.open({ launch: launchIn(result.launch.folder, result.launch.agent) });
-      notify(result.message, "information", 6);
+      succeed(result.message);
       if (shown.current) close();
       return;
     }
     if (!shown.current) {
-      notify(result.message, "warning", result.kind === "rejected" ? 8 : 12);
+      warn(result.message);
       return;
     }
     setBusy(false);

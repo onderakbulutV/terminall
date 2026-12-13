@@ -11,6 +11,7 @@ import { Library } from "../core/library/library";
 import { render } from "../core/library/params";
 import { planPreset, presetFromOpen, type OpenNow as PlanOpenNow } from "../core/library/presetPlan";
 import { Presets } from "../core/library/presets";
+import { problemText } from "@shared/problems";
 
 /** Where the two files live: beside config.toml, as the Python app keeps them. */
 export function libraryPaths(home: string, xdgConfigHome?: string): { library: string; presets: string } {
@@ -79,7 +80,7 @@ export class LibraryService {
     try {
       session = sid ? await this.source.row(String(sid)) : null;
     } catch (e) {
-      return { error: `Couldn't check the selected row: ${e instanceof Error ? e.message : String(e)}` };
+      return { error: `Couldn't check the selected row: ${problemText(e)}` };
     }
     if (!session?.live) {
       return { error: "This is a prompt: select an open Claude Code or Codex session (a terminal would run it as a command)." };

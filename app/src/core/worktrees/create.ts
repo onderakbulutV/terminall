@@ -5,6 +5,7 @@ import { canonical, lexists } from "./paths";
 import { branchExists, COMMIT_ID, firstLine, query, toplevel, worktreeList } from "./queries";
 import { GitTimeout, spawnGit, type Ran, type Runner, type WorktreeDeps } from "./run";
 import { validate, type FieldErrors } from "./validate";
+import { problemText } from "@shared/problems";
 
 export const CREATE_TIMEOUT = 120; // seconds for `git worktree add`, which checks out every file
 
@@ -55,7 +56,7 @@ export async function create(source: string, base: string, branch: string, desti
   try {
     ran = await run(["worktree", "add", "-b", name, result.path, base], result.source, timeout, true);
   } catch (e) {
-    if (!(e instanceof GitTimeout)) return rejected("Couldn't run git.", { detail: e instanceof Error ? e.message : String(e) });
+    if (!(e instanceof GitTimeout)) return rejected("Couldn't run git.", { detail: problemText(e) });
   }
   const why = ran ? "Git stopped with an error part way through." : `Git didn't finish within ${Math.trunc(timeout)} seconds.`;
   if (ran && ran.code === 0) return inspect(run, result, true, "", firstLine(ran.err));

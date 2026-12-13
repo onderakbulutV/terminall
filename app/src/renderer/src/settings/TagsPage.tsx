@@ -3,6 +3,7 @@ import type { TagInfo, TagRoster as Roster, TagRosterRow } from "@shared/tags";
 import { recount } from "./tagEdits";
 import { TagList } from "./TagList";
 import { TagRoster } from "./TagRoster";
+import { problemText } from "@shared/problems";
 
 /** The tags and the sessions, closed ones too when asked (or when the session to show is closed). */
 async function loadRoster(closed: boolean, spot: string | null): Promise<{ roster: Roster; closed: boolean } | { error: string }> {
@@ -17,7 +18,7 @@ async function loadRoster(closed: boolean, spot: string | null): Promise<{ roste
     const all = await ask(true);
     return all.rows.some((r) => r.sid === spot) ? { roster: all, closed: true } : { roster, closed };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e) };
+    return { error: problemText(e) };
   }
 }
 

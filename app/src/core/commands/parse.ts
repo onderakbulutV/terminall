@@ -1,6 +1,7 @@
 // The command field's commands (/create, /close, /interrupt, /focus, /restart, /help): parsing one line.
 import { notice, type CommandNotice, type CreateMode, type Severity } from "@shared/commandBar";
 import { shlexSplit } from "./shlex";
+import { problemText } from "@shared/problems";
 
 export { notice, type CommandNotice, type CreateMode, type Severity };
 
@@ -32,7 +33,7 @@ export function parseCommand(raw: string): Command | CommandNotice {
   try {
     tok = shlexSplit(raw);
   } catch (e) {
-    return notice(`Could not parse the command: ${e instanceof Error ? e.message : String(e)}`, "error");
+    return notice(`Could not parse the command: ${problemText(e)}`, "error");
   }
   if (!tok.length) return notice("");
   if (!tok[0].startsWith("/")) tok[0] = "/" + tok[0];

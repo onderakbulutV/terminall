@@ -8,6 +8,7 @@ import type { ChatEngine, EngineFactory, EngineHost } from "../engine";
 import { firstLine } from "../toolText";
 import { CodexReader, commandText } from "./codexReader";
 import { RpcConnection, type LineWire, type RpcHandlers } from "./rpc";
+import { problemText } from "@shared/problems";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
@@ -99,7 +100,7 @@ class CodexEngine implements ChatEngine {
     this.rpc.request("turn/start", { threadId: this.thread, input: [{ type: "text", text, text_elements: [] }] }).then(
       (reply) => { if (this.turn === "") this.turn = str(obj(obj(reply).turn).id); },
       (e: unknown) => {
-        this.host.conversation.note(`Codex couldn't take that: ${e instanceof Error ? e.message : String(e)}`, "error");
+        this.host.conversation.note(`Codex couldn't take that: ${problemText(e)}`, "error");
         this.turnOver();
       },
     );
