@@ -17,14 +17,16 @@ export class Conversation {
   /** The folder as the agent names its files: with links resolved (macOS's /var is /private/var). */
   readonly root: string;
 
-  constructor(readonly id: string, readonly agent: ChatAgent, readonly cwd: string, model = "", earlier: ChatItem[] = []) {
+  constructor(readonly id: string, readonly agent: ChatAgent, readonly cwd: string, model = "", earlier: ChatItem[] = [],
+    readonly workspace = "") {
     this.root = realFolder(cwd);
     this.model = model;
     this.items = earlier.map((item) => (item.kind === "permission" && !item.answer ? { ...item, answer: "denied" } : item));
   }
 
   state(): ChatState {
-    return { id: this.id, agent: this.agent, cwd: this.cwd, status: this.status, sessionId: this.sessionId, model: this.model, items: [...this.items] };
+    return { id: this.id, agent: this.agent, cwd: this.cwd, status: this.status, sessionId: this.sessionId, model: this.model,
+      items: [...this.items], ...(this.workspace ? { workspace: this.workspace } : {}) };
   }
 
   /** The agent's session started (or its model became known). */

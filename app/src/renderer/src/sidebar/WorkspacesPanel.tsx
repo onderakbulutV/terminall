@@ -4,6 +4,7 @@ import { useDashboard } from "../store/dashboard";
 import { terminalTabs, useTabs } from "../store/tabs";
 import { useWorkspaces } from "../store/workspaces";
 import { useChats } from "../store/chats";
+import { chatTitle } from "../chat/chatTitle";
 import { sidebarGroups } from "./groups";
 import { PanelAction, PanelHeader } from "./PanelHeader";
 import { WorkspaceGroup } from "./WorkspaceGroup";
@@ -20,10 +21,8 @@ export function WorkspacesPanel() {
 
   const groups = useMemo(() => {
     const terms = terminalTabs(tabs).map((t) => ({ id: t.id, name: t.title || t.name, workspace: t.workspace }));
-    const chatTabs = tabs.filter((t) => t.kind === "chat" && t.chat)
-      .map((t) => ({ id: t.id, name: t.name, workspace: t.workspace, status: chats[t.chat!]?.status ?? "starting",
-        agent: chats[t.chat!]?.agent ?? "claude" }));
-    return sidebarGroups(workspaces, rows ?? [], terms, chatTabs);
+    const chatRows = Object.values(chats).map((c) => ({ id: c.id, name: chatTitle(c), workspace: c.workspace, status: c.status, agent: c.agent }));
+    return sidebarGroups(workspaces, rows ?? [], terms, chatRows);
   }, [workspaces, rows, tabs, chats]);
 
   return (

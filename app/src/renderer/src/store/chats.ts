@@ -1,39 +1,67 @@
 import { create } from "zustand";
 import type { ChatAgent, ChatState } from "@shared/chat";
-import { folderName } from "@shared/workspaces";
-import { useTabs, type Tab } from "./tabs";
+import { AGENT_NAMES, chatTitle } from "../chat/chatTitle";
+import { askToConfirm } from "../dialogs/confirm";
+import { chatTabId, useTabs } from "./tabs";
 import { notify } from "./toasts";
 
+export { AGENT_NAMES };
+
 interface ChatsStore {
+  /** Every chat: running ones and the ones kept from before, most recently busy first. */
   chats: Record<string, ChatState>;
   receive(state: ChatState): void;
+  drop(id: string): void;
 }
 
-/** The chats the main process runs, as it last sent them. */
+/** The chats the main process runs or keeps, as it last sent them. */
 export const useChats = create<ChatsStore>()((set) => ({
   chats: {},
-  receive: (state) => set((s) => ({ chats: { ...s.chats, [state.id]: state } })),
+  // the chat that changed goes first: the most recently busy chats lead the list
+  receive: (state) => set((s) => {
+    const { [state.id]: _, ...rest } = s.chats;
+    return { chats: { [state.id]: state, ...rest } };
+  }),
+  drop: (id) => set((s) => {
+    const { [id]: _, ...chats } = s.chats;
+    return { chats };
+  }),
 }));
 
-/** Takes every chat's state from now on. */
+/** Takes the chats there are and every chat's state from now on. */
 export function watchChats(): void {
   window.terminall.chat.onState((state) => useChats.getState().receive(state));
+  void window.terminall.chat.list().then((list) => {
+    const known = useChats.getState().chats;            // a state that came in meanwhile is newer
+    useChats.setState({ chats: { ...Object.fromEntries(list.map((c) => [c.id, c])), ...known } });
+  });
 }
 
-export const AGENT_NAMES: Record<ChatAgent, string> = { claude: "Claude", codex: "Codex" };
+/** Shows a chat in its tab. */
+export function openChat(chat: ChatState): void {
+  useTabs.getState().openChat(chat.id, chatTitle(chat), chat.workspace);
+}
 
 /** Starts a chat with `agent` in `cwd` and shows it in a tab (under `workspace`, when started from one). */
 export async function startChat(agent: ChatAgent, cwd: string, workspace?: string): Promise<void> {
-  const reply = await window.terminall.chat.start({ agent, cwd });
+  const reply = await window.terminall.chat.start({ agent, cwd, workspace });
   if ("error" in reply) { notify(reply.error, "warning", 5); return; }
-  useTabs.getState().openChat(reply.id, `${AGENT_NAMES[agent]} · ${folderName(cwd)}`, workspace);
+  useTabs.getState().openChat(reply.id, chatTitle({ agent, cwd, items: [] }), workspace);
 }
 
-/** Continues an ended chat in its tab: the agent picks its session up again, and the conversation stays. */
-export async function continueChat(tab: Tab, chat: ChatState): Promise<void> {
-  const reply = await window.terminall.chat.start({ agent: chat.agent, cwd: chat.cwd, resume: chat.sessionId, from: chat.id });
-  if ("error" in reply) { notify(reply.error, "warning", 5); return; }
-  const tabs = useTabs.getState();
-  tabs.remove(tab.id);
-  tabs.openChat(reply.id, tab.name, tab.workspace);
+/** Continues an ended chat in place: the agent picks its session up again and the conversation stays. Whether it
+ *  could. */
+export async function continueChat(chat: ChatState): Promise<boolean> {
+  const reply = await window.terminall.chat.start({ agent: chat.agent, cwd: chat.cwd, from: chat.id });
+  if ("error" in reply) { notify(reply.error, "warning", 5); return false; }
+  return true;
+}
+
+/** Removes a chat from the list (asking first while its agent works), with its tab. */
+export async function forgetChat(chat: ChatState): Promise<void> {
+  const busy = chat.status === "working" || chat.status === "waiting";
+  if (busy && !(await askToConfirm({ title: "Remove this chat?", body: `${AGENT_NAMES[chat.agent]} stops what it is doing.`, confirm: "Remove", danger: true }))) return;
+  await window.terminall.chat.forget(chat.id);
+  useTabs.getState().remove(chatTabId(chat.id));
+  useChats.getState().drop(chat.id);
 }
