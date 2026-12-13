@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentChain } from "@shared/agent";
 import { makeCard, makeTarget } from "./agentTesting";
-import { approvalDisabled, CHAIN_TABS, chainApprovalHelp, chainStepLines, chainStepsOf, groupChains, holdsChainApproval, shownIn,
-  tabCounts } from "./chains";
+import { approvalDisabled, chainApprovalHelp, chainStepLines, chainStepsOf, chatSections, groupChains, holdsChainApproval } from "./chains";
 
 // newest first, as the page gets them: a three-step chain listed out of step order, a standalone draft, a finished
 // two-step chain and another ongoing one
@@ -27,20 +26,21 @@ describe("chains", () => {
     expect(g.chains.flatMap((c) => c.members).length + g.standalone.length).toBe(cards.length);
   });
 
-  it("are listed under the tab of their status", () => {
-    const g = groupChains(cards, chains);
-    expect(CHAIN_TABS.map(([tab]) => tab)).toEqual(["ongoing", "completed"]);
-    expect(g.chains.filter((c) => shownIn(c, "ongoing")).map((c) => c.id)).toEqual(["chain-c-5", "chain-c-8"]);
-    expect(g.chains.filter((c) => shownIn(c, "completed")).map((c) => c.id)).toEqual(["chain-c-2"]);
-    expect(tabCounts(g.chains)).toEqual({ ongoing: 2, completed: 1 });
-    expect(tabCounts([])).toEqual({ ongoing: 0, completed: 0 });
+  it("are listed under Ongoing or Completed by their status, chains first, a lone card once delivered", () => {
+    const withState = cards.map((c) => ({ ...c, state: "awaiting approval" }));
+    const s = chatSections(withState, chains);
+    expect(s.ongoing.map((i) => i.id)).toEqual(["chain-c-5", "chain-c-8", "c-4"]);
+    expect(s.completed.map((i) => i.id)).toEqual(["chain-c-2"]);
+    const delivered = chatSections(withState.map((c) => (c.id === "c-4" ? { ...c, state: "delivered" } : c)), chains);
+    expect(delivered.completed.map((i) => i.id)).toEqual(["chain-c-2", "c-4"]);
+    expect(chatSections([], [])).toEqual({ ongoing: [], completed: [] });
   });
 
-  it("move tabs once completed, and a card whose chain isn't listed is still shown", () => {
+  it("move to Completed once done, and a card whose chain isn't listed is still shown", () => {
     const done = chains.map((c) => (c.id === "chain-c-8" ? { ...c, status: "completed" as const } : c));
-    const g = groupChains(cards, done);
-    expect(g.chains.filter((c) => shownIn(c, "completed")).map((c) => c.id)).toEqual(["chain-c-2", "chain-c-8"]);
-    expect(g.chains.filter((c) => shownIn(c, "ongoing")).map((c) => c.id)).toEqual(["chain-c-5"]);
+    const s = chatSections(cards.map((c) => ({ ...c, state: "sending" })), done);
+    expect(s.completed.map((i) => i.id)).toEqual(["chain-c-2", "chain-c-8"]);
+    expect(s.ongoing.map((i) => i.id)).toEqual(["chain-c-5", "c-4"]);
     expect(groupChains(cards, chains.slice(0, 2)).standalone.map((c) => c.id)).toEqual(["c-4", "c-8", "c-9"]);
     expect(groupChains(cards, undefined).standalone.length).toBe(cards.length);
   });
