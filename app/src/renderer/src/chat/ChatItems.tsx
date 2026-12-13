@@ -30,6 +30,8 @@ export function ChatItemView({ chatId = "", item }: { chatId?: string; item: Cha
       return <li className="text-title text-text"><Markdown text={item.text} /></li>;
     case "tool":
       return <ToolRow item={item} />;
+    case "thought":
+      return <li className="text-body text-muted">{`Thought for ${item.seconds}s`}</li>;
     case "permission":
       return <PermissionCard chatId={chatId} item={item} />;
     case "note":
