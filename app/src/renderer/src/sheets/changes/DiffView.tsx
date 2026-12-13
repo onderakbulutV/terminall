@@ -1,0 +1,42 @@
+import { badgeOf, type ChangeView } from "@shared/changes";
+import { useQuery } from "../useQuery";
+import { countsText, DIFF_CLASS, TONE_CLASS } from "./changesLogic";
+
+/** One file of the list, by its id: its diff, or its contents when it has none. */
+export function DiffView({ id }: { id: string }) {
+  const loaded = useQuery("change", { id });
+  if (loaded.state === "loading") return <p className="p-3 text-xs text-muted">Loading…</p>;
+  if (loaded.state === "error") return <p className="p-3 text-xs text-muted">{loaded.error}</p>;
+  return <Change key={id} change={loaded.value} />;
+}
+
+function Change({ change: c }: { change: ChangeView }) {
+  const badge = badgeOf(c.badge);
+  const counts = countsText(c.adds, c.dels);
+  return (
+    <div className="font-mono text-xs">
+      <div className="border-b border-border px-3 py-2">
+        <p className="font-semibold text-bright">{c.name}</p>
+        <p className="text-faint">{c.path}</p>
+        <p>
+          <b className={TONE_CLASS[badge.tone]}>{badge.glyph} {badge.meaning}</b>
+          {counts && <span className="text-ok2">   {counts.split(" ")[0]}</span>}
+          {counts && <span className="text-err"> {counts.split(" ")[1]}</span>}
+          {c.by && <span className="text-muted">   ● edited by {c.by}</span>}
+        </p>
+        {c.old && <p className="text-blue">old name: {c.old}</p>}
+      </div>
+      {c.note && <p className="px-3 py-1 text-muted">{c.note}</p>}
+      <div className="py-1">
+        {c.lines.map((line, i) => (
+          <div key={i} className={`flex whitespace-pre ${DIFF_CLASS[line.kind] ?? "text-text"}`}>
+            <span className="w-12 shrink-0 pr-2 text-right text-faint select-none">{line.old ?? ""}</span>
+            <span className="w-12 shrink-0 pr-2 text-right text-faint select-none">{line.new ?? ""}</span>
+            <span className="pr-3">{line.text || " "}</span>
+          </div>
+        ))}
+      </div>
+      {c.more > 0 && <p className="px-3 py-1 text-faint">… {c.more} more lines</p>}
+    </div>
+  );
+}

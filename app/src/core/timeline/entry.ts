@@ -1,29 +1,11 @@
 // One line of the session timeline, and the small helpers that make one.
 import { crc32 } from "node:zlib";
+import type { Entry } from "@shared/timeline";
 
-export const KINDS = ["prompt", "reply", "tool", "error", "terminal", "status", "sent"] as const;
-export type EntryKind = (typeof KINDS)[number];
+export { KINDS, type Entry, type EntryKind } from "@shared/timeline";
 
 /** The provider label shown in the timeline (shorter than the report's "Claude Code"). */
 export const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex" };
-
-export interface Entry {
-  id: string;
-  ts: number;
-  kind: EntryKind;
-  provider: string;       // Claude / Codex / Terminal / ""
-  session: string;        // the row's name
-  key: string;            // the row's key (session id or terminal key)
-  project: string;
-  title: string;
-  tool: string;
-  detail: string;
-  output: string;
-  status: string;         // done · 12s / failed / running / Exit 0 · 2s / Exit status unknown / ""
-  agent: boolean;         // done by a subagent
-  folder: string;         // a recorded shell command's starting folder
-  failed: boolean;        // a recorded shell command that exited with a nonzero status
-}
 
 /** The fields an entry needs; the rest default to empty. */
 export type EntryInit = Pick<Entry, "id" | "ts" | "kind" | "provider" | "session" | "key" | "project" | "title">

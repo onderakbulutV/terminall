@@ -16,7 +16,8 @@ interface TabsState {
   dashboard: boolean;
   opened: number;
   showDashboard(): void;
-  add(id: string): void;
+  /** Adds a tab, named `name` (else "Terminal n") and shown at once unless `background`. */
+  add(id: string, name?: string, background?: boolean): void;
   remove(id: string): void;
   select(id: string): void;
   selectNext(step: 1 | -1): void;
@@ -33,11 +34,11 @@ export const useTabs = create<TabsState>()((set) => ({
 
   showDashboard: () => set({ dashboard: true }),
 
-  add: (id) =>
+  add: (id, name, background = false) =>
     set((s) => ({
-      tabs: [...s.tabs, { id, name: `Terminal ${s.opened + 1}`, title: "" }],
-      activeId: id,
-      dashboard: false,
+      tabs: [...s.tabs, { id, name: name || `Terminal ${s.opened + 1}`, title: "" }],
+      activeId: background ? (s.activeId ?? id) : id,
+      dashboard: background ? s.dashboard : false,
       opened: s.opened + 1,
     })),
 

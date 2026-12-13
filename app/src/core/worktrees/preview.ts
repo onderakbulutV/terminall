@@ -1,5 +1,6 @@
 // What a new worktree made from the checkout around a folder would start from. Writes nothing.
-import { basename, dirname, join } from "node:path";
+import { basename } from "node:path";
+import { suggestDestination } from "@shared/worktree";
 import { expandHome, isDir, lexists } from "./paths";
 import { branchExists, COMMIT_ID, query, toplevel } from "./queries";
 import { spawnGit, type Runner, type WorktreeDeps } from "./run";
@@ -29,11 +30,7 @@ export async function preview(folder: string, deps: WorktreeDeps): Promise<Previ
     detached: branch === null, suggestedBranch: suggested, suggestedDestination: suggestDestination(source, suggested) };
 }
 
-/** A sibling of the source checkout named after it and the branch: ~/code/app -> ~/code/app-<branch>. */
-export function suggestDestination(source: string, branch: string): string {
-  const slug = branch.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "") || "worktree";
-  return join(dirname(source), `${basename(source)}-${slug}`);
-}
+export { suggestDestination };
 
 /** The first worktree-<n> with no branch and no folder of that name yet. */
 async function suggestBranch(run: Runner, source: string): Promise<string> {

@@ -1,6 +1,12 @@
 // Questions the window asks the dashboard when it needs them (a view opens), rather than every second. Each
 // query names its arguments and its answer here, so both sides agree on the shapes. The answers' types live in
 // shared/ (the window can't import the core).
+import type { ChangesArgs, ChangesView, ChangeView } from "./changes";
+import type { OpenNow, RowInfo } from "./openNow";
+import type { AnswerOutcome, AnswerRequest, AskedQuestion, PreparedAnswer } from "./questions";
+import type { TagAssignment, TagChange, TagRoster } from "./tags";
+import type { Timeline, TimelineArgs } from "./timeline";
+import type { WorktreeCreateArgs, WorktreeOutcome, WorktreeStart } from "./worktree";
 
 export interface ReplyTurn {
   role: "you" | "claude";
@@ -20,6 +26,25 @@ export interface Replies {
 /** Every query: its arguments and its answer. A view adds its own here. */
 export interface Queries {
   replies: { args: { sid: string }; result: Replies | null };
+  /** Settings › Tags: the tags, and which sessions have which. The others change them. */
+  tags: { args: { includeClosed: boolean }; result: TagRoster };
+  tagCreate: { args: { name: string }; result: TagChange };
+  tagRename: { args: { id: string; name: string }; result: TagChange };
+  tagDelete: { args: { id: string }; result: TagChange };
+  /** Sets a session's whole list of tags; `owner` is the one the roster gave for it. */
+  tagAssign: { args: { sid: string; owner: string; ids: string[] }; result: TagAssignment };
+  row: { args: { sid: string }; result: RowInfo | null };
+  openNow: { args: Record<string, never>; result: OpenNow };
+  worktreeStart: { args: { sid: string }; result: WorktreeStart };
+  worktreeCreate: { args: WorktreeCreateArgs; result: WorktreeOutcome };
+  timeline: { args: TimelineArgs; result: Timeline };
+  /** The git changes view: a list of changed files, then one of them by the id the list gave it. */
+  changes: { args: ChangesArgs; result: ChangesView };
+  change: { args: { id: string }; result: ChangeView };
+  /** The answer view: the question a session shows. The main process answers it with the other two. */
+  question: { args: { sid: string }; result: AskedQuestion };
+  answerInput: { args: AnswerRequest; result: PreparedAnswer };
+  answerResult: { args: AnswerRequest; result: AnswerOutcome };
 }
 
 export type QueryKind = keyof Queries;

@@ -1,33 +1,68 @@
 // The dashboard as the window draws it: plain rows, the usage summary and the feed (shared/dashboard.ts).
-import type { DashboardOptions, DashboardState, FeedLine, Project, SessionDetails, SessionRow, UsageSummary } from "@shared/dashboard";
+import type {
+  DashboardOptions, DashboardState, FeedLine, FilesPanel, Project, SessionDetails, SessionQuestion, SessionRow,
+  UsageSummary,
+} from "@shared/dashboard";
 import { sparkCounts, todayStart } from "@shared/format";
+import type { TagChip } from "@shared/tags";
 import { warningText } from "./claude/formatCheck";
 import { limitsSummary } from "./codex/limits";
 import type { Session } from "./claude/session";
 import type { Dashboard } from "./dashboard";
 import type { GitRoots } from "./git/root";
+import { answerable, questionPrompt, questionTitle } from "./questions/question";
+import type { SessionQuestions } from "./questions/watch";
+import { commitRow, FILE_POOL, filesPanel } from "./recent/panels";
+import type { RecentWork } from "./recent/recentWork";
 
 const FEED_LINES = 120;
 const PROJECTS = 12;
 
+/** What the dashboard thread found besides the sessions: edits and commits (rescanned slower), questions on screen. */
+export interface Findings {
+  recent?: RecentWork;
+  questions?: SessionQuestions;
+}
+
+/** A session's tag chips (none without tags). */
+export type TagsOf = (s: Session) => TagChip[];
+
 export function dashboardView(
   dashboard: Dashboard, git: GitRoots, feedWindow: number, now: number, options: DashboardOptions,
-  terminals: Map<string, string> = new Map(),
+  terminals: Map<string, string> = new Map(), tagsOf: TagsOf = () => [], found: Findings = {},
 ): DashboardState {
   const start = dashboard.windowStart(now);
+  const selected = dashboard.sessions.find((s) => s.sid === options.feedFor);
   return {
     now,
     home: git.home,
     usage: usageSummary(dashboard, now, start),
-    sessions: dashboard.ordered(options.includeClosed, now).map((s) => sessionRow(s, git, now, start, terminals)),
+    sessions: dashboard.ordered(options.includeClosed, now).map((s) => sessionRow(s, git, now, start, terminals, tagsOf)),
     feed: feedLines(dashboard, now - feedWindow, options.feedFor),
     projects: recentProjects(dashboard.sessions, git),
-    details: details(dashboard.sessions.find((s) => s.sid === options.feedFor), now, start),
+    details: details(selected, now, start, sessionQuestion(selected, found.questions)),
+    files: recentFiles(dashboard.sessions, selected, options, git, found.recent),
+    commits: (found.recent?.commits ?? []).map(commitRow),
   };
 }
 
+/** What a waiting session asks, for the Details panel. */
+export function sessionQuestion(s: Session | undefined, questions: SessionQuestions | undefined): SessionQuestion | null {
+  const q = questions?.find(s) ?? null;
+  return s && q ? { prompt: questionPrompt(q) || questionTitle(q), choices: q.rows.length, answerable: answerable(s.agent, q) } : null;
+}
+
+/** The Recently edited files panel: everyone's (the default) or the selected session's. */
+function recentFiles(sessions: Session[], selected: Session | undefined, options: DashboardOptions, git: GitRoots,
+  recent: RecentWork | undefined): FilesPanel {
+  const all = options.filesAll !== false;
+  const edits = recent ? recent.edits(sessions, FILE_POOL) : [];
+  return filesPanel(edits, all, selected ? { sid: selected.sid, name: selected.name } : null, git.home);
+}
+
 /** The selected session in full: what it is doing, where, its model, context, cost and its last exchange. */
-export function details(s: Session | undefined, now: number, windowStart: number | null): SessionDetails | null {
+export function details(s: Session | undefined, now: number, windowStart: number | null,
+  question: SessionQuestion | null = null): SessionDetails | null {
   if (!s) return null;
   const { status, doing } = s.activity(now);
   const context = s.context();
@@ -47,6 +82,7 @@ export function details(s: Session | undefined, now: number, windowStart: number
     started: s.started,
     lastPrompt: s.main?.lastPrompt ?? "",
     lastReply: reply ? { ts: reply.ts, text: reply.text } : null,
+    question,
   };
 }
 
@@ -84,6 +120,7 @@ function usageSummary(dashboard: Dashboard, now: number, start: number | null): 
 
 export function sessionRow(
   s: Session, git: GitRoots, now: number, windowStart: number | null, terminals: Map<string, string> = new Map(),
+  tagsOf: TagsOf = () => [],
 ): SessionRow {
   const { status, doing } = s.activity(now);
   const all = s.totals();
@@ -109,6 +146,7 @@ export function sessionRow(
     tty: s.tty,
     terminal: s.live ? (terminals.get(s.tty) ?? null) : null,
     spark: sparkCounts(s.transcripts.flatMap((t) => t.events.map((e) => e.ts)), now),
+    tags: tagsOf(s),
   };
 }
 

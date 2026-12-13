@@ -1,12 +1,11 @@
 // "Create worktree and open session": checks the request again, creates the worktree and says where the new
 // session should open. The app opens its own terminal tab there.
+import { WORKTREE_KINDS, type WorktreeKind } from "@shared/worktree";
 import { create, type CreateResult } from "./create";
 import { preview } from "./preview";
 import type { WorktreeDeps } from "./run";
 
-/** Session types a new worktree can be opened with, and the form's label for each. */
-export const WORKTREE_KINDS = [["terminal", "Terminal"], ["claude", "Claude Code"], ["codex", "Codex"]] as const;
-export type WorktreeKind = (typeof WORKTREE_KINDS)[number][0];
+export { WORKTREE_KINDS, type WorktreeKind };
 
 export interface WorktreeRequest {
   folder: string;          // the selected row's folder, looked up again now ("" when the row is gone)

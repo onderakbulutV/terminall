@@ -5,6 +5,7 @@ import { FormatWatch, formatIssues } from "./claude/formatCheck";
 import type { ClaudeSessions } from "./claude/sessions";
 import type { CodexSessions } from "./codex/sessions";
 import type { CodexLimits } from "./codex/limits";
+import type { Owner } from "./codex/owners";
 import { STATUS_ORDER, type Session } from "./claude/session";
 import type { CoreSettings } from "./settings";
 import { StatusFeed } from "./statusFeed";
@@ -17,6 +18,10 @@ export class Dashboard {
   formatIssues: string[] = [];
   claudeVersion = "";
   codexLimits: CodexLimits | null = null;
+  /** sid -> who a Codex row's tags belong to. */
+  codexOwners = new Map<string, Owner>();
+  /** A Codex window's own tag owner -> its thread's, for windows whose thread became known for sure. */
+  codexAdoptions = new Map<string, string>();
   readonly feed = new StatusFeed();
   private readonly formatWatch = new FormatWatch(FORMAT_GRACE);
 
@@ -32,6 +37,8 @@ export class Dashboard {
     const codex = this.codex?.scan(now);
     this.sessions = [...scan.sessions, ...(codex?.sessions ?? [])];
     this.codexLimits = codex?.limits ?? null;
+    this.codexOwners = codex?.owners ?? new Map();
+    this.codexAdoptions = codex?.adoptions ?? new Map();
     const replies = scan.sessions
       .filter((s) => s.agent === "claude")      // the window is Claude's plan
       .flatMap((s) => s.transcripts.flatMap((t) => [...t.msgs.values()].map((m) => m.ts)));

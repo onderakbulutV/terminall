@@ -29,11 +29,11 @@ export const STATUS_TONE: Record<SessionStatus, Tone> = {
   closed: { dot: "·", className: "text-faint" },
 };
 
-/** The context column's colour: yellow from 70%, red from 85%. */
-export function contextTone(percent: number | null): string {
+/** The context column's colour: yellow from `limits.warn` percent, red from `limits.alert` (Settings › Alerts). */
+export function contextTone(percent: number | null, limits = { warn: 70, alert: 85 }): string {
   if (percent === null) return "text-faint";
-  if (percent >= 85) return "text-err font-semibold";
-  if (percent >= 70) return "text-warn font-semibold";
+  if (percent >= limits.alert) return "text-err font-semibold";
+  if (percent >= limits.warn) return "text-warn font-semibold";
   return "text-muted";
 }
 

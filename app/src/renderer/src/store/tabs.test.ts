@@ -14,6 +14,16 @@ describe("tabs", () => {
     expect(state().activeId).toBe("b");
   });
 
+  it("names a tab when asked, and opens it behind the dashboard in the background", () => {
+    state().add("a", "api", true);
+    expect(state().tabs[0].name).toBe("api");
+    expect(state().dashboard).toBe(true);
+    expect(state().activeId).toBe("a");
+    state().add("b", "", true);
+    expect(state().tabs[1].name).toBe("Terminal 2");
+    expect(state().activeId).toBe("a");
+  });
+
   it("shows the neighbour of a closed tab: the next one, else the one before", () => {
     for (const id of ["a", "b", "c"]) state().add(id);
     state().select("b");

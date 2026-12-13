@@ -1,8 +1,10 @@
 import { ipcMain } from "electron";
 import type { Worker } from "node:worker_threads";
 import { DashboardChannel, type DashboardOptions, type DashboardState } from "@shared/dashboard";
+import type { SessionNotice } from "@shared/notifications";
 import { QueryChannel, type QueryKind, type QueryReply } from "@shared/queries";
-import type { FromDashboard, ToDashboard } from "../core/workerProtocol";
+import type { CoreSettings } from "../core/settings";
+import type { DashboardInit, FromDashboard, ToDashboard } from "../core/workerProtocol";
 import createDashboardWorker from "../core/worker?nodeWorker";
 
 const SCREEN_MS = 1000;
@@ -12,16 +14,23 @@ export class DashboardService {
   private worker: Worker | null = null;
   private screenTimer: ReturnType<typeof setInterval> | null = null;
   private nextQuery = 1;
+  private screens: () => Record<string, string> = () => ({});
   private readonly waiting = new Map<number, (reply: QueryReply<QueryKind>) => void>();
 
-  constructor(private readonly show: (state: DashboardState) => void) {}
+  constructor(
+    private readonly show: (state: DashboardState) => void,
+    private readonly notify: (notice: SessionNotice) => void = () => {},
+  ) {}
 
-  /** `screens`: what each of the app's terminals shows (sent to the dashboard every second). */
-  start(isOwnPage: (url: string) => boolean, screens: () => Record<string, string>): void {
-    this.worker = createDashboardWorker({});
+  /** `screens`: what each of the app's terminals shows (sent to the dashboard every second). `init`: the
+   *  settings, prices and tags file it starts with. */
+  start(isOwnPage: (url: string) => boolean, screens: () => Record<string, string>, init?: DashboardInit): void {
+    this.worker = createDashboardWorker({ workerData: init });
+    this.screens = screens;
     this.screenTimer = setInterval(() => this.send({ type: "screens", screens: screens() }), SCREEN_MS);
     this.worker.on("message", (message: FromDashboard) => {
       if (message.type === "state") this.show(message.state);
+      else if (message.type === "notify") this.notify(message.notice);
       else if (message.type === "answer") {
         this.waiting.get(message.id)?.(message.reply);
         this.waiting.delete(message.id);
@@ -42,6 +51,11 @@ export class DashboardService {
     this.send({ type: "shells", shells });
   }
 
+  /** New settings from the window's Settings (they apply from the next refresh). */
+  setSettings(settings: CoreSettings): void {
+    this.send({ type: "settings", settings });
+  }
+
   /** Asks the dashboard's thread; the answer comes back with the same id. */
   query(kind: QueryKind, args: unknown): Promise<QueryReply<QueryKind>> {
     if (!this.worker) return Promise.resolve({ ok: false, error: "The dashboard isn't running." });
@@ -50,6 +64,12 @@ export class DashboardService {
       this.waiting.set(id, resolve);
       this.send({ type: "query", id, kind, args });
     });
+  }
+
+  /** A query that reads the terminals' screens as they are now (answering a question checks the screen first). */
+  queryFresh(kind: QueryKind, args: unknown): Promise<QueryReply<QueryKind>> {
+    this.send({ type: "screens", screens: this.screens() });     // the thread handles messages in order
+    return this.query(kind, args);
   }
 
   stop(): void {
@@ -68,5 +88,6 @@ function validOptions(options: DashboardOptions): DashboardOptions {
   return {
     includeClosed: options?.includeClosed === true,
     feedFor: typeof options?.feedFor === "string" ? options.feedFor : null,
+    filesAll: options?.filesAll !== false,
   };
 }

@@ -1,7 +1,13 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { AgentSetupChannel, type AgentSetupApi } from "@shared/agentSetup";
+import { CommandBarChannel, type CommandBarApi } from "@shared/commandBar";
 import { CommandChannel, type AppCommand, type CommandApi } from "@shared/commands";
 import { DashboardChannel, type DashboardApi, type DashboardState } from "@shared/dashboard";
+import { LibraryChannel, type LibraryApi } from "@shared/library";
+import { NotificationChannel, type NoticeTarget, type NotificationApi } from "@shared/notifications";
 import { QueryChannel, type QueryApi } from "@shared/queries";
+import { AnswerChannel, type AnswerApi } from "@shared/questions";
+import { SettingsChannel, type SettingsApi } from "@shared/settings";
 import { VoiceChannel, type VoiceApi } from "@shared/voice";
 import { TerminalChannel, type TerminalApi } from "@shared/terminal";
 
@@ -42,4 +48,50 @@ const queries: QueryApi = {
   query: (kind, args) => ipcRenderer.invoke(QueryChannel, kind, args),
 };
 
-contextBridge.exposeInMainWorld("terminall", { terminals, commands, dashboard, voice, queries });
+const settings: SettingsApi = {
+  load: () => ipcRenderer.invoke(SettingsChannel.load),
+  save: (next) => ipcRenderer.invoke(SettingsChannel.save, next),
+  playSound: (name) => ipcRenderer.send(SettingsChannel.playSound, name),
+  testNotification: () => ipcRenderer.invoke(SettingsChannel.testNotification),
+};
+
+const agentSetup: AgentSetupApi = {
+  tools: () => ipcRenderer.invoke(AgentSetupChannel.tools),
+  builtin: () => ipcRenderer.invoke(AgentSetupChannel.builtin),
+  keyStatus: () => ipcRenderer.invoke(AgentSetupChannel.keyStatus),
+  saveKey: (key) => ipcRenderer.invoke(AgentSetupChannel.saveKey, key),
+  deleteKey: () => ipcRenderer.invoke(AgentSetupChannel.deleteKey),
+};
+
+const notifications: NotificationApi = {
+  onShowSession: (listener) => listen<[NoticeTarget]>(NotificationChannel.showSession, listener),
+};
+
+const answers: AnswerApi = {
+  answer: (request) => ipcRenderer.invoke(AnswerChannel, request),
+};
+
+const library: LibraryApi = {
+  view: () => ipcRenderer.invoke(LibraryChannel.view),
+  save: (entry) => ipcRenderer.invoke(LibraryChannel.save, entry),
+  remove: (id) => ipcRenderer.invoke(LibraryChannel.remove, id),
+  preview: (id, values) => ipcRenderer.invoke(LibraryChannel.preview, id, values),
+  stage: (id, values, sid) => ipcRenderer.invoke(LibraryChannel.stage, id, values, sid),
+  chain: (id, values) => ipcRenderer.invoke(LibraryChannel.chain, id, values),
+  presets: (tabs) => ipcRenderer.invoke(LibraryChannel.presets, tabs),
+  presetFromOpen: (name, tabs) => ipcRenderer.invoke(LibraryChannel.presetFromOpen, name, tabs),
+  presetDelete: (id) => ipcRenderer.invoke(LibraryChannel.presetDelete, id),
+  presetPlan: (id, tabs) => ipcRenderer.invoke(LibraryChannel.presetPlan, id, tabs),
+};
+
+const commandBar: CommandBarApi = {
+  run: (text, sid) => ipcRenderer.invoke(CommandBarChannel.run, text, sid),
+  confirm: (sid) => ipcRenderer.invoke(CommandBarChannel.confirm, sid),
+  cancel: () => ipcRenderer.invoke(CommandBarChannel.cancel),
+  complete: (text, sid) => ipcRenderer.invoke(CommandBarChannel.complete, text, sid),
+  restart: () => ipcRenderer.send(CommandBarChannel.restart),
+};
+
+contextBridge.exposeInMainWorld("terminall", {
+  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar,
+});

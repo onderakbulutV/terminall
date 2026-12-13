@@ -1,5 +1,6 @@
 // Gathering everything a timeline shows: its entries, the sessions whose history is missing, and notes.
 import { shortPath } from "@shared/format";
+import type { MissingHistory, TimelineMeta } from "@shared/timeline";
 import type { Session } from "../claude/session";
 import { commandEntries } from "./commandEntries";
 import { AGENT_LABEL, type Entry } from "./entry";
@@ -10,23 +11,7 @@ import { findTerminal, isTerminalKey, TERM_PREFIX, type TimelineSource } from ".
 
 const HOUR = 3600;
 
-/** A row's details, shown above its timeline. */
-export interface TimelineMeta {
-  provider: string;
-  session: string;
-  status: string;
-  project: string;
-  folder: string;
-  model: string;
-}
-
-/** An open session whose history can't be shown, and why. */
-export interface MissingHistory {
-  key: string;
-  session: string;
-  provider: string;
-  reason: string;
-}
+export type { MissingHistory, TimelineMeta };
 
 export interface Collected {
   title: string;

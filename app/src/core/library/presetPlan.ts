@@ -3,6 +3,7 @@
 // plan said to open, one at a time, and reports each item on its own, so one failure doesn't hide others.
 import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { launchRows, type LaunchRow, type PlanRow } from "@shared/presets";
 import { cut } from "../config/cleaning";
 import type { Panel } from "../config/windowLayout";
 import { cleanCommand } from "./text";
@@ -29,23 +30,7 @@ export interface OpenNow {
   terminals: OpenTerminal[];
 }
 
-export interface PlanRow {
-  index: number;
-  folder: string;
-  kind: PresetKind;
-  kindLabel: string;
-  title: string;
-  action: "reuse" | "open" | "skip";
-  why: string;
-  /** reuse: the key of the open session or terminal. */
-  key?: string;
-}
-
-export interface LaunchRow extends PlanRow {
-  result: "opened" | "failed" | "reused" | "skipped";
-  /** opened: the new terminal's id. */
-  terminal?: string;
-}
+export type { LaunchRow, PlanRow };
 
 /** Opens a terminal in `folder` (starting Claude Code or Codex there unless kind is "terminal"). */
 export type OpenTerminalFn = (folder: string, kind: PresetKind, title: string) => { ok: boolean; result: string };
@@ -101,14 +86,9 @@ function liveMatch(item: PresetItem, open: OpenNow, used: Set<string>, fs: PlanF
 
 /** Opens what the plan said to open. Returns a result per item (the plan's rows, updated). */
 export function launchPreset(rows: PlanRow[], preset: Preset, openTerminal: OpenTerminalFn): LaunchRow[] {
-  return rows.map((row): LaunchRow => {
-    if (row.action === "reuse") return { ...row, result: "reused" };
-    if (row.action === "skip") return { ...row, result: "skipped" };
+  return launchRows(rows, (row) => {
     const item = preset.items[row.index];
-    const { ok, result } = openTerminal(item.folder, item.kind, item.title);
-    return ok
-      ? { ...row, result: "opened", terminal: result, why: `Opened ${result}.` }
-      : { ...row, result: "failed", why: `Couldn't open it: ${result}` };
+    return openTerminal(item.folder, item.kind, item.title);
   });
 }
 

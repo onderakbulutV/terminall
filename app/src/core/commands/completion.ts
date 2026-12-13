@@ -6,7 +6,7 @@ import { isAbsolute, join } from "node:path";
 import { expandHome } from "../library/preset";
 import { COMMANDS } from "./parse";
 
-const CREATE = /^(\/create\s+(?:terminal-session|claude-session)\s+)(.*)$/i;
+const CREATE = /^(\/create\s+(?:terminal-session|claude-session|codex-session)\s+)(.*)$/i;
 const MAX_CANDIDATES = 50;
 
 /** Every full line `text` can be completed to (sorted; empty when there is nothing to add). Folders are
