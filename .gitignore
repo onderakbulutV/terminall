@@ -1,13 +1,6 @@
-.venv/
-__pycache__/
-*.pyc
 .DS_Store
-.pytest_cache/
-*.egg-info/
-build/
-dist/
 
-# Local secrets and the README's example report
+# Local secrets and an example report
 .env
 .env.*
 !.env.example
@@ -18,3 +11,4 @@ app/node_modules/
 app/out/
 app/dist/
 app/*.tsbuildinfo
+app/native/voice/build/
