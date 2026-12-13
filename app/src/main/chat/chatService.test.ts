@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import type { ChatState } from "@shared/chat";
+import type { ChatArchive } from "./chatArchive";
 import { ChatService } from "./chatService";
 import { claudeEngine, type StartQuery } from "./claude/claudeEngine";
 import { codexEngine, SANDBOX_NOTE, type MakeCodex } from "./codex/codexEngine";
@@ -94,17 +95,40 @@ describe("chats", () => {
     expect(last.items.map((i) => ("text" in i ? i.text : i.kind))).toEqual([SANDBOX_NOTE, "one", "two", "codex: one", "codex: two"]);
   });
 
-  it("won't start in a folder that doesn't exist, ends a chat it closes, and continues it with its conversation", async () => {
+  it("won't start in a folder that doesn't exist, ends a chat it closes, and continues it in place with its conversation", async () => {
     const { claude, states, service, start } = setup();
     expect(await service.start({ agent: "claude", cwd: "/no/such/folder" })).toEqual({ error: "That folder can't be opened." });
     const first = await start("claude");
     service.send(first, "hello");
     await settle();
+    expect(await service.start({ agent: "claude", cwd: tmpdir(), from: first })).toEqual({ error: "That chat can't be continued." });
     service.close(first);
     expect(states.at(-1)!.status).toBe("ended");
-    expect(service.list()).toEqual([]);
-    await start("claude", { resume: "s-1", from: first });
+    expect(service.list().map((c) => [c.id, c.status])).toEqual([[first, "ended"]]);
+    expect(await start("claude", { from: first })).toBe(first);
     expect(claude.options[1]).toMatchObject({ resume: "s-1" });
-    expect(states.at(-1)!.items.map((i) => i.kind)).toEqual(["you", "reply", "note"]);
+    expect(states.at(-1)!.items.map((i) => i.kind)).toEqual(["you", "reply"]);
+    expect(service.list().map((c) => [c.id, c.status])).toEqual([[first, "starting"]]);
+  });
+
+  it("keeps the chats you wrote in, lists them again when it starts, and forgets the ones you drop", async () => {
+    const kept = new Map<string, ChatState>();
+    const archive: ChatArchive = { all: () => [...kept.values()], put: (c) => void kept.set(c.id, c), remove: (id) => void kept.delete(id), flush: () => undefined };
+    const claude = fakeClaude();
+    const engines = { claude: claudeEngine(async () => claude.start), codex: codexEngine(async () => fakeCodex().make) };
+    const first = new ChatService(engines, () => undefined, 0, archive);
+    const quiet = await first.start({ agent: "claude", cwd: tmpdir() });
+    const busy = await first.start({ agent: "claude", cwd: tmpdir(), workspace: "w-1" });
+    if (!("id" in busy) || !("id" in quiet)) throw new Error("no chat");
+    first.send(busy.id, "hello");
+    await settle();
+    first.closeAll();
+    expect([...kept.keys()]).toEqual([busy.id]);
+
+    const again = new ChatService(engines, () => undefined, 0, archive);
+    expect(again.list()).toMatchObject([{ id: busy.id, status: "ended", workspace: "w-1", sessionId: "s-1" }]);
+    again.forget(busy.id);
+    expect(again.list()).toEqual([]);
+    expect(kept.size).toBe(0);
   });
 });

@@ -3,6 +3,7 @@
 import { join } from "node:path";
 import { app, ipcMain } from "electron";
 import { ChatChannel, type ChatAgent, type ChatStart } from "@shared/chat";
+import { FileChatArchive } from "./chatArchive";
 import { ChatService } from "./chatService";
 import { claudeEngine, type StartQuery } from "./claude/claudeEngine";
 import { codexEngine, type MakeCodex } from "./codex/codexEngine";
@@ -19,11 +20,12 @@ const loadCodex = async (): Promise<MakeCodex> => {
 const unpacked = (...parts: string[]): string => (app.isPackaged ? join(`${app.getAppPath()}.unpacked`, "node_modules", ...parts) : "");
 const CODEX_TRIPLE = `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
 
-export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (channel: string, ...args: unknown[]) => void): ChatService {
+/** `kept`: the file the chats are kept in between runs. */
+export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (channel: string, ...args: unknown[]) => void, kept: string): ChatService {
   const service = new ChatService({
     claude: claudeEngine(loadClaude, unpacked("@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude")),
     codex: codexEngine(loadCodex, unpacked("@openai", `codex-${process.platform}-${process.arch}`, "vendor", CODEX_TRIPLE, "bin", "codex")),
-  }, (state) => send(ChatChannel.state, state));
+  }, (state) => send(ChatChannel.state, state), 50, new FileChatArchive(kept));
   const own = (event: Electron.IpcMainInvokeEvent) => isOwnPage(event.senderFrame?.url ?? "");
   const text = (v: unknown) => (typeof v === "string" ? v : "");
   const agent = (v: unknown): ChatAgent => (v === "codex" ? "codex" : "claude");
@@ -32,7 +34,7 @@ export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (chan
     if (!own(event)) return { error: "Chats are only for terminALL's own window." };
     const o = (typeof options === "object" && options !== null ? options : {}) as Partial<ChatStart>;
     return service.start({ agent: agent(o.agent), cwd: text(o.cwd), model: text(o.model) || undefined, resume: text(o.resume) || undefined,
-      from: text(o.from) || undefined });
+      from: text(o.from) || undefined, workspace: text(o.workspace) || undefined });
   });
   ipcMain.handle(ChatChannel.send, (event, id: unknown, message: unknown) => { if (own(event)) service.send(text(id), text(message)); });
   ipcMain.handle(ChatChannel.answer, (event, id: unknown, permission: unknown, allow: unknown) => {
@@ -40,6 +42,7 @@ export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (chan
   });
   ipcMain.handle(ChatChannel.interrupt, (event, id: unknown) => (own(event) ? service.interrupt(text(id)) : undefined));
   ipcMain.handle(ChatChannel.close, (event, id: unknown) => { if (own(event)) service.close(text(id)); });
+  ipcMain.handle(ChatChannel.forget, (event, id: unknown) => { if (own(event)) service.forget(text(id)); });
   ipcMain.handle(ChatChannel.list, (event) => (own(event) ? service.list() : []));
   return service;
 }

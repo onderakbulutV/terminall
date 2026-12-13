@@ -1,9 +1,11 @@
 // The window's chats: each runs an agent (Claude Code or Codex) through its engine in a folder, and the window gets
-// its state as it changes. The service knows chats, not agents: each agent's engine is given to it.
+// its state as it changes. Chats are kept in the archive, so ended ones (from this run or an earlier one) can be
+// picked up again in place. The service knows chats, not agents: each agent's engine is given to it.
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { ChatAgent, ChatStart, ChatState } from "@shared/chat";
+import { noArchive, type ChatArchive } from "./chatArchive";
 import { Conversation } from "./conversation";
 import type { ChatEngine, EngineFactory } from "./engine";
 
@@ -18,7 +20,7 @@ const isFolder = (p: string) => { try { return isAbsolute(p) && existsSync(p) &&
 
 export class ChatService {
   private readonly chats = new Map<string, Chat>();
-  /** Chats that ended, as they ended (to continue them with their conversation). */
+  /** Chats that ended, as they ended (to continue them with their conversation), newest first. */
   private readonly ended = new Map<string, ChatState>();
 
   constructor(
@@ -26,26 +28,34 @@ export class ChatService {
     private readonly publish: (state: ChatState) => void,
     /** ms between two states sent while an agent streams (the last one always goes). */
     private readonly throttle = 50,
-  ) {}
+    private readonly archive: ChatArchive = noArchive,
+  ) {
+    for (const chat of archive.all()) this.ended.set(chat.id, chat);       // newest first, as kept
+  }
 
   async start(options: ChatStart): Promise<{ id: string } | { error: string }> {
     const factory = this.engines[options.agent];
     if (!factory) return { error: "That agent can't chat here." };
     if (!isFolder(options.cwd)) return { error: "That folder can't be opened." };
-    const id = randomUUID();
     const earlier = options.from ? this.ended.get(options.from) : undefined;
-    const conversation = new Conversation(id, options.agent, options.cwd, options.model ?? earlier?.model ?? "", earlier?.items ?? []);
-    if (earlier) conversation.note("Continued.");
+    if (options.from && (!earlier || this.chats.has(options.from))) return { error: "That chat can't be continued." };
+    // a continued chat keeps its id: its tab and its place in the list stay
+    const id = earlier?.id ?? randomUUID();
+    const conversation = new Conversation(id, options.agent, options.cwd, options.model ?? earlier?.model ?? "", earlier?.items ?? [],
+      options.workspace ?? earlier?.workspace ?? "");
     const chat: Chat = { conversation, engine: null, timer: null };
     this.chats.set(id, chat);
+    this.ended.delete(id);
     try {
-      chat.engine = await factory({ cwd: options.cwd, model: options.model, resume: options.resume }, {
+      chat.engine = await factory({ cwd: options.cwd, model: options.model, resume: options.resume ?? (earlier?.sessionId || undefined) }, {
         conversation,
-        changed: (now) => this.emit(id, now),
-        ended: () => this.finish(id),
+        // an engine speaks only for its own chat: a continued chat has the same id but a new engine
+        changed: (now) => { if (this.chats.get(id) === chat) this.emit(id, now); },
+        ended: () => { if (this.chats.get(id) === chat) this.finish(id); },
       });
     } catch (e) {
       this.chats.delete(id);
+      if (earlier) this.remember(earlier);
       return { error: `${NAMES[options.agent]} couldn't start: ${e instanceof Error ? e.message : String(e)}` };
     }
     this.emit(id, true);
@@ -80,12 +90,21 @@ export class ChatService {
     this.finish(id);
   }
 
+  /** Closes a chat if it runs and forgets it. */
+  forget(id: string): void {
+    const chat = this.chats.get(id);
+    if (chat) { chat.engine?.close(); this.chats.delete(id); if (chat.timer) clearTimeout(chat.timer); }
+    this.ended.delete(id);
+    this.archive.remove(id);
+  }
+
   closeAll(): void {
     for (const id of [...this.chats.keys()]) this.close(id);
+    this.archive.flush();
   }
 
   list(): ChatState[] {
-    return [...this.chats.values()].map((c) => c.conversation.state());
+    return [...[...this.chats.values()].map((c) => c.conversation.state()), ...this.ended.values()];
   }
 
   /** A chat ends: the window hears it, and its last state is kept to continue it. */
@@ -94,20 +113,38 @@ export class ChatService {
     if (!chat) return;
     chat.conversation.ended();
     this.emit(id, true);
-    this.ended.set(id, chat.conversation.state());
+    const state = chat.conversation.state();
     this.chats.delete(id);
+    this.remember(state);
+  }
+
+  /** Puts an ended chat first among the ended ones. */
+  private remember(state: ChatState): void {
+    const rest = [...this.ended.values()].filter((c) => c.id !== state.id);
+    this.ended.clear();
+    for (const chat of [state, ...rest]) this.ended.set(chat.id, chat);
+  }
+
+  /** Keeps a chat that has something in it (one you never wrote to isn't worth listing again). */
+  private keep(state: ChatState): void {
+    if (state.items.some((i) => i.kind === "you")) this.archive.put(state);
   }
 
   /** Sends the chat's state, at most every `throttle` ms while it streams (`now`: at once). */
   private emit(id: string, now: boolean): void {
     const chat = this.chats.get(id);
     if (!chat) return;
+    const send = () => {
+      const state = chat.conversation.state();
+      this.publish(state);
+      this.keep(state);                                 // the archive writes its file at most every so often
+    };
     if (now || this.throttle <= 0) {
       if (chat.timer) { clearTimeout(chat.timer); chat.timer = null; }
-      this.publish(chat.conversation.state());
+      send();
       return;
     }
     if (chat.timer) return;
-    chat.timer = setTimeout(() => { chat.timer = null; this.publish(chat.conversation.state()); }, this.throttle);
+    chat.timer = setTimeout(() => { chat.timer = null; send(); }, this.throttle);
   }
 }

@@ -10,6 +10,7 @@ export const ChatChannel = {
   answer: "chat:answer",
   interrupt: "chat:interrupt",
   close: "chat:close",
+  forget: "chat:forget",
   state: "chat:state",
   list: "chat:list",
 } as const;
@@ -39,6 +40,8 @@ export interface ChatState {
   sessionId: string;
   model: string;
   items: ChatItem[];
+  /** The workspace it was started from: it is listed under it. */
+  workspace?: string;
 }
 
 export interface ChatStart {
@@ -47,8 +50,9 @@ export interface ChatStart {
   model?: string;
   /** The agent's session or thread to continue. */
   resume?: string;
-  /** The ended chat it continues: its conversation is shown again above the new messages. */
+  /** The ended chat it continues, in place: same id, its conversation kept above the new messages. */
   from?: string;
+  workspace?: string;
 }
 
 export interface ChatApi {
@@ -59,6 +63,9 @@ export interface ChatApi {
   /** Stops what the agent is doing now; the chat stays open. */
   interrupt(id: string): Promise<void>;
   close(id: string): Promise<void>;
+  /** Closes a chat and drops it from the kept chats. */
+  forget(id: string): Promise<void>;
+  /** The chats running now and the ones kept from before, newest first. */
   list(): Promise<ChatState[]>;
   onState(listener: (state: ChatState) => void): () => void;
 }

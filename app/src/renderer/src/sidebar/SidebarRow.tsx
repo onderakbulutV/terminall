@@ -1,10 +1,12 @@
 import { STATUS_TONE } from "../dashboard/present";
-import { StatusIcon, TerminalIcon } from "../components/icons";
+import { CloseIcon, StatusIcon, TerminalIcon } from "../components/icons";
 import { showSession } from "../dashboard/showSession";
 import { AgentMark } from "../components/ProviderMark";
 import { chatStatusIcon, chatStatusLabel } from "../chat/chatStatus";
 import { useDashboard } from "../store/dashboard";
 import { useTabs } from "../store/tabs";
+import { forgetChat, openChat, useChats } from "../store/chats";
+import { MenuItem } from "./Menu";
 import type { SidebarItem } from "./groups";
 import { sessionMenuItems, useRowMenu } from "./SessionMenu";
 
@@ -13,9 +15,15 @@ import { sessionMenuItems, useRowMenu } from "./SessionMenu";
  *  workspace of its folder). */
 export function SidebarRow({ item, active, canAddFolder = false }: { item: SidebarItem; active: boolean; canAddFolder?: boolean }) {
   const { onContextMenu, menu } = useRowMenu((close) =>
-    item.kind === "elsewhere" ? sessionMenuItems(item.row, canAddFolder, close) : []);
+    item.kind === "elsewhere" ? sessionMenuItems(item.row, canAddFolder, close)
+    : item.kind === "chat" ? [chatMenuItem(item.chat, close)]
+    : []);
   const show = () => {
     if (item.kind === "elsewhere") return showSession(item.row);
+    if (item.kind === "chat") {
+      const chat = useChats.getState().chats[item.chat];
+      return chat ? openChat(chat) : undefined;
+    }
     useTabs.getState().select(item.tabId);
     if (item.kind === "session") useDashboard.getState().select(item.row.sid);
   };
@@ -24,14 +32,17 @@ export function SidebarRow({ item, active, canAddFolder = false }: { item: Sideb
   if (item.kind === "chat") {
     const status = chatStatusIcon(item.status);
     return (
-      <button type="button" className={base} title={item.name} onClick={show}>
-        <AgentMark agent={item.agent} className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate">{item.name}</span>
-          <span className="block truncate text-body text-muted">{chatStatusLabel(item.status)}</span>
-        </span>
-        <span className={`shrink-0 ${STATUS_TONE[status].className}`}><StatusIcon status={status} className={status === "working" || status === "input?" ? "size-4" : "size-3"} /></span>
-      </button>
+      <>
+        <button type="button" className={base} title={`${item.name}\nRight-click to remove it from the list`} onClick={show} onContextMenu={onContextMenu}>
+          <AgentMark agent={item.agent} className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{item.name}</span>
+            <span className="block truncate text-body text-muted">{chatStatusLabel(item.status)}</span>
+          </span>
+          <span className={`shrink-0 ${STATUS_TONE[status].className}`}><StatusIcon status={status} className={status === "working" || status === "input?" ? "size-4" : "size-3"} /></span>
+        </button>
+        {menu}
+      </>
     );
   }
   if (item.kind === "terminal") {
@@ -56,4 +67,14 @@ export function SidebarRow({ item, active, canAddFolder = false }: { item: Sideb
     </button>
   );
   return <>{button}{menu}</>;
+}
+
+/** A chat's right-click entry: remove it from the list. */
+function chatMenuItem(id: string, close: () => void) {
+  return (
+    <MenuItem key="remove" icon={<CloseIcon className="size-4" />}
+      onClick={() => { close(); const chat = useChats.getState().chats[id]; if (chat) void forgetChat(chat); }}>
+      Remove from the list
+    </MenuItem>
+  );
 }
