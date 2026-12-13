@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type MouseEvent, type ReactNode } from "react";
 import type { TextBox } from "../voice/insertAtCursor";
 import { MicButton } from "../voice/MicButton";
 import type { VoiceField } from "../voice/target";
@@ -44,12 +44,21 @@ export interface ComposerProps {
  *  lit and the send button is a square that stops it. */
 export function Composer(p: ComposerProps) {
   const dictating = useDictating(p.voice);
+  const text = useRef<HTMLTextAreaElement | null>(null);
+  // a press anywhere in the box but on a control puts the cursor in the text, at its end
+  const focusText = (e: MouseEvent) => {
+    const area = text.current;
+    if (!area || p.disabled || e.target === area || (e.target as Element).closest("button, a, input, select, textarea, [role=menu]")) return;
+    e.preventDefault();
+    area.focus();
+    area.setSelectionRange(area.value.length, area.value.length);
+  };
   const send = p.send;
   const submit = () => { if (send && send.can && !send.busy) send.run(); };
   return (
-    <div className={`composer rounded-2xl border border-border bg-panel px-3 pt-3 pb-3 shadow-sm transition-colors focus-within:border-accent/60 has-[.dictating]:border-accent ${
+    <div onMouseDown={focusText} className={`composer cursor-text rounded-2xl border border-border bg-panel px-3 pt-3 pb-3 shadow-sm transition-colors focus-within:border-accent/60 has-[.dictating]:border-accent ${
       p.disabled ? "opacity-60" : ""}`}>
-      <textarea ref={p.boxRef} rows={p.rows ?? 1} value={p.value} maxLength={p.maxLength} disabled={p.disabled}
+      <textarea ref={(el) => { text.current = el; p.boxRef(el); }} rows={p.rows ?? 1} value={p.value} maxLength={p.maxLength} disabled={p.disabled}
         aria-label={p.label} placeholder={p.placeholder} spellCheck
         onChange={(e) => p.onChange(e.target.value)}
         onKeyDown={(e) => {
