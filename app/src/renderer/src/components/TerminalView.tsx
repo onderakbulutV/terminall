@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { terminals } from "../terminal/sessions";
 
-/** One terminal's box. Every tab keeps its box (and scrollback); only the active one is shown. */
+/** One terminal's box (its pane hides it while another tab is shown; it keeps its scrollback). */
 export function TerminalView({ id, active }: { id: string; active: boolean }) {
   const box = useRef<HTMLDivElement>(null);
 
@@ -22,5 +22,5 @@ export function TerminalView({ id, active }: { id: string; active: boolean }) {
     session?.focus();
   }, [id, active]);
 
-  return <div ref={box} hidden={!active} className="absolute inset-0 px-3 py-2" />;
+  return <div ref={box} className="terminal-box absolute inset-0 px-4 py-3" />;
 }
