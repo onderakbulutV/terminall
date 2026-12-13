@@ -1,0 +1,130 @@
+// Claude Code through its SDK: one query per chat, fed your messages one after another, asking the window before
+// Claude uses a tool that needs it. The SDK is reached through `loadQuery`, so the tests run without it.
+import { randomUUID } from "node:crypto";
+import type { ChatEngine, EngineFactory, EngineHost } from "../engine";
+import { permissionDetail, toolSummary } from "../toolText";
+import { ClaudeReader } from "./claudeReader";
+
+/** What a running query offers (the SDK's Query, as far as chats use it). */
+export interface ClaudeQuery extends AsyncIterable<unknown> {
+  interrupt(): Promise<unknown>;
+  close(): void;
+}
+
+type Permission = { behavior: "allow" } | { behavior: "deny"; message: string };
+export type StartQuery = (params: { prompt: AsyncIterable<unknown>; options: Record<string, unknown> }) => ClaudeQuery;
+
+const DENIED = "The user denied this. Ask them what to do instead.";
+
+/** Your messages, handed to the SDK one by one as it asks for them. */
+class Inbox implements AsyncIterable<unknown> {
+  private queue: unknown[] = [];
+  private waiting: ((r: IteratorResult<unknown>) => void) | null = null;
+  private closed = false;
+
+  push(text: string): void {
+    const message = { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
+    if (this.waiting) { this.waiting({ value: message, done: false }); this.waiting = null; } else this.queue.push(message);
+  }
+
+  close(): void {
+    this.closed = true;
+    this.waiting?.({ value: undefined, done: true });
+    this.waiting = null;
+  }
+
+  [Symbol.asyncIterator](): AsyncIterator<unknown> {
+    return {
+      next: () => {
+        if (this.queue.length) return Promise.resolve({ value: this.queue.shift(), done: false });
+        if (this.closed) return Promise.resolve({ value: undefined, done: true });
+        return new Promise((resolve) => { this.waiting = resolve; });
+      },
+    };
+  }
+}
+
+class ClaudeEngine implements ChatEngine {
+  private readonly inbox = new Inbox();
+  private readonly pending = new Map<string, (p: Permission) => void>();
+  private readonly reader: ClaudeReader;
+  private query!: ClaudeQuery;
+
+  constructor(private readonly host: EngineHost) {
+    this.reader = new ClaudeReader(host.conversation);
+  }
+
+  run(start: StartQuery, options: Record<string, unknown>): void {
+    this.query = start({
+      prompt: this.inbox,
+      options: { ...options, canUseTool: (tool: string, input: unknown, { signal }: { signal: AbortSignal }) => this.ask(tool, input, signal) },
+    });
+    void this.pump();
+  }
+
+  send(text: string): void {
+    this.inbox.push(text);
+  }
+
+  answer(permissionId: string, allow: boolean): void {
+    const resolve = this.pending.get(permissionId);
+    if (!resolve) return;
+    this.pending.delete(permissionId);
+    this.host.conversation.answered(permissionId, allow);
+    resolve(allow ? { behavior: "allow" } : { behavior: "deny", message: DENIED });
+    this.host.changed(true);
+  }
+
+  async interrupt(): Promise<void> {
+    for (const id of [...this.pending.keys()]) this.answer(id, false);
+    await this.query.interrupt().catch(() => undefined);
+  }
+
+  close(): void {
+    for (const resolve of this.pending.values()) resolve({ behavior: "deny", message: DENIED });
+    this.pending.clear();
+    this.inbox.close();
+    try { this.query.close(); } catch { /* already ended */ }
+  }
+
+  /** Claude asks to use a tool: the window answers (or the request is withdrawn). */
+  private ask(tool: string, input: unknown, signal: AbortSignal): Promise<Permission> {
+    const c = this.host.conversation;
+    const id = randomUUID();
+    return new Promise((resolve) => {
+      this.pending.set(id, resolve);
+      c.ask(id, tool, toolSummary(tool, input, c.root), permissionDetail(tool, input, c.root));
+      this.host.changed(true);
+      signal.addEventListener("abort", () => {
+        if (this.pending.delete(id)) { c.answered(id, false); resolve({ behavior: "deny", message: DENIED }); this.host.changed(true); }
+      }, { once: true });
+    });
+  }
+
+  private async pump(): Promise<void> {
+    try {
+      for await (const message of this.query) if (this.reader.take(message)) this.host.changed(false);
+    } catch (e) {
+      this.host.conversation.note(`Claude Code stopped: ${e instanceof Error ? e.message : String(e)}`, "error");
+    }
+    this.host.ended();
+  }
+}
+
+/** Starts Claude Code chats: in the folder, with every tool that needs it asked first through the window. */
+export function claudeEngine(loadQuery: () => Promise<StartQuery>, executable = ""): EngineFactory {
+  return async (start, host) => {
+    const run = await loadQuery();
+    const engine = new ClaudeEngine(host);
+    engine.run(run, {
+      cwd: start.cwd,
+      ...(start.model ? { model: start.model } : {}),
+      ...(start.resume ? { resume: start.resume } : {}),
+      permissionMode: "default",
+      includePartialMessages: true,
+      systemPrompt: { type: "preset", preset: "claude_code" },
+      ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
+    });
+    return engine;
+  };
+}

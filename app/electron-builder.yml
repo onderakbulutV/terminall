@@ -10,8 +10,10 @@ files:
 # node-pty's native module and its spawn-helper must be real files on disk, not inside app.asar
 asarUnpack:
   - node_modules/node-pty/**
-  # Claude Code's SDK runs its own executable, which can't run from inside the archive
+  # Claude Code's SDK runs its own executable, which can't run from inside the archive,
   - node_modules/@anthropic-ai/claude-agent-sdk*/**
+  # and so does Codex's SDK
+  - node_modules/@openai/codex*/**
 # the voice input helper (native/voice), built by scripts/build-voice.sh
 extraResources:
   - from: native/voice/build/terminall-voice

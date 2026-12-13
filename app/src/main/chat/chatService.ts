@@ -1,60 +1,19 @@
-// The window's Claude chats: each runs Claude Code through its SDK in a folder, takes your messages one after another,
-// asks the window before Claude uses a tool, and sends the window its state as it changes. The SDK is reached
-// through `start` (a query function), so the tests run without it.
+// The window's chats: each runs an agent (Claude Code or Codex) through its engine in a folder, and the window gets
+// its state as it changes. The service knows chats, not agents: each agent's engine is given to it.
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import type { ChatStart, ChatState } from "@shared/chat";
+import type { ChatAgent, ChatStart, ChatState } from "@shared/chat";
 import { Conversation } from "./conversation";
-
-/** What a running query offers (the SDK's Query, as far as chats use it). */
-export interface ChatQuery extends AsyncIterable<unknown> {
-  interrupt(): Promise<unknown>;
-  close(): void;
-}
-
-type Permission = { behavior: "allow" } | { behavior: "deny"; message: string };
-type CanUseTool = (tool: string, input: Record<string, unknown>, options: { signal: AbortSignal }) => Promise<Permission>;
-
-export type StartQuery = (params: { prompt: AsyncIterable<unknown>; options: Record<string, unknown> }) => ChatQuery;
-
-/** Your messages, handed to the SDK one by one as it asks for them. */
-class Inbox implements AsyncIterable<unknown> {
-  private queue: unknown[] = [];
-  private waiting: ((r: IteratorResult<unknown>) => void) | null = null;
-  private closed = false;
-
-  push(text: string): void {
-    const message = { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
-    if (this.waiting) { this.waiting({ value: message, done: false }); this.waiting = null; } else this.queue.push(message);
-  }
-
-  close(): void {
-    this.closed = true;
-    this.waiting?.({ value: undefined, done: true });
-    this.waiting = null;
-  }
-
-  [Symbol.asyncIterator](): AsyncIterator<unknown> {
-    return {
-      next: () => {
-        if (this.queue.length) return Promise.resolve({ value: this.queue.shift(), done: false });
-        if (this.closed) return Promise.resolve({ value: undefined, done: true });
-        return new Promise((resolve) => { this.waiting = resolve; });
-      },
-    };
-  }
-}
+import type { ChatEngine, EngineFactory } from "./engine";
 
 interface Chat {
   conversation: Conversation;
-  inbox: Inbox;
-  query: ChatQuery;
-  pending: Map<string, (p: Permission) => void>;
+  engine: ChatEngine | null;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-const DENIED = "The user denied this. Ask them what to do instead.";
+const NAMES: Record<ChatAgent, string> = { claude: "Claude Code", codex: "Codex" };
 const isFolder = (p: string) => { try { return isAbsolute(p) && existsSync(p) && statSync(p).isDirectory(); } catch { return false; } };
 
 export class ChatService {
@@ -63,44 +22,32 @@ export class ChatService {
   private readonly ended = new Map<string, ChatState>();
 
   constructor(
-    private readonly startQuery: () => Promise<StartQuery>,
+    private readonly engines: Record<ChatAgent, EngineFactory>,
     private readonly publish: (state: ChatState) => void,
-    /** ms between two states sent while Claude streams (the last one always goes). */
+    /** ms between two states sent while an agent streams (the last one always goes). */
     private readonly throttle = 50,
-    /** Claude Code's executable, when the SDK can't find its own (in the packaged app). */
-    private readonly executable = "",
   ) {}
 
   async start(options: ChatStart): Promise<{ id: string } | { error: string }> {
+    const factory = this.engines[options.agent];
+    if (!factory) return { error: "That agent can't chat here." };
     if (!isFolder(options.cwd)) return { error: "That folder can't be opened." };
-    let run: StartQuery;
-    try {
-      run = await this.startQuery();
-    } catch {
-      return { error: "Claude Code's SDK couldn't be loaded." };
-    }
     const id = randomUUID();
     const earlier = options.from ? this.ended.get(options.from) : undefined;
-    const conversation = new Conversation(id, options.cwd, options.model ?? earlier?.model ?? "", earlier?.items ?? []);
+    const conversation = new Conversation(id, options.agent, options.cwd, options.model ?? earlier?.model ?? "", earlier?.items ?? []);
     if (earlier) conversation.note("Continued.");
-    const inbox = new Inbox();
-    const pending = new Map<string, (p: Permission) => void>();
-    const canUseTool: CanUseTool = (tool, input, { signal }) => this.ask(id, tool, input, signal);
-    const query = run({
-      prompt: inbox,
-      options: {
-        cwd: options.cwd,
-        ...(options.model ? { model: options.model } : {}),
-        ...(options.resume ? { resume: options.resume } : {}),
-        permissionMode: "default",                       // every tool that needs it is asked through canUseTool
-        includePartialMessages: true,
-        systemPrompt: { type: "preset", preset: "claude_code" },
-        canUseTool,
-        ...(this.executable ? { pathToClaudeCodeExecutable: this.executable } : {}),
-      },
-    });
-    this.chats.set(id, { conversation, inbox, query, pending, timer: null });
-    void this.pump(id);
+    const chat: Chat = { conversation, engine: null, timer: null };
+    this.chats.set(id, chat);
+    try {
+      chat.engine = await factory({ cwd: options.cwd, model: options.model, resume: options.resume }, {
+        conversation,
+        changed: (now) => this.emit(id, now),
+        ended: () => this.finish(id),
+      });
+    } catch (e) {
+      this.chats.delete(id);
+      return { error: `${NAMES[options.agent]} couldn't start: ${e instanceof Error ? e.message : String(e)}` };
+    }
     this.emit(id, true);
     return { id };
   }
@@ -108,27 +55,20 @@ export class ChatService {
   send(id: string, text: string): void {
     const chat = this.chats.get(id);
     const message = text.trim();
-    if (!chat || !message) return;
+    if (!chat?.engine || !message) return;
     chat.conversation.you(message);
-    chat.inbox.push(message);
+    chat.engine.send(message);
     this.emit(id, true);
   }
 
   answer(id: string, permissionId: string, allow: boolean): void {
-    const chat = this.chats.get(id);
-    const resolve = chat?.pending.get(permissionId);
-    if (!chat || !resolve) return;
-    chat.pending.delete(permissionId);
-    chat.conversation.answered(permissionId, allow);
-    resolve(allow ? { behavior: "allow" } : { behavior: "deny", message: DENIED });
-    this.emit(id, true);
+    this.chats.get(id)?.engine?.answer(permissionId, allow);
   }
 
   async interrupt(id: string): Promise<void> {
     const chat = this.chats.get(id);
-    if (!chat) return;
-    for (const pid of [...chat.pending.keys()]) this.answer(id, pid, false);
-    await chat.query.interrupt().catch(() => undefined);
+    if (!chat?.engine) return;
+    await chat.engine.interrupt();
     chat.conversation.note("Stopped.");
     this.emit(id, true);
   }
@@ -136,12 +76,8 @@ export class ChatService {
   close(id: string): void {
     const chat = this.chats.get(id);
     if (!chat) return;
-    for (const resolve of chat.pending.values()) resolve({ behavior: "deny", message: DENIED });
-    chat.inbox.close();
-    try { chat.query.close(); } catch { /* already ended */ }
-    chat.conversation.ended();
-    this.emit(id, true);
-    this.forget(id);
+    chat.engine?.close();
+    this.finish(id);
   }
 
   closeAll(): void {
@@ -152,38 +88,12 @@ export class ChatService {
     return [...this.chats.values()].map((c) => c.conversation.state());
   }
 
-  /** Claude asks to use a tool: the window answers (or the request is withdrawn). */
-  private ask(id: string, tool: string, input: unknown, signal: AbortSignal): Promise<Permission> {
-    const chat = this.chats.get(id);
-    if (!chat) return Promise.resolve({ behavior: "deny", message: DENIED });
-    const pid = randomUUID();
-    return new Promise((resolve) => {
-      chat.pending.set(pid, resolve);
-      chat.conversation.ask(pid, tool, input);
-      this.emit(id, true);
-      signal.addEventListener("abort", () => {
-        if (chat.pending.delete(pid)) { chat.conversation.answered(pid, false); resolve({ behavior: "deny", message: DENIED }); this.emit(id, true); }
-      }, { once: true });
-    });
-  }
-
-  private async pump(id: string): Promise<void> {
+  /** A chat ends: the window hears it, and its last state is kept to continue it. */
+  private finish(id: string): void {
     const chat = this.chats.get(id);
     if (!chat) return;
-    try {
-      for await (const message of chat.query) if (chat.conversation.take(message)) this.emit(id, false);
-    } catch (e) {
-      chat.conversation.note(`Claude Code stopped: ${e instanceof Error ? e.message : String(e)}`, "error");
-    }
     chat.conversation.ended();
     this.emit(id, true);
-    this.forget(id);
-  }
-
-  /** A chat ends: its last state is kept to continue it. */
-  private forget(id: string): void {
-    const chat = this.chats.get(id);
-    if (!chat) return;
     this.ended.set(id, chat.conversation.state());
     this.chats.delete(id);
   }
