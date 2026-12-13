@@ -2,7 +2,7 @@ import { useState, type DragEvent, type ReactNode } from "react";
 import { STATUS_TONE } from "../dashboard/present";
 import { useDashboard } from "../store/dashboard";
 import { OVERVIEW_ID, useTabs, type Tab } from "../store/tabs";
-import { TAB_DRAG_TYPE, useTabDrag } from "../panes/tabDrag";
+import { setTabDragImage, TAB_DRAG_TYPE, useTabDrag } from "../panes/tabDrag";
 import { dropIndex } from "../panes/tabOrder";
 import { Menu, MenuItem } from "../sidebar/Menu";
 import { terminals } from "../terminal/sessions";
@@ -77,12 +77,17 @@ export function TabStrip() {
           const line = mark?.id === tab.id ? (mark.after ? "shadow-[inset_-2px_0_0_var(--color-accent)]" : "shadow-[inset_2px_0_0_var(--color-accent)]") : "";
           return (
             <div key={tab.id} draggable
-              onDragStart={(e) => { e.dataTransfer.setData(TAB_DRAG_TYPE, tab.id); e.dataTransfer.effectAllowed = "move"; useTabDrag.getState().set(tab.id); }}
+              onDragStart={(e) => {
+                e.dataTransfer.setData(TAB_DRAG_TYPE, tab.id);
+                e.dataTransfer.effectAllowed = "move";
+                setTabDragImage(e, e.currentTarget, label);
+                useTabDrag.getState().set(tab.id);
+              }}
               onDragEnd={end} onDragOver={(e) => over(e, tab.id)} onDrop={(e) => drop(e, tab.id)}
               onDragLeave={() => { if (mark?.id === tab.id) setMark(null); }}
               onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); void closeTab(tab); } }}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ tab, at: { x: e.clientX, y: e.clientY } }); }}
-              className={`no-drag group flex max-w-56 min-w-0 items-center border-r border-border text-xs ${line} ${dragging === tab.id ? "opacity-50" : ""} ${
+              className={`no-drag group flex max-w-56 min-w-0 items-center border-r border-border text-xs ${line} ${dragging === tab.id ? "opacity-40" : ""} ${
                 current ? "border-t-2 border-t-accent bg-bg text-bright" : shown ? "border-t-2 border-t-border-focus bg-bg/60 text-text" : "border-t-2 border-t-transparent text-muted hover:text-bright"}`}>
               <button type="button" role="tab" aria-selected={shown} title={side ? `${label} (in the side panel)` : label} onClick={() => select(tab.id)}
                 className="flex h-full min-w-0 cursor-pointer items-center gap-2 pr-1 pl-3">

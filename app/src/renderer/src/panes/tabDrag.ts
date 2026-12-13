@@ -8,3 +8,18 @@ export const useTabDrag = create<{ dragging: string | null; set(id: string | nul
   dragging: null,
   set: (dragging) => set({ dragging }),
 }));
+
+/** What follows the pointer while a tab is dragged: a small card with the tab's icon and name, as the tab looks
+ *  when shown, instead of the browser's see-through snapshot of the strip. */
+export function setTabDragImage(e: { dataTransfer: DataTransfer }, tab: HTMLElement, label: string): void {
+  const card = document.createElement("div");
+  card.className = "tab-drag-card";
+  const icon = tab.querySelector("svg")?.cloneNode(true);
+  if (icon) card.append(icon);
+  const name = document.createElement("span");
+  name.textContent = label;
+  card.append(name);
+  document.body.append(card);
+  e.dataTransfer.setDragImage(card, 16, 16);
+  setTimeout(() => card.remove(), 0);                       // the browser took its picture
+}
