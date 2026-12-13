@@ -59,8 +59,7 @@ export class TerminalWriter implements SessionWriter {
   async problem(t: Target): Promise<string> {
     const terminal = this.io.terminalOn(t.tty);
     if (!terminal) {
-      return `${t.name} doesn't run in one of terminALL's terminals, so terminALL can't type into it — open the session `
-        + "in terminALL, or send the prompt from its own window.";
+      return `${t.name} runs outside terminALL. Continue it here, or choose another session.`;
     }
     if (!this.io.agentInFront(t.tty, t.agent)) return `${t.agent} is not in the foreground of ${t.tty}.`;
     const screen = await this.read(terminal);

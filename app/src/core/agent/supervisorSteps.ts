@@ -36,8 +36,7 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
     return false;
   }
   if ([BLOCKED, FAILED, UNCERTAIN].includes(card.state) || card.sentText) {
-    host.set(m, NEEDS_YOU, `Round ${n} didn't go through (${card.state}): ${card.note} Retry the step below, or reply to `
-      + "tell the agent what to do instead.");
+    host.set(m, NEEDS_YOU, `Round ${n} didn't go through. ${card.note} Retry it, or reply with what to do instead.`);
     return false;
   }
   if (card.state === NEEDS_INPUT || card.state === WAITING) {
