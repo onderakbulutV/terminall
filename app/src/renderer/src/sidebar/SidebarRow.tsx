@@ -8,14 +8,15 @@ import { useTabs } from "../store/tabs";
 import { forgetChat, openChat, useChats } from "../store/chats";
 import { MenuItem } from "./Menu";
 import type { SidebarItem } from "./groups";
-import { sessionMenuItems, useRowMenu } from "./SessionMenu";
+import { closeSessionItems, sessionMenuItems, useRowMenu } from "./SessionMenu";
 
 /** One session or terminal in a workspace; a click shows its tab in the middle of the window (a session running
  *  outside the app opens in a tab to read; a right click offers to continue it here, and in Other to make a
  *  workspace of its folder). */
 export function SidebarRow({ item, active, canAddFolder = false }: { item: SidebarItem; active: boolean; canAddFolder?: boolean }) {
   const { onContextMenu, menu } = useRowMenu((close) =>
-    item.kind === "elsewhere" ? sessionMenuItems(item.row, canAddFolder, close)
+    item.kind === "elsewhere" ? [...sessionMenuItems(item.row, canAddFolder, close), ...closeSessionItems(item.row, close)]
+    : item.kind === "session" ? closeSessionItems(item.row, close)
     : item.kind === "chat" ? [chatMenuItem(item.chat, close)]
     : []);
   const show = () => {

@@ -86,6 +86,8 @@ export interface Queries {
   row: { args: { sid: string }; result: RowInfo | null };
   openNow: { args: Record<string, never>; result: OpenNow };
   worktreeStart: { args: { sid: string }; result: WorktreeStart };
+  /** Closes an open session: its agent's process ends, its conversation is kept. */
+  closeSession: { args: { sid: string }; result: { closed: boolean; error: string } };
   worktreeCreate: { args: WorktreeCreateArgs; result: WorktreeOutcome };
   timeline: { args: TimelineArgs; result: Timeline };
   /** The git changes view: a list of changed files, then one of them by the id the list gave it. */

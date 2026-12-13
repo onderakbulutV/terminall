@@ -161,6 +161,7 @@ export class ClaudeSessions {
       agents,
       largeContext: this.largeContext,
       background: str(r.kind) === "bg",
+      jobId: str(r.jobId),
     }, this.deps.settings);
   }
 }
