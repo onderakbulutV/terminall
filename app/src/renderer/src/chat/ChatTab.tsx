@@ -4,16 +4,16 @@ import { Button, IconOnlyButton } from "../components/Button";
 import { Composer } from "../components/Composer";
 import { Markdown } from "../components/Markdown";
 import { CheckIcon, CloseIcon, SpinnerIcon, StatusIcon, WarningIcon } from "../components/icons";
-import { ClaudeMark } from "../components/ProviderMark";
+import { AgentMark } from "../components/ProviderMark";
 import { closeTab } from "../components/TabStrip";
 import { modelLabel } from "../sheets/agent/requestRules";
-import { continueChat, useChats } from "../store/chats";
+import { AGENT_NAMES, continueChat, useChats } from "../store/chats";
 import type { Tab } from "../store/tabs";
 import { chatStatusIcon, chatStatusLabel } from "./chatStatus";
 import { chatField, useChatDrafts } from "./chatInput";
 
-/** A Claude chat: a line naming it, the conversation (your messages, Claude's answers, the tools it uses and what it
- *  asks to be allowed), and the window's message field. */
+/** A chat with Claude or Codex: a line naming it, the conversation (your messages, the agent's answers, the tools it
+ *  uses and what it asks to be allowed), and the window's message field. */
 export function ChatTab({ tab }: { tab: Tab }) {
   const id = tab.chat ?? "";
   const chat = useChats((s) => s.chats[id]);
@@ -21,7 +21,7 @@ export function ChatTab({ tab }: { tab: Tab }) {
   return (
     <div className="absolute inset-0 flex flex-col bg-bg">
       <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
-        <ClaudeMark className="size-4 shrink-0" />
+        <AgentMark agent={chat.agent} className="size-4 shrink-0" />
         <span className="min-w-0 truncate text-title text-bright" title={chat.cwd}>{tab.name}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-body text-muted">
           <StatusIcon status={chatStatusIcon(chat.status)} className={chat.status === "working" || chat.status === "waiting" ? "size-4" : "size-3"} />
@@ -55,10 +55,10 @@ function Conversation({ chat }: { chat: ChatState }) {
       <ol aria-label="Conversation" className="mx-auto flex w-full max-w-3xl flex-col gap-3">
         {chat.items.map((item) => <Item key={item.id} chatId={chat.id} item={item} />)}
         {chat.status === "working" && (
-          <li className="flex items-center gap-2 text-body text-muted"><SpinnerIcon className="size-4 text-accent" />Claude is working…</li>
+          <li className="flex items-center gap-2 text-body text-muted"><SpinnerIcon className="size-4 text-accent" />{`${AGENT_NAMES[chat.agent]} is working…`}</li>
         )}
         {!chat.items.length && chat.status !== "working" && (
-          <li className="py-10 text-center text-headline font-semibold text-bright">What should Claude do here?</li>
+          <li className="py-10 text-center text-headline font-semibold text-bright">{`What should ${AGENT_NAMES[chat.agent]} do here?`}</li>
         )}
       </ol>
     </div>
@@ -69,7 +69,7 @@ function Item({ chatId, item }: { chatId: string; item: ChatItem }) {
   switch (item.kind) {
     case "you":
       return <li className="max-w-[80%] self-end rounded-2xl bg-accent/12 px-4 py-2 text-title whitespace-pre-wrap text-bright">{item.text}</li>;
-    case "claude":
+    case "reply":
       return <li className="text-title text-text"><Markdown text={item.text} /></li>;
     case "tool":
       return <ToolRow item={item} />;
@@ -142,10 +142,12 @@ function ChatInput({ chat, name }: { chat: ChatState; name: string }) {
     <div className="shrink-0 px-4 pt-2 pb-4">
       <div className="mx-auto w-full max-w-3xl">
         <Composer boxRef={(el) => { field.box.current = el; }} value={text} onChange={(v) => useChatDrafts.getState().set(chat.id, v)}
-          label="Message to Claude" placeholder={ended ? "This chat has ended" : "Message Claude"} voice={field} disabled={ended} rows={2}
+          label={`Message to ${AGENT_NAMES[chat.agent]}`} placeholder={ended ? "This chat has ended" : `Message ${AGENT_NAMES[chat.agent]}`}
+          voice={field} disabled={ended} rows={2}
           send={{ label: "Send", run: send, can: Boolean(text.trim()) && !ended,
-            stop: busy ? { label: "Stop Claude", run: () => void window.terminall.chat.interrupt(chat.id) } : undefined }}
-          model={chat.model ? <span className="flex h-8 items-center px-2.5 text-body text-muted" title="The chat's model">{modelLabel(chat.model)}</span> : null} />
+            stop: busy ? { label: `Stop ${AGENT_NAMES[chat.agent]}`, run: () => void window.terminall.chat.interrupt(chat.id) } : undefined }}
+          model={<span className="flex h-8 items-center px-2.5 text-body text-muted" title="The chat's model">
+            {chat.model ? modelLabel(chat.model) : AGENT_NAMES[chat.agent]}</span>} />
       </div>
     </div>
   );

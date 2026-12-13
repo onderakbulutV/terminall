@@ -1,7 +1,7 @@
 import { STATUS_TONE } from "../dashboard/present";
 import { StatusIcon, TerminalIcon } from "../components/icons";
 import { showSession } from "../dashboard/showSession";
-import { AgentMark, ClaudeMark } from "../components/ProviderMark";
+import { AgentMark } from "../components/ProviderMark";
 import { chatStatusIcon, chatStatusLabel } from "../chat/chatStatus";
 import { useDashboard } from "../store/dashboard";
 import { useTabs } from "../store/tabs";
@@ -25,7 +25,7 @@ export function SidebarRow({ item, active, canAddFolder = false }: { item: Sideb
     const status = chatStatusIcon(item.status);
     return (
       <button type="button" className={base} title={item.name} onClick={show}>
-        <ClaudeMark className="size-4 shrink-0" />
+        <AgentMark agent={item.agent} className="size-4 shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block truncate">{item.name}</span>
           <span className="block truncate text-body text-muted">{chatStatusLabel(item.status)}</span>

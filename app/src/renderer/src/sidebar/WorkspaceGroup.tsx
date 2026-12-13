@@ -54,7 +54,8 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
             </HeaderButton>
             {menu === "new" && (
               <Menu onClose={close}>
-                <MenuItem icon={<ClaudeMark />} onClick={() => { close(); openChatIn(w); }}>New Claude chat</MenuItem>
+                <MenuItem icon={<ClaudeMark />} onClick={() => { close(); openChatIn(w, "claude"); }}>New Claude chat</MenuItem>
+                <MenuItem icon={<CodexMark />} onClick={() => { close(); openChatIn(w, "codex"); }}>New Codex chat</MenuItem>
                 <MenuItem icon={<ClaudeMark />} onClick={() => { close(); openSessionIn(w, "claude"); }}>Open new Claude session</MenuItem>
                 <MenuItem icon={<CodexMark />} onClick={() => { close(); openSessionIn(w, "codex"); }}>Open new Codex session</MenuItem>
                 <MenuItem icon={<ChatIcon />} onClick={() => { close(); createAgentIn(w); }}>Create agent</MenuItem>

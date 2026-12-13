@@ -21,7 +21,8 @@ export function WorkspacesPanel() {
   const groups = useMemo(() => {
     const terms = terminalTabs(tabs).map((t) => ({ id: t.id, name: t.title || t.name, workspace: t.workspace }));
     const chatTabs = tabs.filter((t) => t.kind === "chat" && t.chat)
-      .map((t) => ({ id: t.id, name: t.name, workspace: t.workspace, status: chats[t.chat!]?.status ?? "starting" }));
+      .map((t) => ({ id: t.id, name: t.name, workspace: t.workspace, status: chats[t.chat!]?.status ?? "starting",
+        agent: chats[t.chat!]?.agent ?? "claude" }));
     return sidebarGroups(workspaces, rows ?? [], terms, chatTabs);
   }, [workspaces, rows, tabs, chats]);
 
