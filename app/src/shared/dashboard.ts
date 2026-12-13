@@ -31,6 +31,8 @@ export interface SessionRow {
   tty: string;
   /** The app's terminal it runs in; null when it runs elsewhere (Terminal.app, an IDE…) or is closed. */
   terminal: string | null;
+  /** The id its agent continues it by (Claude Code's session id, Codex's thread id); "" when not known. */
+  resume: string;
   spark: number[];        // actions per bucket over the last 30 minutes, oldest first
   tags: TagChip[];        // its session tags (Settings › Tags)
 }

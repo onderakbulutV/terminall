@@ -3,10 +3,10 @@
 import type { SessionRow } from "@shared/dashboard";
 import { RESUME_ID } from "@shared/terminal";
 
-/** The id the agent continues the session by; null when it can't be continued (a Codex session known only by its
- *  process, or an id that isn't safe to type). */
-export function resumeIdOf(row: SessionRow): string | null {
-  const id = row.agent === "codex" ? (row.sid.startsWith("codex:") ? row.sid.slice(6) : "") : row.sid;
+/** The id the agent continues the session by (Claude Code's session id, Codex's thread id, a running Codex session's
+ *  too once its thread is known); null when it isn't known or isn't safe to type. */
+export function resumeIdOf(row: Pick<SessionRow, "resume">): string | null {
+  const id = row.resume ?? "";
   return /^\d+$/.test(id) || !RESUME_ID.test(id) ? null : id;
 }
 
