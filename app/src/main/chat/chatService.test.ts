@@ -73,4 +73,19 @@ describe("chats", () => {
     expect(states.at(-1)!.status).toBe("ended");
     expect(service.list()).toEqual([]);
   });
+
+  it("continues an ended chat's Claude Code session, showing its conversation again", async () => {
+    const fake = fakeQuery();
+    const states: ChatState[] = [];
+    const service = new ChatService(async () => fake.start, (s) => states.push(s), 0);
+    const first = await service.start({ cwd: tmpdir() });
+    if (!("id" in first)) throw new Error("no chat");
+    service.send(first.id, "hello");
+    await settle();
+    service.close(first.id);
+    const again = await service.start({ cwd: tmpdir(), resume: "s-1", from: first.id });
+    if (!("id" in again)) throw new Error("no chat");
+    expect(fake.options[1]).toMatchObject({ resume: "s-1" });
+    expect(states.at(-1)!.items.map((i) => i.kind)).toEqual(["you", "claude", "note"]);
+  });
 });
