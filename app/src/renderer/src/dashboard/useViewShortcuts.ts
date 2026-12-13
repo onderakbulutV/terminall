@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { usePalette } from "../store/palette";
-import { useSheet } from "../store/sheet";
+import { lettersFree, useTabs } from "../store/tabs";
 import { viewKey } from "./viewShortcuts";
 
 /** Is the key going into something the user types in (a field, a terminal)? */
@@ -13,7 +13,7 @@ function isTyping(target: EventTarget | null): boolean {
 export function useViewShortcuts(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const busy = usePalette.getState().open || useSheet.getState().sheet !== null;
+      const busy = usePalette.getState().open || !lettersFree(useTabs.getState());
       const run = viewKey(e, { typing: isTyping(e.target), busy });
       if (!run) return;
       e.preventDefault();

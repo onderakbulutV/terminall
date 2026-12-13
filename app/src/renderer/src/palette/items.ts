@@ -21,13 +21,12 @@ export interface PaletteItem {
 
 function actions(includeClosed: boolean, attention: boolean): PaletteItem[] {
   return [
-    { kind: "Action", label: "Dashboard", sub: "sessions, usage, details and the live feed", shortcut: "⌘0",
-      run: () => useTabs.getState().showDashboard() },
+    { kind: "Action", label: "Overview", sub: "sessions, details, edited files, the live feed and commits", shortcut: "⌘0",
+      run: () => useTabs.getState().showOverview() },
     { kind: "Action", label: "New terminal", sub: "a shell in a new tab", shortcut: "⌘T", run: () => terminals.open() },
     { kind: "Action", label: "Replies of the selected session", sub: "the last messages", shortcut: "y",
       run: () => {
         const sid = useDashboard.getState().options.feedFor;
-        useTabs.getState().showDashboard();
         if (sid) useSheet.getState().open("replies", { sid });
       } },
     ...viewItems(attention),

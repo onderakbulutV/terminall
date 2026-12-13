@@ -3,7 +3,7 @@
 export const CommandChannel = "app:command";
 
 export type AppCommand = "open-palette" | "show-dashboard" | "new-terminal" | "close-terminal" | "next-terminal" | "previous-terminal"
-  | "open-settings";
+  | "open-settings" | "toggle-sidebar";
 
 export interface CommandApi {
   onCommand(listener: (command: AppCommand) => void): () => void;
