@@ -80,7 +80,7 @@ export function ReplyComposer({ sid, target }: { sid: string; target: ReplyTarge
             void send();
           }
         }}
-        aria-label={`Reply to ${name.current}`} aria-describedby="reply-info" placeholder={`Reply to ${name.current}`}
+        aria-label={`Reply to ${name.current}`} aria-describedby="reply-info" placeholder={`Reply to ${target?.provider ?? "the session"}`}
         className={`w-full resize-none rounded-md border border-border bg-bar px-2.5 py-1.5 text-xs text-bright outline-none placeholder:text-faint focus:border-accent ${dictating.className}`}
         style={dictating.style} />
       <div className="mt-1 flex items-center gap-2 text-[11px]">

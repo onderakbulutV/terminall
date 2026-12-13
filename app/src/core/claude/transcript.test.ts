@@ -62,19 +62,19 @@ describe("Transcript", () => {
 
   it("reads only appended lines", () => {
     const t = read("t.jsonl", [user(now - 5, "first")]);
-    appendFileSync(t.path, user(now - 1, "ikinci") + "\n");
+    appendFileSync(t.path, user(now - 1, "second") + "\n");
     t.update(readTail);
-    expect(t.events.map((e) => e.text)).toEqual(["first", "ikinci"]);
+    expect(t.events.map((e) => e.text)).toEqual(["first", "second"]);
   });
 
   it("waits for a line to be complete, and counts bytes, not characters", () => {
-    const t = read("t.jsonl", [user(now - 5, "çok güzel 🙂")]);
-    appendFileSync(t.path, user(now - 1, "ikinci").slice(0, 20));            // half a line, no newline yet
+    const t = read("t.jsonl", [user(now - 5, "très bien 🙂")]);
+    appendFileSync(t.path, user(now - 1, "second").slice(0, 20));            // half a line, no newline yet
     t.update(readTail);
     expect(t.events).toHaveLength(1);
-    appendFileSync(t.path, user(now - 1, "ikinci").slice(20) + "\n");
+    appendFileSync(t.path, user(now - 1, "second").slice(20) + "\n");
     t.update(readTail);
-    expect(t.events.map((e) => e.text)).toEqual(["çok güzel 🙂", "ikinci"]);
+    expect(t.events.map((e) => e.text)).toEqual(["très bien 🙂", "second"]);
   });
 
   it("starts again when the file was rewritten", () => {
