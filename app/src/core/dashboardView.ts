@@ -140,7 +140,7 @@ export function sessionRow(
     busy: s.isBusy,
     status,
     statusSince: s.statusSince,
-    doing,
+    doing: s.background ? `background · ${doing}` : doing,
     stuck: s.live && s.isStuck(now),
     attention: needsAttention(s, now),
     started: s.started,
@@ -153,6 +153,7 @@ export function sessionRow(
     tty: s.tty,
     terminal: s.live ? (terminals.get(s.tty) ?? null) : null,
     resume: s.resumeId,
+    background: s.background,
     spark: sparkCounts(s.transcripts.flatMap((t) => t.events.map((e) => e.ts)), now),
     tags: tagsOf(s),
   };
