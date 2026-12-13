@@ -59,12 +59,16 @@ const isFolder = (p: string) => { try { return isAbsolute(p) && existsSync(p) &&
 
 export class ChatService {
   private readonly chats = new Map<string, Chat>();
+  /** Chats that ended, as they ended (to continue them with their conversation). */
+  private readonly ended = new Map<string, ChatState>();
 
   constructor(
     private readonly startQuery: () => Promise<StartQuery>,
     private readonly publish: (state: ChatState) => void,
     /** ms between two states sent while Claude streams (the last one always goes). */
     private readonly throttle = 50,
+    /** Claude Code's executable, when the SDK can't find its own (in the packaged app). */
+    private readonly executable = "",
   ) {}
 
   async start(options: ChatStart): Promise<{ id: string } | { error: string }> {
@@ -76,7 +80,9 @@ export class ChatService {
       return { error: "Claude Code's SDK couldn't be loaded." };
     }
     const id = randomUUID();
-    const conversation = new Conversation(id, options.cwd, options.model ?? "");
+    const earlier = options.from ? this.ended.get(options.from) : undefined;
+    const conversation = new Conversation(id, options.cwd, options.model ?? earlier?.model ?? "", earlier?.items ?? []);
+    if (earlier) conversation.note("Continued.");
     const inbox = new Inbox();
     const pending = new Map<string, (p: Permission) => void>();
     const canUseTool: CanUseTool = (tool, input, { signal }) => this.ask(id, tool, input, signal);
@@ -90,6 +96,7 @@ export class ChatService {
         includePartialMessages: true,
         systemPrompt: { type: "preset", preset: "claude_code" },
         canUseTool,
+        ...(this.executable ? { pathToClaudeCodeExecutable: this.executable } : {}),
       },
     });
     this.chats.set(id, { conversation, inbox, query, pending, timer: null });
@@ -134,7 +141,7 @@ export class ChatService {
     try { chat.query.close(); } catch { /* already ended */ }
     chat.conversation.ended();
     this.emit(id, true);
-    this.chats.delete(id);
+    this.forget(id);
   }
 
   closeAll(): void {
@@ -170,6 +177,14 @@ export class ChatService {
     }
     chat.conversation.ended();
     this.emit(id, true);
+    this.forget(id);
+  }
+
+  /** A chat ends: its last state is kept to continue it. */
+  private forget(id: string): void {
+    const chat = this.chats.get(id);
+    if (!chat) return;
+    this.ended.set(id, chat.conversation.state());
     this.chats.delete(id);
   }
 

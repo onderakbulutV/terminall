@@ -65,9 +65,10 @@ export class Conversation {
   /** The folder as Claude Code names its files: with links resolved (macOS's /var is /private/var). */
   private readonly root: string;
 
-  constructor(readonly id: string, readonly cwd: string, model = "") {
+  constructor(readonly id: string, readonly cwd: string, model = "", earlier: ChatItem[] = []) {
     this.root = realFolder(cwd);
     this.model = model;
+    this.items = earlier.map((item) => (item.kind === "permission" && !item.answer ? { ...item, answer: "denied" } : item));
   }
 
   state(): ChatState {
