@@ -14,9 +14,9 @@ import { InfoTip } from "../../../components/InfoTip";
 import { requestField } from "../voiceFields";
 
 /** The request field docked under the cards, centred: it grows with the request up to a cap, then scrolls inside.
- *  Enter is a new line, ⌘Enter (or the send button) drafts. Drafting only makes cards; each still waits for its approval. The field
+ *  Enter is a new line, ⌘Enter (or the send button) drafts. `centred`: the empty chat's field, in the middle. Drafting only makes cards; each still waits for its approval. The field
  *  keeps the request until the chat says how drafting went (useDraftSettlement). */
-export function RequestComposer() {
+export function RequestComposer({ centred = false }: { centred?: boolean }) {
   const { view, reload } = useAgentContext();
   const text = useRequests((s) => s.request);
   const pending = useRequests((s) => s.pending);
@@ -59,8 +59,8 @@ export function RequestComposer() {
   const choices = projectChoices(projects.map((p) => ({ name: p.name, path: p.path })));
 
   return (
-    <div className="shrink-0 px-4 pt-2 pb-4">
-      <div className="mx-auto w-full max-w-3xl">
+    <div className={centred ? "w-full" : "shrink-0 px-6 pt-2 pb-6"}>
+      <div className="w-full">
         <Composer
           boxRef={(el) => { box.current = el; requestField.box.current = el; }}
           value={text} onChange={(v) => useRequests.getState().setRequest(v)} onSubmit={() => void draft()} isSubmitKey={submitKey}
