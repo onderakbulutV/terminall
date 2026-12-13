@@ -10,7 +10,7 @@ import { resumeIdOf } from "../sidebar/continueHere";
 import { continueInApp } from "../sidebar/sessionActions";
 
 /** A session that runs outside the app's terminals (or has closed): what it is doing and its last messages, to
- *  read, and while it is open, a button to continue it in a terminal tab here. */
+ *  read, and a button to continue it in a terminal tab here. */
 export function SessionTab({ tab }: { tab: Tab }) {
   const sid = tab.sid ?? "";
   const state = useDashboard((s) => s.state);
@@ -23,9 +23,9 @@ export function SessionTab({ tab }: { tab: Tab }) {
   }, [sid, select]);
 
   const where = !row ? "This session isn't listed any more."
-    : !row.live ? "This session has closed. Its history is below, to read."
+    : !row.live ? "This session has closed. Its history is below; continue it here to pick it up again."
     : "This session runs outside terminALL, in another terminal or an editor, so it can only be read here.";
-  const canContinue = Boolean(row?.live && resumeIdOf(row));
+  const canContinue = Boolean(row && resumeIdOf(row));
 
   return (
     <div className="absolute inset-0 flex flex-col overflow-hidden bg-bg">
