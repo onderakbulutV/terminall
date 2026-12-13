@@ -11,6 +11,8 @@ import { closeTab } from "./TabStrip";
 import { AgentMark } from "./ProviderMark";
 import { TerminalView } from "./TerminalView";
 import { STATUS_TONE } from "../dashboard/present";
+import { ChatBesideButton } from "../panes/ChatBesideButton";
+import { ToMiddleButton } from "../panes/ToMiddleButton";
 
 /** A terminal tab: a line naming what runs in it, the terminal, and, while it runs Claude Code or Codex, the
  *  window's message field under it (what you send is typed into the session). */
@@ -29,6 +31,8 @@ export function TerminalPane({ tab, active }: { tab: Tab; active: boolean }) {
         )}
         <span className="flex-1" />
         {row?.project && <span className="truncate text-body text-muted">{row.project}</span>}
+        <ChatBesideButton tab={tab} cwd={row?.cwd || terminals.get(tab.id)?.cwd} agent={row?.agent} />
+        <ToMiddleButton tabId={tab.id} />
         <IconOnlyButton label="Close the terminal (⌘W)" size="sm" onClick={() => void closeTab(tab)}>
           <CloseIcon className="size-4" />
         </IconOnlyButton>

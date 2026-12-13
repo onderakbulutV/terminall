@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { activeTab, lettersFree, OVERVIEW_ID, terminalTabs, useTabs } from "./tabs";
+import { activeTab, focusedTab, lettersFree, OVERVIEW_ID, terminalTabs, useTabs } from "./tabs";
 
 const state = () => useTabs.getState();
 const ids = () => state().tabs.map((t) => t.id);
 
 describe("tabs", () => {
-  beforeEach(() => useTabs.setState({ tabs: [{ id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" }], activeId: OVERVIEW_ID, opened: 0 }));
+  beforeEach(() => useTabs.setState({ tabs: [{ id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" }], activeId: OVERVIEW_ID, sideId: null, sideFocused: false, opened: 0 }));
 
   it("starts on the overview and shows a new terminal at once", () => {
     expect(activeTab(state())?.kind).toBe("overview");
@@ -86,5 +86,56 @@ describe("tabs", () => {
     state().add("a");
     state().rename("a", "~/projects");
     expect(state().tabs[1].title).toBe("~/projects");
+  });
+
+  it("moves a tab along the top", () => {
+    state().add("a");
+    state().add("b");
+    state().move("b", 0);
+    expect(ids()).toEqual(["b", OVERVIEW_ID, "a"]);
+    state().move("b", 9);
+    expect(ids()).toEqual([OVERVIEW_ID, "a", "b"]);
+  });
+
+  it("opens a tab to the side, the middle showing its neighbour, and takes you there", () => {
+    state().add("a");
+    state().add("b");
+    state().openToSide("b");
+    expect(state()).toMatchObject({ activeId: "a", sideId: "b", sideFocused: true });
+    expect(focusedTab(state())?.id).toBe("b");
+    state().select("a");
+    expect(state()).toMatchObject({ activeId: "a", sideFocused: false });
+    state().select("b");
+    expect(state()).toMatchObject({ activeId: "a", sideFocused: true });
+    state().openToSide(OVERVIEW_ID);
+    expect(state().sideId).toBe("b");
+    state().openToSide("a");                    // another tab takes the side: the one there goes back among the others
+    expect(state()).toMatchObject({ activeId: "b", sideId: "a" });
+  });
+
+  it("goes through the middle's tabs only, and keeps the side panel's tab when the middle's closes", () => {
+    state().add("a");
+    state().add("b");
+    state().openToSide("a");
+    state().selectNext(1);
+    expect(state().activeId).toBe(OVERVIEW_ID);
+    state().selectNext(1);
+    expect(state().activeId).toBe("b");
+    state().remove("b");
+    expect(state()).toMatchObject({ activeId: OVERVIEW_ID, sideId: "a" });
+    state().remove(OVERVIEW_ID);
+    expect(state()).toMatchObject({ activeId: "a", sideId: null });
+  });
+
+  it("closes the side panel when its tab closes, and keeps its tab when only the panel closes", () => {
+    state().add("a");
+    state().add("b");
+    state().openToSide("a");
+    state().closeSide();
+    expect(state()).toMatchObject({ sideId: null, sideFocused: false });
+    expect(ids()).toContain("a");
+    state().openToSide("a");
+    state().remove("a");
+    expect(state()).toMatchObject({ activeId: "b", sideId: null });
   });
 });

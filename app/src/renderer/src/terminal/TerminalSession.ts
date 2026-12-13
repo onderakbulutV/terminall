@@ -38,6 +38,11 @@ export class TerminalSession {
     });
   }
 
+  /** The folder its shell opened in, when it was given one. */
+  get cwd(): string | undefined {
+    return this.launch?.cwd;
+  }
+
   /** Shows the terminal in `parent`; the first time, its shell starts at the size that fits. */
   mount(parent: HTMLElement): void {
     if (this.term.element) {

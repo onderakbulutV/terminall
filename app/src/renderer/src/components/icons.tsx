@@ -4,7 +4,8 @@ import {
   IconAlertTriangle, IconRobot, IconArrowBackUp, IconPlayerPlayFilled, IconPlayerStopFilled, IconSearch, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
   IconLoader2, IconCornerDownRight, IconHelpCircleFilled, IconDots, IconFolder, IconFolderPlus, IconInfoCircle, IconLayoutDashboard,
   IconLayoutSidebar, IconList, IconMessageChatbot, IconMicrophone, IconPlayerTrackNext, IconPlus, IconPoint,
-  IconSettings, IconTerminal2, IconFileText, IconX, type Icon as TablerIcon,
+  IconSettings, IconTerminal2, IconFileText, IconX, IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconMessagePlus,
+  type Icon as TablerIcon,
 } from "@tabler/icons-react";
 
 const STROKE = 1.75;
@@ -22,6 +23,9 @@ export const OverviewIcon = make(IconLayoutDashboard);
 export const TerminalIcon = make(IconTerminal2);
 export const ViewIcon = make(IconFileText);
 export const SidebarIcon = make(IconLayoutSidebar);
+export const SideIcon = make(IconLayoutSidebarRight);
+export const ToMiddleIcon = make(IconLayoutSidebarRightCollapse);
+export const NewChatIcon = make(IconMessagePlus);
 export const FolderIcon = make(IconFolder);
 export const AddFolderIcon = make(IconFolderPlus, "size-4");
 export const GearIcon = make(IconSettings);

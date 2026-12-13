@@ -9,9 +9,9 @@ import { closeTab } from "../components/TabStrip";
 import { modelLabel } from "../sheets/agent/requestRules";
 import { AGENT_NAMES, continueChat, useChats } from "../store/chats";
 import { chatTitle } from "./chatTitle";
-import { useChatPanels } from "./chatPanel";
-import { ChatTerminal } from "./ChatTerminal";
-import type { Tab } from "../store/tabs";
+import { companionOf, isBeside, toggleTerminalBeside } from "../panes/beside";
+import { ToMiddleButton } from "../panes/ToMiddleButton";
+import { useTabs, type Tab } from "../store/tabs";
 import { chatStatusIcon, chatStatusLabel } from "./chatStatus";
 import { chatField, useChatDrafts } from "./chatInput";
 
@@ -20,30 +20,28 @@ import { chatField, useChatDrafts } from "./chatInput";
 export function ChatTab({ tab }: { tab: Tab }) {
   const id = tab.chat ?? "";
   const chat = useChats((s) => s.chats[id]);
-  const terminalShown = useChatPanels((s) => Boolean(s.panels[id]?.shown));
+  const terminalShown = useTabs((s) => isBeside(s, tab.id, companionOf(tab.id)));
   if (!chat) return <p className="p-6 text-body text-muted">Starting…</p>;
   const name = chatTitle(chat);
   return (
-    <div className="absolute inset-0 flex bg-bg">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
-          <AgentMark agent={chat.agent} className="size-4 shrink-0" />
-          <span className="min-w-0 truncate text-title text-bright" title={`${name}\n${chat.cwd}`}>{name}</span>
-          <span className="flex shrink-0 items-center gap-1.5 text-body text-muted">
-            <StatusIcon status={chatStatusIcon(chat.status)} className={chat.status === "working" || chat.status === "waiting" ? "size-4" : "size-3"} />
-            {chatStatusLabel(chat.status)}
-          </span>
-          <span className="flex-1" />
-          <IconOnlyButton label={terminalShown ? "Hide the terminal" : "Show a terminal in this folder"} size="sm" aria-pressed={terminalShown}
-            onClick={() => useChatPanels.getState().toggle(chat.id, chat.cwd)}>
-            <TerminalIcon className="size-4" />
-          </IconOnlyButton>
-          <IconOnlyButton label="Close the chat (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
-        </header>
-        <Conversation chat={chat} />
-        <ChatInput chat={chat} name={name} />
-      </div>
-      <ChatTerminal chat={chat.id} cwd={chat.cwd} />
+    <div className="absolute inset-0 flex flex-col bg-bg">
+      <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
+        <AgentMark agent={chat.agent} className="size-4 shrink-0" />
+        <span className="min-w-0 truncate text-title text-bright" title={`${name}\n${chat.cwd}`}>{name}</span>
+        <span className="flex shrink-0 items-center gap-1.5 text-body text-muted">
+          <StatusIcon status={chatStatusIcon(chat.status)} className={chat.status === "working" || chat.status === "waiting" ? "size-4" : "size-3"} />
+          {chatStatusLabel(chat.status)}
+        </span>
+        <span className="flex-1" />
+        <IconOnlyButton label={terminalShown ? "Hide the terminal" : "Show a terminal in this folder beside the chat"} size="sm"
+          aria-pressed={terminalShown} onClick={() => toggleTerminalBeside(tab.id, chat.cwd, chat.workspace)}>
+          <TerminalIcon className="size-4" />
+        </IconOnlyButton>
+        <ToMiddleButton tabId={tab.id} />
+        <IconOnlyButton label="Close the chat (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
+      </header>
+      <Conversation chat={chat} />
+      <ChatInput chat={chat} name={name} />
     </div>
   );
 }
