@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearAfter, counter, DRAFT_PATIENCE, draftSettlement, isSubmitKey, privacyText, projectChoices, requestProblem } from "./requestRules";
+import { clearAfter, counter, DRAFT_PATIENCE, draftSettlement, draftedByLabel, isSubmitKey, privacyText, projectChoices, requestProblem } from "./requestRules";
 
 describe("the request composer", () => {
   it("counts and limits the request as it will be sent (trimmed)", () => {
@@ -41,5 +41,15 @@ describe("the request composer", () => {
   it("says what drafting sends, and to whom", () => {
     expect(privacyText("fake")).toMatch(/^Drafted on this Mac/);
     expect(privacyText("codex")).toMatch(/go to Codex, with your plan\./);
+  });
+});
+
+describe("who drafts, as the field shows it", () => {
+  it("shows only the model, with API when a key is used", () => {
+    expect(draftedByLabel("claude-code", "claude-opus-5-5")).toBe("Opus 5.5");
+    expect(draftedByLabel("anthropic", "claude-sonnet-5-5")).toBe("Sonnet 5.5 · API");
+    expect(draftedByLabel("codex", "gpt-5-codex")).toBe("gpt-5-codex");
+    expect(draftedByLabel("codex", "")).toBe("Codex");
+    expect(draftedByLabel("fake", "")).toBe("Built-in splitter");
   });
 });

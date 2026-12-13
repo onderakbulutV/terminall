@@ -81,3 +81,14 @@ export function privacyText(provider: string): string {
     ? `Your request, instructions and project names go to ${sends}. No code or transcripts. Nothing is typed until you approve a card.`
     : "Drafted on this Mac by project name; nothing leaves it. Nothing is typed until you approve a card.";
 }
+
+const PROVIDER_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", anthropic: "Claude", fake: "Built-in splitter" };
+const MODEL_LABELS: Record<string, string> = { "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5" };
+
+/** Who drafts, as the request field shows it: the model's name (else the provider's), with "API" when it goes
+ *  through an API key. */
+export function draftedByLabel(provider: string, model: string): string {
+  if (provider === "fake") return PROVIDER_NAMES.fake;
+  const name = MODEL_LABELS[model] ?? (model || PROVIDER_NAMES[provider] || provider);
+  return provider === "anthropic" ? `${name} · API` : name;
+}

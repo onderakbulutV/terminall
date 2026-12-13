@@ -60,6 +60,3 @@ export function Composer(p: ComposerProps) {
     </div>
   );
 }
-
-/** A quiet choice on a composer's tool line: a borderless select that looks like a button. */
-export const composerSelect = "h-8 max-w-56 cursor-pointer truncate rounded-lg border border-transparent bg-transparent px-2 text-body text-muted outline-none hover:bg-row-hover hover:text-bright focus-visible:border-border-focus";
