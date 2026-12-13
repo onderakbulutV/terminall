@@ -1,8 +1,8 @@
 # Contributing to terminALL
 
-Thanks for your interest in terminALL. It is a macOS dashboard for Claude Code, Codex and Terminal.app
-sessions, with a terminal interface (Textual) and a desktop window (pywebview). This guide explains how to
-report a problem, suggest a change and open a pull request, and what we expect from everyone taking part.
+Thanks for your interest in terminALL. It is a macOS app for Claude Code and Codex sessions, with terminals,
+chats and agents inside it, built with Electron, TypeScript and React. This guide explains how to report a
+problem, suggest a change and open a pull request, and what we expect from everyone taking part.
 
 - [Ways to contribute](#ways-to-contribute)
 - [Community and behavior](#community-and-behavior)
@@ -52,9 +52,8 @@ form asks for what is needed.
 A bug report is easiest to act on when it includes:
 
 - the terminALL release you installed, or the commit of your checkout (`git rev-parse --short HEAD`);
-- your macOS and Python versions;
-- whether it happens in the terminal dashboard (`./terminall`), the desktop window (`./terminall --app`) or
-  both;
+- your macOS version;
+- where in the app it happens (the overview, a terminal, a chat, an agent, Settings…);
 - the Claude Code or Codex version (`claude --version`, `codex --version`), if the problem involves one of them;
 - what you expected, what happened instead, and the shortest steps that make it happen;
 - the error output, if there is any, with personal details removed (see below).
@@ -65,49 +64,46 @@ happen. A concrete situation helps more than a proposed solution.
 **Keep your data private.** terminALL reads your session transcripts, terminal screens and shell history.
 Before you paste output, screenshots or recordings into an issue, remove prompts, transcripts, terminal
 history, API keys, file paths and names you don't want to publish. For screenshots and recordings, use the
-made-up demo data instead: `./terminall --demo` or `./terminall --app --demo`.
+made-up demo data instead: `open -a terminALL --args --demo`, or `npm run demo` in a checkout.
 [Privacy and local data](README.md#privacy-and-local-data) says what terminALL reads and sends.
 
 ## Set up and test locally
 
-You need macOS with Terminal.app and Python 3.11 or later. [Node.js](https://nodejs.org/) is optional: it runs
-the desktop page's JavaScript tests, which are skipped when it isn't installed.
+You need macOS on Apple silicon, [Node.js](https://nodejs.org/) 22.12 or later and the Xcode command line tools
+(`xcode-select --install`), which build the terminals' native module.
 
-Fork the repository, clone your fork, and from its root:
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.txt
-.venv/bin/python -m pyflakes src tests      # lint: must print nothing
-.venv/bin/python -m pytest -q               # every test, the JavaScript ones too when node is installed
-```
-
-To try your change, run it on the demo data. Nothing real is read, and nothing is typed into a terminal:
+Fork the repository, clone your fork, and in its `app` folder:
 
 ```sh
-./terminall --demo            # terminal dashboard
-./terminall --app --demo      # desktop window
+npm ci
+npm run typecheck     # must print nothing
+npm test              # every test
 ```
 
-The [README](README.md#project-structure) describes what each module does. A few rules keep terminALL safe
-and testable; please follow them in your change:
+To try your change, run it on the demo data. Nothing real is read, and nothing is typed into your terminals:
 
-- **One way to act on the machine.** Everything that types into a terminal, opens or closes a window, reads a
-  screen or posts a notification goes through `TerminalGateway` (`src/terminall/system/terminal_app.py`).
-- **Tests never touch a real terminal.** They use `FakeGateway` (`tests/conftest.py`), synthetic sessions
-  under a temporary folder and fake agent runs. Don't add a test that reads your own transcripts or starts an
-  installed agent.
-- **Logic stays out of the interface.** `messaging.py`, `commands.py`, `agent/`, `timeline.py`, `library.py`
-  and `viewmodel.py` contain no UI code. Both interfaces (`tui/` and `desktop/`) show what they return.
-- **The desktop page has no build step.** It is plain ES modules in `src/terminall/desktop/web/`. Logic that
-  can be tested without a browser goes into a DOM-free module such as `composer.js`, with a test in
-  `tests/js/`. Every public method of `desktop/bridge.py` can be called by the page, so a new one must also be
-  added to `test_only_the_page_calls_are_public` in `tests/test_bridge.py`.
-- **Python 3.11 syntax.** CI tests the oldest and newest supported versions (3.11 and 3.14), so don't use
-  syntax newer than 3.11.
+```sh
+npm run demo
+```
+
+[app/README.md](app/README.md) describes how the app is put together. A few rules keep terminALL safe and
+testable; please follow them in your change:
+
+- **Only the main process acts on the machine.** Shells, files, processes, chats and notifications live in the
+  main process (`src/main`, `src/core`). The page (`src/renderer`) has no Node access and reaches them only
+  through the typed API in `src/preload`, and every handler checks that the call comes from terminALL's own page.
+- **Tests never touch your own machine's sessions.** They use fakes: made-up transcripts under a temporary
+  folder, fake terminals, a fake Claude Code SDK and a fake Codex server. Don't add a test that reads your own
+  transcripts or starts an installed agent.
+- **Logic stays out of the interface.** What can be decided without a window goes into a module without React
+  or the DOM (most of `src/core`, and the plain `.ts` files next to the components), with a test in node.
+- **One way to tell the user something.** Messages go through `inform`, `succeed`, `warn` and `fail` in
+  `src/renderer/src/feedback`: a short title and at most one line of detail. Errors are put in words by
+  `problemText` (`src/shared/problems.ts`), never shown raw.
 - **Accessible by default.** New buttons, fields and views get a label a screen reader can announce and work
-  with the keyboard, focus stays visible, no state is shown by color alone, and new animations follow Reduce
-  motion. [ACCESSIBILITY.md](ACCESSIBILITY.md) explains these rules and the barriers we already know about.
+  with the keyboard, focus stays visible, no state is shown by color alone, text is at least 14px, and new
+  animations follow Reduce motion. [ACCESSIBILITY.md](ACCESSIBILITY.md) explains these rules and the barriers
+  we already know about.
 - **Plain wording.** Text in the interface and in error messages is plain English for users, not developer
   jargon, and says what to do next.
 
@@ -121,17 +117,16 @@ A bug fix should come with a test that fails without the fix and passes with it.
    the change does, for example `Keep the selected row when the sessions table is sorted again.` If someone
    co-wrote the change with you, you can credit them with a `Co-authored-by:` line; otherwise, please leave
    out trailer lines, so the history stays one sentence per change.
-3. Run the lint and the tests above, and check the change on the demo data.
+3. Run the type check and the tests above, and check the change on the demo data.
 4. Open the pull request against `main`. The pull request template has these headings. In its description, say:
    - why the change is needed, and the issue it fixes if there is one;
    - what it changes for users;
    - which checks you ran and their result. If you couldn't run something (for example a manual check in the
-     desktop window), say so.
+     window), say so.
 
    For a change you can see in the interface, add a screenshot or a short recording made with `--demo`.
 
-GitHub Actions runs the lint and the tests on macOS with Python 3.11 and 3.14 for every pull request, and
-also checks that the built package installs and starts. Every change needs the approval of the project
+GitHub Actions runs the type check, the tests and a build on macOS for every pull request. Every change needs the approval of the project
 owner ([CODEOWNERS](.github/CODEOWNERS)), who may ask for changes before merging. Accepted pull requests
 are merged into `main` with a rebase, so your commits keep their messages.
 
@@ -146,10 +141,10 @@ screenshots. Use the demo data or synthetic examples.
 
 ## Useful links
 
-- [README](README.md): what terminALL does, how to install it, its settings and how it works.
+- [README](README.md): what terminALL does and how to install it; [app/README.md](app/README.md): how it is built.
 - [Claude Code documentation](https://docs.anthropic.com/en/docs/claude-code) and
   [Codex CLI](https://github.com/openai/codex): the agents whose sessions terminALL shows.
-- [Textual](https://textual.textualize.io/) (the terminal dashboard) and
-  [pywebview](https://pywebview.flowrl.com/) (the desktop window).
+- [Electron](https://www.electronjs.org/docs/latest/), [React](https://react.dev/) and
+  [xterm.js](https://xtermjs.org/): what the app is built with.
 - [GitHub's guide to pull requests](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests),
   if this is your first one.

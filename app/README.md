@@ -1,8 +1,7 @@
-# terminALL app (Electron)
+# How terminALL is built
 
-The next terminALL: a macOS app with the terminals inside it, built with Electron, TypeScript and React
-(zustand for state, Tailwind CSS for styling). It is an early prototype; the Python app at the repository root
-is still the one to use.
+terminALL is a macOS app built with Electron, TypeScript and React (zustand for state, Tailwind CSS for
+styling). This page is for working on it; the [README](../README.md) says what it does and how to install it.
 
 ## Develop
 
@@ -13,7 +12,7 @@ npm run dev          # the app with live reload
 npm run demo         # the same on made-up data (see Demo mode)
 npm test             # vitest
 npm run typecheck
-npm run dist         # an unsigned arm64 .dmg in app/dist
+npm run dist         # an unsigned arm64 .dmg in app/dist (terminALL-<version>-arm64.dmg)
 ```
 
 ## Demo mode
@@ -27,8 +26,7 @@ folder: its sessions' processes and screens are made up, so ps and lsof are neve
 notifications, keeps an API key in memory only, and the terminals open in the demo's projects folder. The folder
 is removed when the app quits; when the app is killed first (Ctrl-C in the terminal that runs `npm run demo`
 sends the signal twice), the next demo removes it. The window's own storage goes to
-`~/Library/Application Support/terminALL Demo`, apart from the real app's. The data is in `src/core/demo` (the
-Python app's `demo.py`).
+`~/Library/Application Support/terminALL Demo`, apart from the real app's. The data is in `src/core/demo`.
 
 ## Command line
 
@@ -48,10 +46,11 @@ demo's made-up world.
 
 | Folder | What it holds |
 |---|---|
-| `src/main` | the main process: the window, the menu, and the terminals (`TerminalService` keeps each shell by id) |
+| `src/main` | the main process: the window, the menu, the terminals (`TerminalService` keeps each shell by id), the chats (`chat/`: Claude Code through its SDK, Codex through its server) and the files kept between runs |
+| `src/core` | the dashboard's thread: reading Claude Code's and Codex's sessions, the timeline, git, the Library, the agents and General Agent Chat, and the demo's made-up world. No Electron and no UI |
 | `src/preload` | the only bridge to the page: a small typed API (`window.terminall`) |
-| `src/shared` | what both sides agree on: channel names and API types |
-| `src/renderer` | the page (React): the tab store (zustand), each terminal's xterm.js view, the components |
+| `src/shared` | what both sides agree on: channel names, API types, and plain helpers such as `problems.ts` (how an error reads) |
+| `src/renderer` | the page (React): the stores (zustand), the panes and the side panel, each terminal's xterm.js view, the chats, the agents, Settings, and `feedback/` (every message the window shows) |
 
 The page has no Node access. Only the main process starts shells; each one is the user's login shell, so
 commands such as `claude` and `codex` are found even when the app is opened from Finder.
