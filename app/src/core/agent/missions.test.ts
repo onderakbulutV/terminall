@@ -10,7 +10,7 @@ import { PYTHON, REVIEWER } from "./typesReference";
 import { AgentTypes } from "./typesStore";
 
 const ROOT = "/p/terminall";
-const KNOWN = new Map([[ROOT, "terminall"], ["/p/paperbell", "paperbell"]]);
+const KNOWN = new Map([[ROOT, "terminall"], ["/p/mobile-app", "mobile-app"]]);
 const FORM = { name: "Palette", role: "A careful engineer", goal: "Ship a command palette in terminall",
   criteria: "The palette opens with ⌘K\nTests pass", constraints: ["Don't touch the TUI"], agents: ["claude"],
   mode: "ask", rounds: 3, projects: [ROOT] };
@@ -51,7 +51,7 @@ describe("a new agent", () => {
     expect(toJson(m!)).toEqual(PYTHON.pm);
     expect(m!.definition()).toEqual(PYTHON.pmDefinition);
     expect(m!.instructions).toBe(PM_INSTRUCTIONS);
-    expect(newMission({ ...FORM, projects: [ROOT, "/p/paperbell"] }, KNOWN, 5, ids, pm).problem)
+    expect(newMission({ ...FORM, projects: [ROOT, "/p/mobile-app"] }, KNOWN, 5, ids, pm).problem)
       .toBe("A product manager works in one project — choose only one.");
   });
 

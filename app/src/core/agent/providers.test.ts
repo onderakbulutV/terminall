@@ -24,16 +24,16 @@ const reply = (data: object, stop = "end_turn") => ({ stop_reason: stop, content
 describe("the Anthropic API provider", () => {
   it("sends only the request and the project names, with the key in its header", async () => {
     const { sent, post } = api(reply(TASKS));
-    const plan = await new AnthropicProvider({ apiKey: "sk-ant-test", post }).plan(REQUEST, ["terminall", "paperbell"]);
-    expect(validate(plan, ["terminall", "paperbell"]).tasks.map((t) => t.goal)).toEqual(["Add a palette"]);
+    const plan = await new AnthropicProvider({ apiKey: "sk-ant-test", post }).plan(REQUEST, ["terminall", "mobile-app"]);
+    expect(validate(plan, ["terminall", "mobile-app"]).tasks.map((t) => t.goal)).toEqual(["Add a palette"]);
     const [{ url, headers, body }] = sent;
     expect(url).toBe("https://api.anthropic.com/v1/messages");
     expect(headers["x-api-key"]).toBe("sk-ant-test");
     expect(body).not.toContain("sk-ant-test");
     const data = JSON.parse(body);
     expect(data.model).toBe("claude-opus-5-5");
-    expect(data.messages).toEqual([{ role: "user", content: draftMessage(REQUEST, ["terminall", "paperbell"]) }]);
-    expect(data.messages[0].content.startsWith('Open projects: ["paperbell", "terminall"]')).toBe(true);
+    expect(data.messages).toEqual([{ role: "user", content: draftMessage(REQUEST, ["terminall", "mobile-app"]) }]);
+    expect(data.messages[0].content.startsWith('Open projects: ["mobile-app", "terminall"]')).toBe(true);
     expect(data.output_config.format.type).toBe("json_schema");
   });
 
@@ -89,10 +89,10 @@ describe("a provider's answer is untrusted", () => {
 
 describe("the built-in splitter", () => {
   it("splits a request by the projects it names", async () => {
-    const plan = await new FakeProvider().plan(REQUEST + " Also add tests to Terminall; and fix typos.", ["terminall", "paperbell"]);
+    const plan = await new FakeProvider().plan(REQUEST + " Also add tests to Terminall; and fix typos.", ["terminall", "mobile-app"]);
     const by = Object.fromEntries((plan.tasks as { project: string; changes: string[] }[]).map((t) => [t.project, t]));
     expect(by.terminall.changes).toEqual(["Add a command palette to Terminall", "Add tests to Terminall", "Fix typos"]);
-    expect(by.paperbell.changes).toEqual(["Improve draft search in Paperbell"]);
+    expect(by["mobile-app"].changes).toEqual(["Improve draft search in Mobile-app"]);
   });
 
   it("asks which project a clause is for when it names none", async () => {
@@ -101,9 +101,9 @@ describe("the built-in splitter", () => {
   });
 
   it("makes a chain when clauses name agents", async () => {
-    const plan = await new FakeProvider().plan("Have Codex review it in paperbell, then have Claude fix it in terminall", ["terminall", "paperbell"]);
+    const plan = await new FakeProvider().plan("Have Codex review it in mobile-app, then have Claude fix it in terminall", ["terminall", "mobile-app"]);
     const tasks = plan.tasks as { project: string; agent: string; after: number; constraints: string[] }[];
-    expect(tasks.map((t) => [t.project, t.agent, t.after])).toEqual([["paperbell", "codex", -1], ["terminall", "claude", 0]]);
+    expect(tasks.map((t) => [t.project, t.agent, t.after])).toEqual([["mobile-app", "codex", -1], ["terminall", "claude", 0]]);
     expect(tasks[0].constraints).toEqual(["Don't change any files; answer with a report"]);
   });
 

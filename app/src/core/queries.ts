@@ -1,7 +1,9 @@
 // The dashboard thread's answers to the window's queries (shared/queries.ts), one handler per kind.
 import type { QueryArgs, QueryKind, QueryReply, QueryResult } from "@shared/queries";
+import type { AgentService } from "./agent/agentService";
 import type { Dashboard } from "./dashboard";
 import type { SessionTags } from "./tags/sessionTags";
+import { agentHandlers } from "./queries/agent";
 import { openNow, row } from "./queries/openNow";
 import { viewHandlers, type ViewServices } from "./queries/views";
 import { worktreeCreate, worktreeStart } from "./queries/worktree";
@@ -20,6 +22,8 @@ export interface QueryContext {
   tags?: SessionTags;
   /** What the timeline, git changes and answer views read (absent where they aren't available). */
   views?: ViewServices;
+  /** General Agent Chat and the agents (absent where they aren't running). */
+  agent?: AgentService;
 }
 
 /** The session tags, or an error the window shows. */
@@ -45,6 +49,7 @@ const handlers: Handlers = {
   worktreeStart: ({ sid }, ctx) => worktreeStart(String(sid), ctx.dashboard.sessions, { home: ctx.home ?? "" }),
   worktreeCreate: (args, ctx) => worktreeCreate(args, ctx.dashboard.sessions, { home: ctx.home ?? "" }),
   ...viewHandlers,
+  ...agentHandlers,
 };
 
 /** Answers one query; a handler that throws becomes an error the window can show. */

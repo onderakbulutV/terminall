@@ -1,3 +1,4 @@
+import type { AgentApi } from "@shared/agent";
 import type { AgentSetupApi } from "@shared/agentSetup";
 import type { CommandBarApi } from "@shared/commandBar";
 import type { CommandApi } from "@shared/commands";
@@ -24,6 +25,8 @@ declare global {
       answers: AnswerApi;
       library: LibraryApi;
       commandBar: CommandBarApi;
+      /** General Agent Chat and the agents (shared/agent.ts); their view is queries.query("agentView"). */
+      agent: AgentApi;
     };
   }
 }

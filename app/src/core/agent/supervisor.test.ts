@@ -1,0 +1,444 @@
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { Json } from "../json";
+import { answers, approveAndSend, RULES, Runs, testChat, type TestChat } from "./chatTesting";
+import { ASKING, AWAITING, BLOCKED, DELIVERED, RUNNING } from "./drafts";
+import { CODE, FakeSession } from "./fixtures";
+import { APPROVAL, ASK_EACH, DONE, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED } from "./missions";
+import { ProviderError } from "./plan";
+import { AGENT_DRAFT_SCHEMA, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REPORT_INSTRUCTION, REPORT_OPEN, UNKNOWN } from "./protocol";
+import { approval } from "./runs";
+import { ScriptedSupervisor } from "./scriptedSupervisor";
+import { Agents } from "./supervisor";
+import { AUTO_ALLOWED, AUTO_HELD, NO_SUPERVISOR, type Supervisor } from "./supervisorSystem";
+import { AgentTypes } from "./typesStore";
+import { PRODUCT_MANAGER } from "./types";
+
+const TERMINALL = `${CODE}/terminall`;
+const MOBILE_APP = `${CODE}/mobile-app`;
+const FORM = { name: "Palette", role: "A careful engineer", goal: "Ship a command palette in terminall",
+  criteria: "The palette opens with ⌘K\nTests pass", constraints: ["Don't touch the TUI"], agents: ["claude"], mode: "ask", rounds: 3 };
+
+const report = (status = "done", summary = "All done", extra: Json = {}): string =>
+  `Here is what I did.\n\n${REPORT_OPEN}${JSON.stringify({ status, summary, changes: [], checks: [], questions: [], ...extra })}${REPORT_CLOSE}`;
+
+/** Answers with the decisions a test gives it, in order, and keeps what it was asked. */
+class TestSupervisor implements Supervisor {
+  readonly label = "Test supervisor";
+  readonly language = "English";
+  readonly instructions = "";
+  asked: (Json | string)[] = [];
+
+  constructor(private readonly decisions: (Json | Error)[]) {}
+
+  async ask(_system: string, text: string, schema: Json): Promise<Json> {
+    expect([DECISION_SCHEMA, AGENT_DRAFT_SCHEMA]).toContain(schema);
+    this.asked.push(schema === DECISION_SCHEMA ? JSON.parse(text) : text);
+    const d = this.decisions.shift()!;
+    if (d instanceof Error) throw d;
+    return d;
+  }
+}
+
+const decision = (action: string, task: Json = {}, o: { question?: string; summary?: string; criteria?: Json[] } = {}): Json => ({
+  action, assessment: "", criteria: o.criteria ?? [], question: o.question ?? "", summary: o.summary ?? "",
+  task: { project: "", agent: "any", slot: "", goal: "", changes: [], constraints: [], acceptance: [], ...task },
+});
+const send = (project = "terminall", agent = "claude", goal = "Add a command palette"): Json =>
+  decision("send", { project, agent, goal, changes: ["Open it with ⌘K"], acceptance: ["Tests pass"] });
+
+interface Setup extends TestChat {
+  agents: Agents;
+  m: NonNullable<ReturnType<Agents["find"]>>;
+}
+
+async function setup(sup: Supervisor = new ScriptedSupervisor(), form: Json = {}, options: Parameters<typeof testChat>[0] = {}): Promise<Setup> {
+  const t = testChat({ rules: RULES, ...options });
+  const agents = new Agents({ chat: t.chat, supervisor: async () => sup, paths: { home: "/Users/test", realpath: (p) => p } });
+  const r = await agents.create({ ...FORM, projects: [TERMINALL], ...form });
+  expect(r).toHaveProperty("ok", true);
+  return { ...t, agents, m: agents.find((r as { id: string }).id)! };
+}
+
+/** One refresh: the supervisor calls it starts are run at once; returns the cards to send. */
+async function run(agents: Agents) {
+  const { think, send: cards } = agents.tick();
+  for (const [mid, token] of think) await agents.think(mid, token);
+  return cards;
+}
+
+describe("creating an agent", () => {
+  it("needs an AI supervisor and a complete form", async () => {
+    const { chat } = testChat();
+    const none = new Agents({ chat, supervisor: async () => null });
+    expect(await none.create({ ...FORM, projects: [TERMINALL] })).toEqual({ error: NO_SUPERVISOR });
+    const agents = new Agents({ chat, supervisor: async () => new ScriptedSupervisor() });
+    for (const [change, problem] of [[{ name: "" }, "name"], [{ goal: " " }, "goal"], [{ criteria: "" }, "success criterion"],
+      [{ projects: ["/not/open"] }, "open project"], [{ agents: ["gpt"] }, "workers"]] as const) {
+      expect(((await agents.create({ ...FORM, projects: [TERMINALL], ...change })) as { error: string }).error).toContain(problem);
+    }
+    expect([chat.missions, chat.cards]).toEqual([[], []]);
+  });
+});
+
+describe("each step approved by you", () => {
+  it("waits for approval, and the report feeds the next round", async () => {
+    const sup = new TestSupervisor([send(), decision("done", {}, { summary: "Shipped", criteria: [
+      { criterion: "The palette opens with ⌘K", met: true, evidence: "added" }, { criterion: "Tests pass", met: true, evidence: "3 passed" }] })]);
+    const { chat, agents, m, world, writer } = await setup(sup);
+    expect(await run(agents)).toEqual([]);
+    expect([m.state, m.round]).toEqual([APPROVAL, 1]);
+    const card = chat.find(m.card)!;
+    expect([card.owner, card.state, card.target!.agent]).toEqual([m.id, AWAITING, "claude"]);
+    expect(card.prompt().endsWith(` ${REPORT_INSTRUCTION} Rules: ${RULES}`)).toBe(true);
+    expect(writer.calls).toEqual([]);
+    expect((sup.asked[0] as Json & { agent: Json }).agent.projects).toEqual(["terminall"]);
+    expect(JSON.stringify(sup.asked)).not.toContain(TERMINALL);            // no folder paths for the supervisor
+    expect(await approveAndSend(chat, card)).toBe(DELIVERED);
+    expect(await run(agents)).toEqual([]);
+    expect(m.state).toBe(STEP);                                           // the worker is still on it
+    answers(world, world.claude, report("done", "Palette added", { checks: ["pytest: 3 passed"] }));
+    await run(agents);
+    expect([m.state, m.note, m.finished > 0]).toEqual([DONE, "Shipped", true]);
+    expect(m.messages.map((x) => [x.type, x.from, x.to])).toEqual([["note", "terminall", "supervisor"],
+      ["decision", "supervisor", "terminall"], ["brief", "supervisor", "worker"], ["report", "worker", "supervisor"],
+      ["decision", "supervisor", "terminall"]]);
+    expect(m.messages[3].body).toMatchObject({ status: "done", checks: ["pytest: 3 passed"], project: "terminall" });
+    expect(m.messages.every((x) => x.protocol === PROTOCOL)).toBe(true);
+    const seen = (sup.asked[1] as { messages: { body: Json }[] }).messages;
+    expect(seen[seen.length - 1].body.summary).toBe("Palette added");
+  });
+
+  it("can have a step waiting for approval written again from your reply", async () => {
+    const sup = new TestSupervisor([send("terminall", "claude", "First idea"), send("terminall", "claude", "Better idea")]);
+    const { chat, agents, m, writer } = await setup(sup);
+    await run(agents);
+    const first = m.card;
+    expect(agents.reply(m.id, "Make it smaller")).toEqual({ ok: true });
+    expect(m.state).toBe(PLANNING);
+    expect(chat.find(first)).toBeUndefined();
+    await run(agents);
+    expect([chat.find(m.card)!.goal, m.round]).toEqual(["Better idea", 2]);
+    const notes = (sup.asked[1] as { messages: { type: string; body: Json }[] }).messages.filter((x) => x.type === "note").map((x) => x.body.text);
+    expect(notes.at(-1)).toBe("Make it smaller");
+    expect(notes.at(-2)).toContain("was not sent");
+    expect(writer.calls).toEqual([]);
+  });
+
+  it("removes an agent's step only through the agent", async () => {
+    const { chat, agents, m } = await setup(new TestSupervisor([send()]));
+    await run(agents);
+    expect((chat.remove(m.card) as { error: string }).error).toContain("step of an agent");
+    const view = chat.view().cards.find((c) => c.id === m.card)!;
+    expect([view.owner, view.round, view.removable]).toEqual([m.id, 1, false]);
+  });
+
+  it("tells the supervisor what was sent when you edited the step", async () => {
+    const sup = new TestSupervisor([send(), decision("ask", {}, { question: "OK?" })]);
+    const { chat, agents, m, world } = await setup(sup);
+    await run(agents);
+    chat.edit(m.card, { goal: "Add a smaller palette" });
+    await approveAndSend(chat, chat.find(m.card)!);
+    answers(world, world.claude, report());
+    await run(agents);
+    const note = m.messages.find((x) => x.type === "note" && x.from === "you")!;
+    expect(note.body).toMatchObject({ text: "I changed round 1's task before it was sent. This is what the worker got.",
+      sent: { goal: "Add a smaller palette" } });
+  });
+});
+
+describe("in auto mode", () => {
+  it("sends each step itself and stops at its round limit", async () => {
+    const { chat, agents, m, world } = await setup(new ScriptedSupervisor(), { mode: "auto", rounds: 2 });
+    expect(await run(agents)).toEqual([]);
+    expect(m.state).toBe(STEP);
+    const sent = await run(agents);
+    expect(agents.takeNotices()).toEqual([]);                             // it wasn't waiting for you
+    expect(sent.map((c) => c.id)).toEqual([m.card]);
+    expect(await chat.send(sent[0])).toBe(DELIVERED);
+    answers(world, world.claude, report("partial", "Half of it"));
+    await run(agents);
+    expect([m.round, m.state]).toEqual([2, STEP]);
+    expect(await chat.send((await run(agents))[0])).toBe(DELIVERED);
+    answers(world, world.claude, report("partial", "Most of it"));
+    await run(agents);
+    expect([m.state, m.round]).toEqual([NEEDS_YOU, 2]);
+    expect(m.note).toContain("used its 2 rounds");
+    expect(await run(agents)).toEqual([]);
+    expect(agents.reply(m.id, "")).toEqual({ ok: true });
+    expect(m.limit).toBe(4);
+    await run(agents);
+    expect(m.round).toBe(3);
+  });
+
+  it("follows up an answer without a report instead of taking it for done", async () => {
+    const { chat, agents, m, world } = await setup(new ScriptedSupervisor(), { mode: "auto" });
+    await run(agents);
+    await chat.send((await run(agents))[0]);
+    answers(world, world.claude, "I think it's fine.");
+    await run(agents);
+    expect(m.messages.at(-3)!.body.status).toBe(UNKNOWN);
+    expect(m.state).not.toBe(DONE);
+    expect(m.round).toBe(2);
+    expect(chat.find(m.card)!.goal).toMatch(/^Finish what is left/);
+  });
+
+  it("approves its steps and allows what its run asks; off, it asks again", async () => {
+    const runs = new Runs();
+    const t = await setup(new ScriptedSupervisor(), { projects: [MOBILE_APP], goal: "Ship it in mobile-app" }, { runner: runs.runner });
+    t.world.codex.live = false;
+    const { agents, m, chat } = t;
+    await run(agents);
+    expect(await run(agents)).toEqual([]);
+    expect(m.state).toBe(APPROVAL);
+    expect(agents.setMode(m.id, ON_ITS_OWN)).toEqual({ ok: true });
+    const sent = await run(agents);
+    expect(sent.map((c) => c.id)).toEqual([m.card]);
+    expect(await chat.send(sent[0])).toBe(RUNNING);
+    const r = runs.made[0];
+    r.emit(approval("a1", "command", "run npm test", "$ npm test"));
+    expect(chat.find(m.card)!.state).toBe(ASKING);
+    await run(agents);
+    expect(r.answers).toEqual([["a1", true]]);
+    expect(chat.find(m.card)!.state).toBe(RUNNING);
+    expect(m.messages.some((x) => String(x.body.text ?? "").startsWith(AUTO_ALLOWED + " run npm test"))).toBe(true);
+    expect(agents.setMode(m.id, ASK_EACH)).toEqual({ ok: true });
+    r.emit(approval("a2", "command", "run make", "make"));
+    await run(agents);
+    expect(r.answers).toEqual([["a1", true]]);
+    expect(agents.setMode(m.id, "sometimes")).toHaveProperty("error");
+    expect(agents.setMode("nope", ON_ITS_OWN)).toHaveProperty("error");
+    const texts = m.messages.map((x) => String(x.body.text ?? ""));
+    expect(texts.some((x) => x.startsWith("Auto mode on"))).toBe(true);
+    expect(texts.some((x) => x.startsWith("Auto mode off"))).toBe(true);
+  });
+
+  it("leaves a risky request for you, says why once, and allows the rest", async () => {
+    const runs = new Runs();
+    const t = await setup(new ScriptedSupervisor(), { projects: [MOBILE_APP], mode: "auto" }, { runner: runs.runner });
+    t.world.codex.live = false;
+    const { agents, m, chat } = t;
+    await run(agents);
+    await chat.send((await run(agents))[0]);
+    const r = runs.made[0];
+    r.emit(approval("a1", "command", "run git push origin main", "git push origin main"));
+    r.emit(approval("a2", "command", "run npm test", "npm test"));
+    await run(agents);
+    await run(agents);
+    expect(r.answers).toEqual([["a2", true]]);
+    const card = chat.find(m.card)!;
+    expect([card.state, card.runApprovals.map((a) => a.id)]).toEqual([ASKING, ["a1"]]);
+    const texts = m.messages.map((x) => String(x.body.text ?? ""));
+    expect(texts.filter((x) => x.startsWith(AUTO_HELD))).toEqual([
+      `${AUTO_HELD} run git push origin main — it pushes to a remote. Allow or deny it yourself.`]);
+    expect(agents.view().find((v) => v.id === m.id)!.held).toEqual([{ id: "a1", why: "it pushes to a remote" }]);
+    expect(chat.answerRun(card.id, "a1", false)).toEqual({ ok: true });
+    expect(agents.view().find((v) => v.id === m.id)!.held).toEqual([]);
+  });
+});
+
+describe("when something goes wrong", () => {
+  it("refuses a decision outside the agent's projects", async () => {
+    const { chat, agents, m, writer } = await setup(new TestSupervisor([send("mobile-app")]));
+    await run(agents);
+    expect(m.state).toBe(NEEDS_YOU);
+    expect(m.note).toContain("isn't one of this agent's projects");
+    expect([chat.cards.filter((c) => c.owner), writer.calls]).toEqual([[], []]);
+    expect(String(m.messages.at(-1)!.body.text)).toMatch(/^Your last answer was refused/);
+  });
+
+  it("waits for you after a supervisor error, and a reply asks again", async () => {
+    const { agents, m } = await setup(new TestSupervisor([new ProviderError("Claude Code isn't signed in."), send()]));
+    await run(agents);
+    expect(m.state).toBe(NEEDS_YOU);
+    expect(m.note).toMatch(/^Claude Code isn't signed in\./);
+    expect(await run(agents)).toEqual([]);
+    agents.reply(m.id, "");
+    await run(agents);
+    expect([m.state, m.round]).toEqual([APPROVAL, 1]);
+  });
+
+  it("waits for you when a step is blocked, and a retry carries on", async () => {
+    const { chat, agents, m, world } = await setup(new TestSupervisor([send()]));
+    await run(agents);
+    const card = chat.find(m.card)!;
+    world.claude.status = "working";
+    expect(await approveAndSend(chat, card)).toBe(BLOCKED);
+    await run(agents);
+    expect(m.state).toBe(NEEDS_YOU);
+    expect(m.note).toContain("didn't go through");
+    world.claude.status = "idle";
+    expect(await approveAndSend(chat, card)).toBe(DELIVERED);
+    await run(agents);
+    expect(m.state).toBe(STEP);
+  });
+
+  it("never reads an interrupted step as a report", async () => {
+    const { chat, agents, m, world } = await setup(new TestSupervisor([send(), send("terminall", "claude", "Try again, smaller")]));
+    await run(agents);
+    await approveAndSend(chat, chat.find(m.card)!);
+    answers(world, world.claude, report("done", "x"), true);
+    await run(agents);
+    expect(m.state).toBe(NEEDS_YOU);
+    expect(m.note).toContain("interrupted");
+    expect(m.messages.filter((x) => x.type === "report")).toEqual([]);
+    expect(agents.reply(m.id, "Go on with a smaller step")).toEqual({ ok: true });
+    await run(agents);
+    expect([m.round, chat.find(m.card)!.goal]).toEqual([2, "Try again, smaller"]);
+  });
+
+  it("waits for you when the step's project closed", async () => {
+    const { chat, agents, m, world } = await setup(new TestSupervisor([send()]));
+    world.gone.add(TERMINALL);
+    await run(agents);
+    expect(chat.find(m.card)!.note).toBe("terminall isn't open any more — open a session there, or reply to the agent.");
+    expect(m.state).toBe(APPROVAL);
+  });
+});
+
+describe("stopping, pausing, restarting", () => {
+  it("takes an unsent step off when stopped, and a late supervisor answer changes nothing", async () => {
+    const { chat, agents, m } = await setup(new TestSupervisor([send()]));
+    const { think } = agents.tick();
+    expect(await agents.stop(m.id)).toEqual({ ok: true });
+    expect(m.state).toBe(STOPPED);
+    for (const [mid, token] of think) expect(await agents.think(mid, token)).toBe("");
+    expect([chat.cards.filter((c) => c.owner), m.state]).toEqual([[], STOPPED]);
+    expect(agents.remove(m.id)).toEqual({ ok: true, removed: 0 });
+    expect(chat.missions).toEqual([]);
+  });
+
+  it("starts nothing while paused", async () => {
+    const { agents, m } = await setup(new TestSupervisor([send()]));
+    agents.pause(m.id, true);
+    expect(agents.tick()).toEqual({ think: [], send: [] });
+    expect(m.state).toBe(PLANNING);
+    agents.pause(m.id, false);
+    await run(agents);
+    expect(m.state).toBe(APPROVAL);
+  });
+
+  it("comes back paused after a restart, with its log and its step", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "terminall-agents-")), "agent-inbox.json");
+    const { agents, m, world } = await setup(new ScriptedSupervisor(), { mode: "auto" }, { inboxPath: path });
+    await run(agents);
+    const saved = JSON.parse(readFileSync(path, "utf8"));
+    expect([saved.missions[0].id, saved.missions[0].mode]).toEqual([m.id, "auto"]);
+    const again = testChat({ inboxPath: path, world });
+    const restored = again.chat.missions[0];
+    expect(restored.paused).toBe(true);
+    expect(restored.note).toMatch(/^terminALL restarted/);
+    expect(restored.messages.map((x) => x.type)).toEqual(m.messages.map((x) => x.type));
+    expect(again.chat.find(restored.card)!.owner).toBe(restored.id);
+    const agents2 = new Agents({ chat: again.chat, supervisor: async () => new ScriptedSupervisor() });
+    expect(agents2.tick()).toEqual({ think: [], send: [] });
+    agents2.pause(restored.id, false);
+    expect((await run(agents2)).map((c) => c.id)).toEqual([restored.card]);
+    expect(again.chat.missionIds.next()).not.toBe(restored.id);
+  });
+
+  it("leaves out a saved agent that can't be read", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "terminall-agents-")), "agent-inbox.json");
+    writeFileSync(path, JSON.stringify({ version: 1, cards: [], requests: [],
+      missions: [{ id: 3 }, { id: "agent-4", goal: "g", state: "weird", rounds: true, messages: [{ type: "x" }] }] }));
+    const { chat } = testChat({ inboxPath: path });
+    expect(chat.missions.map((m) => [m.id, m.state, m.rounds, m.messages])).toEqual([["agent-4", NEEDS_YOU, 6, []]]);
+    expect(chat.inbox.problems[0]).toContain("1 saved agent(s) couldn't be read");
+  });
+});
+
+describe("the view", () => {
+  it("shows the log in its raw format and what you can do", async () => {
+    const { agents, m } = await setup(new TestSupervisor([send()]));
+    await run(agents);
+    const v = agents.view()[0];
+    expect(v).toMatchObject({ id: m.id, name: "Palette", projects: ["terminall"], state: APPROVAL, card: m.card, canReply: true,
+      removable: true, over: false, active: true, kind: "custom", kindLabel: "Custom agent", phases: [], phase: -1, plan: null });
+    expect(v.created).toMatch(/^\d\d [A-Z][a-z]{2} \d\d:\d\d$/);
+    expect(v.messages[0].raw).toBe(JSON.stringify(m.messages[0], null, 1));
+    expect(v.messages[0].time).toMatch(/^\d\d:\d\d:\d\d$/);
+    expect(agents.planText(m.id)).toEqual({ error: "There is no plan yet." });
+    expect(agents.planText("nope")).toEqual({ error: "No such agent." });
+  });
+});
+
+describe("a description", () => {
+  it("fills in the form and creates nothing, sending only itself and the project names", async () => {
+    const sup = new TestSupervisor([{ name: "Palette", role: "", goal: "Ship it", criteria: ["Tests pass"], constraints: [],
+      projects: ["terminall", "nowhere"], agents: ["claude"], rounds: 4, questions: [] }]);
+    const { chat } = testChat();
+    const agents = new Agents({ chat, supervisor: async () => sup });
+    const r = await agents.describe("Ship a palette in terminall.", "r1");
+    expect(r).toMatchObject({ done: true, ok: true, form: { name: "Palette", projects: [TERMINALL] } });
+    expect(r.questions[0]).toContain("“nowhere” isn't an open project");
+    expect(sup.asked[0]).toBe('Open projects: ["mobile-app", "terminall"]\n\nDescription:\nShip a palette in terminall.');
+    expect(agents.described.get("r1")).toBe(r);
+    expect(chat.missions).toEqual([]);
+  });
+
+  it("says why it can't be filled in", async () => {
+    const { chat } = testChat();
+    expect((await new Agents({ chat, supervisor: async () => null }).describe("x", "a")).error).toBe(NO_SUPERVISOR);
+    expect((await new Agents({ chat, supervisor: async () => new ScriptedSupervisor() }).describe("  ", "b")).error)
+      .toBe("Describe the agent first.");
+    const broken = new TestSupervisor([new TypeError("boom")]);
+    expect((await new Agents({ chat, supervisor: async () => broken }).describe("x", "c")).error)
+      .toBe("Filling in the form failed unexpectedly (TypeError) — try again.");
+  });
+
+  it("is filled in by the demo's supervisor from plain text rules", async () => {
+    const { chat } = testChat();
+    const agents = new Agents({ chat, supervisor: async () => new ScriptedSupervisor() });
+    const r = await agents.describe("In terminall, have Claude add a command palette. Done when it opens with ⌘K and tests pass. "
+      + "Don't touch the TUI.", "r");
+    expect(r.form).toMatchObject({ name: "Add a command", criteria: ["it opens with ⌘K", "tests pass"],
+      constraints: ["Don't touch the TUI"], projects: [TERMINALL], agents: ["claude"] });
+  });
+});
+
+describe("an agent with sub-agents", () => {
+  it("plans with Codex, revises, then has Claude build and test it, on one branch", async () => {
+    const t = testChat({ rules: RULES });
+    t.world.codex.cwd = TERMINALL;
+    t.world.sessions.push(new FakeSession("s-3", "terminall-8", "claude", 4343, "ttys003", TERMINALL));
+    const agents = new Agents({ chat: t.chat, supervisor: async () => new ScriptedSupervisor(), types: new AgentTypes(null) });
+    const created = await agents.create({ kind: PRODUCT_MANAGER, name: "Retry", goal: "Retry a request on 429",
+      criteria: "Tests pass", projects: [TERMINALL], mode: "ask" });
+    const m = agents.find((created as { id: string }).id)!;
+    expect(m.branch).toBe("feature/retry");
+    const step = async (session: FakeSession, answer: string) => {
+      await run(agents);
+      const card = t.chat.find(m.card)!;
+      if (!card.target) expect(t.chat.chooseTarget(card.id, session.sid)).toEqual({ ok: true });   // two Claude sessions: yours to pick
+      expect(await approveAndSend(t.chat, card)).toBe(DELIVERED);
+      expect(card.target!.sid).toBe(session.sid);
+      answers(t.world, session, answer);
+      return card;
+    };
+    const plan = await step(t.world.codex, "1. Catch 429. 2. Retry once. " + report("done", "Planned"));
+    expect(plan.slot).toBe("planner");
+    await run(agents);
+    expect(agents.view()[0].phase).toBe(1);
+    expect(m.plan).toContain("Catch 429");
+    const revise = await step(t.world.codex, "1. Catch 429. 2. Retry once. 3. Test it. " + report("done", "Revised"));
+    expect(revise.input).toContain("Catch 429");                         // its own plan, to revise
+    const build = await step(t.world.claude, report("done", "Built"));
+    expect(build.input).toBe("");                                          // never the plan itself
+    expect(build.constraints.some((c) => c.includes("feature/retry"))).toBe(true);
+    await run(agents);
+    expect(agents.view()[0].phase).toBe(2);
+    expect(agents.planText(m.id)).toMatchObject({ round: 2 });
+  });
+});
+
+describe("the supervisor's instructions", () => {
+  it("are kept with the decision log as sent", async () => {
+    const sup = new TestSupervisor([send()]);
+    const { agents, m } = await setup(sup);
+    await run(agents);
+    expect(m.supervisor).toBe("Test supervisor");
+    expect(agents.view()[0].supervisor).toBe("Test supervisor");
+  });
+});

@@ -1,0 +1,176 @@
+// An agent's steps: the task card a decision becomes, and how the agent follows its current step (sent, answered,
+// stopped) until the worker's answer is read as a report. Every step is an ordinary card owned by the agent, so it
+// has the same checks before typing as any card. Nothing here types.
+import type { AgentChat } from "./chat";
+import { AMBIGUOUS, CLOSED, DONE as TURN_DONE, INTERRUPTED, joined, SILENT, UNSEEN } from "./chatTurns";
+import { agentLabel, ASKING, attach, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, MAX_INPUT, MAX_ITEMS,
+  NEEDS_INPUT, newCard, one, RUNNING, targetLabel, UNCERTAIN, WAITING, type Card } from "./drafts";
+import { APPROVAL, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, type Mission } from "./missions";
+import { BRIEF, envelope, NOTE, parseReport, REPORT, SUPERVISOR, TERMINALL, WORKER, YOU, type Task } from "./protocol";
+import { place } from "./routing";
+import { cleanCommand, cpLen, cpSlice } from "./text";
+import { READ_ONLY_RULE } from "./types";
+
+/** What the steps need from the agents: the chat, the time, and how an agent's state changes (and is told). */
+export interface StepHost {
+  readonly chat: AgentChat;
+  clock(): number;
+  set(m: Mission, state: string, note?: string): void;
+}
+
+/** Who works on a card: its session's name, or how its background run is shown. */
+export function workerOf(card: Card): string {
+  const t = card.target;
+  if (!t) return "its worker";
+  return isBackground(t) ? targetLabel(t) : t.name;
+}
+
+/** Brings the agent's state in line with its current step. True when the step was approved here (an agent in auto
+ *  mode) and is to be sent now. */
+export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boolean): boolean {
+  const n = m.round, worker = workerOf(card);
+  if (card.state === DELIVERED) return followDelivered(host, m, card);
+  if (IN_FLIGHT.includes(card.state)) {
+    const what: Record<string, string> = { [RUNNING]: "running in the background", [ASKING]: "waiting for your answer on the step below" };
+    host.set(m, STEP, `Round ${n}: ${what[card.state] ?? card.state}.`);
+    return false;
+  }
+  if ([BLOCKED, FAILED, UNCERTAIN].includes(card.state) || card.sentText) {
+    host.set(m, NEEDS_YOU, `Round ${n} didn't go through (${card.state}): ${card.note} Retry the step below, or reply to `
+      + "tell the agent what to do instead.");
+    return false;
+  }
+  if (card.state === NEEDS_INPUT || card.state === WAITING) {
+    host.set(m, APPROVAL, `Round ${n} needs you: ${card.note || "choose its session"}`);
+    return false;
+  }
+  if (card.state === AWAITING) {
+    // while the plan is cut to fit, no step is sent unseen: the supervisor wrote it from part of the plan
+    if (m.mode === ON_ITS_OWN && !pausedChat && !card.inputCut && !m.planCut && card.chainMode === ""
+      && host.chat.approveCard(card)) {
+      host.set(m, STEP, `Round ${n}: sending to ${worker}…`);
+      return true;
+    }
+    host.set(m, APPROVAL, `Round ${n} is ready: check the step below, then approve it, edit it, or reply to have it `
+      + "written again.");
+  }
+  return false;
+}
+
+/** A delivered step: its answer is read as a report once the worker's turn is over. */
+function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
+  const n = m.round, worker = workerOf(card);
+  if (card.slot && card.target && !Object.hasOwn(m.slots, card.slot)) {     // the slot keeps this session from now on
+    m.slots[card.slot] = { sid: card.target.sid, name: worker, root: card.root };
+  }
+  const { outcome, texts } = host.chat.turns.turn(card);
+  if (outcome === TURN_DONE) {
+    noteEdits(host, m, card);
+    const answer = joined(texts);
+    const slot = m.type().sub(card.slot);
+    if (slot?.keepsPlan) {                         // its answer is the plan: kept whole for later steps
+      const flat = cleanCommand(answer);
+      m.plan = cpSlice(flat, -MAX_INPUT);
+      m.planRound = n;
+      m.planCut = Math.max(0, cpLen(flat) - MAX_INPUT);
+    }
+    m.add(envelope(REPORT, WORKER, SUPERVISOR, n, { ...parseReport(answer), worker, project: card.project, slot: card.slot },
+      host.clock()));
+    m.reported = card.id;
+    host.set(m, PLANNING, `Reading round ${n}'s report…`);
+    return false;
+  }
+  const why: Record<string, string> = {
+    [CLOSED]: `${worker} closed before it answered round ${n}.`,
+    [INTERRUPTED]: `Round ${n} was interrupted in ${worker}, so its answer may be partial.`,
+    [AMBIGUOUS]: `Round ${n}'s prompt appears more than once in ${worker}'s record, so its answer can't be told apart.`,
+    [SILENT]: `${worker} finished round ${n} without writing an answer.`,
+    [UNSEEN]: `Round ${n}'s prompt can't be found in ${worker}'s record any more.`,
+  };
+  if (why[outcome]) host.set(m, NEEDS_YOU, why[outcome] + " Check that session, then reply to tell the agent how to go on.");
+  else host.set(m, STEP, `Round ${n}: ${worker} is working on it.`);
+  return false;
+}
+
+/** When you edited the step or chose another session before it was sent, the supervisor is told what was sent, so
+ *  it reasons about that and not about its own draft. */
+function noteEdits(host: StepHost, m: Mission, card: Card): void {
+  const brief = [...m.messages].reverse().find((x) => x.type === BRIEF && x.body.card === card.id)?.body;
+  if (!brief) return;
+  const sent: Record<string, unknown> = { project: card.project, worker: workerOf(card), goal: card.goal,
+    changes: card.changes, constraints: card.constraints, acceptance: card.acceptance };
+  if (Object.entries(sent).some(([k, v]) => JSON.stringify(brief[k]) !== JSON.stringify(v))) {
+    m.add(envelope(NOTE, YOU, SUPERVISOR, m.round, {
+      text: `I changed round ${m.round}'s task before it was sent. This is what the worker got.`, sent }, host.clock()));
+  }
+}
+
+/** Why a task can't go to its slot ("" when it can): a slot bound to a session works in that session's project only. */
+export function slotProblem(m: Mission, task: Task): string {
+  const bound = Object.hasOwn(m.slots, task.slot) ? m.slots[task.slot] : null;
+  if (bound && bound.root && m.rootOf(task.project) !== bound.root) {
+    return `The supervisor gave ${task.slot} a task in ${task.project}, but ${task.slot} works in ${String(bound.name)}, `
+      + "in another project.";
+  }
+  return "";
+}
+
+/** A slot whose session has closed lets another session take over (only when you reply). */
+export function releaseClosedSlots(host: StepHost, m: Mission): void {
+  const open = new Set(host.chat.known().flatMap((p) => [...p.sessions, ...p.background]).map((t) => t.sid));
+  for (const k of Object.keys(m.slots).filter((key) => !open.has(m.slots[key].sid))) {
+    const name = String(m.slots[k].name);
+    delete m.slots[k];
+    m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round, {
+      text: `${k}'s session (${name}) has closed; its next step goes to another session, which doesn't remember the `
+        + "earlier steps." }, host.clock()));
+  }
+}
+
+/** A task card for the step, routed to the project's session (or a background run) like a drafted card, and owned
+ *  by the agent. */
+export function stepCard(host: StepHost, m: Mission, task: Task): Card {
+  const { chat } = host;
+  const now = host.clock();
+  const card = newCard(chat.ids.next(), task.project, task.goal, { changes: task.changes, constraints: task.constraints,
+    acceptance: task.acceptance, source: `${m.name} · round ${m.round}` });
+  card.rules = chat.rules();
+  card.agent = task.agent;
+  card.owner = m.id;
+  card.round = m.round;
+  const slot = m.type().sub(task.slot);
+  const bound = slot && Object.hasOwn(m.slots, slot.id) ? m.slots[slot.id] : null;
+  if (slot) {
+    card.slot = slot.id;
+    if (bound) card.only = [bound.sid];                       // the slot keeps its session
+    else card.avoid = Object.entries(m.slots).filter(([k]) => k !== slot.id).map(([, b]) => b.sid);   // and never takes another's
+    const added = slot.instructions ? [`Your part, as ${slot.label}: ${slot.instructions}`] : [];
+    if (slot.readOnly) added.push(READ_ONLY_RULE);
+    else if (m.branch) {
+      added.push(`Work on the branch ${m.branch}: switch to it, creating it from the current branch if it doesn't exist `
+        + "yet, and create no other branch.");
+    }
+    card.constraints = [...card.constraints.slice(0, MAX_ITEMS - added.length), ...added.map(one)];
+    if (slot.keepsPlan && m.plan) {            // its own plan, to revise: a background run starts fresh. No other
+      attach(card, m.plan, `your plan from round ${m.planRound}`);   // sub-agent gets it: the supervisor writes
+      card.inputCut = m.planCut;               // their part of it in its own words
+    }
+  }
+  const root = m.rootOf(task.project);
+  const project = chat.known().find((p) => p.root === root);
+  if (project) {
+    place(card, project, now);
+    if (bound && card.target === null) {
+      card.setState(NEEDS_INPUT, `${slot!.label}'s session (${String(bound.name)}) isn't open any more. Open it again, or `
+        + "reply to the agent to let another session take over.", now);
+    } else if (slot && card.target === null && !bound && !card.choices.length) {
+      card.setState(NEEDS_INPUT, `No ${agentLabel(slot.worker)} session is free for ${slot.label} in ${project.name}: open `
+        + "another one, or reply to the agent to do without it.", now);
+    }
+  } else {
+    card.root = "";
+    card.setState(NEEDS_INPUT, `${task.project} isn't open any more — open a session there, or reply to the agent.`, now);
+  }
+  chat.cards.unshift(card);
+  return card;
+}

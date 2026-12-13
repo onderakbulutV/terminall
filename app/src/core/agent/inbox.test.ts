@@ -37,7 +37,7 @@ const save = (cards: Card[], at = path) => new Inbox({ path: at, ids, clock: wor
 class ChainProvider extends FakeProvider {
   override async plan(): Promise<RawPlan> {
     return { questions: [], tasks: [
-      { project: "paperbell", agent: "codex", after: -1, goal: "Write a report", changes: [], constraints: [], acceptance: [], assumptions: [], source: "" },
+      { project: "mobile-app", agent: "codex", after: -1, goal: "Write a report", changes: [], constraints: [], acceptance: [], assumptions: [], source: "" },
       { project: "terminall", agent: "claude", after: 0, goal: "Implement the report", changes: [], constraints: [], acceptance: [], assumptions: [], source: "" },
     ] };
   }

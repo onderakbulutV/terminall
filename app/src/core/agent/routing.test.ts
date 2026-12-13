@@ -17,14 +17,14 @@ describe("projects", () => {
   it("are the repositories the sessions and terminals work in, sorted by name", () => {
     world.folders = [`${CODE}/terminall/src`, "/Users/test/notes/"];
     const known = projects(world, ["claude"]);
-    expect(known.map((p) => [p.name, p.root])).toEqual([["notes", "/Users/test/notes"], ["paperbell", `${CODE}/paperbell`],
+    expect(known.map((p) => [p.name, p.root])).toEqual([["mobile-app", `${CODE}/mobile-app`], ["notes", "/Users/test/notes"],
       ["terminall", `${CODE}/terminall`]]);
     expect(known[2].sessions.map((t) => [t.sid, t.agent, t.linked])).toEqual([[CLAUDE_SID, "claude", true]]);
     expect(known[0].background.map((t) => t.sid)).toEqual(["background:claude"]);
   });
 
   it("leave out folders that no longer exist, and sessions that can't take a card", () => {
-    world.gone.add(`${CODE}/paperbell`);
+    world.gone.add(`${CODE}/mobile-app`);
     world.claude.tty = "-";
     const known = projects(world);
     expect(known.map((p) => p.name)).toEqual(["terminall"]);
@@ -35,7 +35,7 @@ describe("projects", () => {
 describe("routing a card", () => {
   it("gives each project's card its only session", async () => {
     const cards = byProject(await draft(world, ids));
-    const t = cards.terminall, p = cards.paperbell;
+    const t = cards.terminall, p = cards["mobile-app"];
     expect([t.target?.sid, t.target?.agent, p.target?.sid, p.target?.agent]).toEqual([CLAUDE_SID, "claude", CODEX_SID, "codex"]);
     expect(t.prompt()).toContain("command palette");
     expect(t.prompt()).not.toContain("draft search");
@@ -46,7 +46,7 @@ describe("routing a card", () => {
     const card = newCard(ids.next(), "Nowhere", "Fix the login bug");
     route(card, projects(world), world.now);
     expect([card.state, card.note]).toEqual([NEEDS_INPUT, "No open project is called “Nowhere” — choose one."]);
-    expect(card.projects.map((p) => p.name)).toEqual(["paperbell", "terminall"]);
+    expect(card.projects.map((p) => p.name)).toEqual(["mobile-app", "terminall"]);
   });
 
   it("lets the user choose between two repositories with one name", () => {
@@ -60,9 +60,9 @@ describe("routing a card", () => {
 
   it("says what to open when the project has no session", async () => {
     world.codex.live = false;
-    const p = byProject(await draft(world, ids)).paperbell;
+    const p = byProject(await draft(world, ids))["mobile-app"];
     expect(p.state).toBe(NEEDS_INPUT);
-    expect(p.note).toBe(`No Claude Code or Codex session is open in paperbell. Open one (/create claude-session ${CODE}/paperbell, `
+    expect(p.note).toBe(`No Claude Code or Codex session is open in mobile-app. Open one (/create claude-session ${CODE}/mobile-app, `
       + "or start codex there), then choose it.");
   });
 
@@ -94,11 +94,11 @@ describe("routing a card", () => {
   });
 
   it("goes only to the agent the request named", () => {
-    const card = newCard(ids.next(), "paperbell", "Fix it");
+    const card = newCard(ids.next(), "mobile-app", "Fix it");
     card.agent = "claude";
     route(card, projects(world), world.now);
     expect(card.target).toBeNull();
-    expect(card.note).toContain("No Claude session is open in paperbell");
+    expect(card.note).toContain("No Claude session is open in mobile-app");
   });
 });
 
@@ -113,7 +113,7 @@ describe("refreshing a card's sessions", () => {
 
   it("gives a card that never had a session the only one that opens", async () => {
     world.codex.live = false;
-    const p = byProject(await draft(world, ids)).paperbell;
+    const p = byProject(await draft(world, ids))["mobile-app"];
     world.codex.live = true;
     refreshChoices(p, projects(world), world.now);
     expect([p.target?.sid, p.state]).toEqual([CODEX_SID, AWAITING]);

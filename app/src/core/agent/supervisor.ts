@@ -1,0 +1,379 @@
+// Runs the agents (missions.ts): asks the supervisor what to do next, turns its decision into a task card, reads the
+// worker's answer as a report, and asks again, until the goal is reached, the supervisor asks you something, or
+// something stops it. No UI code: the worker calls tick() after every refresh, runs think() for each supervisor call
+// it returns, and sends the cards it returns, as it does for an automatic chain.
+//
+// Nothing here types into a terminal: AgentChat.send() does, and only for a card that was approved.
+import type { AgentDescribed, AgentMission, AgentPlanText } from "@shared/agent";
+import { isObject, type Json } from "../json";
+import type { AgentChat, Result } from "./chat";
+import { DELIVERED, IN_FLIGHT, type Card } from "./drafts";
+import { APPROVAL, DONE, FAILED, MODES, NEEDS_YOU, newMission, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED,
+  type Mission } from "./missions";
+import { ProviderError } from "./plan";
+import { languageLine } from "./prompts";
+import { AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, BRIEF, DECISION, DECISION_SCHEMA, envelope, FAIL, MAX_DESCRIPTION,
+  NOTE, SEND, SUPERVISOR, supervisorInput, TERMINALL, validateAgentDraft, validateDecision, WORKER, YOU,
+  type Decision } from "./protocol";
+import { realPaths, type PathEnv } from "./safetyPaths";
+import { AutoMode } from "./supervisorAuto";
+import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepHost } from "./supervisorSteps";
+import { AUTO_OFF, AUTO_ON, MAX_REPLY, NO_SUPERVISOR, systemFor, type Supervisor } from "./supervisorSystem";
+import { missionsView } from "./supervisorView";
+import { pyDumps, squeeze } from "./text";
+import { AgentTypes } from "./typesStore";
+import { CUSTOM } from "./types";
+
+const DESCRIBED_KEPT = 8;
+
+export interface AgentsOptions {
+  chat: AgentChat;
+  /** Who supervises: asked again for every round, so a changed setting applies at once; null when the chosen provider
+   *  can't (the built-in splitter). */
+  supervisor: () => Promise<Supervisor | null>;
+  clock?: () => number;
+  /** The agent types a new agent can be (built-in and yours). */
+  types?: AgentTypes;
+  /** How auto mode's safety check resolves a run's files (the real file system by default). */
+  paths?: PathEnv;
+}
+
+/** A supervisor call to start: the agent, and the token that tells an answer for an earlier call apart. */
+export type Think = [mid: string, token: number];
+
+const errorName = (e: unknown): string => (e instanceof Error ? e.name : typeof e);
+
+export class Agents implements StepHost {
+  readonly chat: AgentChat;
+  readonly types: AgentTypes;
+  readonly thinking = new Map<string, number>();      // agent id -> the supervisor call in flight for it
+  readonly auto: AutoMode;
+  notices: [string, Mission][] = [];                   // (state, agent) for the window to tell
+  described = new Map<string, AgentDescribed>();       // request id -> how filling in a form from a description ended
+  private tokens = 0;
+  private readonly now: () => number;
+
+  constructor(private readonly options: AgentsOptions) {
+    this.chat = options.chat;
+    this.types = options.types ?? new AgentTypes(null);
+    this.now = options.clock ?? options.chat.clock;
+    this.auto = new AutoMode(this.chat, options.paths ?? realPaths(), this.now);
+  }
+
+  clock(): number {
+    return this.now();
+  }
+
+  get missions(): Mission[] {
+    return this.chat.missions;
+  }
+
+  find(mid: string): Mission | undefined {
+    return this.missions.find((m) => m.id === mid);
+  }
+
+  /** Changes an agent's state; one that now needs you, or ended, is told once. */
+  set(m: Mission, state: string, note = ""): void {
+    const changed = m.state !== state;
+    m.set(state, note);
+    if (changed && [APPROVAL, NEEDS_YOU, DONE, FAILED].includes(state)) this.notices.push([state, m]);
+    if (changed && OVER.includes(state)) m.finished = this.clock();
+  }
+
+  takeNotices(): [string, Mission][] {
+    const out = this.notices;
+    this.notices = [];
+    return out;
+  }
+
+  private note(m: Mission, text: string, from = TERMINALL): void {
+    m.add(envelope(NOTE, from, SUPERVISOR, m.round, { text }, this.clock()));
+  }
+
+  // ---- creating and steering
+  /** Fills in the Create an agent form from your own description. Sends only the description and the names of the
+   *  open projects. How it ended is kept under `rid`, for the page to match. Nothing is created here. */
+  async describe(text: string, rid: string): Promise<AgentDescribed> {
+    const result: AgentDescribed = { done: true, ok: false, form: null, questions: [],
+      error: "Filling in the form stopped unexpectedly — try again." };
+    try {
+      await this.fillIn(text, result);
+    } catch (e) {                                   // only its type: nothing of the description is kept
+      result.error = `Filling in the form failed unexpectedly (${errorName(e)}) — try again.`;
+    } finally {
+      this.described.set(rid, result);
+      for (const old of [...this.described.keys()].slice(0, -DESCRIBED_KEPT)) this.described.delete(old);
+    }
+    return result;
+  }
+
+  private async fillIn(raw: string, result: AgentDescribed): Promise<void> {
+    const text = [...(raw || "").split(/\r\n|\r|\n/).map((l) => l.trimEnd()).join("\n").trim()].slice(0, MAX_DESCRIPTION).join("");
+    if (!text) {
+      result.error = "Describe the agent first.";
+      return;
+    }
+    const supervisor = await this.options.supervisor();
+    if (!supervisor) {
+      result.error = NO_SUPERVISOR;
+      return;
+    }
+    const known = this.chat.known();
+    const names = [...new Set(known.map((p) => p.name))].sort();
+    const system = `${AGENT_DRAFT_SYSTEM}\n${languageLine(supervisor.language || "English")}`;
+    let data: Json;
+    try {
+      data = await supervisor.ask(system, `Open projects: ${pyDumps(names)}\n\nDescription:\n${text}`, AGENT_DRAFT_SCHEMA);
+    } catch (e) {
+      if (!(e instanceof ProviderError)) throw e;
+      result.error = e.message;
+      return;
+    }
+    const { fields, questions } = validateAgentDraft(data, names);
+    if (!fields) {
+      result.error = questions[0];
+      return;
+    }
+    const roots = new Map<string, string[]>();
+    for (const p of known) roots.set(p.name, [...(roots.get(p.name) ?? []), p.root]);   // a shared name is left for you
+    const projects = fields.projects.filter((n) => roots.get(n)?.length === 1).map((n) => roots.get(n)![0]);
+    Object.assign(result, { ok: true, form: { ...fields, projects }, questions, error: "" });
+  }
+
+  async create(data: unknown): Promise<Result<{ id: string }>> {
+    if (!(await this.options.supervisor())) return { error: NO_SUPERVISOR };
+    const known = new Map(this.chat.known().map((p) => [p.root, p.name]));
+    const form = isObject(data) ? data : {};
+    const kind = this.types.find(typeof form.kind === "string" ? form.kind : CUSTOM);
+    if (!kind) return { error: "That agent type no longer exists — choose another." };
+    const made = newMission(form, known, this.clock(), this.chat.missionIds, kind);
+    if (!made.mission) return { error: made.problem };
+    const m = made.mission;
+    this.note(m, "Agent created. Plan the first step.");
+    this.missions.unshift(m);
+    this.chat.save();
+    return { ok: true, id: m.id };
+  }
+
+  /** Your answer or guidance, read by the supervisor in its next round. Also how an agent continues after it needs
+   *  you (an empty reply only asks again), how a step waiting for your approval is rewritten instead, and how a
+   *  finished agent is given more to do. Reaching the round limit, a reply allows another `rounds` rounds. */
+  reply(mid: string, raw: string): Result {
+    const text = [...squeeze(typeof raw === "string" ? raw : "")].slice(0, MAX_REPLY).join("");
+    const m = this.find(mid);
+    if (!m) return { error: "No such agent." };
+    const card = m.card ? this.chat.find(m.card) : undefined;
+    if (m.state === PLANNING) return { error: "The supervisor is already working on the next step — wait for it." };
+    if (card && m.reported !== card.id && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP))) {
+      return { error: "Its current step is still under way — wait until the worker has answered, or stop the agent." };
+    }
+    if (card && m.reported !== card.id) this.dropStep(m, card);
+    releaseClosedSlots(this, m);
+    if (text) this.note(m, text, YOU);
+    if (m.round >= m.limit) m.limit = m.round + m.rounds;
+    m.finished = 0;
+    m.paused = false;
+    this.set(m, PLANNING, "Planning the next step…");
+    this.chat.save();
+    return { ok: true };
+  }
+
+  /** The current step, before you reply: the supervisor is told what became of it. */
+  private dropStep(m: Mission, card: Card): void {
+    if (card.sentText && card.state !== DELIVERED) {
+      // it was typed (or may have been): the supervisor is told, the card stays for you to check
+      this.note(m, `Round ${m.round}'s task didn't get an answer (it was ${card.state}). Treat it as not done.`);
+    } else if (card.state === DELIVERED) {
+      this.note(m, `Round ${m.round}'s worker gave no usable answer (${m.note}). Treat it as not done.`);
+    } else {                                        // never typed: the supervisor writes the step again
+      this.chat.cards = this.chat.cards.filter((c) => c.id !== card.id);
+      this.note(m, `Round ${m.round}'s task was not sent. Write the next step again, taking the developer's reply into account.`);
+    }
+    m.reported = card.id;
+  }
+
+  /** A paused agent starts no new step and asks its supervisor nothing; its current step goes on. */
+  pause(mid: string, paused: boolean): Result {
+    const m = this.find(mid);
+    if (!m) return { error: "No such agent." };
+    if (OVER.includes(m.state)) return { error: "This agent has ended." };
+    m.paused = paused;
+    if (!paused && m.note.startsWith("terminALL restarted")) m.note = "";
+    this.chat.save();
+    return { ok: true };
+  }
+
+  /** Auto mode on or off, at any time. On, the agent approves each step itself, within its limits, and allows what
+   *  its background runs ask; off, every step waits for your approval again. The log says when it changed. */
+  setMode(mid: string, mode: string): Result {
+    if (!MODES.includes(mode)) return { error: "Unknown mode." };
+    const m = this.find(mid);
+    if (!m) return { error: "No such agent." };
+    if (OVER.includes(m.state)) return { error: "This agent has ended." };
+    if (m.mode !== mode) {
+      m.mode = mode;
+      this.note(m, mode === ON_ITS_OWN ? AUTO_ON : AUTO_OFF);
+    }
+    this.chat.save();
+    return { ok: true };
+  }
+
+  /** Ends the agent. A step not sent yet is taken off; a background run is stopped; a step already typed into a
+   *  session goes on there (it can't be taken back), and the agent says so. */
+  async stop(mid: string): Promise<Result> {
+    const m = this.find(mid);
+    if (!m) return { error: "No such agent." };
+    if (OVER.includes(m.state)) return { error: "This agent has ended already." };
+    this.thinking.delete(mid);                      // a supervisor answer arriving later changes nothing
+    const card = m.card ? this.chat.find(m.card) : undefined;
+    let note = "You stopped the agent.";
+    let stopRun = "";
+    if (card && m.reported !== card.id) {
+      if (this.chat.runs.runs.has(card.id)) {
+        stopRun = card.id;
+        note += " Its background run is being stopped.";
+      } else if (card.sentText && [...IN_FLIGHT, DELIVERED].includes(card.state)) {
+        note += ` Round ${m.round}'s task was typed into ${card.target ? card.target.name : "its session"} already and goes on there.`;
+      } else if (!card.sentText && !IN_FLIGHT.includes(card.state)) {
+        this.chat.cards = this.chat.cards.filter((c) => c.id !== card.id);
+        m.card = "";
+      }
+      if (card.id === m.card) m.reported = card.id;
+    }
+    m.paused = false;
+    this.set(m, STOPPED, note);
+    if (stopRun) await this.chat.stopRun(stopRun);
+    this.chat.save();
+    return { ok: true };
+  }
+
+  /** Takes an agent and its steps off the list, once none of its steps is on its way. */
+  remove(mid: string): Result<{ removed: number }> {
+    const m = this.find(mid);
+    if (!m) return { error: "No such agent." };
+    const owned = this.chat.cards.filter((c) => c.owner === mid);
+    if (this.thinking.has(mid) || owned.some((c) => IN_FLIGHT.includes(c.state) || this.chat.runs.runs.has(c.id))) {
+      return { error: "A step of this agent is on its way — stop the agent first, then remove it." };
+    }
+    this.chat.cards = this.chat.cards.filter((c) => c.owner !== mid);
+    this.chat.missions = this.missions.filter((x) => x.id !== mid);
+    this.chat.save();
+    return { ok: true, removed: owned.length };
+  }
+
+  // ---- every refresh
+  /** Moves every agent on: the supervisor calls to start (run think() for each) and the approved steps to send (run
+   *  AgentChat.send() for each). Reads sessions' records; types nothing. */
+  tick(): { think: Think[]; send: Card[] } {
+    const think: Think[] = [], send: Card[] = [];
+    const allow = [];
+    const pausedChat = this.chat.paused() !== null;
+    for (const m of [...this.missions]) {
+      if (m.paused || OVER.includes(m.state)) continue;
+      allow.push(...this.auto.answers(m));
+      if (m.state === PLANNING) {
+        if (!this.thinking.has(m.id)) think.push(this.startThinking(m));
+        continue;
+      }
+      const card = m.card ? this.chat.find(m.card) : undefined;
+      if (!m.card || m.reported === m.card) continue;      // waiting for you (a question, the round limit, an error)
+      if (!card) {
+        m.reported = m.card;
+        this.set(m, NEEDS_YOU, `Round ${m.round}'s step was removed. Reply to tell the agent what to do next.`);
+        continue;
+      }
+      if (follow(this, m, card, pausedChat)) send.push(card);
+      if (m.state === PLANNING && !this.thinking.has(m.id)) think.push(this.startThinking(m));   // a report just read
+    }
+    const allowed = this.auto.allow(allow);                // after the loop: a run answers at once, changing its card
+    if (send.length || think.length || allowed) this.chat.save();
+    return { think, send };
+  }
+
+  private startThinking(m: Mission): Think {
+    const token = ++this.tokens;
+    this.thinking.set(m.id, token);
+    return [m.id, token];
+  }
+
+  // ---- one round of the supervisor
+  /** Asks the supervisor for the next decision and applies it, if the agent still waits for this call. Resolves to
+   *  the agent's state afterwards ("" when the answer was for an earlier call). */
+  async think(mid: string, token: number): Promise<string> {
+    let m = this.find(mid);
+    if (!m || this.thinking.get(mid) !== token || m.state !== PLANNING) return "";
+    const kind = m.type();
+    const slots = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, sl.worker]));
+    const ask = { definition: m.definition(), messages: [...m.messages] as unknown as Json[], plan: m.plan,
+      prompt: m.instructions, projects: m.projectNames(), agents: [...m.agents], criteria: [...m.criteria] };
+    let decision: Decision | null = null, problem = "", label = "";
+    try {
+      const supervisor = await this.options.supervisor();
+      if (!supervisor) throw new ProviderError(NO_SUPERVISOR);
+      label = supervisor.label;
+      const data = await supervisor.ask(systemFor(supervisor, kind, ask.prompt),
+        supervisorInput(ask.definition, ask.messages, 40000, ask.plan), DECISION_SCHEMA);
+      const checked = validateDecision(data, ask.projects, ask.agents, ask.criteria, slots);
+      decision = checked.ok;
+      problem = checked.why;
+    } catch (e) {
+      problem = e instanceof ProviderError ? e.message : `The supervisor failed unexpectedly (${errorName(e)}).`;
+    }
+    if (this.thinking.get(mid) !== token) return "";
+    this.thinking.delete(mid);
+    m = this.find(mid);
+    if (!m || m.state !== PLANNING) return "";
+    m.supervisor = label || m.supervisor;
+    const wrongSlot = decision?.task ? slotProblem(m, decision.task) : "";
+    if (wrongSlot) {
+      problem = wrongSlot;
+      decision = null;
+    }
+    if (!decision) {
+      this.note(m, `Your last answer was refused: ${problem}`);
+      this.set(m, NEEDS_YOU, `${problem} Reply to try again (you can add guidance), or stop the agent.`);
+    } else {
+      m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
+      this.apply(m, decision);
+    }
+    this.chat.save();
+    return m.state;
+  }
+
+  /** Carries out a valid decision. */
+  private apply(m: Mission, d: Decision): void {
+    if (d.action === SEND && d.task) {
+      if (m.round >= m.limit) {
+        this.set(m, NEEDS_YOU, `The agent has used its ${m.limit} rounds. Reply to give it ${m.rounds} more, or stop it.`);
+        return;
+      }
+      m.round += 1;
+      const card = stepCard(this, m, d.task);
+      m.card = card.id;
+      m.add(envelope(BRIEF, SUPERVISOR, WORKER, m.round, {
+        card: card.id, project: card.project, agent: d.task.agent || "any", slot: card.slot, worker: workerOf(card),
+        goal: card.goal, changes: card.changes, constraints: card.constraints, acceptance: card.acceptance }, this.clock()));
+      if (m.mode === ON_ITS_OWN) this.set(m, STEP, `Round ${m.round}: about to be sent.`);   // approved on the next refresh
+      else this.set(m, APPROVAL, `Round ${m.round} is ready.`);
+    } else if (d.action === ASK) {
+      this.set(m, NEEDS_YOU, `The agent asks: ${d.question}`);
+    } else if (d.action === FAIL) {
+      this.set(m, FAILED, d.summary || d.assessment || "The supervisor gave up on the goal.");
+    } else {
+      this.set(m, DONE, d.summary || d.assessment || "The goal is reached.");
+    }
+  }
+
+  // ---- what the page shows
+  view(): AgentMission[] {
+    return missionsView({ chat: this.chat, auto: this.auto, thinking: this.thinking });
+  }
+
+  /** The planner's latest plan, in full as kept, for the page to show when asked. */
+  planText(mid: string): AgentPlanText {
+    const m = this.find(mid);
+    if (!m) return { error: "No such agent." };
+    if (!m.plan) return { error: "There is no plan yet." };
+    return { text: m.plan, round: m.planRound, cut: m.planCut };
+  }
+}

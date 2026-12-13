@@ -127,3 +127,27 @@ describe("ClaudeSessions and Dashboard", () => {
     expect(open.sessions.map((r) => r.sid)).toEqual(["s-1"]);
   });
 });
+
+describe("General Agent Chat's own sessions", () => {
+  it("leaves out a draft in progress (a session in the drafts folder)", () => {
+    record(4242, "s-1", "busy");
+    record(5000, "draft", "busy", { cwd: "/tmp/terminall-agent-drafts/x" });
+    running.set(5000, { tty: "??", command: "claude" });
+    const d = makeDashboard();
+    d.hide = (cwd) => cwd.startsWith("/tmp/terminall-agent-drafts");
+    d.refresh(now);
+    expect(d.sessions.map((s) => s.sid)).toEqual(["s-1"]);
+  });
+
+  it("reads a record a prompt just started on the refresh after a rescan", () => {
+    record(4242, "s-1", "idle");
+    const d = makeDashboard();
+    const prompts = () => (d.sessions[0].main?.turns ?? []).map((t) => t.text);
+    d.refresh(now);
+    expect(prompts()).toEqual([]);
+    transcript("s-1", [user(now, "the card's prompt")]);
+    d.rescan();
+    d.refresh(now + 2);
+    expect(prompts()).toEqual(["the card's prompt"]);
+  });
+});

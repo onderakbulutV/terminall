@@ -12,6 +12,7 @@ import { registerAnswerIpc } from "./answerIpc";
 import { TerminalChannel } from "@shared/terminal";
 import { CommandBarService } from "./commandBar";
 import { registerCommandBarIpc } from "./commandBarIpc";
+import { agentPaths, registerAgentIpc, type AgentIpc } from "./agentIpc";
 import { DashboardService } from "./dashboard";
 import { startDemo } from "./demo";
 import { registerTerminalIpc } from "./ipc";
@@ -105,14 +106,20 @@ app.whenReady().then(() => {
     app.relaunch();
     app.quit();                    // quits as usual (before-quit closes the terminals), then starts again
   });
-  dashboard.start(isOwnPage, () => screens.texts(),
-    { settings: settings.core(), prices: settings.prices(), tagsPath: settings.paths.tags, demo });
+  dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
+    tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window) } });
+  agentIpc = registerAgentIpc({ dashboard, screens: () => screens.texts(),
+    terminals: { isOpen: (id) => terminals.shells().some((t) => t.id === id), write: (id, data) => terminals.write(id, data) } },
+  isOwnPage);
   registerAnswerIpc({ queryFresh: (kind, args) => dashboard.queryFresh(kind, args), write: (id, data) => terminals.write(id, data) },
     isOwnPage);
-  registerSettingsIpc(settings, home, isOwnPage, notices, () => dashboard.setSettings(settings.core()));
+  registerSettingsIpc(settings, home, isOwnPage, notices, () => {
+    dashboard.setSettings(settings.core());
+    agentIpc?.setSettings(settings.current.agent);
+  });
   const agentSetup = defaultAgentSetup(home, () => settings.current.agent.language);
   registerAgentSetupIpc(isOwnPage, demo ? { ...agentSetup, keys: new MemoryKeychain() } : agentSetup);
-  const voice = registerVoiceIpc(isOwnPage, () => settings.current.voice_locale);
+  const voice = registerVoiceIpc(isOwnPage, () => settings.current.voice_locale, Boolean(demo));
   app.on("before-quit", () => voice.close());
   Menu.setApplicationMenu(buildMenu((command) => send(CommandChannel, command)));
   openWindow();
@@ -125,7 +132,15 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => {
+let agentIpc: AgentIpc | null = null;
+let runsStopped = false;
+app.on("before-quit", (event) => {
+  if (agentIpc && !runsStopped) {               // background runs end first: nobody would see what they ask
+    event.preventDefault();
+    runsStopped = true;
+    void agentIpc.shutdown().finally(() => app.quit());
+    return;
+  }
   terminals.closeAll();
   dashboard.stop();
 });

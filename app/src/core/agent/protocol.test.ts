@@ -133,11 +133,11 @@ describe("envelopes and the supervisor's input", () => {
 describe("an agent described in your own words", () => {
   it("fills in the form, leaving out projects that aren't open", () => {
     const { fields, questions } = protocol.validateAgentDraft({
-      name: "Faster export", role: "", goal: "Make paperbell's export faster", criteria: ["Export takes under 1s"],
-      constraints: [], projects: ["Paperbell", "nowhere"], agents: ["codex", "gpt"], rounds: 99, questions: ["Which format?"],
-    }, ["paperbell", "terminall"]);
-    expect(fields).toEqual({ name: "Faster export", role: "", goal: "Make paperbell's export faster",
-      criteria: ["Export takes under 1s"], constraints: [], projects: ["paperbell"], agents: ["codex"], rounds: 6 });
+      name: "Faster export", role: "", goal: "Make mobile-app's export faster", criteria: ["Export takes under 1s"],
+      constraints: [], projects: ["Mobile-app", "nowhere"], agents: ["codex", "gpt"], rounds: 99, questions: ["Which format?"],
+    }, ["mobile-app", "terminall"]);
+    expect(fields).toEqual({ name: "Faster export", role: "", goal: "Make mobile-app's export faster",
+      criteria: ["Export takes under 1s"], constraints: [], projects: ["mobile-app"], agents: ["codex"], rounds: 6 });
     expect(questions).toEqual(["Which format?", "“nowhere” isn't an open project — open a session there, or choose another."]);
   });
 

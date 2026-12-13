@@ -1,6 +1,8 @@
 // The dashboard's own thread: it reads the sessions every second and posts what the window shows, so reading
 // transcripts never holds up the terminals in the main process.
 import { parentPort, workerData } from "node:worker_threads";
+import { startAgentWorker } from "./agent/agentWorker";
+import { agentAction } from "./agent/agentActions";
 import { dashboardOn } from "./dashboardOn";
 import type { DashboardOptions } from "@shared/dashboard";
 import { dashboardView } from "./dashboardView";
@@ -48,10 +50,18 @@ const views: ViewServices = {
   get historyHours() { return settings.historyHours; },
 };
 
+// General Agent Chat and the agents: they type only into the app's own terminals, through the main process
+const agents = startAgentWorker({
+  init: init.agent, demo: Boolean(init.demo), home, dashboard, git, settings, terminalOnTty: () => terminalOnTty,
+  ttyProcesses: sources.ttyProcesses, terminalFolders: () => sources.workingDirs(shells.map((t) => t.pid)), postTerminal: (id, op) => send({ type: "terminal", id, op }),
+  notify: (notice) => send({ type: "notify", notice }),
+});
+
 function post(): void {
   const state = dashboardView(dashboard, git, settings.feedWindow, Date.now() / 1000, options, terminalOnTty, tags.chipsOf(),
     { recent, questions });
-  parentPort?.postMessage({ type: "state", state });
+  parentPort?.postMessage({ type: "state",
+    state: { ...state, agent: agents.service.summary(), agentNotices: agents.service.takeNotices() } });
 }
 
 function refresh(): void {
@@ -59,10 +69,16 @@ function refresh(): void {
   const now = Date.now() / 1000;
   sources.tick(now);
   dashboard.refresh(now);
-  notifier.send(notifier.check(dashboard.sessions, now, settings), settings);
+  const runs = agents.service.chat.runSessions();         // a background run's question and end are told on its card
+  notifier.send(notifier.check(dashboard.sessions.filter((s) => !runs.has(s.sid)), now, settings), settings);
   const problem = tags.tick(now);
   if (problem) console.warn(problem);
   questions.refresh(dashboard.sessions, screenOf);
+  try {
+    agents.service.tick();
+  } catch (error) {                             // never stops the refresh: the next one tries again
+    console.warn("General Agent Chat:", error);
+  }
   post();
   recent.refresh(dashboard.sessions, now);      // git and the disk, when due: shown with the next refresh
   setTimeout(refresh, REFRESH_MS);
@@ -70,11 +86,22 @@ function refresh(): void {
 
 parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "query") {
-    void answer(message.kind, message.args as never, { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views })
+    void answer(message.kind, message.args as never,
+      { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service })
       .then((reply) => {
         parentPort?.postMessage({ type: "answer", id: message.id, reply });
         if (message.kind.startsWith("tag")) post();       // the sessions table shows the change at once
       });
+    return;
+  }
+  if (message.type === "agent") {
+    void agentAction(agents.service, message.kind, message.args).then((reply) => send({ type: "agentReply", id: message.id, reply }));
+    return;
+  }
+  if (message.type === "terminalReply") return agents.requests.answered(message.id, message.result);
+  if (message.type === "agentSettings") return agents.service.updateSettings(message.settings);
+  if (message.type === "shutdown") {
+    void agents.service.shutdown().finally(() => send({ type: "shutdownDone" }));
     return;
   }
   if (message.type === "settings") Object.assign(settings, message.settings);

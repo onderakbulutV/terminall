@@ -16,6 +16,7 @@ export class DashboardService {
   private nextQuery = 1;
   private screens: () => Record<string, string> = () => ({});
   private readonly waiting = new Map<number, (reply: QueryReply<QueryKind>) => void>();
+  private readonly listeners: ((message: FromDashboard) => void)[] = [];
 
   constructor(
     private readonly show: (state: DashboardState) => void,
@@ -29,6 +30,7 @@ export class DashboardService {
     this.screens = screens;
     this.screenTimer = setInterval(() => this.send({ type: "screens", screens: screens() }), SCREEN_MS);
     this.worker.on("message", (message: FromDashboard) => {
+      for (const listener of this.listeners) listener(message);
       if (message.type === "state") this.show(message.state);
       else if (message.type === "notify") this.notify(message.notice);
       else if (message.type === "answer") {
@@ -44,6 +46,20 @@ export class DashboardService {
     ipcMain.on(DashboardChannel.options, (event, options: DashboardOptions) => {
       if (isOwnPage(event.senderFrame?.url ?? "")) this.send({ type: "options", options: validOptions(options) });
     });
+  }
+
+  /** Everything the dashboard's thread posts, for a service beside it (General Agent Chat). */
+  listen(listener: (message: FromDashboard) => void): void {
+    this.listeners.push(listener);
+  }
+
+  get running(): boolean {
+    return this.worker !== null;
+  }
+
+  /** Tells the dashboard's thread something (dropped while it isn't running). */
+  post(message: ToDashboard): void {
+    this.send(message);
   }
 
   /** The app's terminals, so the dashboard can tell which session runs in which. */

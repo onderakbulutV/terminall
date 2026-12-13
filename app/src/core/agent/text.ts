@@ -25,6 +25,9 @@ export const squeeze = (text: string): string => words(text).join(" ");
 /** A stand-in for Python's str.casefold(), used for every case-insensitive comparison here. */
 export const fold = (text: string): string => text.toLowerCase();
 
+/** The text without what Python's str.isprintable() rejects (newlines and tabs included). */
+export const printable = (text: string): string => text.replace(UNPRINTABLE, "");
+
 /** One line of plain text: newlines and tabs become spaces, and anything that could press keys is dropped. */
 export function cleanCommand(text: string): string {
   return text.replace(/[\r\n\t]/g, " ").replace(UNPRINTABLE, "").trim();
