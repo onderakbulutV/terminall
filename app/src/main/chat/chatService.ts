@@ -58,6 +58,7 @@ export class ChatService {
       if (earlier) this.remember(earlier);
       return { error: `${NAMES[options.agent]} couldn't start: ${e instanceof Error ? e.message : String(e)}` };
     }
+    if (conversation.state().status === "starting") conversation.idle();   // its engine is ready for your first message
     this.emit(id, true);
     return { id };
   }
