@@ -1,90 +1,201 @@
-// Codex through its SDK: one thread per chat, one turn per message (your next message waits for the turn before it).
-// Codex asks nothing: it works in its sandbox, where it can change files in the chat's folder and can't reach the
-// network. The SDK is reached through `loadCodex`, so the tests run without it.
+// Codex through its server (`codex app-server`): one thread per chat, one turn per message (your next message waits
+// for the turn before it). Codex works in its sandbox, where it can't reach the network, and asks before it runs a
+// command or changes a file: each request becomes a permission card in the chat, answered by you.
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { createInterface } from "node:readline";
 import type { ChatEngine, EngineFactory, EngineHost } from "../engine";
-import { CodexReader } from "./codexReader";
+import { firstLine } from "../toolText";
+import { CodexReader, commandText } from "./codexReader";
+import { RpcConnection, type LineWire, type RpcHandlers } from "./rpc";
 
-export interface CodexThread {
-  readonly id: string | null;
-  runStreamed(input: string, options?: { signal?: AbortSignal }): Promise<{ events: AsyncIterable<unknown> }>;
-}
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-export interface CodexClient {
-  startThread(options: Record<string, unknown>): CodexThread;
-  resumeThread(id: string, options: Record<string, unknown>): CodexThread;
-}
+export const SANDBOX_NOTE = "Codex asks before it runs a command or changes a file here, and can't reach the network.";
 
-export type MakeCodex = (options: Record<string, unknown>) => CodexClient;
+/** How a chat's thread is set up: the sandbox, and every step asked first. */
+const THREAD = { approvalPolicy: "untrusted", sandbox: "workspace-write" } as const;
 
-export const SANDBOX_NOTE = "Codex works in its sandbox here: it can change files in this folder and can't reach the network.";
+/** Opens a wire to a new Codex server in `cwd`. */
+export type OpenWire = (cwd: string) => LineWire;
 
 class CodexEngine implements ChatEngine {
   private readonly queue: string[] = [];
   private readonly reader: CodexReader;
-  private running = false;
+  /** Approval requests waiting for you, by their card's id. */
+  private readonly pending = new Map<string, { request: string | number; decide: (decision: string) => void }>();
+  private thread = "";
+  /** The turn running now ("" until Codex names it), or null when none runs. */
+  private turn: string | null = null;
   private closed = false;
-  private abort: AbortController | null = null;
+  /** It joined the server (before that, a server that stops is the start failing, not the chat ending). */
+  private live = false;
+  private rpc!: RpcConnection;
 
-  constructor(private readonly thread: CodexThread, private readonly host: EngineHost) {
+  constructor(private readonly host: EngineHost) {
     this.reader = new CodexReader(host.conversation);
+  }
+
+  /** What the connection hears, for the engine to handle. */
+  handlers(): RpcHandlers {
+    return {
+      notification: (method, params) => this.heard(method, params),
+      request: (method, params, id) => this.asked(method, params, id),
+      closed: (why) => this.stopped(why),
+    };
+  }
+
+  /** Joins the server: introduces the app, then starts the chat's thread or picks it up again. */
+  async begin(rpc: RpcConnection, start: { cwd: string; model?: string; resume?: string }, version: string): Promise<void> {
+    this.rpc = rpc;
+    await rpc.request("initialize", { clientInfo: { name: "terminall", title: "terminALL", version }, capabilities: { experimentalApi: false, requestAttestation: false } });
+    rpc.notify("initialized");
+    const options = { cwd: start.cwd, ...THREAD, ...(start.model ? { model: start.model } : {}) };
+    const reply = obj(start.resume ? await rpc.request("thread/resume", { threadId: start.resume, ...options }) : await rpc.request("thread/start", options));
+    this.thread = str(obj(reply.thread).id);
+    this.host.conversation.started(this.thread, str(reply.model));
+    this.live = true;
   }
 
   send(text: string): void {
     this.queue.push(text);
-    void this.next();
+    this.next();
   }
 
-  answer(): void {}                                       // Codex asks nothing in its sandbox
+  answer(permissionId: string, allow: boolean): void {
+    this.decide(permissionId, allow, allow ? "accept" : "decline");
+  }
 
   async interrupt(): Promise<void> {
     this.queue.length = 0;
-    this.abort?.abort();
+    for (const id of [...this.pending.keys()]) this.decide(id, false, "cancel");
+    if (this.turn) await this.rpc.request("turn/interrupt", { threadId: this.thread, turnId: this.turn }).catch(() => undefined);
   }
 
   close(): void {
     this.closed = true;
-    void this.interrupt();
+    this.queue.length = 0;
+    for (const id of [...this.pending.keys()]) this.decide(id, false, "cancel");
+    this.rpc.close();
   }
 
-  /** Runs the next message's turn, once the one before it is over. */
-  private async next(): Promise<void> {
-    if (this.running || this.closed) return;
+  private decide(permissionId: string, allow: boolean, decision: string): void {
+    const waiting = this.pending.get(permissionId);
+    if (!waiting) return;
+    this.pending.delete(permissionId);
+    this.host.conversation.answered(permissionId, allow);
+    waiting.decide(decision);
+    this.host.changed(true);
+  }
+
+  /** Starts the next message's turn, once the one before it is over. */
+  private next(): void {
+    if (this.turn !== null || this.closed) return;
     const text = this.queue.shift();
     if (text === undefined) return;
-    this.running = true;
-    const abort = new AbortController();
-    this.abort = abort;
-    const c = this.host.conversation;
-    try {
-      const { events } = await this.thread.runStreamed(text, { signal: abort.signal });
-      for await (const event of events) if (this.reader.take(event)) this.host.changed(false);
-    } catch (e) {
-      if (!abort.signal.aborted) c.note(`Codex stopped: ${e instanceof Error ? e.message : String(e)}`, "error");
-    }
-    this.running = false;
-    this.abort = null;
-    c.started(this.thread.id ?? "");
-    if (!this.queue.length) c.idle();
+    this.turn = "";
+    this.rpc.request("turn/start", { threadId: this.thread, input: [{ type: "text", text, text_elements: [] }] }).then(
+      (reply) => { if (this.turn === "") this.turn = str(obj(obj(reply).turn).id); },
+      (e: unknown) => {
+        this.host.conversation.note(`Codex couldn't take that: ${e instanceof Error ? e.message : String(e)}`, "error");
+        this.turnOver();
+      },
+    );
+  }
+
+  private turnOver(): void {
+    this.turn = null;
+    if (!this.queue.length) this.host.conversation.idle();
     this.host.changed(true);
-    void this.next();
+    this.next();
+  }
+
+  private heard(method: string, params: unknown): void {
+    const p = obj(params);
+    if (method === "turn/completed") {
+      const turn = obj(p.turn);
+      if (turn.status === "failed") this.host.conversation.note(str(obj(turn.error).message) || "Codex stopped with an error.", "error");
+      this.turnOver();
+      return;
+    }
+    if (method === "serverRequest/resolved") {                  // Codex withdrew a request (the turn was stopped)
+      for (const [id, waiting] of this.pending) if (waiting.request === p.requestId) this.decide(id, false, "cancel");
+      return;
+    }
+    if (this.reader.take(method, params)) this.host.changed(false);
+  }
+
+  /** Codex asks something: its approvals go to you; what the chat can't show is declined. */
+  private asked(method: string, params: unknown, request: string | number): Promise<unknown> {
+    const p = obj(params);
+    const why = str(p.reason) ? `\n\nWhy: ${str(p.reason)}` : "";
+    switch (method) {
+      case "item/commandExecution/requestApproval": {
+        const command = commandText(str(p.command));
+        return this.ask(request, "Command", firstLine(command), `${command}${why}`).then((decision) => ({ decision }));
+      }
+      case "item/fileChange/requestApproval": {
+        const change = this.reader.fileChange(str(p.itemId));
+        return this.ask(request, "Edit", change.summary, `${change.detail}${why}`).then((decision) => ({ decision }));
+      }
+      case "item/permissions/requestApproval": return Promise.resolve({ permissions: {}, scope: "turn" });
+      case "item/tool/requestUserInput": return Promise.resolve({ answers: {} });
+      case "mcpServer/elicitation/request": return Promise.resolve({ action: "decline", content: null, _meta: null });
+      case "execCommandApproval": case "applyPatchApproval": return Promise.resolve({ decision: "abort" });
+      default: return Promise.reject(new Error("terminALL's chat can't answer that."));
+    }
+  }
+
+  private ask(request: string | number, tool: string, summary: string, detail: string): Promise<string> {
+    const id = randomUUID();
+    return new Promise((decide) => {
+      this.pending.set(id, { request, decide });
+      this.host.conversation.ask(id, tool, summary, detail);
+      this.host.changed(true);
+    });
+  }
+
+  private stopped(why: string): void {
+    if (!this.live) return;
+    for (const id of [...this.pending.keys()]) this.decide(id, false, "cancel");
+    if (!this.closed) this.host.conversation.note(why ? `Codex stopped: ${why}` : "Codex stopped.", "error");
+    this.host.ended();
   }
 }
 
-/** Starts Codex chats in the folder, in Codex's sandbox. */
-export function codexEngine(loadCodex: () => Promise<MakeCodex>, executable = ""): EngineFactory {
+/** Starts Codex chats in the folder, each with a server of its own (`version`: the app's, told to Codex). */
+export function codexEngine(openWire: OpenWire, version = "0"): EngineFactory {
   return async (start, host) => {
-    const make = await loadCodex();
-    const codex = make(executable ? { codexPathOverride: executable } : {});
-    const options = {
-      workingDirectory: start.cwd,
-      skipGitRepoCheck: true,
-      sandboxMode: "workspace-write",
-      approvalPolicy: "never",
-      networkAccessEnabled: false,
-      ...(start.model ? { model: start.model } : {}),
-    };
-    const thread = start.resume ? codex.resumeThread(start.resume, options) : codex.startThread(options);
+    const engine = new CodexEngine(host);
+    const rpc = new RpcConnection(openWire(start.cwd), engine.handlers());
+    try {
+      await engine.begin(rpc, start, version);
+    } catch (e) {
+      rpc.close();
+      throw e;
+    }
     if (!start.resume) host.conversation.note(SANDBOX_NOTE);
-    return new CodexEngine(thread, host);
+    return engine;
+  };
+}
+
+/** A wire to `codex app-server` run from `executable` in `cwd`: a line each way per message. */
+export function serverWire(executable: string): OpenWire {
+  return (cwd) => {
+    const child = spawn(executable, ["app-server"], { cwd, stdio: ["pipe", "pipe", "pipe"] });
+    let said = "";
+    child.stderr.on("data", (d: Buffer) => { said = (said + d.toString()).slice(-400); });
+    const lines = createInterface({ input: child.stdout });
+    return {
+      send: (line) => { if (child.stdin.writable) child.stdin.write(line + "\n"); },
+      onLine: (listener) => { lines.on("line", listener); },
+      onClose: (listener) => {
+        child.on("error", (e) => listener(e.message));
+        child.on("exit", () => listener(firstLine(said.trim().split("\n").at(-1) ?? "")));
+      },
+      close: () => { if (child.exitCode === null) child.kill(); },
+    };
   };
 }

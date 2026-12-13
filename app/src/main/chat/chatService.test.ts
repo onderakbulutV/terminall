@@ -4,7 +4,8 @@ import type { ChatState } from "@shared/chat";
 import type { ChatArchive } from "./chatArchive";
 import { ChatService } from "./chatService";
 import { claudeEngine, type StartQuery } from "./claude/claudeEngine";
-import { codexEngine, SANDBOX_NOTE, type MakeCodex } from "./codex/codexEngine";
+import { codexEngine, SANDBOX_NOTE } from "./codex/codexEngine";
+import { fakeCodexServer } from "./codex/fakeCodexServer";
 
 /** A stand-in for Claude Code's SDK: it answers each message, asking to run a command when told to. */
 function fakeClaude(): { start: StartQuery; options: Record<string, unknown>[] } {
@@ -28,30 +29,13 @@ function fakeClaude(): { start: StartQuery; options: Record<string, unknown>[] }
   return { start, options };
 }
 
-/** A stand-in for Codex's SDK: each turn answers with what it was given. */
-function fakeCodex(): { make: MakeCodex; threads: Record<string, unknown>[] } {
-  const threads: Record<string, unknown>[] = [];
-  const thread = (id: string) => ({
-    id,
-    runStreamed: async (input: string) => ({ events: (async function* () {
-      yield { type: "item.completed", item: { id: `m-${input}`, type: "agent_message", text: `codex: ${input}` } };
-      yield { type: "turn.completed", usage: {} };
-    })() }),
-  });
-  const make: MakeCodex = () => ({
-    startThread: (o) => { threads.push(o); return thread("th-1"); },
-    resumeThread: (id, o) => { threads.push({ ...o, resumed: id }); return thread(id); },
-  });
-  return { make, threads };
-}
-
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 function setup() {
   const claude = fakeClaude();
-  const codex = fakeCodex();
+  const codex = fakeCodexServer();
   const states: ChatState[] = [];
-  const service = new ChatService({ claude: claudeEngine(async () => claude.start), codex: codexEngine(async () => codex.make) }, (s) => states.push(s), 0);
+  const service = new ChatService({ claude: claudeEngine(async () => claude.start), codex: codexEngine(codex.open) }, (s) => states.push(s), 0);
   const start = async (agent: "claude" | "codex", extra = {}) => {
     const r = await service.start({ agent, cwd: tmpdir(), ...extra });
     if (!("id" in r)) throw new Error(r.error);
@@ -84,16 +68,43 @@ describe("chats", () => {
     expect(states.at(-1)!.items.at(-1)).toMatchObject({ kind: "reply", text: "allow" });
   });
 
-  it("starts Codex in its sandbox, says so, and runs one turn per message", async () => {
+  it("starts Codex in its sandbox asking for every step, says so, and runs one turn per message", async () => {
     const { codex, states, service, start } = setup();
     const id = await start("codex");
-    expect(codex.threads[0]).toMatchObject({ workingDirectory: tmpdir(), sandboxMode: "workspace-write", approvalPolicy: "never", networkAccessEnabled: false });
+    expect(codex.folders).toEqual([tmpdir()]);
+    expect(codex.requests.find((r) => r.method === "thread/start")?.params).toMatchObject({ cwd: tmpdir(), approvalPolicy: "untrusted", sandbox: "workspace-write" });
     service.send(id, "one");
     service.send(id, "two");
     await settle();
     const last = states.at(-1)!;
-    expect(last).toMatchObject({ agent: "codex", sessionId: "th-1", status: "idle" });
+    expect(last).toMatchObject({ agent: "codex", sessionId: "th-1", model: "gpt-5.5", status: "idle" });
     expect(last.items.map((i) => ("text" in i ? i.text : i.kind))).toEqual([SANDBOX_NOTE, "one", "two", "codex: one", "codex: two"]);
+  });
+
+  it("asks you before Codex runs a command, and tells Codex what you answered", async () => {
+    const { codex, states, service, start } = setup();
+    const id = await start("codex");
+    service.send(id, "run the tests");
+    await settle();
+    expect(states.at(-1)!.status).toBe("waiting");
+    const card = states.at(-1)!.items.find((i) => i.kind === "permission")!;
+    expect(card).toMatchObject({ tool: "Command", summary: "npm test", detail: "npm test\n\nWhy: It runs the tests." });
+    service.answer(id, card.id, false);
+    await settle();
+    const last = states.at(-1)!;
+    expect(last.status).toBe("idle");
+    expect(last.items.find((i) => i.kind === "tool")).toMatchObject({ status: "error", output: "Not run: you declined it." });
+    expect(last.items.find((i) => i.kind === "permission")).toMatchObject({ answer: "denied" });
+    expect(codex.requests.at(-1)?.method).toBe("turn/start");
+  });
+
+  it("continues a Codex thread, and ends the chat when its server stops", async () => {
+    const { codex, states, start } = setup();
+    await start("codex", { resume: "th-9" });
+    expect(codex.requests.find((r) => r.method === "thread/resume")?.params).toMatchObject({ threadId: "th-9", approvalPolicy: "untrusted" });
+    codex.crash("out of memory");
+    expect(states.at(-1)).toMatchObject({ status: "ended" });
+    expect(states.at(-1)!.items.at(-1)).toMatchObject({ kind: "note", tone: "error", text: "Codex stopped: out of memory" });
   });
 
   it("won't start in a folder that doesn't exist, ends a chat it closes, and continues it in place with its conversation", async () => {
@@ -116,7 +127,7 @@ describe("chats", () => {
     const kept = new Map<string, ChatState>();
     const archive: ChatArchive = { all: () => [...kept.values()], put: (c) => void kept.set(c.id, c), remove: (id) => void kept.delete(id), flush: () => undefined };
     const claude = fakeClaude();
-    const engines = { claude: claudeEngine(async () => claude.start), codex: codexEngine(async () => fakeCodex().make) };
+    const engines = { claude: claudeEngine(async () => claude.start), codex: codexEngine(fakeCodexServer().open) };
     const first = new ChatService(engines, () => undefined, 0, archive);
     const quiet = await first.start({ agent: "claude", cwd: tmpdir() });
     const busy = await first.start({ agent: "claude", cwd: tmpdir(), workspace: "w-1" });
