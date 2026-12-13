@@ -25,7 +25,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
             className={`${INPUT} w-64`} />
         </Row>
         {slotted ? (
-          <Wide label="Works through" help="Each one keeps its own session.">
+          <Wide label="Works through" help="Each keeps its own session.">
             <ul className="ml-4 list-disc text-text">
               {kind.slots.map((s) => {
                 const notes = [s.readOnly && "told not to change files", s.keepsPlan && "its answer is the plan"].filter(Boolean);
@@ -39,7 +39,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
             </ul>
           </Wide>
         ) : (
-          <Row label="Workers" help="Any open session of these can take a step.">
+          <Row label="Workers" help="Which kinds of session can take a step.">
             <div className="flex gap-1" data-field="workers">
               {WORKERS.map(([id, label]) => {
                 const on = d.agents.includes(id);
@@ -54,24 +54,24 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
             </div>
           </Row>
         )}
-        <Wide label="Done when" help="It says it's done only when every one is met.">
+        <Wide label="Done when" help="It finishes only when all of these are met.">
           <ListEditor field="checks" items={d.criteria} addLabel="Add a check" placeholder="For example: the tests pass"
             onChange={(criteria) => update({ criteria, criteriaTouched: true })} />
         </Wide>
-        <Wide label="Limits" help="Optional. Added to every step.">
+        <Wide label="Limits" help="Added to every step.">
           <ListEditor items={d.constraints} addLabel="Add a limit" placeholder="For example: Don't push"
             onChange={(constraints) => update({ constraints })} />
         </Wide>
-        <Row label="Steps" help="Then it asks you for more.">
+        <Row label="Steps" help="It asks you before going past this.">
           <input type="number" data-field="steps" min={1} max={30} value={d.rounds} aria-label="Steps"
             onChange={(e) => update({ rounds: e.target.value, roundsTouched: true })} className={`${INPUT} w-20`} />
         </Row>
-        <Wide label="Instructions" help={slotted ? "Who the agent is. How its sub-agents work is always added." : "Who the agent is and how it should work."}
+        <Wide label="Instructions" help="Who the agent is and how it works."
           extra={<Button small onClick={() => update({ instructions: kind.prompt, instructionsTouched: false })}>Use the default</Button>}>
           <textarea rows={7} maxLength={kind.maxPrompt || 6000} value={d.instructions} aria-label="Instructions"
             onChange={(e) => update({ instructions: e.target.value, instructionsTouched: true })} className={`${INPUT} w-full`} />
         </Wide>
-        <Row label="Let the supervisor read your text" help="It suggests a name, checks and limits, and keeps what you set yourself.">
+        <Row label="Let the supervisor read your text" help="Suggests a name, checks and limits. Your own edits stay.">
           <Button small disabled={!view.supervisor || Boolean(describing)} onClick={() => void prepareWithAI(reload)}>
             {describing ? "Preparing…" : "Fill in with AI"}
           </Button>

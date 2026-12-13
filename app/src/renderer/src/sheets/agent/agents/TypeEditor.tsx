@@ -7,16 +7,16 @@ import { WORKERS, type Worker } from "../agentState";
 import { useAgents } from "../agentsStore";
 import { Button, IconButton, INPUT, LABEL } from "../ui";
 import { ListEditor } from "./ListEditor";
+import { InfoTip } from "../../../components/InfoTip";
 
 type Sub = TypeEditing["subs"][number];
 const MAX_SUBS = 4;
 
 const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
-  <label className="flex flex-col gap-0.5">
-    <span className={LABEL}>{label}</span>
+  <div className="flex flex-col gap-1">
+    <span className={`${LABEL} flex items-center gap-1.5`}>{label}{hint && <InfoTip text={hint} label={`About ${label}`} />}</span>
     {children}
-    {hint && <span className="text-body text-muted">{hint}</span>}
-  </label>
+  </div>
 );
 
 const Check = ({ on, onChange, children }: { on: boolean; onChange(on: boolean): void; children: ReactNode }) => (
@@ -53,12 +53,12 @@ export function TypeEditor({ start }: { start: TypeEditing }) {
       <h3 className="text-heading font-semibold text-bright">{e.id ? "Edit agent type" : "New agent type"}</h3>
       <Field label="Name"><input ref={name} type="text" maxLength={80} value={e.name} placeholder="e.g. Reviewer and fixer" onChange={(x) => change({ name: x.target.value })} className={INPUT} /></Field>
       <Field label="Description (optional)"><input type="text" maxLength={300} value={e.description} placeholder="One line: what it is for" onChange={(x) => change({ description: x.target.value })} className={INPUT} /></Field>
-      <Field label="Instructions" hint="Who the agent is and what it is responsible for: its supervisor's own prompt.">
+      <Field label="Instructions" hint="Who the agent is and what it is responsible for.">
         <textarea rows={8} maxLength={view.maxInstructions || 6000} value={e.instructions} placeholder="You are a … Your responsibilities are: 1. … 2. …"
           onChange={(x) => change({ instructions: x.target.value })} className={INPUT} />
       </Field>
-      <p className={LABEL}>Sub-agents (optional, up to 4)</p>
-      <p className="text-body text-muted">Each gets its own session and keeps it. Without sub-agents, an agent of this type uses any session of the workers chosen when it starts.</p>
+      <p className={`${LABEL} flex items-center gap-1.5`}>Sub-agents (optional, up to 4)
+        <InfoTip text="Each keeps its own session. Without them, any session of the chosen workers takes a step." label="About sub-agents" /></p>
       {e.subs.map((sub, i) => (
         <div key={i} className="flex flex-col gap-1 rounded-md border border-border px-2 py-2">
           <div className="flex items-center gap-1">
