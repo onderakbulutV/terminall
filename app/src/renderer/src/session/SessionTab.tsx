@@ -5,6 +5,7 @@ import { useDashboard } from "../store/dashboard";
 import type { Tab } from "../store/tabs";
 import { useWorkspaces } from "../store/workspaces";
 import { TerminalIcon } from "../components/icons";
+import { buttonClass } from "../components/Button";
 import { resumeIdOf } from "../sidebar/continueHere";
 import { continueInApp } from "../sidebar/sessionActions";
 
@@ -32,7 +33,7 @@ export function SessionTab({ tab }: { tab: Tab }) {
         <p className="min-w-0 flex-1 text-body text-muted">{where}</p>
         {canContinue && row && (
           <button type="button" onClick={() => void continueInApp(row, useWorkspaces.getState().workspaces)}
-            className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-body font-medium text-bg hover:brightness-110">
+            className={buttonClass("primary")}>
             <TerminalIcon className="size-4" />Continue in terminALL
           </button>
         )}

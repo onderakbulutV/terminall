@@ -5,6 +5,8 @@ export interface ConfirmRequest {
   body: string;
   /** The button that goes ahead. */
   confirm: string;
+  /** Going ahead stops or removes something: the button says so in red. */
+  danger?: boolean;
 }
 
 interface ConfirmStore {
