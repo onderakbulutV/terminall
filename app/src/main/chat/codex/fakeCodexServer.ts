@@ -1,5 +1,7 @@
 // A stand-in for Codex's server in tests: it speaks the same lines, answers each message with a turn, and asks to run
-// a command first when the message starts with "run".
+// a command first when the message starts with "run", and to add a file when it starts with "edit" (named by its real
+// path, as Codex names files).
+import { realpathSync } from "node:fs";
 import type { LineWire } from "./rpc";
 
 type Message = { id?: number; method?: string; params?: Record<string, unknown>; result?: Record<string, unknown> };
@@ -23,6 +25,12 @@ export function fakeCodexServer() {
       const answer = await ask("item/commandExecution/requestApproval", { threadId, itemId: "x1", command: command.command, reason: "It runs the tests." });
       const ok = answer.result?.decision === "accept";
       note("item/completed", { item: { ...command, status: ok ? "completed" : "declined", exitCode: ok ? 0 : null, aggregatedOutput: ok ? "passed" : "" } });
+    }
+    if (text.startsWith("edit")) {
+      const change = { id: "f1", type: "fileChange", status: "inProgress", changes: [{ path: `${realpathSync(folders.at(-1)!)}/notes.md`, kind: { type: "add" }, diff: "hello" }] };
+      note("item/started", { item: change });
+      const answer = await ask("item/fileChange/requestApproval", { threadId, itemId: "f1", reason: null });
+      note("item/completed", { item: { ...change, status: answer.result?.decision === "accept" ? "completed" : "declined" } });
     }
     note("item/started", { item: { id: `m-${text}`, type: "agentMessage", text: "" } });
     note("item/agentMessage/delta", { itemId: `m-${text}`, delta: "codex: " });

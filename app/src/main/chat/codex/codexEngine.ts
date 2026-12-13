@@ -120,6 +120,10 @@ class CodexEngine implements ChatEngine {
       this.turnOver();
       return;
     }
+    if (method === "turn/started") {                            // it may come before turn/start's answer
+      if (this.turn === "") this.turn = str(obj(p.turn).id);
+      return;
+    }
     if (method === "serverRequest/resolved") {                  // Codex withdrew a request (the turn was stopped)
       for (const [id, waiting] of this.pending) if (waiting.request === p.requestId) this.decide(id, false, "cancel");
       return;
