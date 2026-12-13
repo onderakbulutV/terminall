@@ -10,6 +10,7 @@ import { QueryChannel, type QueryApi } from "@shared/queries";
 import { AnswerChannel, type AnswerApi } from "@shared/questions";
 import { SettingsChannel, type SettingsApi } from "@shared/settings";
 import { VoiceChannel, type VoiceApi } from "@shared/voice";
+import { WindowChannel, type WindowApi } from "@shared/windowState";
 import { WorkspaceChannel, type Workspace, type WorkspacesApi } from "@shared/workspaces";
 import { TerminalChannel, type TerminalApi } from "@shared/terminal";
 
@@ -104,6 +105,11 @@ const workspaces: WorkspacesApi = {
   onChange: (listener) => listen<[{ workspaces: Workspace[]; problem: string }]>(WorkspaceChannel.load, listener),
 };
 
+const windowState: WindowApi = {
+  isFullScreen: () => ipcRenderer.invoke(WindowChannel.isFullScreen),
+  onFullScreen: (listener) => listen<[boolean]>(WindowChannel.fullScreen, listener),
+};
+
 contextBridge.exposeInMainWorld("terminall", {
-  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent, workspaces,
+  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent, workspaces, windowState,
 });
