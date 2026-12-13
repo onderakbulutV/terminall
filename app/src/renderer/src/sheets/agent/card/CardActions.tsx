@@ -52,15 +52,15 @@ export function CardActions({ card, edits, clearEdits, waits, compact }: {
   };
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {card.approvable && (
         <Button primary disabled={approvalOff} onClick={() => void approve(false)}>{approveLabel(card)}</Button>
       )}
       {card.retry && <Button disabled={approvalOff} onClick={() => void approve(true)}>{retryLabel(card)}</Button>}
       {card.stopping ? <Button disabled onClick={() => {}}>Stopping…</Button>
         : card.running && <Button disabled={stopping || waits} onClick={() => void stop()}>Stop the run</Button>}
-      {card.target && !card.background && <Button disabled={waits} onClick={timeline}>Timeline</Button>}
-      {!compact && (card.editable || card.removable) && <Button disabled={waits} onClick={() => void remove()}>Remove</Button>}
+      {card.target && !card.background && <Button quiet disabled={waits} onClick={timeline}>Timeline</Button>}
+      {!compact && (card.editable || card.removable) && <Button quiet disabled={waits} onClick={() => void remove()}>Remove</Button>}
     </div>
   );
 }
