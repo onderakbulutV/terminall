@@ -60,6 +60,18 @@ describe("tabs", () => {
     expect(state().activeId).toBe("b");
   });
 
+  it("shows the tab in a place with ⌘1 to ⌘8, and the last one with ⌘9", () => {
+    for (const id of ["a", "b", "c"]) state().add(id);
+    state().selectAt(2);
+    expect(state().activeId).toBe("a");
+    state().selectAt(1);
+    expect(state().activeId).toBe(OVERVIEW_ID);
+    state().selectAt(9);
+    expect(state().activeId).toBe("c");
+    state().selectAt(7);                                  // no seventh tab: nothing changes
+    expect(state().activeId).toBe("c");
+  });
+
   it("frees the one-letter keys only on the overview and session tabs", () => {
     expect(lettersFree(state())).toBe(true);
     state().add("a");

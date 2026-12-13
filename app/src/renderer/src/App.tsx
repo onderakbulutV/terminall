@@ -33,6 +33,7 @@ function runCommand(command: AppCommand): void {
   else if (command === "previous-terminal") tabs.selectNext(-1);
   else if (command === "open-settings") openSettings();
   else if (command === "toggle-sidebar") useLayout.getState().toggleSidebar();
+  else if (command.startsWith("select-tab-")) tabs.selectAt(Number(command.slice("select-tab-".length)));
 }
 
 /** The window: the top line (window buttons and tabs), the activity bar and the sidebar on the left, the tab shown in
