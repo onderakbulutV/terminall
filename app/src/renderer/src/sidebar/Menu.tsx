@@ -19,7 +19,7 @@ export function Menu({ onClose, children }: { onClose(): void; children: ReactNo
   }, [onClose]);
   return (
     <div ref={box} role="menu"
-      className="absolute top-7 right-1 z-30 w-56 rounded-lg border border-border-focus bg-panel py-1 text-[12px] shadow-2xl">
+      className="absolute top-8 right-1 z-30 w-64 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl">
       {children}
     </div>
   );
@@ -28,7 +28,7 @@ export function Menu({ onClose, children }: { onClose(): void; children: ReactNo
 export function MenuItem({ icon, danger, onClick, children }: { icon?: ReactNode; danger?: boolean; onClick(): void; children: ReactNode }) {
   return (
     <button type="button" role="menuitem" onClick={onClick}
-      className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-1.5 text-left hover:bg-row-hover ${danger ? "text-err" : "text-text"}`}>
+      className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-row-hover ${danger ? "text-err" : "text-text"}`}>
       {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
       {children}
     </button>

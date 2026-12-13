@@ -28,8 +28,8 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
     <section className="mb-1">
       <div className="group relative flex items-center gap-0.5 rounded-md pr-1 hover:bg-row-hover">
         <button type="button" onClick={() => toggle(id)} aria-expanded={!folded}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 pl-1.5 text-left text-[12px] font-semibold text-text">
-          <ChevronIcon open={!folded} />
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1.5 pl-1.5 text-left text-title font-semibold text-bright">
+          <ChevronIcon open={!folded} className="size-3.5 text-muted" />
           {renaming && w ? (
             <input autoFocus defaultValue={w.name} aria-label="Workspace name" onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
@@ -37,7 +37,7 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
                 if (e.key === "Escape") setRenaming(false);
               }}
               onBlur={(e) => rename(e.currentTarget.value)}
-              className="min-w-0 flex-1 rounded border border-accent bg-bg px-1 text-[12px] font-normal text-bright outline-none" />
+              className="min-w-0 flex-1 rounded border border-accent bg-bg px-1 text-title font-normal text-bright outline-none" />
           ) : (
             <span className="truncate" title={w ? w.folders.join("\n") : "Open sessions and terminals that belong to no workspace"}>
               {w?.name ?? "Other"}
@@ -47,10 +47,10 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
         {w && (
           <>
             <HeaderButton label={`New session in ${w.name}`} pressed={menu === "new"} hidden onClick={() => setMenu(menu === "new" ? "" : "new")}>
-              <PlusIcon />
+              <PlusIcon className="size-4" />
             </HeaderButton>
             <HeaderButton label="More" pressed={menu === "more"} hidden onClick={() => setMenu(menu === "more" ? "" : "more")}>
-              <DotsIcon />
+              <DotsIcon className="size-4" />
             </HeaderButton>
             {menu === "new" && (
               <Menu onClose={close}>
@@ -73,7 +73,7 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
         <div className="mt-0.5 flex flex-col gap-px">
           {group.items.map((item) => <SidebarRow key={item.key} item={item} active={activeTab === item.tabId} canAddFolder={!w} />)}
           {!group.items.length && w && (
-            <p className="py-1 pl-6 text-[12px] text-faint">No sessions yet.</p>
+            <p className="py-1 pl-7 text-body text-muted">No sessions yet.</p>
           )}
         </div>
       )}
@@ -86,7 +86,7 @@ function HeaderButton({ label, pressed, hidden, onClick, children }:
   { label: string; pressed: boolean; hidden?: boolean; onClick(): void; children: React.ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={pressed} onClick={onClick}
-      className={`grid size-6 shrink-0 cursor-pointer place-items-center rounded text-muted hover:bg-bar hover:text-bright ${
+      className={`grid size-7 shrink-0 cursor-pointer place-items-center rounded text-muted hover:bg-bar hover:text-bright ${
         hidden && !pressed ? "opacity-0 group-hover:opacity-100 focus-visible:opacity-100" : ""} ${pressed ? "bg-bar text-bright" : ""}`}>
       {children}
     </button>

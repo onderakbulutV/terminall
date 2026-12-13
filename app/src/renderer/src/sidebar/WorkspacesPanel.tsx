@@ -24,12 +24,12 @@ export function WorkspacesPanel() {
   return (
     <>
       <PanelHeader title="Workspaces">
-        <PanelAction label="Add a workspace: choose its folder" onClick={add}><AddFolderIcon /></PanelAction>
+        <PanelAction label="Add a workspace: choose its folder" onClick={add}><AddFolderIcon className="size-[18px]" /></PanelAction>
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         {loaded && !workspaces.length && (
           <button type="button" onClick={add}
-            className="mx-1.5 my-1 flex w-[calc(100%-12px)] cursor-pointer items-center gap-2 rounded-md border border-dashed border-border-focus px-3 py-2.5 text-left text-xs text-muted hover:border-accent hover:text-bright">
+            className="mx-1.5 my-1 flex w-[calc(100%-12px)] cursor-pointer items-center gap-2 rounded-md border border-dashed border-border-focus px-3 py-2.5 text-left text-body text-muted hover:border-accent hover:text-bright">
             <FolderIcon className="size-4 shrink-0" />
             Add a workspace: choose a folder you work in. The sessions you open from it show under it.
           </button>
