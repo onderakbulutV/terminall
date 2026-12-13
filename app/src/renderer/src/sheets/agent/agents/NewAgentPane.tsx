@@ -3,14 +3,16 @@ import { useAgentContext } from "../AgentContext";
 import { draftPayload, draftSummary, fieldFor, formProblem, nameFrom, projectIn, startPrivacy, withKind, type AgentDraft } from "../agentDraft";
 import { useAgents } from "../agentsStore";
 import { isSubmitKey } from "../requestRules";
-import { Button, INPUT, Switch, useGrow } from "../ui";
+import { Button, Switch, useGrow } from "../ui";
 import { newAgentField } from "../voiceFields";
 import { NewAgentCustomize } from "./NewAgentCustomize";
 import { startAgent } from "./newAgentActions";
 import { Group, Row } from "./rows";
 import { useKinds } from "./useKinds";
 import { Composer } from "../../../components/Composer";
+import { Select } from "../../../components/Select";
 import { InfoTip } from "../../../components/InfoTip";
+import { ChevronIcon } from "../../../components/icons";
 
 const AUTO_HELP = "On: steps are approved for you. Anything risky still waits for you.";
 
@@ -61,8 +63,8 @@ export function NewAgentPane() {
   return (
     <div ref={pane} className="min-h-0 flex-1 overflow-y-auto"
       onKeyDown={(e) => { if (isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); start(); } }}>
-      <div className="mx-auto flex max-w-2xl flex-col gap-3 px-6 py-5">
-        <header>
+      <div className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6">
+        <header className="flex flex-col gap-1">
           <h2 className="text-headline font-bold text-bright">New agent</h2>
           <p className="text-body text-muted">Describe a goal. The agent works on it step by step in your sessions.</p>
         </header>
@@ -73,24 +75,24 @@ export function NewAgentPane() {
           placeholder={kind.id === "product-manager" ? "Describe the feature you want" : "Describe what you want done"} />
         <Group>
           <Row label="Type" help={kind.about}>
-            <select value={d.kind} aria-label="Agent type" onChange={(e) => { const to = kindOf(e.target.value); if (to) update(withKind(d, to)); }}
-              className={`${INPUT} cursor-pointer`}>
+            <Select value={d.kind} aria-label="Agent type" onChange={(e) => { const to = kindOf(e.target.value); if (to) update(withKind(d, to)); }}>
               {kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-            </select>
+            </Select>
           </Row>
           <Row label="Project">
-            <select data-field="project" value={d.project} aria-label="Project" onChange={(e) => update({ project: e.target.value, projectTouched: true })}
-              className={`${INPUT} cursor-pointer`}>
+            <Select data-field="project" value={d.project} aria-label="Project" onChange={(e) => update({ project: e.target.value, projectTouched: true })}>
               <option value="">{projects.length ? "Choose…" : "No project is open"}</option>
               {projects.map((p) => <option key={p.root} value={p.root} title={p.label}>{p.name}</option>)}
-            </select>
+            </Select>
           </Row>
           <Row label="Auto mode" help={AUTO_HELP}>
             <Switch label="Auto mode" on={!d.ask} onChange={(on) => update({ ask: !on })} />
           </Row>
         </Group>
         <details open={customize} onToggle={(e) => setCustomize(e.currentTarget.open)}>
-          <summary className="cursor-pointer text-body text-muted hover:text-bright">Customize</summary>
+          <summary className="-mx-2 flex h-8 w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 text-body text-muted transition-colors hover:bg-row-hover hover:text-bright [&::-webkit-details-marker]:hidden">
+            <ChevronIcon open={customize} className="size-3.5" />Customize
+          </summary>
           <NewAgentCustomize d={d} kind={kind} />
         </details>
         {d.preparedText !== null && d.preparedText !== d.text.trim() && (

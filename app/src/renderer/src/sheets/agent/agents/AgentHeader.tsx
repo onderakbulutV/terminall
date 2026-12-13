@@ -49,7 +49,7 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
           </span>
           {a.mode === "auto" && !a.over && (
             <span title="It approves its steps itself and allows what its background runs ask, without asking you"
-              className="shrink-0 rounded-full bg-accent/15 px-2 text-body text-accent">Auto</span>
+              className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-body leading-none font-medium text-accent">Auto</span>
           )}
         </div>
         {a.phases.length > 0 && <Phases phases={a.phases} at={a.phase} />}

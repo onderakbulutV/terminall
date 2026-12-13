@@ -2,7 +2,7 @@ import type { AgentCard } from "@shared/agent";
 import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { useRequests } from "../requestsStore";
-import { INPUT } from "../ui";
+import { Select } from "../../../components/Select";
 
 /** Where a card goes: the project (when it has to be chosen) and the Session field, with the session routing chose,
  *  the others that can take it, and the chosen one marked Unavailable once it closed. With none to choose, it says
@@ -35,23 +35,23 @@ export function RouteSection({ card }: { card: AgentCard }) {
       {card.projects.length > 0 && (
         <label className="flex items-center gap-1">
           <span className="text-muted">Project</span>
-          <select value="" disabled={!card.editable} onChange={(e) => void chooseProject(e.target.value)} className={`${INPUT} cursor-pointer`}>
+          <Select value="" disabled={!card.editable} onChange={(e) => void chooseProject(e.target.value)}>
             <option value="">Choose a project…</option>
             {card.projects.map((p) => <option key={p.root} value={p.root}>{p.label}</option>)}
-          </select>
+          </Select>
         </label>
       )}
       {(card.editable || target) && (
         <label className="flex min-w-0 items-center gap-1">
           <span className="text-muted">Session</span>
-          <select aria-label="Session" value={target && target.available ? target.sid : ""}
+          <Select aria-label="Session" value={target && target.available ? target.sid : ""}
             disabled={!card.retargetable || !card.choices.length || saving}
-            onChange={(e) => void chooseSession(e.target.value)} className={`${INPUT} max-w-[28rem] cursor-pointer`}>
+            onChange={(e) => void chooseSession(e.target.value)} className="max-w-[28rem]">
             {!target && <option value="" disabled>{card.choices.length ? "Choose a session…" : card.sessionHint || "No session can take it"}</option>}
             {target && !target.available && <option value="" disabled>{`Unavailable — ${target.label}`}</option>}
             {target && target.available && !listed && <option value={target.sid}>{target.label}</option>}
             {card.choices.map((c) => <option key={c.sid} value={c.sid}>{c.label}</option>)}
-          </select>
+          </Select>
         </label>
       )}
       {why && <span className="text-warn">{why}</span>}
