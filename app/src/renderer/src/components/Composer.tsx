@@ -40,8 +40,8 @@ export interface ComposerProps {
 
 /** A message field as chat apps make it: one rounded box with the text on top (no border of its own, growing with the
  *  text) and a line of 32px controls under it: tools on the left (their first icon lines up with the text), then the
- *  model, the microphone and a round send button on the right. While its voice input listens, the send button is a
- *  square that stops it. */
+ *  model, the microphone and a round send button on the right. While its voice input listens, the microphone stays
+ *  lit and the send button is a square that stops it. */
 export function Composer(p: ComposerProps) {
   const dictating = useDictating(p.voice);
   const send = p.send;
@@ -62,7 +62,7 @@ export function Composer(p: ComposerProps) {
         <span className="flex-1" />
         {p.status && <span className="shrink-0 px-2 text-body text-faint">{p.status}</span>}
         {p.model}
-        {p.voice && !(dictating.on && send) && <MicButton field={p.voice} />}
+        {p.voice && <MicButton field={p.voice} />}
         {send && (dictating.on ? (
           <RoundButton label="Stop dictating" onClick={() => void dictation.stop()}><StopIcon className="size-3.5" /></RoundButton>
         ) : (
