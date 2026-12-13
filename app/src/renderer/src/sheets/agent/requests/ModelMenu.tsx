@@ -7,8 +7,8 @@ import { useSettings } from "../../../store/settings";
 import { draftedByLabel, modelLabel } from "../requestRules";
 
 /** Who drafts, beside the microphone: the model's name, and a menu to choose another (for Claude Code and the API,
- *  which have models to choose from), or to change who drafts in Settings. */
-export function ModelMenu({ provider, model }: { provider: string; model: string }) {
+ *  which have models to choose from), or to change who drafts in Settings. Its tip says what drafting sends. */
+export function ModelMenu({ provider, model, about }: { provider: string; model: string; about: string }) {
   const view = useSettings((s) => s.view);
   const change = useSettings((s) => s.change);
   const [open, setOpen] = useState(false);
@@ -21,7 +21,7 @@ export function ModelMenu({ provider, model }: { provider: string; model: string
   };
   return (
     <div className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Who drafts the task cards"
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title={about}
         className={buttonClass("ghost", "md", "px-2.5 font-normal")}>
         {draftedByLabel(provider, choosable ? current : model)}
         <ChevronIcon open className="size-3.5 text-muted" />
