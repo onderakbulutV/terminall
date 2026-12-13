@@ -51,6 +51,11 @@ export class ClaudeSessions {
     private readonly deps: ClaudeDeps,
   ) {}
 
+  /** Looks for new transcripts on the next scan (a prompt just sent may have started one). */
+  rescan(): void {
+    this.lastGlob = -Infinity;
+  }
+
   scan(now: number): ClaudeScan {
     const { live, malformed } = this.liveRecords();
     const info = this.deps.processes([...live.values()].map((r) => num(r.pid)));

@@ -1,0 +1,19 @@
+// General Agent Chat's queries: the agent sheet's view (polled while it is open) and an agent's plan in full.
+import type { QueryArgs, QueryResult } from "@shared/queries";
+import type { AgentService } from "../agent/agentService";
+
+/** What the agent queries read (absent where the chat isn't running). */
+export interface AgentQueryContext {
+  agent?: AgentService;
+}
+
+function agentOf(ctx: AgentQueryContext): AgentService {
+  if (!ctx.agent) throw new Error("General Agent Chat isn't available here.");
+  return ctx.agent;
+}
+
+export const agentHandlers = {
+  agentView: (_args: QueryArgs<"agentView">, ctx: AgentQueryContext): QueryResult<"agentView"> => agentOf(ctx).view(),
+  agentPlan: ({ id }: QueryArgs<"agentPlan">, ctx: AgentQueryContext): QueryResult<"agentPlan"> =>
+    agentOf(ctx).agents.planText(typeof id === "string" ? id : ""),
+};

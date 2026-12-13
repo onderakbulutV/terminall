@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { defaultAgent } from "../config/agentSettings";
+import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders";
+import { MemoryKeychain } from "./keychain";
+import { newMission, MissionIds } from "./missions";
+import { ScriptedSupervisor } from "./scriptedSupervisor";
+import { slotProblem } from "./supervisorSteps";
+import { systemFor } from "./supervisorSystem";
+import { builtin, CUSTOM, PRODUCT_MANAGER } from "./types";
+
+const deps = (demo = false): ProviderDeps => ({
+  keys: new MemoryKeychain(), demo, post: async () => ({ status: 200, json: async () => ({}) }) as never,
+  tools: { run: async () => ({ code: 0, out: "", err: "" }) as never, find: () => null, draftsDir: "/tmp/x" },
+});
+
+describe("the supervisor's instructions", () => {
+  it("hold the agent's own instructions, its type's sub-agents, the language and your standing instructions", () => {
+    const text = systemFor({ language: "German", instructions: "Keep commits small." }, builtin(PRODUCT_MANAGER), "You are a tester.");
+    expect(text).toContain("This agent's instructions, written by the developer:\nYou are a tester.");
+    expect(text).toContain("This agent works through these sub-agents");
+    expect(text).toContain("German");
+    expect(text.endsWith("unless the agent's definition says otherwise:\nKeep commits small.")).toBe(true);
+    expect(systemFor({ language: "English", instructions: "" })).toContain(builtin(CUSTOM)!.instructions);
+  });
+});
+
+describe("who drafts and who supervises", () => {
+  it("follows Settings › Agent, with Claude Code's model pinned to the setting", async () => {
+    const s = { ...defaultAgent(), provider: "claude-code" as const, model: "claude-sonnet-5-5" as const };
+    const p = await providerFor(s, deps());
+    expect([p.name, (p as unknown as { model: string }).model]).toEqual(["claude-code", "claude-sonnet-5-5"]);
+    expect((await supervisorFor(s, deps()))!.label).toBe("Claude Code (your subscription)");
+    expect(await supervisorFor(defaultAgent(), deps())).toBeNull();                 // the splitter can't supervise
+    expect((await providerFor({ ...defaultAgent(), provider: "anthropic" }, deps(true))).name).toBe("fake");   // the demo
+    expect(await supervisorFor(s, deps(true))).toBeInstanceOf(ScriptedSupervisor);
+  });
+});
+
+describe("a sub-agent's slot", () => {
+  it("bound to a session works in that session's project only", () => {
+    const known = new Map([["/code/a", "a"], ["/code/b", "b"]]);
+    const made = newMission({ name: "X", goal: "g", criteria: "c", projects: ["/code/a", "/code/b"], agents: ["claude"] },
+      known, 0, new MissionIds(), builtin(CUSTOM));
+    const m = made.mission!;
+    m.slots.developer = { sid: "s1", name: "a-1", root: "/code/a" };
+    const task = { project: "b", agent: "claude", slot: "developer", goal: "g", changes: [], constraints: [], acceptance: [] };
+    expect(slotProblem(m, task)).toBe("The supervisor gave developer a task in b, but developer works in a-1, in another project.");
+    expect(slotProblem(m, { ...task, project: "a" })).toBe("");
+  });
+});

@@ -1,0 +1,371 @@
+// General Agent Chat and Agents as the window sees them: the same JSON shapes terminALL's Python window got from
+// its bridge (agent_view, the state's "agent" summary, and every agent_* / agents_* call's answer). The core makes
+// them (core/agent/chatView.ts, supervisorView.ts); the window can't import the core, so the types live here.
+// Times are seconds since the epoch; "time" fields are already formatted ("14:05", "14:05:09", "13 Dec 14:05").
+
+// ---------------------------------------------------------------------------- task cards
+/** A session shown in a card's selector, with what tells two alike apart. */
+export interface AgentTargetView {
+  sid: string;
+  name: string;
+  provider: string;            // "Claude" / "Codex"
+  tty: string;
+  folder: string;              // its folder, "~" for the home folder
+  linked: boolean;             // its history is known, so delivery can be confirmed
+  label: string;               // "Claude · terminall-7 (ttys001)", plus " · ~/code" for a session in a folder above
+}
+
+/** The card's chosen session, and whether it can still take the card. */
+export interface AgentChosenTarget extends AgentTargetView {
+  available: boolean;
+  lost: string;                // why it can't any more ("" while it can)
+}
+
+/** How a sent card's session (or background run) is getting on. */
+export interface AgentProgress {
+  status: string;              // the session's status ("working", "idle", "closed"…) or the card's state for a run
+  doing: string;
+  replies: number;
+  last: string;                // its latest reply, on one line
+}
+
+/** What a background run asks to do, for you to allow or deny. */
+export interface AgentRunApproval {
+  id: string;
+  kind: string;                // "command", "file change", or the tool's name
+  title: string;
+  detail: string;
+}
+
+export interface AgentRunLogLine {
+  time: string;                // "14:05:09"
+  kind: string;                // activity, message, asks, allowed, denied
+  text: string;
+}
+
+export interface AgentCardLogLine {
+  time: string;
+  state: string;
+  note: string;
+}
+
+export interface AgentRunFile {
+  path: string;
+  status: "added" | "modified" | "deleted" | "renamed" | "copied" | "reverted";
+  old: string | null;
+  committed: boolean;
+  uncommitted: boolean;
+}
+
+/** What a background run changed in the worktree, once it ended. */
+export type AgentRunChanges =
+  | {
+    state: "complete";
+    commits: { hash: string; subject: string }[];
+    files: AgentRunFile[];
+    moreCommits: number;
+    moreFiles: number;
+    ambiguous: string;
+    partial: boolean;
+    startBranch: string;
+    endBranch: string;
+    startHead: string;
+    endHead: string;
+    mixed: string[];           // why the list may hold more than the run's own work
+  }
+  | { state: "unavailable" | "incomplete"; reason: string };
+
+/** One task card (Python's _card_json). */
+export interface AgentCard {
+  id: string;
+  project: string;
+  root: string;                // its folder, "~" for the home folder ("" before a project is chosen)
+  goal: string;
+  changes: string[];
+  constraints: string[];
+  acceptance: string[];
+  assumptions: string[];
+  source: string;
+  target: AgentChosenTarget | null;
+  choices: AgentTargetView[];
+  retargetable: boolean;
+  sessionHint: string;         // what to do when no session can take it ("" when one can)
+  projects: { root: string; label: string }[];   // to choose from when the name didn't match
+  state: string;               // one of the card states ("awaiting approval", "delivered"…)
+  note: string;
+  prompt: string;              // the exact text that is typed
+  sent: string;                // what was typed ("" before)
+  agent: string;               // "Claude" / "Codex" when the request named one
+  chain: string;
+  step: number;
+  steps: number;
+  chainMode: "" | "steps" | "auto";
+  chainRevision: string;
+  input: string;
+  inputFrom: string;
+  inputCut: number;
+  approvable: boolean;
+  retry: boolean;
+  editable: boolean;
+  removable: boolean;
+  owner: string;               // the agent it is a step of ("" for a card of the chat)
+  round: number;
+  slot: string;
+  progress: AgentProgress | null;
+  background: boolean;
+  running: boolean;
+  stopping: boolean;
+  cleanupIncomplete: boolean;
+  cleanupUnverified: boolean;
+  approvals: AgentRunApproval[];
+  runLog: AgentRunLogLine[];
+  answer: string;
+  runChanges: AgentRunChanges | null;
+  log: AgentCardLogLine[];
+}
+
+/** A chain for the Ongoing and Completed tabs (Python's _chain_json). */
+export interface AgentChain {
+  id: string;
+  title: string;
+  route: string;               // "mobile-app (Codex) → terminall (Claude)"
+  cards: string[];
+  steps: number;
+  status: "ongoing" | "completed";
+  reason: string;
+  removable: boolean;
+  step: number;
+}
+
+/** Why approvals are paused: a chain is under way. */
+export interface AgentPaused {
+  chain: string;
+  step: number;
+  steps: number;
+  reason: string;
+}
+
+export interface AgentRequest {
+  ts: number;
+  time: string;                // "14:05"
+  text: string;
+  questions: string[];
+  error: string;
+}
+
+/** How a request the window sent (by its id) ended. */
+export interface AgentDrafted {
+  ok: boolean;
+  error: string;
+}
+
+// ---------------------------------------------------------------------------- agents
+/** One envelope of an agent's log, as the page shows it. `body` is the protocol's own shape. */
+export interface AgentMessage {
+  key: string;
+  type: "brief" | "report" | "decision" | "note";
+  from: string;                // supervisor, worker, you, terminall
+  to: string;
+  round: number;
+  time: string;                // "14:05:09"
+  body: Record<string, unknown>;
+  raw: string;                 // the whole envelope as indented JSON
+}
+
+export interface AgentCriterion {
+  criterion: string;
+  met: boolean;
+  evidence: string;
+}
+
+export interface AgentSlotView {
+  id: string;
+  label: string;
+  worker: "claude" | "codex";
+  readOnly: boolean;
+  keepsPlan: boolean;
+  session: string;             // the session it is bound to ("" for none yet)
+}
+
+/** One agent (Python's Agents.view()). */
+export interface AgentMission {
+  id: string;
+  name: string;
+  role: string;
+  goal: string;
+  criteria: string[];
+  constraints: string[];
+  projects: string[];
+  agents: string[];
+  mode: "ask" | "auto";
+  rounds: number;
+  limit: number;
+  round: number;
+  state: string;               // planning the next step, step under way, waiting for you to approve the step, needs you…
+  note: string;
+  paused: boolean;
+  thinking: boolean;
+  supervisor: string;
+  card: string;                // its current step's card ("" for none)
+  held: { id: string; why: string }[];      // requests auto mode left for you
+  created: string;             // "13 Dec 14:05"
+  over: boolean;
+  active: boolean;
+  canReply: boolean;
+  removable: boolean;
+  criteriaMet: AgentCriterion[];
+  kind: string;
+  kindLabel: string;
+  branch: string;
+  instructions: string;
+  slots: AgentSlotView[];
+  plan: { round: number; chars: number; cut: number } | null;
+  phases: string[];
+  phase: number;
+  messages: AgentMessage[];
+}
+
+/** The Create an agent form as the supervisor filled it in from a description. */
+export interface AgentForm {
+  name: string;
+  role: string;
+  goal: string;
+  criteria: string[];
+  constraints: string[];
+  projects: string[];          // folders of the open projects
+  agents: string[];
+  rounds: number;
+}
+
+export interface AgentDescribed {
+  done: boolean;
+  ok: boolean;
+  form: AgentForm | null;
+  questions: string[];
+  error: string;
+}
+
+/** An agent type as saved and shown (snake_case, as Python saves it), with how many sessions of each kind. */
+export interface AgentTypeView {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  sub_agents: { id: string; label: string; worker: "claude" | "codex"; instructions: string; read_only: boolean;
+    keeps_plan: boolean }[];
+  checks: string[];
+  max_steps: number;
+  one_project: boolean;
+  one_branch: boolean;
+  builtin: boolean;
+  sessions: Partial<Record<"claude" | "codex", number>>;
+}
+
+export interface AgentProjectChoice {
+  root: string;
+  name: string;
+  label: string;               // "terminall — ~/code/terminall"
+}
+
+// ---------------------------------------------------------------------------- the whole view
+interface AgentViewBase {
+  enabled: boolean;
+  provider: string;            // fake, claude-code, codex, anthropic
+  providerLabel: string;
+  model: string;               // "" unless the provider takes one
+  demo: boolean;
+}
+
+/** General Agent Chat while it is on. */
+export interface AgentViewOn extends AgentViewBase {
+  enabled: true;
+  cards: AgentCard[];
+  chains: AgentChain[];
+  drafting: boolean;
+  drafted: Record<string, AgentDrafted>;
+  paused: AgentPaused | null;
+  maxRequest: number;
+  requests: AgentRequest[];
+  ready: number;
+  agents: AgentMission[];
+  described: Record<string, AgentDescribed>;
+  supervisor: string;
+  agentTypes: AgentTypeView[];
+  maxInstructions: number;
+  agentTypesSaved: boolean;
+  agentProjects: AgentProjectChoice[];
+}
+
+/** The window's agent sheet (Python's agent_view): only the provider while the chat is off. */
+export type AgentView = (AgentViewBase & { enabled: false }) | AgentViewOn;
+
+/** For the window's header, in the dashboard state every second (null while the chat is off). */
+export interface AgentSummary {
+  chains: { project: string; step: number; steps: number; state: string; agent: string }[];
+  ready: number;
+  runs: number;
+  asking: number;
+}
+
+/** A message for the window to show for a few seconds (Python's notices). */
+export interface AgentNotice {
+  title: string;
+  message: string;
+  severity: "information" | "warning" | "error";
+  timeout: number;             // seconds
+}
+
+// ---------------------------------------------------------------------------- the calls
+export type Failed = { error: string };
+export type Ok = { ok: true };
+
+/** Every call the window makes: its arguments and its answer (Python's bridge methods). */
+export interface AgentActions {
+  agentDraft: { args: { request: string }; result: { started: true; id: string } | Failed };
+  agentEdit: { args: { cardId: string; fields: Record<string, unknown> }; result: { ok: true; rejected: string[] } | Failed };
+  agentProject: { args: { cardId: string; root: string }; result: Ok | Failed };
+  agentTarget: { args: { cardId: string; sid: string }; result: Ok | Failed };
+  agentRemove: { args: { cardId: string }; result: { ok: true; removed: number } | Failed };
+  agentRemoveChain: { args: { chain: string }; result: { ok: true; removed: number } | Failed };
+  agentApprove: { args: { cardId: string; prompt: string; sid: string; retry: boolean }; result: Ok | Failed };
+  /** shown: [card id, prompt, session id] of each ready card as the page showed it. */
+  agentApproveReady: { args: { shown: [string, string, string][] }; result: { approved: number; error?: string } };
+  agentApproveChain: { args: { chain: string; mode: string; revision: string }; result: { ok: true; sending: number } | Failed };
+  agentRunAnswer: { args: { cardId: string; approvalId: string; allow: boolean }; result: Ok | Failed };
+  agentRunStop: { args: { cardId: string }; result: Ok | Failed };
+  /** Fresh cards from a chain template's filled-in steps (library.chain()) for the project at `root`. */
+  agentLaunchChain: { args: { steps: { agent: string; text: string; after: number }[]; root: string; source: string };
+    result: { cards: number } | Failed };
+  agentsDescribe: { args: { text: string }; result: { started: true; id: string } | Failed };
+  agentsCreate: { args: { data: Record<string, unknown> }; result: { ok: true; id: string } | Failed };
+  agentsReply: { args: { id: string; text: string }; result: Ok | Failed };
+  agentsPause: { args: { id: string; paused: boolean }; result: Ok | Failed };
+  agentsMode: { args: { id: string; auto: boolean }; result: Ok | Failed };
+  agentsStop: { args: { id: string }; result: Ok | Failed };
+  agentsRemove: { args: { id: string }; result: { ok: true; removed: number } | Failed };
+  agentTypeSave: { args: { data: Record<string, unknown> }; result: { ok: true; id: string; warning?: string } | Failed };
+  agentTypeDelete: { args: { id: string }; result: Ok | Failed };
+}
+
+export type AgentActionKind = keyof AgentActions;
+export type AgentActionArgs<K extends AgentActionKind> = AgentActions[K]["args"];
+export type AgentActionResult<K extends AgentActionKind> = AgentActions[K]["result"];
+
+/** The planner's latest plan of an agent, in full (asked for when it is opened). */
+export type AgentPlanText = { text: string; round: number; cut: number } | Failed;
+
+export const AgentChannel = { action: "agent:action" } as const;
+
+/** Every call's name, for the preload to make one method each. */
+export const AGENT_ACTIONS: readonly AgentActionKind[] = [
+  "agentDraft", "agentEdit", "agentProject", "agentTarget", "agentRemove", "agentRemoveChain", "agentApprove",
+  "agentApproveReady", "agentApproveChain", "agentRunAnswer", "agentRunStop", "agentLaunchChain", "agentsDescribe",
+  "agentsCreate", "agentsReply", "agentsPause", "agentsMode", "agentsStop", "agentsRemove", "agentTypeSave",
+  "agentTypeDelete",
+];
+
+/** window.terminall.agent: one method per call, named as Python's bridge (agent_draft → agentDraft). The sheet's
+ *  view and an agent's plan are queries (queries.query("agentView") / ("agentPlan")). */
+export type AgentApi = {
+  [K in AgentActionKind]: (args: AgentActionArgs<K>) => Promise<AgentActionResult<K>>;
+};

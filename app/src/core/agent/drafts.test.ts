@@ -44,8 +44,8 @@ describe("a card's text", () => {
     expect(card.prompt()).toBe(`${plain} Rules: Commit in one sentence.`);
     card.owner = "agent-1";
     expect(card.prompt()).toBe(`${plain} ${REPORT_INSTRUCTION} Rules: Commit in one sentence.`);
-    attach(card, "The report.", "Codex · paperbell (ttys002)");
-    expect(card.prompt()).toBe(`${plain} Result of the earlier step (Codex · paperbell (ttys002)): The report. ${REPORT_INSTRUCTION} `
+    attach(card, "The report.", "Codex · mobile-app (ttys002)");
+    expect(card.prompt()).toBe(`${plain} Result of the earlier step (Codex · mobile-app (ttys002)): The report. ${REPORT_INSTRUCTION} `
       + "Rules: Commit in one sentence.");
   });
 

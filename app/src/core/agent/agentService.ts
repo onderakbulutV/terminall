@@ -1,0 +1,161 @@
+// General Agent Chat and the agents as the window reaches them (what Python's bridge did for them): the sheet's
+// view, the header's summary, every call, the work after each refresh, and the notices. The worker owns one; tests
+// drive it with fakes. Slow work (drafting, a supervisor's round, sending) runs in the background and is told by
+// notices; a call returns at once.
+import { randomUUID } from "node:crypto";
+import type { AgentNotice, AgentSummary, AgentTypeView, AgentView } from "@shared/agent";
+import type { AgentSettings } from "../config/agentSettings";
+import { PROVIDER_LABELS } from "./agentProviders";
+import { AgentNotices, type Notify } from "./agentNotices";
+import type { AgentChat } from "./chat";
+import { shortPath } from "@shared/format";
+import { ASKING, RUNNING, type Card } from "./drafts";
+import { MAX_INSTRUCTIONS } from "./missions";
+import type { Agents } from "./supervisor";
+
+export const OFF = "General Agent Chat is off — turn it on in Settings › Agent.";
+
+export interface AgentServiceOptions {
+  chat: AgentChat;
+  agents: Agents;
+  settings: AgentSettings;
+  demo?: boolean;
+  /** A macOS notification, when notifications are on. */
+  notify?: Notify;
+  /** The window's id for a request (random by default). */
+  newId?: () => string;
+}
+
+const errorName = (e: unknown): string => (e instanceof Error ? e.name : typeof e);
+
+export class AgentService {
+  readonly chat: AgentChat;
+  readonly agents: Agents;
+  readonly notices: AgentNotices;
+  readonly demo: boolean;
+  private current: AgentSettings;
+  private readonly work = new Set<Promise<unknown>>();
+  private inboxTold = 0;
+
+  constructor(private readonly options: AgentServiceOptions) {
+    this.chat = options.chat;
+    this.agents = options.agents;
+    this.demo = options.demo ?? false;
+    this.current = options.settings;
+    this.notices = new AgentNotices(options.notify);
+    for (const p of this.agents.types.problems) this.notices.say(p, "warning", 12, "Agent types");
+    this.tellInboxProblems();
+  }
+
+  /** The agent settings from Settings › Agent; they apply to the next request, round and send. */
+  updateSettings(settings: AgentSettings): void {
+    this.current = settings;
+  }
+
+  /** The settings in effect (the demo always has the chat on, with the built-in splitter). */
+  settings(): AgentSettings {
+    return this.demo ? { ...this.current, enabled: true, provider: "fake" } : this.current;
+  }
+
+  get enabled(): boolean {
+    return this.settings().enabled;
+  }
+
+  newId(): string {
+    return this.options.newId?.() ?? randomUUID().replace(/-/g, "").slice(0, 12);
+  }
+
+  /** Runs slow work in the background; a failure it doesn't record itself becomes a notice. */
+  background(job: () => Promise<unknown>, failed: (e: unknown) => string): void {
+    const p = job().catch((e: unknown) => this.notices.say(failed(e), "warning", 8));
+    this.work.add(p);
+    void p.finally(() => this.work.delete(p));
+  }
+
+  /** Resolves once the background work started so far has ended (tests and closing). */
+  async idle(): Promise<void> {
+    while (this.work.size) await Promise.all([...this.work]);
+  }
+
+  takeNotices(): AgentNotice[] {
+    return this.notices.take();
+  }
+
+  // ---- what the window shows
+  summary(): AgentSummary | null {
+    return this.enabled ? this.chat.summary() : null;
+  }
+
+  /** The chat and its task cards, and the agents. Reads no key. */
+  view(): AgentView {
+    const s = this.settings();
+    const base = { provider: s.provider, providerLabel: PROVIDER_LABELS[s.provider] ?? PROVIDER_LABELS.fake,
+      model: s.provider === "anthropic" || s.provider === "claude-code" ? s.model : "", demo: this.demo };
+    if (!s.enabled) return { enabled: false, ...base };
+    const { types } = this.agents;
+    return {
+      enabled: true, ...base, ...this.chat.view(),
+      agents: this.agents.view(),
+      described: Object.fromEntries(this.agents.described),
+      supervisor: this.demo ? "Built-in demo supervisor (no AI)" : s.provider !== "fake" ? base.providerLabel : "",
+      agentTypes: types.view() as unknown as AgentTypeView[],
+      maxInstructions: MAX_INSTRUCTIONS,
+      agentTypesSaved: Boolean(types.path),
+      agentProjects: this.chat.known().map((p) => ({ root: p.root, name: p.name,
+        label: `${p.name} — ${shortPath(p.root, this.chat.home)}` })),
+    };
+  }
+
+  // ---- sending
+  /** Sends cards one after another in the background; each one's end is told (a run tells its own). */
+  send(cards: Card[]): void {
+    if (!cards.length) return;
+    this.background(async () => {
+      for (const card of cards) {
+        const state = await this.chat.send(card);
+        if (state !== RUNNING && state !== ASKING) this.notices.sent(card, state);
+      }
+    }, (e) => `Sending stopped unexpectedly (${errorName(e)}).`);
+  }
+
+  // ---- after every refresh
+  /** Confirms late deliveries, attaches finished steps' answers to the steps after them (an automatic chain's next
+   *  step is sent; otherwise you are told it is ready), marks finished chains, and moves the agents on. */
+  tick(): void {
+    this.tellInboxProblems();
+    for (const [kind, card] of this.chat.takeNotices()) this.notices.run(kind, card);
+    if (!this.enabled) return;
+    for (const card of this.chat.reconcile()) {
+      this.notices.say(`[${card.project}] delivered: ${card.note}`, "information", 6);
+    }
+    for (const [card, auto] of this.chat.advance()) {
+      if (auto) this.send([card]);
+      else this.notices.stepReady(card);
+    }
+    this.chat.complete();
+    const { think, send } = this.agents.tick();
+    for (const [mid, token] of think) {
+      this.background(async () => {
+        await this.agents.think(mid, token);
+        this.tellAgents();
+      }, (e) => `An agent's supervisor stopped unexpectedly (${errorName(e)}).`);
+    }
+    this.send(send);
+    this.tellAgents();
+  }
+
+  private tellAgents(): void {
+    for (const [state, m] of this.agents.takeNotices()) this.notices.agent(state, m);
+  }
+
+  private tellInboxProblems(): void {
+    const problems = this.chat.inbox.problems;
+    for (const p of problems.slice(this.inboxTold)) this.notices.say(p, "warning", 12);
+    this.inboxTold = problems.length;
+  }
+
+  /** terminALL is closing: background runs end with it, as nobody would see what they ask. */
+  async shutdown(wait?: number): Promise<void> {
+    await this.chat.stopAll(wait);
+  }
+}

@@ -1,5 +1,6 @@
 // What the window shows of the dashboard: plain data (numbers, states, text) that the components format.
 // Times are seconds since the epoch.
+import type { AgentNotice, AgentSummary } from "./agent";
 import type { TagChip } from "./tags";
 
 export type SessionStatus = "working" | "input?" | "idle" | "closed";
@@ -146,6 +147,10 @@ export interface DashboardState {
   files: FilesPanel;
   /** Recent commits across the sessions' repositories, newest first (rescanned every few seconds). */
   commits: CommitRow[];
+  /** General Agent Chat for the header: chains under way, cards ready, background runs (null while it is off). */
+  agent?: AgentSummary | null;
+  /** What General Agent Chat and the agents tell since the last state, to show for a few seconds. */
+  agentNotices?: AgentNotice[];
 }
 
 /** What the window chooses to see. */

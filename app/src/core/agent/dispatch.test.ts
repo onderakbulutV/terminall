@@ -28,7 +28,7 @@ const on = (tty: string) => writer.calls.filter((c) => c[1] === tty);
 
 describe("sending", () => {
   it("sends two projects' cards one at a time, each only to its own session", async () => {
-    const { terminall: t, paperbell: p } = await cards();
+    const { terminall: t, "mobile-app": p } = await cards();
     expect(writer.calls).toEqual([]);                                      // nothing typed before approval
     expect(dispatcher.approve(t).ok).toBe(true);
     expect(await dispatcher.dispatch(t)).toBe(DELIVERED);
@@ -50,7 +50,7 @@ describe("sending", () => {
   });
 
   it("sends one card at a time, in order", async () => {
-    const { terminall: t, paperbell: p } = await cards();
+    const { terminall: t, "mobile-app": p } = await cards();
     dispatcher.approve(t);
     dispatcher.approve(p);
     const active: (string | null)[] = [];
@@ -62,16 +62,16 @@ describe("sending", () => {
   });
 
   it("blocks a card whose session shows a menu or closed, and leaves the other card alone", async () => {
-    const { terminall: t, paperbell: p } = await cards();
-    writer.problems.set("ttys002", "A menu is open in paperbell — answer it first.");
+    const { terminall: t, "mobile-app": p } = await cards();
+    writer.problems.set("ttys002", "A menu is open in mobile-app — answer it first.");
     dispatcher.approve(p);
     expect(await dispatcher.dispatch(p)).toBe(BLOCKED);
-    expect(p.note).toBe("A menu is open in paperbell — answer it first. Nothing was sent.");
+    expect(p.note).toBe("A menu is open in mobile-app — answer it first. Nothing was sent.");
     writer.problems.clear();
     world.codex.live = false;
     dispatcher.approve(p);
     expect(await dispatcher.dispatch(p)).toBe(BLOCKED);
-    expect(p.note).toBe("paperbell has closed. Nothing was sent.");
+    expect(p.note).toBe("mobile-app has closed. Nothing was sent.");
     expect(on("ttys002")).toEqual([]);
     dispatcher.approve(t);
     expect([await dispatcher.dispatch(t), p.state]).toEqual([DELIVERED, BLOCKED]);
@@ -105,7 +105,7 @@ describe("sending", () => {
   });
 
   it("fails a card that can't be typed, leaving the other card alone", async () => {
-    const { terminall: t, paperbell: p } = await cards();
+    const { terminall: t, "mobile-app": p } = await cards();
     writer.failType = "the terminal is gone";
     dispatcher.approve(t);
     expect(await dispatcher.dispatch(t)).toBe(FAILED);
@@ -123,11 +123,11 @@ describe("sending", () => {
   });
 
   it("stops before the Enter when a menu opens after typing", async () => {
-    const { paperbell: p } = await cards();
+    const { "mobile-app": p } = await cards();
     writer.onType = (tty, text) => { if (text) writer.problems.set(tty, "A menu opened."); };
     dispatcher.approve(p);
     expect(await dispatcher.dispatch(p)).toBe(BLOCKED);
-    expect(p.note).toBe("A menu opened. Not submitted — the text is in paperbell's input box.");
+    expect(p.note).toBe("A menu opened. Not submitted — the text is in mobile-app's input box.");
     expect(writer.calls).toEqual([["type", "ttys002", p.prompt()]]);       // no Enter
     expect(p.sentText).toBe(p.prompt());                                   // typed: a retry is explicit
   });
@@ -180,16 +180,16 @@ describe("approval", () => {
   });
 
   it("says when the session's history can't be seen", async () => {
-    const { paperbell: p } = await cards();
+    const { "mobile-app": p } = await cards();
     world.codex.main = null;
     dispatcher.approve(p);
     expect(await dispatcher.dispatch(p)).toBe(UNCERTAIN);
-    expect(p.note).toContain("can't see paperbell's history");
+    expect(p.note).toContain("can't see mobile-app's history");
   });
 
   it("refuses a card without a session, a lost session, or a chain that wasn't approved", async () => {
     world.codex.live = false;
-    const { paperbell: p, terminall: t } = await cards();
+    const { "mobile-app": p, terminall: t } = await cards();
     expect(dispatcher.approve(p).ok).toBe(false);
     t.targetLost = "terminall-7 has closed — choose another session.";
     t.state = AWAITING;

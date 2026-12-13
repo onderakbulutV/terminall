@@ -1,6 +1,7 @@
 // Questions the window asks the dashboard when it needs them (a view opens), rather than every second. Each
 // query names its arguments and its answer here, so both sides agree on the shapes. The answers' types live in
 // shared/ (the window can't import the core).
+import type { AgentPlanText, AgentView } from "./agent";
 import type { ChangesArgs, ChangesView, ChangeView } from "./changes";
 import type { OpenNow, RowInfo } from "./openNow";
 import type { AnswerOutcome, AnswerRequest, AskedQuestion, PreparedAnswer } from "./questions";
@@ -45,6 +46,9 @@ export interface Queries {
   question: { args: { sid: string }; result: AskedQuestion };
   answerInput: { args: AnswerRequest; result: PreparedAnswer };
   answerResult: { args: AnswerRequest; result: AnswerOutcome };
+  /** General Agent Chat's sheet (polled while it is open), and an agent's plan in full (asked when opened). */
+  agentView: { args: Record<string, never>; result: AgentView };
+  agentPlan: { args: { id: string }; result: AgentPlanText };
 }
 
 export type QueryKind = keyof Queries;

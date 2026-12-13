@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { AGENT_ACTIONS, AgentChannel, type AgentApi } from "@shared/agent";
 import { AgentSetupChannel, type AgentSetupApi } from "@shared/agentSetup";
 import { CommandBarChannel, type CommandBarApi } from "@shared/commandBar";
 import { CommandChannel, type AppCommand, type CommandApi } from "@shared/commands";
@@ -92,6 +93,10 @@ const commandBar: CommandBarApi = {
   restart: () => ipcRenderer.send(CommandBarChannel.restart),
 };
 
+/** General Agent Chat: one method per call, each answered by the dashboard's thread. */
+const agent = Object.fromEntries(AGENT_ACTIONS.map((kind) =>
+  [kind, (args: unknown) => ipcRenderer.invoke(AgentChannel.action, kind, args)])) as AgentApi;
+
 contextBridge.exposeInMainWorld("terminall", {
-  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar,
+  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent,
 });

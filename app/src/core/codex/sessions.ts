@@ -62,6 +62,12 @@ export class CodexSessions {
     private readonly deps: CodexDeps,
   ) {}
 
+  /** Looks for new rollouts and codex processes on the next scan (a prompt just sent may have started one). */
+  rescan(): void {
+    this.lastGlob = -Infinity;
+    this.lastProcessScan = -Infinity;
+  }
+
   scan(now: number): CodexScan {
     if (now - this.lastProcessScan > PROCESS_RESCAN) this.lookForProcesses(now);
     if (now - this.lastGlob > TRANSCRIPT_RESCAN) this.lookForRollouts(now);

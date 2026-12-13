@@ -23,6 +23,8 @@ export class Dashboard {
   /** A Codex window's own tag owner -> its thread's, for windows whose thread became known for sure. */
   codexAdoptions = new Map<string, string>();
   readonly feed = new StatusFeed();
+  /** Sessions left out of the dashboard: General Agent Chat's own drafts (by their folder). */
+  hide: (cwd: string) => boolean = () => false;
   private readonly formatWatch = new FormatWatch(FORMAT_GRACE);
 
   constructor(
@@ -35,7 +37,7 @@ export class Dashboard {
   refresh(now: number): void {
     const scan = this.claude.scan(now);
     const codex = this.codex?.scan(now);
-    this.sessions = [...scan.sessions, ...(codex?.sessions ?? [])];
+    this.sessions = [...scan.sessions, ...(codex?.sessions ?? [])].filter((s) => !this.hide(s.cwd));
     this.codexLimits = codex?.limits ?? null;
     this.codexOwners = codex?.owners ?? new Map();
     this.codexAdoptions = codex?.adoptions ?? new Map();
@@ -46,6 +48,12 @@ export class Dashboard {
     this.feed.track(this.sessions, now);
     this.formatIssues = this.formatWatch.update(formatIssues(scan.records, scan.malformed, scan.sessions), now);
     this.claudeVersion = String(scan.records.find((r) => r.version)?.version ?? "");
+  }
+
+  /** Looks for new transcripts and processes on the next refresh, whenever they were last looked for. */
+  rescan(): void {
+    this.claude.rescan();
+    this.codex?.rescan();
   }
 
   /** Sessions by status (working first), then by latest activity; the closed ones only when asked. */

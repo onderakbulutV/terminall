@@ -1,0 +1,97 @@
+// Builds General Agent Chat and the agents for the dashboard's thread, from what it starts with: the agent
+// settings, where the cards and agent types are kept, and whether this is the demo (the built-in splitter, the
+// scripted supervisor and scripted background runs; nothing reaches a real agent or the Keychain).
+import { tmpdir } from "node:os";
+import type { SessionNotice } from "@shared/notifications";
+import { defaultAgent, type AgentSettings } from "../config/agentSettings";
+import type { Dashboard } from "../dashboard";
+import type { GitRoots } from "../git/root";
+import type { CoreSettings } from "../settings";
+import type { TtyProcessTable } from "../system/processes";
+import { fetchPost } from "./anthropicProvider";
+import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders";
+import { AgentService } from "./agentService";
+import { appTerminals, dashboardWorld, MainRequests, type TerminalOp } from "./agentWorld";
+import { AgentChat } from "./chat";
+import { cliEnv, draftsDir, findCli, isDraftDir, spawnCli } from "./cli";
+import { Keychain, MemoryKeychain } from "./keychain";
+import { agentRunner, demoRunner, realSystem } from "./runs";
+import { realPaths } from "./safetyPaths";
+import { Agents } from "./supervisor";
+import { TerminalWriter } from "./terminalWriter";
+import { AgentTypes } from "./typesStore";
+
+/** What the thread starts the chat with (part of its workerData). */
+export interface AgentInit {
+  settings: AgentSettings;
+  inboxPath: string | null;          // agent-inbox.json next to the window's settings (null: kept in memory)
+  typesPath: string | null;          // agent-types.json
+}
+
+export interface AgentWorkerDeps {
+  init: AgentInit | undefined;
+  demo: boolean;
+  home: string;
+  dashboard: Dashboard;
+  git: GitRoots;
+  settings: CoreSettings;            // notifications on or off, and their sound
+  terminalOnTty: () => ReadonlyMap<string, string>;
+  ttyProcesses: TtyProcessTable;
+  /** The folders the app's terminals are in (pid -> folder), so a repository with only a plain terminal is a project. */
+  terminalFolders: () => ReadonlyMap<number, string>;
+  /** Asks the main process about one of its terminals; the answer comes to `requests.answered`. */
+  postTerminal: (id: number, op: TerminalOp) => void;
+  notify: (notice: SessionNotice) => void;
+}
+
+export interface AgentWorker {
+  service: AgentService;
+  requests: MainRequests;
+}
+
+const FOLDERS_EVERY = 10;      // seconds the terminals' folders are reused (lsof is asked at most this often)
+
+/** `read`, its answer reused for `every` seconds. */
+function cached<T>(read: () => T, every: number, clock: () => number): () => T {
+  let last: { at: number; value: T } | null = null;
+  return () => {
+    if (!last || clock() - last.at > every) last = { at: clock(), value: read() };
+    return last.value;
+  };
+}
+
+export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
+  const { demo, home } = deps;
+  const clock = () => Date.now() / 1000;
+  const drafts = draftsDir(tmpdir());
+  deps.dashboard.hide = (cwd) => isDraftDir(cwd, drafts);      // a draft in progress isn't one of your sessions
+  const env = cliEnv(process.env);
+  const providerDeps: ProviderDeps = {
+    keys: demo ? new MemoryKeychain() : new Keychain(), post: fetchPost, demo,
+    tools: { run: spawnCli(env), find: (name) => findCli(name, env.PATH ?? "", home), draftsDir: drafts },
+  };
+  let service: AgentService | null = null;
+  const settings = (): AgentSettings => service?.settings() ?? deps.init?.settings ?? defaultAgent();
+  const requests = new MainRequests(deps.postTerminal);
+  const chat = new AgentChat({
+    world: dashboardWorld(deps.dashboard, deps.git, clock, cached(() => [...deps.terminalFolders().values()], FOLDERS_EVERY, clock)),
+    writer: new TerminalWriter(appTerminals(requests.ask, deps.terminalOnTty, deps.ttyProcesses)),
+    provider: () => providerFor(settings(), providerDeps),
+    clock, sleep: (s) => new Promise((resolve) => setTimeout(resolve, s * 1000)),
+    rules: () => settings().rules,
+    inboxPath: deps.init?.inboxPath ?? null,
+    runner: demo ? demoRunner() : agentRunner(realSystem(process.env, home)),
+    home,
+  });
+  const agents = new Agents({ chat, supervisor: () => supervisorFor(settings(), providerDeps),
+    types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home) });
+  service = new AgentService({
+    chat, agents, demo, settings: deps.init?.settings ?? defaultAgent(),
+    notify: (title, message) => {
+      if (deps.settings.notify && !demo) {
+        deps.notify({ title, message, sound: deps.settings.notifySound, tty: "", group: "terminall-agent" });   // no session
+      }
+    },
+  });
+  return { service, requests };
+}

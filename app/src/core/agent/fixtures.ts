@@ -1,5 +1,5 @@
 // Test helpers for General Agent Chat: two simulated sessions (Claude Code in "terminall", Codex in
-// "paperbell") with their records, and a terminal writer that records every keystroke. Synthetic data only;
+// "mobile-app") with their records, and a terminal writer that records every keystroke. Synthetic data only;
 // nothing reaches a real terminal.
 import type { Activity, Status } from "../claude/session";
 import type { Turn } from "../claude/transcript";
@@ -12,12 +12,13 @@ import { projects, route, type ProjectSource, type SessionLike } from "./routing
 export const CODE = "/Users/test/code";
 export const CLAUDE_SID = "11111111-1111-4111-8111-111111111111";
 export const CODEX_SID = "codex:5100";
-export const REQUEST = "Add a command palette to Terminall and improve draft search in Paperbell.";
+export const REQUEST = "Add a command palette to Terminall and improve draft search in Mobile-app.";
 
 export class FakeSession implements SessionLike {
   live = true;
-  main: { turns: Turn[] } | null = { turns: [] };
+  main: { turns: Turn[]; lastInterrupt: number } | null = { turns: [], lastInterrupt: 0 };
   status: Status = "idle";
+  lastTs = 0;
   doing = "";
 
   constructor(
@@ -39,7 +40,7 @@ export class FakeWorld implements DispatchStore, ProjectSource {
   now = 1_765_000_000;
   sessions: FakeSession[];
   folders: string[] = [];
-  repos = [`${CODE}/terminall`, `${CODE}/paperbell`];
+  repos = [`${CODE}/terminall`, `${CODE}/mobile-app`];
   gone = new Set<string>();               // folders that no longer exist
   flows: [string, string][] = [];
   claude: FakeSession;
@@ -48,7 +49,7 @@ export class FakeWorld implements DispatchStore, ProjectSource {
   constructor() {
     this.claude = new FakeSession(CLAUDE_SID, "terminall-7", "claude", 4242, "ttys001", `${CODE}/terminall`);
     this.claude.main!.turns.push({ ts: this.now - 600, role: "user", text: "Earlier work" });
-    this.codex = new FakeSession(CODEX_SID, "paperbell", "codex", 5100, "ttys002", `${CODE}/paperbell`);
+    this.codex = new FakeSession(CODEX_SID, "mobile-app", "codex", 5100, "ttys002", `${CODE}/mobile-app`);
     this.sessions = [this.claude, this.codex];
   }
 
