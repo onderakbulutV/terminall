@@ -118,6 +118,8 @@ export function startApp(): void {
   }
 
   app.whenReady().then(() => {
+    // the packaged app has its icon in its bundle; while developing, the Dock shows it too
+    if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), "build", "icon.png"));
     ipcMain.handle(WindowChannel.isFullScreen, () => Boolean(window?.isFullScreen()));
     registerTerminalIpc(terminals, isOwnPage);
     registerTabLayoutIpc(tabLayout, isOwnPage);
