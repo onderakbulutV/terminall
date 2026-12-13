@@ -48,6 +48,8 @@ export interface SessionInit {
   agent?: "claude" | "codex";
   /** Codex writes its context window down; Claude Code doesn't. */
   reportedWindow?: number;
+  /** The id its agent continues it by, when it isn't its sid (a running Codex session's thread). */
+  resumeId?: string;
 }
 
 export class Session {
@@ -65,6 +67,8 @@ export class Session {
   largeContext: boolean;
   agent: "claude" | "codex";
   reportedWindow: number;
+  /** The id its agent continues it by ("" when not known): Claude Code's session id, Codex's thread id. */
+  readonly resumeId: string;
 
   constructor(init: SessionInit, private readonly settings: CoreSettings) {
     this.sid = init.sid;
@@ -81,6 +85,7 @@ export class Session {
     this.largeContext = init.largeContext ?? false;
     this.agent = init.agent ?? "claude";
     this.reportedWindow = init.reportedWindow ?? 0;
+    this.resumeId = init.resumeId ?? (this.agent === "codex" ? (init.sid.startsWith("codex:") && !/^codex:\d+$/.test(init.sid) ? init.sid.slice(6) : "") : init.sid);
   }
 
   get transcripts(): Transcript[] {
