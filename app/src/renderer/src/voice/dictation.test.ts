@@ -35,7 +35,7 @@ test("the words heard so far show while listening and transcribing, the newest o
   expect(dictationView({ phase: "starting", partial: "old" }).partial).toBe("");
   expect(dictationView({ phase: "error", partial: "old", message: "x" }).partial).toBe("");
   expect(wordsTail("add a retry")).toBe("add a retry");
-  const long = "Boş klasör durumu için bir test ekle ve bütün testleri çalıştır, sonra sonucu bana yaz";
+  const long = "Add a test for the empty folder case and run the whole suite, then tell me the result";
   const tail = wordsTail(long, 32);
   expect(tail.startsWith("…") && tail.length <= 32 && long.endsWith(tail.slice(1))).toBe(true);
   expect(!tail.slice(1).startsWith(" ") && long.includes(" " + tail.slice(1))).toBe(true);   // cut at a word

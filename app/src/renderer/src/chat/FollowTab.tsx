@@ -55,7 +55,7 @@ export function FollowTab({ tab }: { tab: Tab }) {
           )}
         </ol>
       </div>
-      {terminal && row && <FollowInput terminal={terminal} name={name} model={row.model} />}
+      {terminal && row && <FollowInput terminal={terminal} agent={row.agent === "codex" ? "Codex" : "Claude Code"} model={row.model} />}
     </div>
   );
 }
@@ -76,9 +76,9 @@ function NowLine({ now, doing }: { now: "working" | "waiting"; doing: string }) 
 }
 
 /** The message field under a followed session: what you send is typed into its terminal, as if you typed it there. */
-function FollowInput({ terminal, name, model }: { terminal: string; name: string; model: string }) {
+function FollowInput({ terminal, agent, model }: { terminal: string; agent: string; model: string }) {
   const text = useTerminalDrafts((s) => s.drafts[terminal] ?? "");
-  const field = terminalField(terminal, () => name);
+  const field = terminalField(terminal, () => agent);
   const send = () => {
     const sent = text.trim();
     if (!sent) return;
@@ -89,7 +89,7 @@ function FollowInput({ terminal, name, model }: { terminal: string; name: string
     <div className="shrink-0 px-4 pt-2 pb-4">
       <div className="mx-auto w-full max-w-3xl">
         <Composer boxRef={(el) => { field.box.current = el; }} value={text} onChange={(v) => useTerminalDrafts.getState().set(terminal, v)}
-          label={`Message to ${name}`} placeholder={`Message ${name} (typed into its terminal)`} voice={field} rows={2} enterSends
+          label={`Message to ${agent}`} placeholder={`Message ${agent} in its terminal`} voice={field} rows={2} enterSends
           send={{ label: "Send", run: send, can: Boolean(text.trim()) }}
           model={model ? <span className="flex h-8 items-center px-2.5 text-body text-muted" title="The session's model">{modelLabel(model)}</span> : null} />
       </div>

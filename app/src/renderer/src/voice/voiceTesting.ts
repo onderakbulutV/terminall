@@ -6,7 +6,7 @@ import { NOTHING_HEARD } from "./phases";
 
 export const SENTENCES: Record<string, string> = {
   "en-US": "Add a test for the empty folder case and run the whole suite",
-  "tr-TR": "Boş klasör durumu için bir test ekle ve bütün testleri çalıştır",
+  "tr-TR": "Add a test for the empty folder case and run the whole suite",
 };
 const SENDS = ["write", "send", "reply", "draft", "command", "answer", "stage"];
 const UNKNOWN = { error: "This recording has ended or was replaced. Start a new one." };
