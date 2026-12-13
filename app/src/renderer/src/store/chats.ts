@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { ChatAgent, ChatState } from "@shared/chat";
 import { AGENT_NAMES, chatTitle } from "../chat/chatTitle";
+import { useChatPanels } from "../chat/chatPanel";
 import { askToConfirm } from "../dialogs/confirm";
 import { chatTabId, useTabs } from "./tabs";
 import { notify } from "./toasts";
@@ -62,6 +63,7 @@ export async function forgetChat(chat: ChatState): Promise<void> {
   const busy = chat.status === "working" || chat.status === "waiting";
   if (busy && !(await askToConfirm({ title: "Remove this chat?", body: `${AGENT_NAMES[chat.agent]} stops what it is doing.`, confirm: "Remove", danger: true }))) return;
   await window.terminall.chat.forget(chat.id);
+  useChatPanels.getState().end(chat.id);
   useTabs.getState().remove(chatTabId(chat.id));
   useChats.getState().drop(chat.id);
 }
