@@ -109,7 +109,7 @@ describe("the project report", () => {
     const pending = [{ step: 2, state: "waiting for the earlier step", goal: "Implement the review", target: "Claude · api (ttys001)" }];
     const text = renderProjectReport({ project: "proj", root: "/tmp/proj", sessions: mine, start, end,
       commits: commits.get("/tmp/proj")!, pending, home: HOME, now });
-    for (const part of ["- **Claude Code**: 1 session", "≈$", "- **Codex**: 1 session", "counts toward your ChatGPT plan",
+    for (const part of ["- **Claude Code**: 1 session", "≈$", "- **Codex**: 1 session", "counts toward your Codex plan",
       "## api (Claude Code)", "## login-fix (Codex)", "Fix the login bug", "add a health check endpoint",
       "## Failures (2)", "pytest -q tests/test_login.py", "· Write", "**Files changed (1)**", "- `health.py`",
       "## Commits (2)", "Task cards still open (now",

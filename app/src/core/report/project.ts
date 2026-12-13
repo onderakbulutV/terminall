@@ -59,7 +59,7 @@ function usageLines(work: Session[], start: number, end: number): string[] {
     const totals = mine.map((s) => s.totals(start, end));
     const cost = totals.reduce((n, t) => n + t.cost, 0);
     const output = totals.reduce((n, t) => n + t.output, 0);
-    const extra = agent === "claude" ? ` · ≈$${money(cost)} API-equivalent` : " · counts toward your ChatGPT plan";
+    const extra = agent === "claude" ? ` · ≈$${money(cost)} API-equivalent` : " · counts toward your Codex plan";
     lines.push(`- **${LABEL[agent]}**: ${plural(mine.length, "session")} · ${fmtTok(output)} output tokens${extra}`);
   }
   return lines.length ? ["## Usage", "", ...lines, ""] : [];
