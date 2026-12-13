@@ -67,7 +67,7 @@ export function TagList({ tags, onTags }: Props) {
             </Field>
           ))}
       </Group>
-      {error && <p role="alert" className="-mt-3 mb-4 text-[11px] text-err">{error}</p>}
+      {error && <p role="alert" className="-mt-3 mb-4 text-body text-err">{error}</p>}
     </>
   );
 }

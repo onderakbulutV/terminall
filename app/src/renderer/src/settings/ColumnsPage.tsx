@@ -19,7 +19,7 @@ export function ColumnsPage({ view }: { view: SettingsView }) {
         <Wide>
           <div className="flex flex-wrap gap-2">
             {SESSION_COLUMNS.map(([id, label]) => (
-              <label key={id} className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-bar px-2.5 py-1 text-xs text-text hover:border-border-focus">
+              <label key={id} className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-bar px-3 h-8 text-body text-text hover:border-border-focus">
                 <input type="checkbox" className="cursor-pointer accent-accent" checked={!hidden.sessions.includes(id)}
                   onChange={(e) => flip(id, e.target.checked)} />
                 {columnLabel(label)}

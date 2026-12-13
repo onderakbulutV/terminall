@@ -28,7 +28,7 @@ export function AppearancePage({ view }: { view: SettingsView }) {
           <Select aria-label="Data font" value={a.data_font} onChange={(e) => set({ data_font: e.target.value })}>
             {view.dataFonts.map((f) => <option key={f} value={f}>{f}</option>)}
           </Select>
-          <span className="font-mono text-xs text-muted" style={{ fontFamily: FONT_STACKS[a.data_font] }}>claude-opus  42.1k  $3.18</span>
+          <span className="font-mono text-body text-muted" style={{ fontFamily: FONT_STACKS[a.data_font] }}>claude-opus  42.1k  $3.18</span>
         </Field>
       </Group>
       <Actions>
@@ -40,7 +40,7 @@ export function AppearancePage({ view }: { view: SettingsView }) {
 
 function Accents({ accent, theme, onChange }: { accent: string; theme: Theme; onChange(accent: string): void }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const swatch = "h-5 w-5 cursor-pointer rounded-full border-2";
+  const swatch = "size-6 shrink-0 cursor-pointer rounded-full border-2";
   const ring = (on: boolean) => (on ? "border-bright" : "border-transparent");
   const commit = () => {
     if (typed === null) return;
@@ -52,7 +52,7 @@ function Accents({ accent, theme, onChange }: { accent: string; theme: Theme; on
   return (
     <span className="flex items-center gap-1.5">
       <button type="button" title="The theme's own colour" aria-pressed={!accent} onClick={() => onChange("")}
-        className={`${swatch} ${ring(!accent)} bg-bar text-[10px] text-muted`}>A</button>
+        className={`${swatch} ${ring(!accent)} bg-bar text-body text-muted`}>A</button>
       {ACCENTS.map((c) => (
         <button key={c} type="button" title={c} aria-label={`Accent ${c}`} aria-pressed={accent === c} onClick={() => onChange(c)}
           className={`${swatch} ${ring(accent === c)}`} style={{ background: tint(c, theme) }} />
@@ -81,7 +81,7 @@ function TextSize({ value, limits, onChange }: { value: number; limits: [number,
       <input type="range" aria-label="Text size" min={limits[0]} max={limits[1]} step={0.5} value={shown}
         onChange={(e) => preview(Number(e.target.value))} onPointerUp={save} onKeyUp={save} onBlur={save}
         className="w-36 cursor-pointer accent-accent" />
-      <span className="w-12 text-right text-xs text-muted">{shown} px</span>
+      <span className="w-12 text-right text-body text-muted">{shown} px</span>
     </span>
   );
 }

@@ -11,12 +11,12 @@ export function AgentKey() {
   const refresh = () => window.terminall.agentSetup.keyStatus().then(setStatus);
   useEffect(() => void refresh(), []);
 
-  if (!status) return <span className="text-[11px] text-muted">Checking…</span>;
-  if (!status.available) return <span className="text-[11px] text-muted">Keys can't be saved here.</span>;
+  if (!status) return <span className="text-body text-muted">Checking…</span>;
+  if (!status.available) return <span className="text-body text-muted">Keys can't be saved here.</span>;
   if (status.saved) {
     return (
       <>
-        <span className="rounded-full bg-ok/15 px-2 text-[11px] text-ok">Saved in your Keychain</span>
+        <span className="rounded-full bg-ok/15 px-2 text-body text-ok">Saved in your Keychain</span>
         <Button onClick={() => void window.terminall.agentSetup.deleteKey().then(refresh)}>Remove</Button>
       </>
     );

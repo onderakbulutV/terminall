@@ -4,6 +4,7 @@ import { useSettings } from "../store/settings";
 import { notify } from "../store/toasts";
 import { Actions, Button, Field, Group, inputClass, Note, Select, Toggle } from "./controls";
 import { isChanged, overrideValue, readNumber, shownValue, withOverride } from "./values";
+import { PlayIcon, UndoIcon } from "../components/icons";
 
 /** Settings › Notifications and › Alerts. The values start as config.toml's; a change here is saved for this
  *  window, and setting it back to config.toml's value forgets it. */
@@ -22,10 +23,10 @@ export function OverridesPage({ view, section }: { view: SettingsView; section: 
           return (
             <Field key={row.key} name={row.label} help={row.help} disabled={disabled}>
               <Control row={row} value={value} disabled={disabled} sounds={view.sounds} onChange={(v) => set(row.key, v)} />
-              {row.locked && <span className="text-[11px] text-muted">off for this run</span>}
+              {row.locked && <span className="text-body text-muted">off for this run</span>}
               {!row.locked && isChanged(settings, section, row.key) && (
                 <button type="button" title="Back to config.toml's value" onClick={() => set(row.key, row.base)}
-                  className="cursor-pointer text-[11px] text-accent hover:underline">↺ {shownValue(row, row.base)}</button>
+                  className="flex cursor-pointer items-center gap-1 text-body text-accent hover:underline"><UndoIcon />{shownValue(row, row.base)}</button>
               )}
             </Field>
           );
@@ -73,7 +74,7 @@ function SoundPicker({ value, sounds, disabled, onChange }: { value: string; sou
       <Select aria-label="Sound" value={value} disabled={disabled} onChange={(e) => { play(e.target.value); onChange(e.target.value); }}>
         {names.map((n) => <option key={n} value={n}>{n || "None (silent)"}</option>)}
       </Select>
-      <Button title="Play" aria-label="Play the sound" disabled={disabled || !sounds.includes(value)} onClick={() => play(value)}>▶</Button>
+      <Button title="Play" aria-label="Play the sound" disabled={disabled || !sounds.includes(value)} onClick={() => play(value)} className="w-8 shrink-0 px-0!"><PlayIcon /></Button>
     </>
   );
 }
@@ -96,7 +97,7 @@ function NumberInput({ row, value, disabled, onChange }: { row: OptionRow; value
       <input type="number" aria-label={row.label} min={row.min ?? undefined} max={row.max ?? undefined} step={1} value={text}
         disabled={disabled} onChange={(e) => setText(e.target.value)} onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && commit()} className={`${inputClass} w-24 text-right`} />
-      {row.unit && <span className="text-[11px] text-muted">{row.unit}</span>}
+      {row.unit && <span className="text-body text-muted">{row.unit}</span>}
     </>
   );
 }
