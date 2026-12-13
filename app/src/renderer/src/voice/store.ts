@@ -15,8 +15,6 @@ interface VoiceStore {
   offer: { text: string; target: Target } | null;
   /** What the screen reader last heard: a phase, never every word. */
   said: string;
-  /** px the field being dictated into keeps on its right for the bar. */
-  room: number;
 }
 
 export const useVoice = create<VoiceStore>()(() => ({
@@ -24,7 +22,6 @@ export const useVoice = create<VoiceStore>()(() => ({
   last: null,
   offer: null,
   said: "",
-  room: 0,
 }));
 
 /** Tells the screen reader (once per change). */
