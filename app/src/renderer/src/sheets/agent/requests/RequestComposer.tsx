@@ -8,11 +8,13 @@ import { call, failed } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { counter, isSubmitKey, privacyText, projectChoices, requestProblem } from "../requestRules";
 import { useRequests } from "../requestsStore";
-import { INPUT, useGrow } from "../ui";
+import { useGrow } from "../ui";
+import { Composer, composerSelect } from "../../../components/Composer";
+import { InfoIcon } from "../../../components/icons";
 import { requestField } from "../voiceFields";
 
-/** The request field docked under the cards: it grows with the request up to a cap, then scrolls inside. Enter is a
- *  new line, ⌘Enter (or Draft tasks) drafts. Drafting only makes cards; each still waits for its approval. The field
+/** The request field docked under the cards, centred: it grows with the request up to a cap, then scrolls inside.
+ *  Enter is a new line, ⌘Enter (or the send button) drafts. Drafting only makes cards; each still waits for its approval. The field
  *  keeps the request until the chat says how drafting went (useDraftSettlement). */
 export function RequestComposer() {
   const { view, reload } = useAgentContext();
@@ -54,39 +56,38 @@ export function RequestComposer() {
     requestAnimationFrame(() => { area.focus(); area.setSelectionRange(r.cursor, r.cursor); });
   };
 
+  const submitKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing });
+  const choices = projectChoices(projects.map((p) => ({ name: p.name, path: p.path })));
+
   return (
-    <div className={`shrink-0 border-t border-border px-4 py-2 ${busy ? "opacity-90" : ""}`}>
-      <textarea
-        ref={(el) => { box.current = el; requestField.box.current = el; }}
-        rows={1} value={text} spellCheck aria-label="Request for General Agent Chat" aria-describedby="agent-privacy"
-        placeholder={view.demo
-          ? "Try a chain: In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends."
-          : "Describe the work, e.g. add a command palette to docs-site and improve search in mobile-app"}
-        onChange={(e) => useRequests.getState().setRequest(e.target.value)}
-        onKeyDown={(e) => { if (isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); void draft(); } }}
-        className={`${INPUT} w-full resize-none py-1.5 ${dictating.className}`} style={dictating.style} />
-      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-body">
-        <button type="button" aria-expanded={privacy} aria-controls="agent-privacy" title="What drafting sends, and to whom"
-          onClick={() => setPrivacy(!privacy)} className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-muted hover:text-bright">
-          {`${view.providerLabel}${view.model ? " · " + view.model : ""} ⓘ`}
-        </button>
-        <select value="" aria-label="Insert a project into the request" title="Insert a project into the request (you can still edit it)"
-          onChange={(e) => pickProject(e.target.value)} className={`${INPUT} cursor-pointer py-0.5`}>
-          <option value="">{projects.length ? "Project…" : "No project known yet — open a session in one first"}</option>
-          {projectChoices(projects.map((p) => ({ name: p.name, path: p.path }))).map((p) => (
-            <option key={p.path} value={p.path} title={p.sub}>{p.duplicate ? `${p.label} — ${p.path}` : p.label}</option>
-          ))}
-        </select>
-        <span className="text-faint">Enter: new line · ⌘Enter: draft</span>
-        <span className="flex-1" />
-        <span className={count.over ? "text-err" : "text-faint"}>{count.text}</span>
-        <MicButton field={requestField} />
-        <button type="button" disabled={busy} onClick={() => void draft()}
-          className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1 text-body text-bright hover:border-accent disabled:cursor-default disabled:opacity-60">
-          {busy ? "Drafting…" : "Draft tasks"}
-        </button>
+    <div className="shrink-0 px-4 pt-2 pb-4">
+      <div className="mx-auto w-full max-w-3xl">
+        <Composer
+          boxRef={(el) => { box.current = el; requestField.box.current = el; }}
+          value={text} onChange={(v) => useRequests.getState().setRequest(v)} onSubmit={() => void draft()} isSubmitKey={submitKey}
+          label="Request for General Agent Chat" rows={2} dictating={dictating} busy={busy}
+          canSubmit={Boolean(text.trim()) && !count.over} submitLabel={busy ? "Drafting…" : "Draft tasks"}
+          placeholder={view.demo
+            ? "Try a chain: In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends."
+            : "Describe the work, e.g. add a command palette to docs-site and improve search in mobile-app"}
+          tools={<>
+            <select value="" aria-label="Insert a project into the request" title="Insert a project into the request (you can still edit it)"
+              onChange={(e) => pickProject(e.target.value)} className={composerSelect}>
+              <option value="">{projects.length ? "Add a project" : "No project known yet"}</option>
+              {choices.map((p) => (
+                <option key={p.path} value={p.path} title={p.sub}>{p.duplicate ? `${p.label} — ${p.path}` : p.label}</option>
+              ))}
+            </select>
+            <button type="button" aria-expanded={privacy} aria-controls="agent-privacy" title="What drafting sends, and to whom"
+              onClick={() => setPrivacy(!privacy)}
+              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-body text-muted hover:bg-row-hover hover:text-bright">
+              {`${view.providerLabel}${view.model ? " · " + view.model : ""}`}<InfoIcon className="size-4" />
+            </button>
+          </>}
+          status={text.length > max * 0.8 ? <span className={count.over ? "text-err" : ""}>{count.text}</span> : null}
+          mic={<MicButton field={requestField} />} />
+        <p id="agent-privacy" hidden={!privacy} className="mt-2 px-1 text-body text-muted">{privacyText(view.provider)}</p>
       </div>
-      <p id="agent-privacy" hidden={!privacy} className="mt-1.5 text-body text-muted">{privacyText(view.provider)}</p>
     </div>
   );
 }

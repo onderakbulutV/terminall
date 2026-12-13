@@ -11,6 +11,7 @@ import { NewAgentCustomize } from "./NewAgentCustomize";
 import { startAgent } from "./newAgentActions";
 import { Group, Row } from "./rows";
 import { useKinds } from "./useKinds";
+import { Composer } from "../../../components/Composer";
 
 const AUTO_HELP = "Off: each step waits for your approval (recommended). On: it approves its steps and allows what its background "
   + "runs ask, within its limits; anything risky still waits for you. You can switch it at any time, under the agent's message field.";
@@ -67,15 +68,15 @@ export function NewAgentPane() {
           <h2 className="text-headline font-bold text-bright">New agent</h2>
           <p className="text-body text-muted">Say what you want done. An agent works on it through your Claude Code and Codex sessions, one step at a time.</p>
         </header>
-        <div className="rounded-lg border border-border bg-panel p-2">
-          <textarea ref={(el) => { text.current = el; newAgentField.box.current = el; }} rows={3} maxLength={4000} value={d.text}
-            aria-label="What do you want done?" onChange={(e) => onText(e.target.value)}
-            placeholder={kind.id === "product-manager"
-              ? "What feature do you want? For example: in mobile-app, retry a request that got a 429 once, after its Retry-After time."
-              : "What do you want done, and how will you know it's done? For example: get docs-site's tests passing on the new Node."}
-            className={`w-full resize-none bg-transparent text-body text-bright outline-none placeholder:text-faint ${dictating.className}`} style={dictating.style} />
-          <div className="flex justify-end"><MicButton field={newAgentField} /></div>
-        </div>
+        <Composer
+          boxRef={(el) => { text.current = el; newAgentField.box.current = el; }}
+          value={d.text} onChange={onText} onSubmit={start} isSubmitKey={() => false}
+          label="What do you want done?" rows={3} maxLength={4000} dictating={dictating} busy={creating}
+          canSubmit={Boolean(d.text.trim()) && !problem && Boolean(view.supervisor)}
+          placeholder={kind.id === "product-manager"
+            ? "What feature do you want? For example: in mobile-app, retry a request that got a 429 once, after its Retry-After time."
+            : "What do you want done, and how will you know it's done? For example: get docs-site's tests passing on the new Node."}
+          mic={<MicButton field={newAgentField} />} />
         <Group>
           <Row label="Type" help={kind.about}>
             <select value={d.kind} aria-label="Agent type" onChange={(e) => { const to = kindOf(e.target.value); if (to) update(withKind(d, to)); }}
