@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { MicButton } from "../../../voice/MicButton";
-import { useDictating } from "../../../voice/useDictating";
 import { useAgentContext } from "../AgentContext";
 import { draftPayload, draftSummary, fieldFor, formProblem, nameFrom, projectIn, startPrivacy, withKind, type AgentDraft } from "../agentDraft";
 import { useAgents } from "../agentsStore";
@@ -27,7 +25,6 @@ export function NewAgentPane() {
   const [customize, setCustomize] = useState(false);
   const pane = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLTextAreaElement | null>(null);
-  const dictating = useDictating(newAgentField);
   const projects = view.agentProjects;
   useGrow(text, d?.text ?? "");
   useEffect(() => {
@@ -71,11 +68,9 @@ export function NewAgentPane() {
         </header>
         <Composer
           boxRef={(el) => { text.current = el; newAgentField.box.current = el; }}
-          value={d.text} onChange={onText} onSubmit={start} isSubmitKey={() => false}
-          label="What do you want done?" rows={3} maxLength={4000} dictating={dictating} busy={creating}
-          canSubmit={Boolean(d.text.trim()) && !problem && Boolean(view.supervisor)}
-          placeholder={kind.id === "product-manager" ? "Describe the feature you want" : "Describe what you want done"}
-          mic={<MicButton field={newAgentField} />} />
+          value={d.text} onChange={onText} voice={newAgentField}
+          label="What do you want done?" rows={3} maxLength={4000}
+          placeholder={kind.id === "product-manager" ? "Describe the feature you want" : "Describe what you want done"} />
         <Group>
           <Row label="Type" help={kind.about}>
             <select value={d.kind} aria-label="Agent type" onChange={(e) => { const to = kindOf(e.target.value); if (to) update(withKind(d, to)); }}

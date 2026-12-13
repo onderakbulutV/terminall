@@ -19,11 +19,11 @@ export function AutoSwitch({ agent }: { agent: AgentMission }) {
     await reload();
   };
   return (
-    <span className="flex items-center gap-1.5 text-body text-muted"
+    <span className="flex h-8 items-center gap-2 px-2 text-body text-muted"
       title={on ? "Turn auto mode off: every step waits for your approval again"
         : "Turn auto mode on: the agent approves its steps and allows what its background runs ask, without asking you"}>
       <Switch label="Auto mode" on={on} disabled={busy} onChange={(want) => void change(want)} />
-      <span className={on ? "text-accent" : ""}>{on ? "Auto mode on" : "Auto mode off"}</span>
+      <span className={on ? "text-accent" : ""}>Auto mode</span>
     </span>
   );
 }
