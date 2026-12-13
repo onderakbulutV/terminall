@@ -8,8 +8,9 @@ import { Menu, MenuItem } from "./Menu";
 import { SidebarRow } from "./SidebarRow";
 import { createAgentIn, openSessionIn } from "./workspaceActions";
 
-/** A workspace with the sessions opened from it. Its + starts a Claude Code or Codex session in its folder, or a new
- *  agent; its "More" menu renames it, adds a folder or removes it. The last group (no workspace) only lists. */
+/** A workspace with the sessions in its folders. Its + starts a Claude Code or Codex session in its folder, or a new
+ *  agent; its "More" menu renames it, adds a folder or removes it. The last group, Other, lists what belongs to no
+ *  workspace; each of its sessions can make a workspace of its folder. */
 export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; activeTab: string | null }) {
   const w = group.workspace;
   const id = w?.id ?? "";
@@ -38,8 +39,8 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
               onBlur={(e) => rename(e.currentTarget.value)}
               className="min-w-0 flex-1 rounded border border-accent bg-bg px-1 text-[12px] font-normal text-bright outline-none" />
           ) : (
-            <span className="truncate" title={w ? w.folders.join("\n") : "Terminals opened outside every workspace"}>
-              {w?.name ?? "Other terminals"}
+            <span className="truncate" title={w ? w.folders.join("\n") : "Open sessions and terminals that belong to no workspace"}>
+              {w?.name ?? "Other"}
             </span>
           )}
         </button>
@@ -70,7 +71,7 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
       </div>
       {!folded && (
         <div className="mt-0.5 flex flex-col gap-px">
-          {group.items.map((item) => <SidebarRow key={item.key} item={item} active={activeTab === item.tabId} />)}
+          {group.items.map((item) => <SidebarRow key={item.key} item={item} active={activeTab === item.tabId} canAddFolder={!w} />)}
           {!group.items.length && w && (
             <p className="py-1 pl-6 text-[12px] text-faint">No sessions yet.</p>
           )}

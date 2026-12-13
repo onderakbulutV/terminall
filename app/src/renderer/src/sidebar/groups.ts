@@ -1,6 +1,6 @@
 // What the sidebar lists: each workspace with the sessions in its folders (those running in the app's terminals and
-// those running elsewhere, in Terminal.app or an editor), the app's terminals opened from no workspace, and the
-// folders of open sessions that no workspace holds yet. DOM-free, so it is tested in node.
+// those running elsewhere, in Terminal.app or an editor), then Other: the open sessions and the app's terminals that
+// belong to no workspace. DOM-free, so it is tested in node.
 import type { SessionRow } from "@shared/dashboard";
 import { workspaceOf, type Workspace } from "@shared/workspaces";
 import { sessionTabId } from "../store/tabs";
@@ -14,15 +14,9 @@ export type SidebarItem =
   | { kind: "elsewhere"; key: string; tabId: string; row: SessionRow };
 
 export interface SidebarGroup {
-  /** The workspace; null for the terminals opened from none. */
+  /** The workspace; null for Other (what belongs to none). */
   workspace: Workspace | null;
   items: SidebarItem[];
-}
-
-/** A folder where sessions are open that no workspace holds. */
-export interface LooseFolder {
-  folder: string;
-  rows: SessionRow[];
 }
 
 export interface TerminalInfo {
@@ -32,14 +26,10 @@ export interface TerminalInfo {
   workspace?: string;
 }
 
-export interface SidebarModel {
-  groups: SidebarGroup[];
-  loose: LooseFolder[];
-}
-
 /** The app's terminals by the workspace they were opened from (each shown as the session it runs, if it runs one),
- *  then the open sessions running elsewhere by the workspace whose folder holds them; the rest by folder. */
-export function sidebarGroups(workspaces: Workspace[], rows: SessionRow[], terminals: TerminalInfo[]): SidebarModel {
+ *  then the open sessions running elsewhere by the workspace whose folder holds them. What belongs to no workspace
+ *  goes in a last group, Other, shown only when it has something. */
+export function sidebarGroups(workspaces: Workspace[], rows: SessionRow[], terminals: TerminalInfo[]): SidebarGroup[] {
   const known = new Set(workspaces.map((w) => w.id));
   const ours = new Set(terminals.map((t) => t.id));
   const sessionIn = new Map(rows.filter((r) => r.live && r.terminal).map((r) => [r.terminal!, r]));
@@ -49,18 +39,16 @@ export function sidebarGroups(workspaces: Workspace[], rows: SessionRow[], termi
   };
   const elsewhere = rows.filter((r) => r.live && !(r.terminal && ours.has(r.terminal)));
   const placed = new Map<string, SidebarItem[]>(workspaces.map((w) => [w.id, []]));
-  const looseBy = new Map<string, SessionRow[]>();
+  const other: SidebarItem[] = [];
   for (const r of elsewhere) {
     const w = workspaceOf(r.cwd, workspaces);
-    if (w) placed.get(w.id)!.push({ kind: "elsewhere", key: `s:${r.sid}`, tabId: sessionTabId(r.sid), row: r });
-    else if (r.cwd) looseBy.set(r.cwd, [...(looseBy.get(r.cwd) ?? []), r]);
+    (w ? placed.get(w.id)! : other).push({ kind: "elsewhere", key: `s:${r.sid}`, tabId: sessionTabId(r.sid), row: r });
   }
   const groups: SidebarGroup[] = workspaces.map((w) => ({
     workspace: w,
     items: [...terminals.filter((t) => t.workspace === w.id).map(item), ...placed.get(w.id)!],
   }));
-  const loneTerminals = terminals.filter((t) => !t.workspace || !known.has(t.workspace)).map(item);
-  if (loneTerminals.length) groups.push({ workspace: null, items: loneTerminals });
-  const loose = [...looseBy].map(([folder, rs]) => ({ folder, rows: rs })).sort((a, b) => a.folder.localeCompare(b.folder));
-  return { groups, loose };
+  const lone = terminals.filter((t) => !t.workspace || !known.has(t.workspace)).map(item);
+  if (lone.length || other.length) groups.push({ workspace: null, items: [...lone, ...other] });
+  return groups;
 }
