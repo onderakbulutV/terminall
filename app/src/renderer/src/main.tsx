@@ -9,6 +9,7 @@ import { useSettings } from "./store/settings";
 import { watchWorkspaces } from "./store/workspaces";
 import { watchFullScreen } from "./store/layout";
 import { watchChats } from "./store/chats";
+import { keepTabs } from "./terminal/keepTabs";
 
 window.terminall.dashboard.onState((state) => {
   useDashboard.getState().receive(state);
@@ -18,5 +19,6 @@ registerChainLaunch();
 watchWorkspaces();
 watchFullScreen();
 watchChats();
+void keepTabs();
 void useSettings.getState().load();
 createRoot(document.getElementById("root")!).render(<App />);

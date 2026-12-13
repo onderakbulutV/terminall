@@ -10,6 +10,7 @@ import { DashboardChannel } from "@shared/dashboard";
 import { NotificationChannel, type NoticeTarget } from "@shared/notifications";
 import { WindowChannel } from "@shared/windowState";
 import { registerChatIpc } from "./chat/chatIpc";
+import { registerTabLayoutIpc, TabLayoutStore } from "./tabLayout";
 import type { ChatService } from "./chat/chatService";
 import { MemoryKeychain } from "../core/agent/keychain";
 import { windowBackground } from "../core/config/windowSettings";
@@ -97,14 +98,16 @@ export function startApp(): void {
   }, screens);
 
   let chats: ChatService | null = null;
+  const tabLayout = new TabLayoutStore(join(configHome, "tabs.json"));
 
   function openWindow(): void {
     window = createMainWindow(windowBackground(settings.current));
     // the page's terminals end with it (a reload or a closed window leaves no shell behind)
     window.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
-      if (isMainFrame && !isSameDocument) { terminals.closeAll(); chats?.closeAll(); }
+      if (isMainFrame && !isSameDocument) { tabLayout.freeze(); terminals.closeAll(); chats?.closeAll(); }
     });
     window.on("closed", () => {
+      tabLayout.freeze();
       terminals.closeAll();
       chats?.closeAll();
       window = null;
@@ -117,6 +120,7 @@ export function startApp(): void {
   app.whenReady().then(() => {
     ipcMain.handle(WindowChannel.isFullScreen, () => Boolean(window?.isFullScreen()));
     registerTerminalIpc(terminals, isOwnPage);
+    registerTabLayoutIpc(tabLayout, isOwnPage);
     chats = registerChatIpc(isOwnPage, send, join(configHome, "chats.json"));
     registerLibraryIpc(library, isOwnPage);
     registerCommandBarIpc(commandBar, isOwnPage, () => {
@@ -161,6 +165,7 @@ export function startApp(): void {
       void agentIpc.shutdown().finally(() => app.quit());
       return;
     }
+    tabLayout.freeze();
     terminals.closeAll();
     chats?.closeAll();
     dashboard.stop();
