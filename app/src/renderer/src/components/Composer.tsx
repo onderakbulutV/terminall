@@ -5,7 +5,7 @@ import type { VoiceField } from "../voice/target";
 import { useDictating } from "../voice/useDictating";
 import { voice as dictation } from "../voice/voiceInput";
 import { ArrowUpIcon, SpinnerIcon, StopIcon } from "./icons";
-import { isSubmitKey } from "./submitKey";
+import { isEnterSendKey, isSubmitKey } from "./submitKey";
 
 export interface ComposerProps {
   /** Takes the text box (for growing it, focusing it, and voice input). */
@@ -20,7 +20,7 @@ export interface ComposerProps {
   rows?: number;
   /** The field voice input dictates into: it gets a microphone, and while it listens the send button stops it. */
   voice?: VoiceField<TextBox>;
-  /** The send button and ⌘Enter; none: the form around it has its own button. */
+  /** The send button and ⌘Enter (Enter too with `enterSends`); none: the form around it has its own button. */
   send?: {
     /** What it does, for its tip and screen readers ("Draft tasks", "Send"). */
     label: string;
@@ -38,6 +38,8 @@ export interface ComposerProps {
   status?: ReactNode;
   /** On the right, before the microphone: who answers (a model menu). */
   model?: ReactNode;
+  /** Enter sends and Shift+Enter starts a new line, as in a chat (else Enter is a new line and ⌘Enter sends). */
+  enterSends?: boolean;
 }
 
 /** A message field as chat apps make it: one rounded box with the text on top (no border of its own, growing with the
@@ -64,7 +66,8 @@ export function Composer(p: ComposerProps) {
         aria-label={p.label} placeholder={p.placeholder} spellCheck
         onChange={(e) => p.onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (send && isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); submit(); }
+          const key = { ...e, isComposing: e.nativeEvent.isComposing };
+          if (send && (p.enterSends ? isEnterSendKey(key) : isSubmitKey(key))) { e.preventDefault(); submit(); }
         }}
         className={`block w-full resize-none bg-transparent px-2 text-title text-bright outline-none placeholder:text-faint disabled:cursor-default ${dictating.className}`}
         style={dictating.style} />
