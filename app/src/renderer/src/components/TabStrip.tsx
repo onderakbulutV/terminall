@@ -6,13 +6,19 @@ import { terminals } from "../terminal/sessions";
 import { CloseIcon, OverviewIcon, PlusIcon, StatusIcon, TerminalIcon, ViewIcon } from "./icons";
 import { askToConfirm } from "../dialogs/confirm";
 import { closeQuestion } from "../terminal/closeQuestion";
+import { useChats } from "../store/chats";
+import { chatStatusIcon } from "../chat/chatStatus";
 
 /** Closes a tab (a terminal's ends its shell too); a terminal with a session still running in it asks first. */
 export async function closeTab(tab: Tab): Promise<void> {
-  const question = closeQuestion(tab, useDashboard.getState().state?.sessions ?? []);
+  const chat = tab.kind === "chat" && tab.chat ? useChats.getState().chats[tab.chat] : undefined;
+  const question = closeQuestion(tab, useDashboard.getState().state?.sessions ?? [], chat?.status);
   if (question && !(await askToConfirm(question))) return;
   if (tab.kind === "terminal") terminals.close(tab.id);
-  else useTabs.getState().remove(tab.id);
+  else {
+    if (tab.chat) void window.terminall.chat.close(tab.chat);
+    useTabs.getState().remove(tab.id);
+  }
 }
 
 /** The tabs along the top of the window, in the order they were opened, with New terminal at the end. */
@@ -21,6 +27,7 @@ export function TabStrip() {
   const activeId = useTabs((s) => s.activeId);
   const select = useTabs((s) => s.select);
   const rows = useDashboard((s) => s.state?.sessions);
+  const chats = useChats((s) => s.chats);
 
   return (
     <div className="flex min-w-0 flex-1 items-stretch">
@@ -30,8 +37,10 @@ export function TabStrip() {
           const session = tab.kind === "terminal" ? rows?.find((r) => r.live && r.terminal === tab.id) : undefined;
           const tone = session ? STATUS_TONE[session.status] : null;
           const label = session?.name || tab.title || tab.name;
+          const chat = tab.kind === "chat" && tab.chat ? chats[tab.chat] : undefined;
           const icon: ReactNode = tone
             ? <span className={tone.className}><StatusIcon status={session!.status} /></span>
+            : chat ? <span className={STATUS_TONE[chatStatusIcon(chat.status)].className}><StatusIcon status={chatStatusIcon(chat.status)} /></span>
             : tab.kind === "terminal" ? <TerminalIcon /> : tab.kind === "overview" ? <OverviewIcon /> : <ViewIcon />;
           const active = tab.id === activeId;
           return (

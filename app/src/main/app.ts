@@ -9,6 +9,8 @@ import { CommandChannel } from "@shared/commands";
 import { DashboardChannel } from "@shared/dashboard";
 import { NotificationChannel, type NoticeTarget } from "@shared/notifications";
 import { WindowChannel } from "@shared/windowState";
+import { registerChatIpc } from "./chat/chatIpc";
+import type { ChatService } from "./chat/chatService";
 import { MemoryKeychain } from "../core/agent/keychain";
 import { windowBackground } from "../core/config/windowSettings";
 import { defaultAgentSetup, registerAgentSetupIpc } from "./agentSetup";
@@ -94,14 +96,17 @@ export function startApp(): void {
     changed: () => dashboard.setShells(terminals.shells()),
   }, screens);
 
+  let chats: ChatService | null = null;
+
   function openWindow(): void {
     window = createMainWindow(windowBackground(settings.current));
     // the page's terminals end with it (a reload or a closed window leaves no shell behind)
     window.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
-      if (isMainFrame && !isSameDocument) terminals.closeAll();
+      if (isMainFrame && !isSameDocument) { terminals.closeAll(); chats?.closeAll(); }
     });
     window.on("closed", () => {
       terminals.closeAll();
+      chats?.closeAll();
       window = null;
     });
     // the page lays out its top-left corner by it: the window buttons are hidden in full screen
@@ -112,6 +117,7 @@ export function startApp(): void {
   app.whenReady().then(() => {
     ipcMain.handle(WindowChannel.isFullScreen, () => Boolean(window?.isFullScreen()));
     registerTerminalIpc(terminals, isOwnPage);
+    chats = registerChatIpc(isOwnPage, send);
     registerLibraryIpc(library, isOwnPage);
     registerCommandBarIpc(commandBar, isOwnPage, () => {
       app.relaunch();
@@ -156,6 +162,7 @@ export function startApp(): void {
       return;
     }
     terminals.closeAll();
+    chats?.closeAll();
     dashboard.stop();
   });
 }

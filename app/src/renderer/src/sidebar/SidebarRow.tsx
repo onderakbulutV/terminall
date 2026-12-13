@@ -1,7 +1,8 @@
 import { STATUS_TONE } from "../dashboard/present";
 import { StatusIcon, TerminalIcon } from "../components/icons";
 import { showSession } from "../dashboard/showSession";
-import { AgentMark } from "../components/ProviderMark";
+import { AgentMark, ClaudeMark } from "../components/ProviderMark";
+import { chatStatusIcon, chatStatusLabel } from "../chat/chatStatus";
 import { useDashboard } from "../store/dashboard";
 import { useTabs } from "../store/tabs";
 import type { SidebarItem } from "./groups";
@@ -20,6 +21,19 @@ export function SidebarRow({ item, active, canAddFolder = false }: { item: Sideb
   };
   const base = `flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 pr-2 pl-7 text-left text-title ${
     active ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`;
+  if (item.kind === "chat") {
+    const status = chatStatusIcon(item.status);
+    return (
+      <button type="button" className={base} title={item.name} onClick={show}>
+        <ClaudeMark className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{item.name}</span>
+          <span className="block truncate text-body text-muted">{chatStatusLabel(item.status)}</span>
+        </span>
+        <span className={`shrink-0 ${STATUS_TONE[status].className}`}><StatusIcon status={status} className={status === "working" || status === "input?" ? "size-4" : "size-3"} /></span>
+      </button>
+    );
+  }
   if (item.kind === "terminal") {
     return (
       <button type="button" className={base} title={item.name} onClick={show}>

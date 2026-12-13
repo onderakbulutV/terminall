@@ -29,6 +29,8 @@ export interface ComposerProps {
     can: boolean;
     /** Under way: it turns into a spinner. */
     busy?: boolean;
+    /** While the other side works: the button is a square that stops it. */
+    stop?: { label: string; run(): void };
   };
   /** Under the text, on the left: what shapes what is sent (a + menu, auto mode…). */
   tools?: ReactNode;
@@ -74,6 +76,8 @@ export function Composer(p: ComposerProps) {
         {p.voice && <MicButton field={p.voice} />}
         {send && (dictating.on ? (
           <RoundButton label="Stop dictating" onClick={() => void dictation.stop()}><StopIcon className="size-3.5" /></RoundButton>
+        ) : send.stop && !p.value.trim() ? (
+          <RoundButton label={send.stop.label} onClick={send.stop.run}><StopIcon className="size-3.5" /></RoundButton>
         ) : (
           <RoundButton label={send.label} disabled={!send.can || send.busy || p.disabled} onClick={submit}>
             {send.busy ? <SpinnerIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}

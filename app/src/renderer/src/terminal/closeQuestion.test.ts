@@ -11,5 +11,7 @@ describe("closing a tab", () => {
     expect(closeQuestion({ id: "t1", kind: "terminal" }, [row({ live: false })])).toBeNull();
     expect(closeQuestion({ id: "t2", kind: "terminal" }, [row({})])).toBeNull();
     expect(closeQuestion({ id: "view:library", kind: "view" }, [row({})])).toBeNull();
+    expect(closeQuestion({ id: "chat:c1", kind: "chat" }, [], "working")?.title).toBe("Close this chat?");
+    expect(closeQuestion({ id: "chat:c1", kind: "chat" }, [], "idle")).toBeNull();
   });
 });

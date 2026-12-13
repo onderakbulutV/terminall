@@ -46,4 +46,10 @@ describe("sidebarGroups", () => {
     const groups = sidebarGroups([api], [], [{ id: "t1", name: "Terminal 1" }, { id: "t2", name: "Terminal 2", workspace: "gone" }]);
     expect(groups.map((g) => [g.workspace?.id ?? null, g.items.length])).toEqual([["api", 0], [null, 2]]);
   });
+
+  it("lists each workspace's chats first, and a chat from none in Other", () => {
+    const groups = sidebarGroups([api], [], [{ id: "t1", name: "Terminal 1", workspace: "api" }],
+      [{ id: "chat:a", name: "Claude · acme-api", workspace: "api", status: "working" }, { id: "chat:b", name: "Claude · x", status: "idle" }]);
+    expect(shape(groups)).toEqual([["api", [["chat", "c:chat:a"], ["terminal", "t:t1"]]], [null, [["chat", "c:chat:b"]]]]);
+  });
 });

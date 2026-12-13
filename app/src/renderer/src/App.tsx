@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { AppCommand } from "@shared/commands";
 import { ActivityBar } from "./components/ActivityBar";
+import { ChatTab } from "./chat/ChatTab";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 import { WindowCorner } from "./components/SidebarToggle";
 import { closeTab, TabStrip } from "./components/TabStrip";
@@ -67,6 +68,7 @@ export function App() {
             {shown?.kind === "overview" && <DashboardView />}
             {shown?.kind === "view" && <ViewTab key={shown.id} tab={shown} />}
             {shown?.kind === "session" && <SessionTab key={shown.id} tab={shown} />}
+            {shown?.kind === "chat" && <ChatTab key={shown.id} tab={shown} />}
             {!shown && <Empty />}
           </main>
         </div>
