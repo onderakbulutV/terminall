@@ -1,7 +1,6 @@
 // The finished words: into the field they were dictated for, or kept and offered back. Never sent.
 import { useComposer } from "../store/composer";
 import { useDashboard } from "../store/dashboard";
-import { useSheet } from "../store/sheet";
 import { useTabs } from "../store/tabs";
 import { notify } from "../store/toasts";
 import { inSight } from "./inSight";
@@ -34,8 +33,7 @@ export function insertOffered(text: string, target: Target): void {
     notify(`${target.name} isn't listed any more, so the words weren't put anywhere.`, "warning", 6);
     return;
   }
-  useSheet.getState().close();
-  useTabs.getState().showDashboard();
+  useTabs.getState().showOverview();
   const dashboard = useDashboard.getState();
   if (dashboard.options.feedFor !== target.key) dashboard.focus(target.key);   // focus() on the selected row would clear it
   useComposer.getState().setMode("session");

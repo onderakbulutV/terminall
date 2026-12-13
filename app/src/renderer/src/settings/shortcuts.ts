@@ -41,7 +41,6 @@ export const SHORTCUTS: ShortcutGroup[] = [
   ] },
   { title: "Views", about: "Settings, replies and the other views over the dashboard.", keys: [
     ["Esc", "Close the view"],
-    ["⌘Enter", "Replies: send the reply (Enter starts a new line)"],
   ] },
   { title: "Voice input", about: "Anywhere in the window. The words go where the cursor was, for you to edit and send.", keys: [
     ["⌃⇧V", "Press to start listening and again to stop, or hold it while you talk (Settings › Voice)"],

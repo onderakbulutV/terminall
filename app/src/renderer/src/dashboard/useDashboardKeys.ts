@@ -4,8 +4,7 @@ import { openAgent } from "../sheets/agent/openAgent";
 import { openLibrary, openPresets } from "../sheets/openWorkViews";
 import { useComposer } from "../store/composer";
 import { usePalette } from "../store/palette";
-import { useSheet } from "../store/sheet";
-import { useTabs } from "../store/tabs";
+import { lettersFree, useTabs } from "../store/tabs";
 import { dashboardKey, isTypingTarget, type DashboardKey } from "./dashboardKeys";
 
 const RUN: Record<DashboardKey, () => void> = {
@@ -25,7 +24,7 @@ export function useDashboardKeys(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
-      const free = useTabs.getState().dashboard && !useSheet.getState().sheet && !usePalette.getState().open;
+      const free = lettersFree(useTabs.getState()) && !usePalette.getState().open;
       const target = e.target instanceof Element ? e.target : null;
       const action = dashboardKey(e.key, { free, typing: isTypingTarget(target), modified: e.metaKey || e.ctrlKey || e.altKey });
       if (!action) return;

@@ -29,20 +29,24 @@ export function buildMenu(send: (command: AppCommand) => void): Menu {
       label: "Shell",
       submenu: [
         command("Search…", "CmdOrCtrl+K", "open-palette"),
-        command("Show Dashboard", "CmdOrCtrl+0", "show-dashboard"),
+        command("Show Overview", "CmdOrCtrl+0", "show-dashboard"),
         command("New Terminal", "CmdOrCtrl+T", "new-terminal"),
-        command("Close Terminal", "CmdOrCtrl+W", "close-terminal"),
+        command("Close Tab", "CmdOrCtrl+W", "close-terminal"),
         { type: "separator" },
-        command("Show Next Terminal", "CmdOrCtrl+Shift+]", "next-terminal"),
-        command("Show Previous Terminal", "CmdOrCtrl+Shift+[", "previous-terminal"),
+        command("Show Next Tab", "CmdOrCtrl+Shift+]", "next-terminal"),
+        command("Show Previous Tab", "CmdOrCtrl+Shift+[", "previous-terminal"),
       ],
     },
     { role: "editMenu" },
     {
       label: "View",
-      submenu: app.isPackaged
-        ? [{ role: "togglefullscreen" }]
-        : [{ role: "reload" }, { role: "toggleDevTools" }, { type: "separator" }, { role: "togglefullscreen" }],
+      submenu: [
+        command("Show or Hide Sidebar", "CmdOrCtrl+B", "toggle-sidebar"),
+        { type: "separator" },
+        ...(app.isPackaged
+          ? [{ role: "togglefullscreen" } as MenuItemConstructorOptions]
+          : [{ role: "reload" }, { role: "toggleDevTools" }, { type: "separator" }, { role: "togglefullscreen" }] as MenuItemConstructorOptions[]),
+      ],
     },
     { role: "windowMenu" },
   ];

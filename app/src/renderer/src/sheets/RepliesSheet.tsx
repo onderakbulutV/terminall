@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import type { SheetProps } from "./registry";
-import { ReplyComposer } from "./replies/ReplyComposer";
 import { Turns } from "./replies/Turns";
 import { useQuery } from "./useQuery";
 
@@ -29,14 +28,13 @@ export function RepliesSheet({ args }: SheetProps) {
         {loaded.state === "ready" && !replies && <p className="p-4 text-xs text-muted">That session isn't listed any more.</p>}
         {replies && (
           <div className="mx-auto max-w-4xl p-4">
-            <p className="mb-3 text-xs text-muted">{replies.title} · {replies.sub} · ⌘Enter: send the reply · Esc: close</p>
+            <p className="mb-3 text-xs text-muted">{replies.title} · {replies.sub}</p>
             <Turns replies={replies} />
             {replies.working && <p className="mt-3 text-xs text-muted">… {replies.agent} is working — the reply will appear here as it arrives</p>}
             {!replies.working && !replies.turns.length && <p className="text-xs text-muted">No replies in this session yet</p>}
           </div>
         )}
       </div>
-      {loaded.state !== "loading" && <ReplyComposer sid={sid} target={replies?.target ?? null} />}
     </div>
   );
 }

@@ -1,46 +1,76 @@
 import { create } from "zustand";
 
+/** What a tab in the middle of the window shows. */
+export type TabKind = "terminal" | "overview" | "view" | "session";
+
 export interface Tab {
   id: string;
-  /** "Terminal 3": given when it opens, and kept while other tabs close. */
+  kind: TabKind;
+  /** A terminal's "Terminal 3", a view's title, a session's name: given when it opens. */
   name: string;
-  /** The title its shell or program set, if any; shown instead of the name. */
+  /** The title a terminal's shell or program set, if any; shown instead of the name. */
   title: string;
+  /** A view's kind and what it was opened for (kind "view"). */
+  view?: { kind: string; args: Record<string, unknown> };
+  /** The session a session tab shows (kind "session"). */
+  sid?: string;
 }
+
+export const OVERVIEW_ID = "overview";
 
 interface TabsState {
   tabs: Tab[];
-  /** The terminal shown, or the last one shown while the dashboard is. */
   activeId: string | null;
-  /** The dashboard is shown instead of a terminal. */
-  dashboard: boolean;
+  /** Terminals opened so far, for their names. */
   opened: number;
-  showDashboard(): void;
-  /** Adds a tab, named `name` (else "Terminal n") and shown at once unless `background`. */
+  /** Shows the overview tab, opening it when it is closed. */
+  showOverview(): void;
+  /** Adds a terminal tab, named `name` (else "Terminal n"), shown at once unless `background`. */
   add(id: string, name?: string, background?: boolean): void;
+  /** Shows the view `kind`, in its one tab (opened if needed, and given `args`). */
+  openView(kind: string, title: string, args?: Record<string, unknown>): void;
+  /** Shows a session that runs outside the app's terminals, in its one tab. */
+  openSession(sid: string, name: string): void;
   remove(id: string): void;
   select(id: string): void;
   selectNext(step: 1 | -1): void;
   rename(id: string, title: string): void;
 }
 
-/** The tabs (the dashboard, then the terminals) and which one is shown. Only state: opening and ending
- *  terminals is done elsewhere. */
+const OVERVIEW: Tab = { id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" };
+const viewId = (kind: string) => `view:${kind}`;
+const sessionId = (sid: string) => `session:${sid}`;
+
+/** Adds `tab` at the end, or replaces the tab with its id. */
+function upsert(tabs: Tab[], tab: Tab): Tab[] {
+  return tabs.some((t) => t.id === tab.id) ? tabs.map((t) => (t.id === tab.id ? tab : t)) : [...tabs, tab];
+}
+
+/** The tabs in the middle of the window, in order, and the one shown. Only state: opening and ending terminals
+ *  is done elsewhere (terminal/sessions.ts). */
 export const useTabs = create<TabsState>()((set) => ({
-  tabs: [],
-  activeId: null,
-  dashboard: true,
+  tabs: [OVERVIEW],
+  activeId: OVERVIEW_ID,
   opened: 0,
 
-  showDashboard: () => set({ dashboard: true }),
+  showOverview: () =>
+    set((s) => ({ tabs: s.tabs.some((t) => t.id === OVERVIEW_ID) ? s.tabs : [OVERVIEW, ...s.tabs], activeId: OVERVIEW_ID })),
 
   add: (id, name, background = false) =>
     set((s) => ({
-      tabs: [...s.tabs, { id, name: name || `Terminal ${s.opened + 1}`, title: "" }],
+      tabs: [...s.tabs, { id, kind: "terminal", name: name || `Terminal ${s.opened + 1}`, title: "" }],
       activeId: background ? (s.activeId ?? id) : id,
-      dashboard: background ? s.dashboard : false,
       opened: s.opened + 1,
     })),
+
+  openView: (kind, title, args = {}) =>
+    set((s) => ({
+      tabs: upsert(s.tabs, { id: viewId(kind), kind: "view", name: title, title: "", view: { kind, args } }),
+      activeId: viewId(kind),
+    })),
+
+  openSession: (sid, name) =>
+    set((s) => ({ tabs: upsert(s.tabs, { id: sessionId(sid), kind: "session", name, title: "", sid }), activeId: sessionId(sid) })),
 
   remove: (id) =>
     set((s) => {
@@ -49,18 +79,31 @@ export const useTabs = create<TabsState>()((set) => ({
       const tabs = s.tabs.filter((t) => t.id !== id);
       // the closed tab's neighbour is shown: the one after it, else the one before
       const activeId = s.activeId === id ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? null) : s.activeId;
-      return { tabs, activeId, dashboard: s.dashboard || !tabs.length };   // no terminal left: the dashboard
+      return { tabs, activeId };
     }),
 
-  select: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? { activeId: id, dashboard: false } : s)),
+  select: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? { activeId: id } : s)),
 
   selectNext: (step) =>
     set((s) => {
-      if (!s.tabs.length) return s;
-      if (s.dashboard) return { dashboard: false, activeId: s.activeId ?? s.tabs[0].id };   // back to the terminals
+      if (s.tabs.length < 2) return s;
       const index = s.tabs.findIndex((t) => t.id === s.activeId);
       return { activeId: s.tabs[(index + step + s.tabs.length) % s.tabs.length].id };
     }),
 
   rename: (id, title) => set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, title } : t)) })),
 }));
+
+/** The tab shown, if any. */
+export const activeTab = (s: { tabs: Tab[]; activeId: string | null }): Tab | undefined =>
+  s.tabs.find((t) => t.id === s.activeId);
+
+/** The terminal tabs only (each has a shell in the main process). */
+export const terminalTabs = (tabs: Tab[]): Tab[] => tabs.filter((t) => t.kind === "terminal");
+
+/** Whether the one-letter keys are free: the tab shown is the overview or a session (views and terminals take
+ *  their own keys). */
+export const lettersFree = (s: { tabs: Tab[]; activeId: string | null }): boolean => {
+  const kind = activeTab(s)?.kind;
+  return kind === "overview" || kind === "session";
+};

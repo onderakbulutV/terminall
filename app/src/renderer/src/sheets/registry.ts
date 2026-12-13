@@ -1,5 +1,5 @@
-// Every view that opens over the dashboard, by kind. A view adds itself here with one line, and opens with
-// useSheet.getState().open(kind, args).
+// Every view, by kind: it opens as a tab in the middle of the window (useSheet.getState().open(kind, args)). A view
+// adds itself here with one line, and its title in titles.ts.
 import type { ComponentType } from "react";
 import { AgentSheet } from "./agent/AgentSheet";
 import { AnswerSheet } from "./answer/AnswerSheet";
@@ -11,6 +11,7 @@ import { RepliesSheet } from "./RepliesSheet";
 import { TimelineSheet } from "./timeline/TimelineSheet";
 import { WorktreeSheet } from "./worktree/WorktreeSheet";
 import { SettingsSheet } from "../settings/SettingsSheet";
+import { SHEET_TITLES } from "./titles";
 
 export interface SheetProps {
   args: Record<string, unknown>;
@@ -23,14 +24,14 @@ export interface SheetDefinition {
 }
 
 export const SHEETS: Record<string, SheetDefinition> = {
-  replies: { title: "Replies", component: RepliesSheet },
-  timeline: { title: "Timeline", component: TimelineSheet },
-  changes: { title: "Git changes", component: ChangesSheet },
-  compare: { title: "Compare", component: CompareSheet },
-  answer: { title: "Answer", component: AnswerSheet },
-  settings: { title: "Settings", component: SettingsSheet },
-  library: { title: "Library", component: LibrarySheet },
-  presets: { title: "Project presets", component: PresetsSheet },
-  worktree: { title: "Create worktree and open session", component: WorktreeSheet },
-  agent: { title: "General Agent Chat", component: AgentSheet },
+  replies: { title: SHEET_TITLES.replies, component: RepliesSheet },
+  timeline: { title: SHEET_TITLES.timeline, component: TimelineSheet },
+  changes: { title: SHEET_TITLES.changes, component: ChangesSheet },
+  compare: { title: SHEET_TITLES.compare, component: CompareSheet },
+  answer: { title: SHEET_TITLES.answer, component: AnswerSheet },
+  settings: { title: SHEET_TITLES.settings, component: SettingsSheet },
+  library: { title: SHEET_TITLES.library, component: LibrarySheet },
+  presets: { title: SHEET_TITLES.presets, component: PresetsSheet },
+  worktree: { title: SHEET_TITLES.worktree, component: WorktreeSheet },
+  agent: { title: SHEET_TITLES.agent, component: AgentSheet },
 };

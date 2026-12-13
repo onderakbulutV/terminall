@@ -2,7 +2,6 @@
 import { attentionNotice } from "../dashboard/attention";
 import { useDashboard } from "../store/dashboard";
 import { useSheet } from "../store/sheet";
-import { useTabs } from "../store/tabs";
 import { notify } from "../store/toasts";
 import { comparePair, NOTHING_TO_COMPARE } from "./compare/compareLogic";
 
@@ -10,7 +9,6 @@ import { comparePair, NOTHING_TO_COMPARE } from "./compare/compareLogic";
 const selected = () => useDashboard.getState().options.feedFor;
 
 function show(kind: string, args: Record<string, unknown>): void {
-  useTabs.getState().showDashboard();
   useSheet.getState().open(kind, args);
 }
 
@@ -27,7 +25,6 @@ export function openChanges(): void {
 /** The selected session's last messages. */
 export function openReplies(): void {
   const sid = selected();
-  useTabs.getState().showDashboard();
   if (sid) useSheet.getState().open("replies", { sid });
 }
 
