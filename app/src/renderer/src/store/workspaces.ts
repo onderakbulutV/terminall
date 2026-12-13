@@ -8,6 +8,8 @@ interface WorkspacesStore {
   receive(reply: { workspaces: Workspace[]; problem: string }): void;
   /** Asks for a folder and adds a workspace named after it. */
   add(): Promise<void>;
+  /** Adds a workspace for `folder`, named after it. */
+  addPath(folder: string): Promise<void>;
   rename(id: string, name: string): Promise<void>;
   /** Asks for a folder and adds it to the workspace. */
   addFolder(id: string): Promise<void>;
@@ -30,9 +32,9 @@ export const useWorkspaces = create<WorkspacesStore>()((set, get) => {
     },
     add: async () => {
       const folder = await window.terminall.terminals.chooseFolder();
-      if (!folder) return;
-      await save([...get().workspaces, { id: crypto.randomUUID(), name: folderName(folder), folders: [folder] }]);
+      if (folder) await get().addPath(folder);
     },
+    addPath: (folder) => save([...get().workspaces, { id: crypto.randomUUID(), name: folderName(folder), folders: [folder] }]),
     rename: (id, name) => save(get().workspaces.map((w) => (w.id === id && name.trim() ? { ...w, name: name.trim() } : w))),
     addFolder: async (id) => {
       const folder = await window.terminall.terminals.chooseFolder();
