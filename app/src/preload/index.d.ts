@@ -9,6 +9,7 @@ import type { QueryApi } from "@shared/queries";
 import type { AnswerApi } from "@shared/questions";
 import type { SettingsApi } from "@shared/settings";
 import type { VoiceApi } from "@shared/voice";
+import type { WorkspacesApi } from "@shared/workspaces";
 import type { TerminalApi } from "@shared/terminal";
 
 declare global {
@@ -27,6 +28,7 @@ declare global {
       commandBar: CommandBarApi;
       /** General Agent Chat and the agents (shared/agent.ts); their view is queries.query("agentView"). */
       agent: AgentApi;
+      workspaces: WorkspacesApi;
     };
   }
 }

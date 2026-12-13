@@ -11,6 +11,8 @@ export interface SessionRow {
   name: string;
   color: string;
   project: string;
+  /** Its working folder (the sidebar puts it in the workspace that holds it). */
+  cwd: string;
   live: boolean;
   busy: boolean;
   status: SessionStatus;
@@ -33,6 +35,15 @@ export interface SessionRow {
   tags: TagChip[];        // its session tags (Settings › Tags)
 }
 
+/** One of Codex's plan windows: how much of it is used, and when it starts over. */
+export interface CodexWindow {
+  /** "5h", "week", or its length in minutes ("90m"). */
+  label: string;
+  usedPercent: number;
+  /** Seconds since the epoch; 0 when unknown. */
+  resetsAt: number;
+}
+
 export interface UsageSummary {
   open: number;
   working: number;
@@ -43,6 +54,8 @@ export interface UsageSummary {
   todayOutput: number;
   /** Codex's plan limits ("5h 12% · week 3%"); empty when unknown. */
   codexLimits: string;
+  /** Codex's plan windows as numbers, for the status bar's bars (the ones not reset since Codex wrote them). */
+  codexWindows?: CodexWindow[];
   /** Claude Code may have changed its file format: what looks wrong, for the user (empty when all is well). */
   warning: string;
 }
@@ -158,6 +171,8 @@ export interface DashboardState {
   agent?: AgentSummary | null;
   /** What General Agent Chat and the agents tell since the last state, to show for a few seconds. */
   agentNotices?: AgentNotice[];
+  /** The app's terminals and the folder each one's shell is in now (for the sidebar's workspaces). */
+  terminalFolders?: { id: string; cwd: string }[];
 }
 
 /** What the window chooses to see. */
