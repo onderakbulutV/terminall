@@ -10,37 +10,26 @@ export interface ShortcutGroup {
 
 export const SHORTCUTS: ShortcutGroup[] = [
   { title: "Window", about: "Anywhere in the window.", keys: [
-    ["⌘K", "Command palette: sessions, terminals and actions"],
-    ["⌘0", "Dashboard"],
+    ["⌘K", "Search sessions, terminals and actions"],
+    ["⌘0", "Show the overview"],
     ["⌘T", "New terminal"],
-    ["⌘W", "Close the terminal tab"],
-    ["⌘⇧] or ⌘⇧[", "Next or previous terminal tab"],
+    ["⌘W", "Close the tab"],
+    ["⌘⇧] or ⌘⇧[", "Next or previous tab"],
+    ["⌘B", "Show or hide the sidebar"],
     ["⌘,", "Settings"],
   ] },
-  { title: "Dashboard", about: "The sessions table and the message field.", keys: [
-    ["Enter", "Type the message into the selected session"],
-    ["Enter on an empty field", "Submit the text waiting in the session"],
-    ["/", "Terminall command"],
-    ["Tab", "Terminall command: complete the command or folder"],
-    ["Enter on an empty command field", "Confirm a /close"],
-    ["← / →", "On the mode tabs: switch between Write to session and Terminall command"],
+  { title: "Overview", about: "On the Overview tab, while the cursor isn't in a field.", keys: [
     ["y", "Replies of the selected session"],
     ["q", "Answer the selected session's question"],
-    ["d", "Git diff"],
-    ["l", "Timeline of the selected row"],
-    ["n", "Needs attention: only the rows waiting for you or possibly stuck"],
+    ["d", "Git changes of the selected session"],
+    ["l", "Timeline of the selected session"],
     ["c", "Compare two sessions"],
-    ["s", "Library of prompts and commands"],
-    ["p", "Project presets"],
-    ["g", "General Agent Chat"],
-    ["t", "Recently edited files: all or the selected row's"],
-    ["f", "Live feed: all or the selected row's"],
+    ["n", "Needs attention: only the sessions waiting for you or possibly stuck"],
+    ["t", "Recently edited files: all or the selected session's"],
+    ["f", "Live feed: all or the selected session's"],
   ] },
-  { title: "Lists and pickers", about: "The command palette.", keys: [
-    ["↑ / ↓", "Choose"], ["Enter", "Pick"], ["Esc", "Close"],
-  ] },
-  { title: "Views", about: "Settings, replies and the other views over the dashboard.", keys: [
-    ["Esc", "Close the view"],
+  { title: "Search", about: "In the search (⌘K).", keys: [
+    ["↑ / ↓", "Choose"], ["Enter", "Open"], ["Esc", "Close"],
   ] },
   { title: "Voice input", about: "Anywhere in the window. The words go where the cursor was, for you to edit and send.", keys: [
     ["⌃⇧V", "Press to start listening and again to stop, or hold it while you talk (Settings › Voice)"],

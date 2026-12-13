@@ -4,6 +4,8 @@ import type { SessionRow } from "@shared/dashboard";
 import { shownColumns } from "../dashboard/columns";
 import { filterPages, findPage } from "./pages";
 import { alertLimits, effectiveValue, isChanged, readNumber, shownValue, withOverride } from "./values";
+import { SHORTCUTS } from "./shortcuts";
+import { VIEW_KEYS } from "../dashboard/viewShortcuts";
 
 const row = (key: string, kind: OptionRow["kind"], base: OptionRow["base"], extra: Partial<OptionRow> = {}): OptionRow =>
   ({ key, label: key, help: "", unit: "", kind, min: 1, max: 100, base, locked: false, lockedValue: null, ...extra });
@@ -49,9 +51,9 @@ describe("override values", () => {
 describe("settings pages", () => {
   it("are found by their words and their settings' names", () => {
     expect(filterPages("", view).flatMap(([, p]) => p.map((x) => x.id))).toHaveLength(8);
-    expect(filterPages("theme", view)).toEqual([["Dashboard", [findPage("appearance")]]]);
+    expect(filterPages("theme", view)).toEqual([["General", [findPage("appearance")]]]);
     expect(filterPages("context_alert", view)[0][1].map((p) => p.id)).toEqual(["alerts"]);
-    expect(filterPages("palette", view)[0][1].map((p) => p.id)).toEqual(["shortcuts"]);
+    expect(filterPages("sidebar", view)[0][1].map((p) => p.id)).toEqual(["shortcuts"]);
     expect(filterPages("nothing like this", view)).toEqual([]);
     expect(findPage("layout").id).toBe("appearance");
   });
@@ -65,5 +67,12 @@ describe("session columns", () => {
     expect(shownColumns([], [plain, tagged]).has("tags")).toBe(true);
     expect(shownColumns(["cost", "model"], [plain]).has("cost")).toBe(false);
     expect(shownColumns(["cost"], [plain]).has("name")).toBe(true);
+  });
+});
+
+describe("the keyboard shortcuts page", () => {
+  it("lists exactly the Overview's one-letter keys", () => {
+    const listed = SHORTCUTS.find((g) => g.title === "Overview")!.keys.map(([k]) => k).sort();
+    expect(listed).toEqual(Object.keys(VIEW_KEYS).sort());
   });
 });
