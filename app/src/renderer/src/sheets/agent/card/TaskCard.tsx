@@ -6,6 +6,8 @@ import { changedSections, slotName, stepNeedsYou, type SectionKey } from "../car
 import { holdsChainApproval, type ChainStepView } from "../chains";
 import { useRequests } from "../requestsStore";
 import { PILL } from "../ui";
+import { Button } from "../../../components/Button";
+import { ChevronIcon } from "../../../components/icons";
 import { CardActions } from "./CardActions";
 import { CardSections, type Edits } from "./CardSections";
 import { ChainApproval } from "./ChainApproval";
@@ -19,8 +21,9 @@ const STATE_TONE: Record<string, string> = {
   "running in the background": "text-accent",
 };
 
-/** A task card: where it goes, what it says, the exact text, and its approvals. `compact`: an agent's step, whose
- *  fields and exact text are one click away ("Review and edit the step"). `steps`: its chain's steps, if any. */
+/** A task card, short: where it goes, its state, its goal in two lines, its session and its approval. Everything it
+ *  says, the exact text that is typed and its history are behind Details. `compact`: an agent's step (named by who
+ *  works on it). `steps`: its chain's steps, if any. */
 export function TaskCard({ card, steps = [], compact = false, slotLabel = "" }: {
   card: AgentCard; steps?: ChainStepView[]; compact?: boolean; slotLabel?: string;
 }) {
@@ -42,56 +45,50 @@ export function TaskCard({ card, steps = [], compact = false, slotLabel = "" }: 
   const state = <span className={`text-body ${STATE_TONE[card.state] ?? "text-muted"}`}>{card.state}</span>;
   const needs = stepNeedsYou(card);
 
+  const details = (
+    <div className="flex flex-col gap-2 border-t border-border pt-3">
+      {card.note && !needs && <p className="text-body text-muted">{card.note}</p>}
+      {sections}
+      {card.source && <p className="text-body text-faint">{`From your request: “${card.source}”`}</p>}
+      {card.log.length > 0 && (
+        <div>
+          <p className="text-body font-medium text-muted">History</p>
+          {card.log.map((x, i) => <p key={i} className="text-body text-muted">{`${x.time} · ${x.state}${x.note ? " — " + x.note : ""}`}</p>)}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <article className={`flex flex-col gap-2 rounded-lg border border-border bg-panel px-3 py-2.5 ${compact ? "" : "shadow-sm"}`}>
-      {compact ? (
-        <div className="flex flex-wrap items-center gap-2 text-body">
-          <b className="text-bright">{slotLabel || card.project || "Step"}</b>
-          {card.editable || card.projects.length || card.target ? <RouteSection card={card} />
-            : <span className="text-muted">no session yet</span>}
-          {state}
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2 text-body">
-          {card.slot && <span className={PILL}>{slotName(card.slot)}</span>}
-          {card.chain && <span className={PILL}>{`Step ${card.step} of ${card.steps}`}</span>}
-          <b className="text-bright">{card.project || "no project"}</b>
-          <span className="text-faint">{card.root}</span>
-          {state}
-          {card.target && <span className={`text-body font-semibold ${card.target.provider === "Codex" ? "text-ok" : "text-accent"}`}>{card.target.provider}</span>}
-        </div>
-      )}
-      {card.note && (!compact || needs) && <p className="text-body text-warn">{card.note}</p>}
+    <article className="flex flex-col gap-2.5 rounded-xl border border-border bg-panel px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2 text-body">
+        {compact ? <b className="text-title text-bright">{slotLabel || card.project || "Step"}</b> : (
+          <>
+            {card.slot && <span className={PILL}>{slotName(card.slot)}</span>}
+            {card.chain && <span className={PILL}>{`Step ${card.step} of ${card.steps}`}</span>}
+            <b className="text-title text-bright" title={card.root}>{card.project || "No project yet"}</b>
+            {card.target && <span className="text-muted">{card.target.provider}</span>}
+          </>
+        )}
+        <span className="flex-1" />
+        {state}
+      </div>
+      {card.note && needs && <p className="text-body text-warn">{card.note}</p>}
       {holdsChainApproval(card, steps) && <ChainApproval card={card} steps={steps} waits={waits} />}
-      {compact ? (
-        <>
-          <p className="text-body text-text">{card.goal}</p>
-          <details open={opened} onToggle={(e) => useRequests.getState().setOpened(card.id, e.currentTarget.open)}>
-            <summary className="cursor-pointer text-body text-muted hover:text-bright">
-              {card.editable ? "Review and edit the step" : "The step as it was sent"}
-            </summary>
-            <div className="mt-2 flex max-h-96 flex-col gap-2 overflow-auto">
-              {card.note && !needs && <p className="text-body text-muted">{card.note}</p>}
-              {sections}
-            </div>
-          </details>
-        </>
-      ) : (
-        <>
-          <RouteSection card={card} />
-          {sections}
-          {card.source && <p className="text-body text-faint">{`From your request: “${card.source}”`}</p>}
-        </>
-      )}
+      <p className={`text-title text-text ${opened ? "" : "line-clamp-2"}`} title={opened ? undefined : card.goal}>{card.goal}</p>
+      {(card.editable || card.projects.length || card.target) ? <RouteSection card={card} />
+        : compact && <span className="text-body text-muted">No session yet</span>}
       {card.approvals.length > 0 && <RunApprovals card={card} />}
       <RunProgress card={card} />
-      <CardActions card={card} edits={edits} clearEdits={() => setEdits({})} waits={waits} compact={compact} />
-      {card.log.length > 0 && !compact && (
-        <details>
-          <summary className="cursor-pointer text-body text-muted hover:text-bright">History</summary>
-          {card.log.map((x, i) => <p key={i} className="text-body text-muted">{`${x.time} · ${x.state}${x.note ? " — " + x.note : ""}`}</p>)}
-        </details>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <CardActions card={card} edits={edits} clearEdits={() => setEdits({})} waits={waits} compact={compact} />
+        <span className="flex-1" />
+        <Button variant="ghost" aria-expanded={opened} onClick={() => useRequests.getState().setOpened(card.id, !opened)}
+          title={card.editable ? "Read and edit everything the step says, and the exact text that is typed" : "The step as it was sent"}>
+          {opened ? "Hide details" : "Details"}<ChevronIcon open={opened} className="size-3.5" />
+        </Button>
+      </div>
+      {opened && details}
     </article>
   );
 }
