@@ -28,6 +28,19 @@ describe("a chat's conversation", () => {
     expect(kinds(c)).toEqual(["you", "claude"]);
   });
 
+  it("matches what streamed with the whole text by order, when each block comes as a message of its own", () => {
+    const c = new Conversation("c1", "/x");
+    const ev = (event: object) => c.take({ type: "stream_event", parent_tool_use_id: null, event });
+    ev({ type: "message_start" });
+    ev({ type: "content_block_start", index: 0, content_block: { type: "thinking" } });
+    ev({ type: "content_block_start", index: 1, content_block: { type: "text" } });
+    ev({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "Done" } });
+    c.take({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "thinking", thinking: "" }] } });
+    c.take({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "Done." }] } });
+    c.take({ type: "result", subtype: "success", is_error: false });
+    expect(c.state().items).toMatchObject([{ kind: "claude", text: "Done.", live: false }]);
+  });
+
   it("lists a tool call and gives it its outcome, shortened", () => {
     const c = new Conversation("c1", "/x");
     c.take({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "npm test\n--watch" } }] } });
