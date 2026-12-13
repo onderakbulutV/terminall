@@ -86,7 +86,7 @@ export class CodexSessions {
       const sid = `codex:${p.pid}`;
       owners.set(sid, this.owners.owner(p.pid, this.starts.get(p.pid) ?? "", tid, matches.how.get(p.pid), adoptions));
       const asking = this.readPrompt(sid, screens.get(p.tty)) !== null;
-      sessions.push(this.liveSession(p, transcripts.get(tid) ?? null, asking));
+      sessions.push(this.liveSession(p, tid, transcripts.get(tid) ?? null, asking));
     }
     const open = new Set(matches.threads.values());
     for (const [tid, tr] of transcripts) {
@@ -167,7 +167,8 @@ export class CodexSessions {
     for (const sid of this.questions.keys()) if (!keep.has(sid)) this.questions.delete(sid);
   }
 
-  private liveSession(p: CodexProcess, tr: CodexTranscript | null, asking: boolean): Session {
+  /** `tid`: the thread it was matched with ("" when none yet), which it is continued by. */
+  private liveSession(p: CodexProcess, tid: string, tr: CodexTranscript | null, asking: boolean): Session {
     return new Session({
       sid: `codex:${p.pid}`,
       name: codexName(tr?.title ?? "", p.cwd),
@@ -182,6 +183,7 @@ export class CodexSessions {
       agents: [],
       agent: "codex",
       reportedWindow: tr?.window ?? 0,
+      resumeId: tid,
     }, this.deps.settings);
   }
 

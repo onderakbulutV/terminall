@@ -6,14 +6,15 @@ const row = (agent: "claude" | "codex", sid: string, extra: Partial<SessionRow> 
 const uuid = "3f2a9c1e-7b4d-4e8a-9f00-1234567890ab";
 
 describe("continuing a session here", () => {
-  it("continues Claude Code by its session id and Codex by its thread id", () => {
-    expect(resumeIdOf(row("claude", uuid))).toBe(uuid);
-    expect(resumeIdOf(row("codex", `codex:${uuid}`))).toBe(uuid);
+  it("continues a session by the id its agent gives it, a running Codex session's thread too", () => {
+    expect(resumeIdOf(row("claude", uuid, { resume: uuid }))).toBe(uuid);
+    expect(resumeIdOf(row("codex", "codex:51004", { resume: uuid }))).toBe(uuid);
   });
 
-  it("can't continue a Codex session known only by its process, or an id unsafe to type", () => {
-    expect(resumeIdOf(row("codex", "codex:51004"))).toBeNull();
-    expect(resumeIdOf(row("claude", "x; rm -rf ~"))).toBeNull();
+  it("can't continue a session whose id isn't known yet, or is unsafe to type", () => {
+    expect(resumeIdOf(row("codex", "codex:51004", { resume: "" }))).toBeNull();
+    expect(resumeIdOf(row("codex", "codex:51004", { resume: "51004" }))).toBeNull();
+    expect(resumeIdOf(row("claude", "x", { resume: "x; rm -rf ~" }))).toBeNull();
   });
 
   it("says to quit it in the other terminal first, and warns when it is working", () => {

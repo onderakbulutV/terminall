@@ -152,6 +152,7 @@ export function sessionRow(
     model: s.model,
     tty: s.tty,
     terminal: s.live ? (terminals.get(s.tty) ?? null) : null,
+    resume: s.resumeId,
     spark: sparkCounts(s.transcripts.flatMap((t) => t.events.map((e) => e.ts)), now),
     tags: tagsOf(s),
   };

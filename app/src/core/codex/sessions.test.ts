@@ -74,6 +74,7 @@ describe("CodexSessions", () => {
     expect(s.context()).toEqual({ used: 29980, window: 400000 });
     expect(scan.limits?.primary?.usedPercent).toBe(12);
     expect(scan.sessions).toHaveLength(1);                         // its thread isn't listed again as closed
+    expect(s.resumeId).toBe(T1);                                   // continued by its thread, though listed by its process
   });
 
   it("follows the turn and the screen for the status", () => {
@@ -91,13 +92,13 @@ describe("CodexSessions", () => {
   it("shows a thread without a process as closed", () => {
     writeRollout(home, T1, PAGINATED);
     const s = find(new World().scan(), `codex:${T1}`);
-    expect([s.live, s.status, s.agent, s.tty, s.pid]).toEqual([false, "", "codex", "-", null]);
+    expect([s.live, s.status, s.agent, s.tty, s.pid, s.resumeId]).toEqual([false, "", "codex", "-", null, T1]);
     expect(s.context().window).toBe(400000);
   });
 
   it("shows a process before its first message without a thread", () => {
     const s = find(new World([[4100, "ttys007", 5, "codex"]]).scan(), "codex:4100");
-    expect([s.live, s.main, s.name, s.status]).toEqual([true, null, "proj", RAW_IDLE]);
+    expect([s.live, s.main, s.name, s.status, s.resumeId]).toEqual([true, null, "proj", RAW_IDLE, ""]);
   });
 
   it("tells two processes in one folder apart only by their footers", () => {
