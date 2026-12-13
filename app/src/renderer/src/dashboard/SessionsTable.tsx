@@ -5,6 +5,7 @@ import { TagChip } from "../components/TagChip";
 import type { AlertLimits } from "../settings/values";
 import { SESSION_COLUMNS, shownColumns, type SessionColumn } from "./columns";
 import { contextTone, dollars, modelName, sparkHeights, STATUS_TONE } from "./present";
+import { OpenIcon, StatusIcon } from "../components/icons";
 
 interface Props {
   rows: SessionRow[];
@@ -98,7 +99,7 @@ function cell(id: SessionColumn, row: SessionRow, now: number, limits: AlertLimi
   const tone = STATUS_TONE[row.status];
   const muted = !row.live;
   switch (id) {
-    case "dot": return { className: tone.className, children: tone.dot };
+    case "dot": return { className: tone.className, children: <StatusIcon status={row.status} /> };
     case "kind": return {
       className: muted ? "" : row.agent === "codex" ? "font-semibold text-ok" : "font-semibold text-accent",
       children: row.agent === "codex" ? "Codex" : "Claude",
@@ -138,7 +139,7 @@ function OpenTab({ row, hasTab, onShowTab }: { row: SessionRow; hasTab(id: strin
       }}
       className="mr-2 cursor-pointer rounded border border-accent/40 px-1.5 font-sans text-accent hover:bg-accent/15"
     >
-      Open tab ↗
+      Open tab <OpenIcon className="inline size-3" />
     </button>
   );
 }

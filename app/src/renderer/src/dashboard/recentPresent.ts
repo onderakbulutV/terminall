@@ -14,5 +14,5 @@ export const freshEdit = (ts: number, now: number) => now - ts < 120;
 export const freshCommit = (ts: number, now: number) => now - ts < 1800;
 
 export const FILES_SUB = "t: all/selected · d: git diff";
-export const COMMITS_TITLE = "Recent commits  ✦ Claude  ↑ not pushed";
+export const COMMITS_TITLE = "Recent commits";
 export const NO_COMMITS = "no commits in the last 7 days";
