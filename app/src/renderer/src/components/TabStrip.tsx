@@ -9,6 +9,7 @@ import { closeQuestion } from "../terminal/closeQuestion";
 import { useChats } from "../store/chats";
 import { chatStatusIcon } from "../chat/chatStatus";
 import { chatTitle } from "../chat/chatTitle";
+import { useChatPanels } from "../chat/chatPanel";
 
 /** Closes a tab (a terminal's ends its shell too, a chat's ends the chat, which stays in the sidebar); a terminal
  *  with a session still running in it, or a busy chat, asks first. */
@@ -18,7 +19,7 @@ export async function closeTab(tab: Tab): Promise<void> {
   if (question && !(await askToConfirm(question))) return;
   if (tab.kind === "terminal") terminals.close(tab.id);
   else {
-    if (tab.chat) void window.terminall.chat.close(tab.chat);
+    if (tab.chat) { void window.terminall.chat.close(tab.chat); useChatPanels.getState().end(tab.chat); }
     useTabs.getState().remove(tab.id);
   }
 }
