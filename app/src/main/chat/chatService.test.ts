@@ -65,6 +65,7 @@ describe("chats", () => {
     const { claude, states, service, start } = setup();
     const id = await start("claude");
     expect(claude.options[0]).toMatchObject({ cwd: tmpdir(), permissionMode: "default", includePartialMessages: true });
+    expect(states.at(-1)!.status).toBe("idle");
     service.send(id, "hello");
     await settle();
     expect(states.at(-1)).toMatchObject({ agent: "claude", sessionId: "s-1", status: "idle" });
@@ -108,7 +109,7 @@ describe("chats", () => {
     expect(await start("claude", { from: first })).toBe(first);
     expect(claude.options[1]).toMatchObject({ resume: "s-1" });
     expect(states.at(-1)!.items.map((i) => i.kind)).toEqual(["you", "reply"]);
-    expect(service.list().map((c) => [c.id, c.status])).toEqual([[first, "starting"]]);
+    expect(service.list().map((c) => [c.id, c.status])).toEqual([[first, "idle"]]);
   });
 
   it("keeps the chats you wrote in, lists them again when it starts, and forgets the ones you drop", async () => {
