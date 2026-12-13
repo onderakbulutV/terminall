@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { buttonClass } from "../components/Button";
 import { useConfirm } from "./confirm";
 
 /** The window's confirmation dialog: a question, Cancel and the button that goes ahead (focused). Esc cancels. */
@@ -22,10 +23,9 @@ export function ConfirmDialog() {
         <h2 id="confirm-title" className="text-title font-semibold text-bright">{request.title}</h2>
         <p id="confirm-body" className="mt-2 text-body text-text">{request.body}</p>
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={() => request.answer(false)}
-            className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-body text-text hover:bg-row-hover">Cancel</button>
+          <button type="button" onClick={() => request.answer(false)} className={buttonClass("secondary")}>Cancel</button>
           <button ref={go} type="button" onClick={() => request.answer(true)}
-            className="cursor-pointer rounded-md bg-accent px-3 py-1.5 text-body font-medium text-bg hover:brightness-110">{request.confirm}</button>
+            className={buttonClass(request.danger ? "danger" : "primary")}>{request.confirm}</button>
         </div>
       </div>
     </div>

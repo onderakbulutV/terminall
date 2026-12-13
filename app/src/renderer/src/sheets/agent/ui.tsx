@@ -1,21 +1,15 @@
 // Small pieces the agent sheet shares: buttons, a two-click button, line icons, a switch and a growing text field.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { buttonClass } from "../../components/Button";
 import { CheckIcon, ChevronIcon, CloseIcon, DownIcon, ForwardIcon, InfoIcon, ListIcon, PlusIcon } from "../../components/icons";
 
-const BUTTON = "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-body disabled:cursor-default disabled:opacity-50";
-const SIZE = { normal: "h-8 px-3.5 font-medium", small: "h-7 px-2.5" };
-const LOOK = {
-  primary: "border-accent/50 bg-accent/15 text-bright hover:border-accent",
-  plain: "border-border text-muted hover:border-border-focus hover:text-bright",
-  armed: "border-warn/60 bg-warn/10 text-warn",
-};
-
-export function Button({ children, onClick, primary = false, small = false, disabled = false, title, className = "" }: {
-  children: ReactNode; onClick(): void; primary?: boolean; small?: boolean; disabled?: boolean; title?: string; className?: string;
+/** The window's buttons (components/Button): `primary` for the one thing to do, `quiet` for a minor action. */
+export function Button({ children, onClick, primary = false, quiet = false, small = false, disabled = false, title, className = "" }: {
+  children: ReactNode; onClick(): void; primary?: boolean; quiet?: boolean; small?: boolean; disabled?: boolean; title?: string; className?: string;
 }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} title={title}
-      className={`${BUTTON} ${SIZE[small ? "small" : "normal"]} ${LOOK[primary ? "primary" : "plain"]} ${className}`}>
+      className={buttonClass(primary ? "primary" : quiet ? "ghost" : "secondary", small ? "sm" : "md", className)}>
       {children}
     </button>
   );
@@ -44,7 +38,7 @@ export function TwoClicks({ label, ask, act, small = true }: { label: string; as
   return (
     <button type="button" disabled={busy} onClick={(e) => void click(e)}
       onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") e.stopPropagation(); }}
-      className={`${BUTTON} ${SIZE[small ? "small" : "normal"]} ${LOOK[armed ? "armed" : "plain"]}`}>
+      className={buttonClass(armed ? "danger" : "secondary", small ? "sm" : "md")}>
       {armed ? ask : label}
     </button>
   );
@@ -69,7 +63,7 @@ function ChevronRight({ className }: { className?: string }) {
 export function IconButton({ name, label, onClick, pressed }: { name: IconName; label: string; onClick(): void; pressed?: boolean }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} aria-pressed={pressed}
-      className="grid size-7 cursor-pointer place-items-center rounded-md text-muted hover:bg-row-hover hover:text-bright aria-pressed:text-accent">
+      className={buttonClass("ghost", "sm", "w-7 px-0")}>
       <Icon name={name} />
     </button>
   );
