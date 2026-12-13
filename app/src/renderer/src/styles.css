@@ -110,3 +110,8 @@ body,
   border: 1px solid color-mix(in srgb, var(--tag) 55%, transparent); color: var(--tag); font-weight: 600;
   background: color-mix(in srgb, var(--tag) 18%, transparent);
 }
+
+/* a terminal's scrollbar: thin, and only as dark as the rest of the window */
+.terminal-box .xterm-viewport::-webkit-scrollbar { width: 8px; }
+.terminal-box .xterm-viewport::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 4px; }
+.terminal-box .xterm-viewport::-webkit-scrollbar-track { background: transparent; }

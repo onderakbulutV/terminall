@@ -23,7 +23,7 @@ export class TerminalSession {
     this.term = new Terminal({
       fontFamily: '"SF Mono", Menlo, monospace',
       fontSize: 13,
-      lineHeight: 1.15,
+      lineHeight: 1.3,
       cursorBlink: true,
       macOptionIsMeta: true,
       scrollback: 10_000,
@@ -61,6 +61,12 @@ export class TerminalSession {
 
   focus(): void {
     this.term.focus();
+  }
+
+  /** Types a message into the program running in it, as a paste (so its lines stay one message), then Return. */
+  type(text: string): void {
+    this.term.paste(text);
+    setTimeout(() => this.api.write(this.id, "\r"), 80);    // after the paste has arrived
   }
 
   /** New colours (Settings › Appearance). */
