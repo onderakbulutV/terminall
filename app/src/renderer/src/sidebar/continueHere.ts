@@ -10,8 +10,9 @@ export function resumeIdOf(row: Pick<SessionRow, "resume">): string | null {
   return /^\d+$/.test(id) || !RESUME_ID.test(id) ? null : id;
 }
 
-/** What the confirmation says before a session moves here. */
+/** What the confirmation says before a session moves here (a closed one just opens again with its history). */
 export function continueWording(row: SessionRow): { title: string; body: string } {
+  if (!row.live) return { title: `Continue ${row.name} in terminALL?`, body: "It opens in a new tab here and picks up with its history." };
   const where = row.status === "working" ? " It is working right now: let it finish, or stop it there first." : "";
   return {
     title: `Continue ${row.name} in terminALL?`,
