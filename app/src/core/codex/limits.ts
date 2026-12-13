@@ -51,6 +51,13 @@ export function limitsSummary(limits: CodexLimits | null, now: number, resets = 
   return parts.join(" · ");
 }
 
+/** The windows that haven't reset since Codex wrote them down, for the status bar. */
+export function limitWindows(limits: CodexLimits | null, now: number): { label: string; usedPercent: number; resetsAt: number }[] {
+  return [limits?.primary, limits?.secondary]
+    .filter((rl): rl is RateLimit => Boolean(rl) && !(rl!.resetsAt && rl!.resetsAt <= now))
+    .map((rl) => ({ label: windowName(rl.windowMinutes), usedPercent: rl.usedPercent, resetsAt: rl.resetsAt }));
+}
+
 function windowName(minutes: number): string {
   if (minutes === 300) return "5h";
   if (minutes === 10080) return "week";

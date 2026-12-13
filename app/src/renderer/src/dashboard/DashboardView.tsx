@@ -10,9 +10,7 @@ import { CommitsPanel } from "./CommitsPanel";
 import { DetailsPanel } from "./DetailsPanel";
 import { Feed } from "./Feed";
 import { FilesPanel } from "./FilesPanel";
-import { MessageField } from "./MessageField";
 import { SessionsTable } from "./SessionsTable";
-import { UsageBar } from "./UsageBar";
 import { useViewShortcuts } from "./useViewShortcuts";
 import { attentionTitle, selectionAfterFilter, shownSessions } from "./attention";
 
@@ -40,11 +38,9 @@ export function DashboardView() {
   }, [reselect, select]);
 
   if (!state || !table) return <p className="p-6 text-sm text-muted">Reading your sessions…</p>;
-  const selected = table.rows.find((s) => s.sid === options.feedFor) ?? null;
 
   return (
     <div className="flex h-full flex-col">
-      <UsageBar usage={state.usage} now={state.now} />
       <section aria-label="Sessions" className="flex max-h-[50%] min-h-40 shrink-0 flex-col border-b border-border">
         <header className="flex shrink-0 items-center justify-between border-b border-border px-3 py-1.5 text-xs">
           <span className="font-medium text-bright">{table.title}</span>
@@ -67,7 +63,6 @@ export function DashboardView() {
             hasTab={hasTab} onShowTab={selectTab} hidden={settings?.settings.hidden_columns.sessions ?? []}
             limits={alertLimits(settings)} tint={(color) => tint(color, theme)} />
         </div>
-        <MessageField target={selected} />
       </section>
       <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2">
         <div className="flex min-h-0 flex-col border-r border-b border-border">

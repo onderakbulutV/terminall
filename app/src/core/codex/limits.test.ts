@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { limitsSummary, newestLimits, readLimits, type CodexLimits } from "./limits";
+import { limitsSummary, limitWindows, newestLimits, readLimits, type CodexLimits } from "./limits";
 
 /** Seconds since the epoch of a local time. */
 function local(year: number, month: number, day: number, hours: number, minutes: number): number {
@@ -47,5 +47,14 @@ describe("reading limits", () => {
     const b = limits([2, 300, 0], null, 7);
     expect(newestLimits([a, null, b])).toBe(b);
     expect(newestLimits([])).toBeNull();
+  });
+});
+
+
+describe("limitWindows", () => {
+  it("gives the windows not reset yet, as numbers", () => {
+    const limits = { primary: { usedPercent: 18, windowMinutes: 300, resetsAt: 2000 }, secondary: { usedPercent: 6, windowMinutes: 10080, resetsAt: 500 }, plan: "", ts: 0 };
+    expect(limitWindows(limits, 1000)).toEqual([{ label: "5h", usedPercent: 18, resetsAt: 2000 }]);
+    expect(limitWindows(null, 1000)).toEqual([]);
   });
 });
