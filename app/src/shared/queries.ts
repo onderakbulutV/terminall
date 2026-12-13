@@ -49,6 +49,8 @@ export interface Queries {
   /** General Agent Chat's sheet (polled while it is open), and an agent's plan in full (asked when opened). */
   agentView: { args: Record<string, never>; result: AgentView };
   agentPlan: { args: { id: string }; result: AgentPlanText };
+  /** Whether an approved task card is being typed into this session now (a message typed by hand waits). */
+  agentBusy: { args: { sid: string }; result: { busy: boolean } };
 }
 
 export type QueryKind = keyof Queries;

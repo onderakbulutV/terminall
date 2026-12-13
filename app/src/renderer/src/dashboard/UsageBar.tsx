@@ -1,5 +1,6 @@
 import { fmtDur, fmtTok } from "@shared/format";
 import type { UsageSummary } from "@shared/dashboard";
+import { AgentBarItem } from "../sheets/agent/AgentBarItem";
 import { clock, dollars } from "./present";
 
 const NOTE = "$ values are API-equivalent estimates — no extra charge on a Max plan. The 5h window is estimated from "
@@ -42,6 +43,7 @@ export function UsageBar({ usage, now }: { usage: UsageSummary; now: number }) {
             <span className="text-ok">{usage.codexLimits}</span>
           </span>
         )}
+        <AgentBarItem />
       </div>
       {usage.warning && <p className="bg-warn/10 px-4 py-1.5 text-xs text-warn">{usage.warning}</p>}
     </div>

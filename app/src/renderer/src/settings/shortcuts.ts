@@ -26,6 +26,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ["← / →", "On the mode tabs: switch between Write to session and Terminall command"],
     ["s", "Library of prompts and commands"],
     ["p", "Project presets"],
+    ["g", "General Agent Chat"],
   ] },
   { title: "Lists and pickers", about: "The command palette.", keys: [
     ["↑ / ↓", "Choose"], ["Enter", "Pick"], ["Esc", "Close"],

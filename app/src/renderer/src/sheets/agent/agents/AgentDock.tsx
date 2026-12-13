@@ -1,0 +1,29 @@
+import type { AgentMission } from "@shared/agent";
+import { autoGoesOn, dockMode, heldLine, stepOf } from "../agentState";
+import { useAgentContext } from "../AgentContext";
+import { TaskCard } from "../card/TaskCard";
+import { ActivityLine } from "./ActivityLine";
+import { AgentComposer } from "./AgentComposer";
+
+/** Under the conversation, never scrolled away: the step while it waits for you (to approve it, choose its session,
+ *  or allow what its run asks, with why auto mode left it for you), else one line about who has it and what it does,
+ *  and the message field. */
+export function AgentDock({ agent, labels }: { agent: AgentMission; labels: Record<string, string> }) {
+  const { view } = useAgentContext();
+  const card = stepOf(agent, view.cards);
+  const mode = dockMode(card, autoGoesOn(agent));
+  const held = heldLine(agent);
+  const slotLabel = card ? labels[card.slot] ?? "" : "";
+  return (
+    <div className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-t border-border px-4 py-2">
+      {card && mode === "decide" && (
+        <div aria-label="The step that waits for you" className="flex flex-col gap-1.5">
+          {held && <p role="alert" className="text-xs text-warn">{held}</p>}
+          <TaskCard key={card.id} card={card} compact slotLabel={slotLabel} />
+        </div>
+      )}
+      {card && mode === "working" && <ActivityLine agent={agent} card={card} slotLabel={slotLabel} />}
+      <AgentComposer agent={agent} />
+    </div>
+  );
+}

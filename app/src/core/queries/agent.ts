@@ -16,4 +16,7 @@ export const agentHandlers = {
   agentView: (_args: QueryArgs<"agentView">, ctx: AgentQueryContext): QueryResult<"agentView"> => agentOf(ctx).view(),
   agentPlan: ({ id }: QueryArgs<"agentPlan">, ctx: AgentQueryContext): QueryResult<"agentPlan"> =>
     agentOf(ctx).agents.planText(typeof id === "string" ? id : ""),
+  /** False where the chat isn't running: nothing of it can be typing then. */
+  agentBusy: ({ sid }: QueryArgs<"agentBusy">, ctx: AgentQueryContext): QueryResult<"agentBusy"> =>
+    ({ busy: Boolean(ctx.agent?.enabled && ctx.agent.chat.busyWith(typeof sid === "string" ? sid : "")) }),
 };

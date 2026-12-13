@@ -1,6 +1,7 @@
 // Every view that opens over the dashboard, by kind. A view adds itself here with one line, and opens with
 // useSheet.getState().open(kind, args).
 import type { ComponentType } from "react";
+import { AgentSheet } from "./agent/AgentSheet";
 import { AnswerSheet } from "./answer/AnswerSheet";
 import { ChangesSheet } from "./changes/ChangesSheet";
 import { LibrarySheet } from "./library/LibrarySheet";
@@ -29,4 +30,5 @@ export const SHEETS: Record<string, SheetDefinition> = {
   library: { title: "Library", component: LibrarySheet },
   presets: { title: "Project presets", component: PresetsSheet },
   worktree: { title: "Create worktree and open session", component: WorktreeSheet },
+  agent: { title: "General Agent Chat", component: AgentSheet },
 };
