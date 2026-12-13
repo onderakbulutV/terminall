@@ -10,6 +10,7 @@ import type { AnswerApi } from "@shared/questions";
 import type { SettingsApi } from "@shared/settings";
 import type { VoiceApi } from "@shared/voice";
 import type { WindowApi } from "@shared/windowState";
+import type { ChatApi } from "@shared/chat";
 import type { WorkspacesApi } from "@shared/workspaces";
 import type { TerminalApi } from "@shared/terminal";
 
@@ -31,6 +32,7 @@ declare global {
       agent: AgentApi;
       workspaces: WorkspacesApi;
       windowState: WindowApi;
+      chat: ChatApi;
     };
   }
 }

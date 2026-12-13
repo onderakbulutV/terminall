@@ -1,6 +1,7 @@
 // What the sidebar lists: each workspace with the sessions in its folders (those running in the app's terminals and
 // those running elsewhere, in Terminal.app or an editor), then Other: the open sessions and the app's terminals that
 // belong to no workspace. DOM-free, so it is tested in node.
+import type { ChatStatus } from "@shared/chat";
 import type { SessionRow } from "@shared/dashboard";
 import { workspaceOf, type Workspace } from "@shared/workspaces";
 import { sessionTabId } from "../store/tabs";
@@ -11,12 +12,22 @@ export type SidebarItem =
   /** A terminal with no session in it (yet). */
   | { kind: "terminal"; key: string; tabId: string; name: string }
   /** A session running outside the app; it opens in a tab to read. */
-  | { kind: "elsewhere"; key: string; tabId: string; row: SessionRow };
+  | { kind: "elsewhere"; key: string; tabId: string; row: SessionRow }
+  /** A Claude chat. */
+  | { kind: "chat"; key: string; tabId: string; name: string; status: ChatStatus };
 
 export interface SidebarGroup {
   /** The workspace; null for Other (what belongs to none). */
   workspace: Workspace | null;
   items: SidebarItem[];
+}
+
+export interface ChatInfo {
+  /** Its tab's id. */
+  id: string;
+  name: string;
+  workspace?: string;
+  status: ChatStatus;
 }
 
 export interface TerminalInfo {
@@ -29,7 +40,7 @@ export interface TerminalInfo {
 /** The app's terminals by the workspace they were opened from (each shown as the session it runs, if it runs one),
  *  then the open sessions running elsewhere by the workspace whose folder holds them. What belongs to no workspace
  *  goes in a last group, Other, shown only when it has something. */
-export function sidebarGroups(workspaces: Workspace[], rows: SessionRow[], terminals: TerminalInfo[]): SidebarGroup[] {
+export function sidebarGroups(workspaces: Workspace[], rows: SessionRow[], terminals: TerminalInfo[], chats: ChatInfo[] = []): SidebarGroup[] {
   const known = new Set(workspaces.map((w) => w.id));
   const ours = new Set(terminals.map((t) => t.id));
   const sessionIn = new Map(rows.filter((r) => r.live && r.terminal).map((r) => [r.terminal!, r]));
@@ -44,11 +55,13 @@ export function sidebarGroups(workspaces: Workspace[], rows: SessionRow[], termi
     const w = workspaceOf(r.cwd, workspaces);
     (w ? placed.get(w.id)! : other).push({ kind: "elsewhere", key: `s:${r.sid}`, tabId: sessionTabId(r.sid), row: r });
   }
+  const chat = (c: ChatInfo): SidebarItem => ({ kind: "chat", key: `c:${c.id}`, tabId: c.id, name: c.name, status: c.status });
   const groups: SidebarGroup[] = workspaces.map((w) => ({
     workspace: w,
-    items: [...terminals.filter((t) => t.workspace === w.id).map(item), ...placed.get(w.id)!],
+    items: [...chats.filter((c) => c.workspace === w.id).map(chat), ...terminals.filter((t) => t.workspace === w.id).map(item), ...placed.get(w.id)!],
   }));
-  const lone = terminals.filter((t) => !t.workspace || !known.has(t.workspace)).map(item);
+  const lone = [...chats.filter((c) => !c.workspace || !known.has(c.workspace)).map(chat),
+    ...terminals.filter((t) => !t.workspace || !known.has(t.workspace)).map(item)];
   if (lone.length || other.length) groups.push({ workspace: null, items: [...lone, ...other] });
   return groups;
 }

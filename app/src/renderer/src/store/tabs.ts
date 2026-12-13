@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 /** What a tab in the middle of the window shows. */
-export type TabKind = "terminal" | "overview" | "view" | "session";
+export type TabKind = "terminal" | "overview" | "view" | "session" | "chat";
 
 export interface Tab {
   id: string;
@@ -14,7 +14,9 @@ export interface Tab {
   view?: { kind: string; args: Record<string, unknown> };
   /** The session a session tab shows (kind "session"). */
   sid?: string;
-  /** The workspace a terminal was opened from; it is listed under it in the sidebar. */
+  /** The Claude chat a chat tab shows (kind "chat"). */
+  chat?: string;
+  /** The workspace a terminal or chat was opened from; it is listed under it in the sidebar. */
   workspace?: string;
 }
 
@@ -34,6 +36,8 @@ interface TabsState {
   openView(kind: string, title: string, args?: Record<string, unknown>): void;
   /** Shows a session that runs outside the app's terminals, in its one tab. */
   openSession(sid: string, name: string): void;
+  /** Shows a Claude chat in its one tab, belonging to `workspace` when started from one. */
+  openChat(chat: string, name: string, workspace?: string): void;
   remove(id: string): void;
   select(id: string): void;
   selectNext(step: 1 | -1): void;
@@ -45,6 +49,7 @@ interface TabsState {
 const OVERVIEW: Tab = { id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" };
 const viewId = (kind: string) => `view:${kind}`;
 export const sessionTabId = (sid: string) => `session:${sid}`;
+export const chatTabId = (chat: string) => `chat:${chat}`;
 
 /** Adds `tab` at the end, or replaces the tab with its id. */
 function upsert(tabs: Tab[], tab: Tab): Tab[] {
@@ -76,6 +81,12 @@ export const useTabs = create<TabsState>()((set) => ({
 
   openSession: (sid, name) =>
     set((s) => ({ tabs: upsert(s.tabs, { id: sessionTabId(sid), kind: "session", name, title: "", sid }), activeId: sessionTabId(sid) })),
+
+  openChat: (chat, name, workspace) =>
+    set((s) => ({
+      tabs: upsert(s.tabs, { id: chatTabId(chat), kind: "chat", name, title: "", chat, ...(workspace ? { workspace } : {}) }),
+      activeId: chatTabId(chat),
+    })),
 
   remove: (id) =>
     set((s) => {

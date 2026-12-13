@@ -11,6 +11,7 @@ import { AnswerChannel, type AnswerApi } from "@shared/questions";
 import { SettingsChannel, type SettingsApi } from "@shared/settings";
 import { VoiceChannel, type VoiceApi } from "@shared/voice";
 import { WindowChannel, type WindowApi } from "@shared/windowState";
+import { ChatChannel, type ChatApi, type ChatState } from "@shared/chat";
 import { WorkspaceChannel, type Workspace, type WorkspacesApi } from "@shared/workspaces";
 import { TerminalChannel, type TerminalApi } from "@shared/terminal";
 
@@ -110,6 +111,16 @@ const windowState: WindowApi = {
   onFullScreen: (listener) => listen<[boolean]>(WindowChannel.fullScreen, listener),
 };
 
+const chat: ChatApi = {
+  start: (options) => ipcRenderer.invoke(ChatChannel.start, options),
+  send: (id, text) => ipcRenderer.invoke(ChatChannel.send, id, text),
+  answer: (id, permission, allow) => ipcRenderer.invoke(ChatChannel.answer, id, permission, allow),
+  interrupt: (id) => ipcRenderer.invoke(ChatChannel.interrupt, id),
+  close: (id) => ipcRenderer.invoke(ChatChannel.close, id),
+  list: () => ipcRenderer.invoke(ChatChannel.list),
+  onState: (listener) => listen<[ChatState]>(ChatChannel.state, listener),
+};
+
 contextBridge.exposeInMainWorld("terminall", {
-  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent, workspaces, windowState,
+  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent, workspaces, windowState, chat,
 });
