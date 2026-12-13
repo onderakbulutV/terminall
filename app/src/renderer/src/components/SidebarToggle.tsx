@@ -22,7 +22,7 @@ export function WindowCorner() {
   const sidebar = useLayout((s) => s.sidebar);
   return (
     <div className={`flex shrink-0 items-center gap-1.5 border-r border-border ${fullScreen ? "pl-4" : "pl-[88px]"} ${
-      sidebar ? "w-[304px]" : "pr-2"}`}>
+      sidebar ? "w-[336px]" : "pr-2"}`}>
       <span className="text-[13px] font-semibold tracking-tight text-bright select-none">terminALL</span>
       <SidebarToggle />
     </div>

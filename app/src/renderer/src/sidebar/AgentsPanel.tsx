@@ -26,11 +26,11 @@ export function AgentsPanel() {
   return (
     <>
       <PanelHeader title="General Agent Chat">
-        <PanelAction label="New agent" onClick={() => showAgent("new")}><PlusIcon /></PanelAction>
+        <PanelAction label="New agent" onClick={() => showAgent("new")}><PlusIcon className="size-4" /></PanelAction>
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         {view && !view.enabled && (
-          <div className="px-2 text-xs text-muted">
+          <div className="px-2 text-body text-muted">
             <p>General Agent Chat is off.</p>
             <button type="button" onClick={() => openSettings("agent")} className="mt-1 cursor-pointer text-accent hover:underline">
               Turn it on in Settings
@@ -40,30 +40,30 @@ export function AgentsPanel() {
         {view?.enabled && (
           <>
             <button type="button" onClick={() => openAgent("requests")}
-              className="mb-2 flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-left text-[13px] text-text hover:bg-row-hover">
+              className="mb-2 flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-left text-title text-text hover:bg-row-hover">
               <span>Requests</span>
-              <span className="text-[11px] text-faint">
+              <span className="text-body text-muted">
                 {view.cards.length} card{view.cards.length === 1 ? "" : "s"}
                 {summary?.ready ? <span className="text-warn"> · {summary.ready} to approve</span> : null}
               </span>
             </button>
-            <p className="px-1.5 pb-0.5 text-[11px] font-semibold text-muted">Agents</p>
+            <p className="px-1.5 pt-1.5 pb-1 text-body font-semibold text-muted">Agents</p>
             {view.agents.map((a) => {
               const r = navRow(a, view.cards);
               const on = agentTabShown && selected === a.id;
               return (
                 <button key={a.id} type="button" onClick={() => showAgent(a.id)} title={`${r.name} — ${r.label}\n${r.line}`}
-                  className={`flex w-full cursor-pointer flex-col rounded-md px-2 py-1 text-left ${on ? "bg-accent/15" : "hover:bg-row-hover"}`}>
-                  <span className="flex w-full items-center gap-2 text-[13px]">
+                  className={`flex w-full cursor-pointer flex-col rounded-md px-2 py-1.5 text-left ${on ? "bg-accent/15" : "hover:bg-row-hover"}`}>
+                  <span className="flex w-full items-center gap-2.5 text-title">
                     <span className={`size-2 shrink-0 rounded-full ${TONE_DOT[r.tone]}`} />
                     <span className="min-w-0 flex-1 truncate text-text">{r.name}</span>
-                    {r.need && <span className="shrink-0 rounded-full bg-warn/15 px-1.5 text-[10px] text-warn">{r.label}</span>}
+                    {r.need && <span className="shrink-0 rounded-full bg-warn/15 px-2 text-body text-warn">{r.label}</span>}
                   </span>
-                  <span className="truncate pl-4 text-[11px] text-faint">{r.need ? r.line : `${r.label} · ${r.line}`}</span>
+                  <span className="truncate pl-[18px] text-body text-muted">{r.need ? r.line : `${r.label} · ${r.line}`}</span>
                 </button>
               );
             })}
-            {!view.agents.length && <p className="px-2 text-xs text-muted">No agents yet. + starts one.</p>}
+            {!view.agents.length && <p className="px-2 text-body text-muted">No agents yet. + starts one.</p>}
           </>
         )}
       </div>

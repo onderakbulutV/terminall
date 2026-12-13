@@ -27,6 +27,11 @@
   --color-pink: #ef8dc4;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  /* the sidebar's type, on Apple's scale and never below 14px: a row's or workspace's name, then everything else */
+  --text-title: 15px;
+  --text-title--line-height: 20px;
+  --text-body: 14px;
+  --text-body--line-height: 19px;
 }
 
 :root[data-theme="dimmed"] {
