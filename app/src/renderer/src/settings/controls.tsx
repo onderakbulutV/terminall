@@ -1,6 +1,7 @@
 // The pieces every Settings page is made of, on Apple's layout: grouped boxes of rows, each "name and help |
 // controls", with controls of one height and the type of the sidebar (15px names, 14px everything else).
 import type { ReactNode } from "react";
+import { Button as SharedButton, type ButtonVariant } from "../components/Button";
 
 /** A titled box of rows; `about` is a line under the title. */
 export function Group({ title, about, children }: { title?: string; about?: string; children: ReactNode }) {
@@ -33,20 +34,14 @@ export function Wide({ children }: { children: ReactNode }) {
 }
 
 type Tone = "plain" | "primary" | "danger";
-const TONES: Record<Tone, string> = {
-  plain: "border-border bg-bar text-text hover:border-border-focus hover:text-bright",
-  primary: "border-transparent bg-accent text-bg hover:brightness-110",
-  danger: "border-err/50 bg-err/10 text-err hover:border-err",
-};
+const VARIANT_OF: Record<Tone, ButtonVariant> = { plain: "secondary", primary: "primary", danger: "danger" };
 
 /** The height every control on a row has, so they line up. */
 const CONTROL = "h-8 rounded-lg text-body";
 
-export function Button({ tone = "plain", className = "", ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
-  return (
-    <button type="button" {...rest}
-      className={`inline-flex cursor-pointer items-center justify-center gap-1.5 border px-3.5 font-medium disabled:cursor-default disabled:opacity-50 ${CONTROL} ${TONES[tone]} ${className}`} />
-  );
+/** Settings' buttons are the window's buttons (components/Button). */
+export function Button({ tone = "plain", ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
+  return <SharedButton variant={VARIANT_OF[tone]} {...rest} />;
 }
 
 /** An on/off switch at macOS's size (a checkbox underneath, so it works with the keyboard and screen readers). */
