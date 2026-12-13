@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 /** What a tab in the middle of the window shows. */
-export type TabKind = "terminal" | "overview" | "view" | "session" | "chat";
+export type TabKind = "terminal" | "overview" | "view" | "session" | "chat" | "follow";
 
 export interface Tab {
   id: string;
@@ -12,7 +12,7 @@ export interface Tab {
   title: string;
   /** A view's kind and what it was opened for (kind "view"). */
   view?: { kind: string; args: Record<string, unknown> };
-  /** The session a session tab shows (kind "session"). */
+  /** The session a session tab shows, or a follow tab follows (kinds "session" and "follow"). */
   sid?: string;
   /** The Claude chat a chat tab shows (kind "chat"). */
   chat?: string;
@@ -41,6 +41,8 @@ interface TabsState {
   openView(kind: string, title: string, args?: Record<string, unknown>): void;
   /** Shows a session that runs outside the app's terminals, in its one tab. */
   openSession(sid: string, name: string): void;
+  /** Shows a session running in a terminal here followed as a chat, in its one tab. */
+  openFollow(sid: string, name: string): void;
   /** Shows a Claude chat in its one tab, belonging to `workspace` when started from one. */
   openChat(chat: string, name: string, workspace?: string): void;
   remove(id: string): void;
@@ -64,6 +66,7 @@ const OVERVIEW: Tab = { id: OVERVIEW_ID, kind: "overview", name: "Overview", tit
 const viewId = (kind: string) => `view:${kind}`;
 export const sessionTabId = (sid: string) => `session:${sid}`;
 export const chatTabId = (chat: string) => `chat:${chat}`;
+export const followTabId = (sid: string) => `follow:${sid}`;
 
 /** What showing tab `id` changes: the middle shows it, unless it is in the side panel, which then takes you. */
 const showing = (s: { sideId: string | null }, id: string) => (id === s.sideId ? { sideFocused: true } : { activeId: id, sideFocused: false });
@@ -107,6 +110,9 @@ export const useTabs = create<TabsState>()((set) => ({
 
   openSession: (sid, name) =>
     set((s) => ({ tabs: upsert(s.tabs, { id: sessionTabId(sid), kind: "session", name, title: "", sid }), ...showing(s, sessionTabId(sid)) })),
+
+  openFollow: (sid, name) =>
+    set((s) => ({ tabs: upsert(s.tabs, { id: followTabId(sid), kind: "follow", name, title: "", sid }), ...showing(s, followTabId(sid)) })),
 
   openChat: (chat, name, workspace) =>
     set((s) => ({

@@ -1,9 +1,10 @@
-// A tab's companion beside it: a chat's terminal in its folder, or a chat in a terminal's folder. Each opens the
-// first time you ask and is shown beside its tab after that; you can as well work in either alone.
+// A tab's companion beside it: a chat's terminal in its folder, a chat in a terminal's folder, or the session running
+// in a terminal followed as a chat. Each opens the first time you ask and is shown beside its tab after that; you
+// can as well work in either alone.
 import type { ChatAgent } from "@shared/chat";
 import { folderName } from "@shared/workspaces";
 import { startChat } from "../store/chats";
-import { useTabs } from "../store/tabs";
+import { followTabId, useTabs } from "../store/tabs";
 import { terminals } from "../terminal/sessions";
 
 /** Each tab's companion tab, by the tab's id (both ways: a chat's terminal has the chat as its companion). */
@@ -51,4 +52,18 @@ export async function chatBesideTerminal(terminalId: string, agent: ChatAgent, c
   if (!chat) return;
   pair(terminalId, chat);
   showBeside(terminalId, chat);
+}
+
+/** A session running in a terminal, followed as a chat beside it (its one follow tab, opened the first time), or
+ *  hidden when it is beside it. */
+export function followBesideTerminal(terminalId: string, sid: string, name: string): void {
+  const tabs = useTabs.getState();
+  const id = followTabId(sid);
+  if (tabs.activeId === terminalId && tabs.sideId === id) { tabs.closeSide(); return; }      // shown beside: hidden again
+  if (!tabs.tabs.some((t) => t.id === id)) {
+    tabs.openFollow(sid, name);
+    tabs.select(terminalId);
+  }
+  pair(terminalId, id);
+  showBeside(terminalId, id);
 }

@@ -1,22 +1,32 @@
 import { useState } from "react";
 import type { ChatAgent } from "@shared/chat";
+import type { SessionRow } from "@shared/dashboard";
 import { IconOnlyButton } from "../components/Button";
-import { NewChatIcon } from "../components/icons";
+import { ChatIcon, NewChatIcon } from "../components/icons";
 import { AgentMark } from "../components/ProviderMark";
 import { Menu, MenuItem } from "../sidebar/Menu";
 import { AGENT_NAMES } from "../store/chats";
 import { useTabs, type Tab } from "../store/tabs";
-import { chatBesideTerminal, companionOf, isBeside } from "./beside";
+import { chatBesideTerminal, companionOf, followBesideTerminal, isBeside } from "./beside";
 
-/** In a terminal's header: a chat in the terminal's folder beside it, started the first time (with Claude or Codex,
- *  the agent running in the terminal first) and shown again after that. None when the folder isn't known. */
-export function ChatBesideButton({ tab, cwd, agent }: { tab: Tab; cwd?: string; agent?: ChatAgent }) {
+/** In a terminal's header: while a Claude Code or Codex session runs in it, that session followed as a chat beside
+ *  it; else a new chat in the terminal's folder beside it (Claude or Codex), shown again after that. None when
+ *  neither is known. */
+export function ChatBesideButton({ tab, cwd, session }: { tab: Tab; cwd?: string; session: SessionRow | null }) {
   const [choosing, setChoosing] = useState(false);
   const shown = useTabs((s) => isBeside(s, tab.id, companionOf(tab.id)));
+  if (session) {
+    return (
+      <IconOnlyButton label={shown ? "Hide the session's chat" : "Follow this session in a chat beside the terminal"} size="sm"
+        aria-pressed={shown} onClick={() => followBesideTerminal(tab.id, session.sid, session.name)}>
+        <ChatIcon className="size-4" />
+      </IconOnlyButton>
+    );
+  }
   if (!cwd) return null;
   const known = companionOf(tab.id);
   const start = (chosen: ChatAgent) => { setChoosing(false); void chatBesideTerminal(tab.id, chosen, cwd, tab.workspace); };
-  const agents: ChatAgent[] = agent === "codex" ? ["codex", "claude"] : ["claude", "codex"];
+  const agents: ChatAgent[] = ["claude", "codex"];
   return (
     <span className="relative">
       <IconOnlyButton label={known ? "Show its chat beside the terminal" : "Open a chat in this folder beside the terminal"} size="sm"

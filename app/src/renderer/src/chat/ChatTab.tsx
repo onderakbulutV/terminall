@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from "react";
-import type { ChatItem, ChatState } from "@shared/chat";
-import { Button, IconOnlyButton } from "../components/Button";
+import { useState } from "react";
+import type { ChatState } from "@shared/chat";
+import { IconOnlyButton } from "../components/Button";
 import { Composer } from "../components/Composer";
-import { Markdown } from "../components/Markdown";
-import { CheckIcon, CloseIcon, SpinnerIcon, StatusIcon, TerminalIcon, WarningIcon } from "../components/icons";
+import { CloseIcon, SpinnerIcon, StatusIcon, TerminalIcon } from "../components/icons";
 import { AgentMark } from "../components/ProviderMark";
 import { closeTab } from "../components/TabStrip";
-import { modelLabel } from "../sheets/agent/requestRules";
-import { AGENT_NAMES, continueChat, useChats } from "../store/chats";
-import { chatTitle } from "./chatTitle";
 import { companionOf, isBeside, toggleTerminalBeside } from "../panes/beside";
 import { ToMiddleButton } from "../panes/ToMiddleButton";
+import { modelLabel } from "../sheets/agent/requestRules";
+import { AGENT_NAMES, continueChat, useChats } from "../store/chats";
 import { useTabs, type Tab } from "../store/tabs";
-import { chatStatusIcon, chatStatusLabel } from "./chatStatus";
 import { chatField, useChatDrafts } from "./chatInput";
+import { ChatItemView, useStickToBottom } from "./ChatItems";
+import { chatStatusIcon, chatStatusLabel } from "./chatStatus";
+import { chatTitle } from "./chatTitle";
 
 /** A chat with Claude or Codex: a line naming it, the conversation (your messages, the agent's answers, the tools it
  *  uses and what it asks to be allowed), and the window's message field. */
@@ -47,17 +47,11 @@ export function ChatTab({ tab }: { tab: Tab }) {
 }
 
 function Conversation({ chat }: { chat: ChatState }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const stuck = useRef(true);
-  useEffect(() => {                                    // follow the newest words while you are at the bottom
-    const el = scroller.current;
-    if (el && stuck.current) el.scrollTop = el.scrollHeight;
-  }, [chat.items]);
+  const scroll = useStickToBottom(chat.items);
   return (
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
-      onScroll={(e) => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
+    <div {...scroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
       <ol aria-label="Conversation" className="mx-auto flex w-full max-w-3xl flex-col gap-3">
-        {chat.items.map((item) => <Item key={item.id} chatId={chat.id} item={item} />)}
+        {chat.items.map((item) => <ChatItemView key={item.id} chatId={chat.id} item={item} />)}
         {chat.status === "working" && (
           <li className="flex items-center gap-2 text-body text-muted"><SpinnerIcon className="size-4 text-accent" />{`${AGENT_NAMES[chat.agent]} is working…`}</li>
         )}
@@ -66,68 +60,6 @@ function Conversation({ chat }: { chat: ChatState }) {
         )}
       </ol>
     </div>
-  );
-}
-
-function Item({ chatId, item }: { chatId: string; item: ChatItem }) {
-  switch (item.kind) {
-    case "you":
-      return <li className="max-w-[80%] self-end rounded-2xl bg-accent/12 px-4 py-2 text-title whitespace-pre-wrap text-bright">{item.text}</li>;
-    case "reply":
-      return <li className="text-title text-text"><Markdown text={item.text} /></li>;
-    case "tool":
-      return <ToolRow item={item} />;
-    case "permission":
-      return <PermissionCard chatId={chatId} item={item} />;
-    case "note":
-      return <li className={`self-center text-body ${item.tone === "error" ? "text-err" : "text-muted"}`}>{item.text}</li>;
-  }
-}
-
-/** A tool call in one line, its output behind Details. */
-function ToolRow({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
-  const [open, setOpen] = useState(false);
-  const mark = item.status === "running" ? <SpinnerIcon className="size-4 text-accent" />
-    : item.status === "error" ? <WarningIcon className="size-4 text-err" /> : <CheckIcon className="size-4 text-ok" />;
-  return (
-    <li className="flex flex-col gap-1.5">
-      <div className="flex min-w-0 items-center gap-2 text-body">
-        {mark}
-        <span className="shrink-0 font-medium text-bright">{item.tool}</span>
-        <span className="min-w-0 truncate font-mono text-muted" title={item.summary}>{item.summary}</span>
-        {item.output && (
-          <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="ml-auto">
-            {open ? "Hide" : "Details"}
-          </Button>
-        )}
-      </div>
-      {open && <pre className="max-h-72 overflow-auto rounded-lg border border-border bg-bar p-3 font-mono text-body whitespace-pre-wrap text-muted">{item.output}</pre>}
-    </li>
-  );
-}
-
-/** Claude asks to use a tool: what it wants to do, and Allow or Deny. */
-function PermissionCard({ chatId, item }: { chatId: string; item: Extract<ChatItem, { kind: "permission" }> }) {
-  const answer = (allow: boolean) => void window.terminall.chat.answer(chatId, item.id, allow);
-  if (item.answer === "allowed") return null;             // its tool call shows what happened
-  if (item.answer) {
-    return (
-      <li className="flex items-center gap-2 text-body text-muted">
-        <CloseIcon className="size-4 text-err" />
-        {`Denied ${item.tool}`}
-        <span className="min-w-0 truncate font-mono">{item.summary}</span>
-      </li>
-    );
-  }
-  return (
-    <li className="flex flex-col gap-3 rounded-xl border border-warn/50 bg-panel px-4 py-3">
-      <p className="text-title text-bright">{`Allow ${item.tool}?`}</p>
-      <pre className="max-h-60 overflow-auto rounded-lg bg-bar p-3 font-mono text-body whitespace-pre-wrap text-text">{item.detail}</pre>
-      <div className="flex gap-2">
-        <Button variant="primary" onClick={() => answer(true)}>Allow</Button>
-        <Button onClick={() => answer(false)}>Deny</Button>
-      </div>
-    </li>
   );
 }
 
