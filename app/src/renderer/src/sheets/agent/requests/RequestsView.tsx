@@ -14,7 +14,7 @@ import { RequestComposer } from "./RequestComposer";
 const cut = (text: string, n = 80) => text.slice(0, n) + (text.length > n ? "…" : "");
 
 /** General Agent Chat: what the latest requests asked back or why they failed, then the work under way (chains and
- *  cards), scrolling above the request field; with nothing yet, only the field, in the middle. Finished work is in the sidebar's Completed section; one chosen there
+ *  cards), scrolling above the request field; with nothing yet, a question just above the field. Finished work is in the sidebar's Completed section; one chosen there
  *  shows here at the top. An agent's steps are approved in the Agents tab. */
 export function RequestsView() {
   const { view } = useAgentContext();
@@ -36,19 +36,11 @@ export function RequestsView() {
 
   const pending = useRequests((s) => s.pending);
   const empty = !sections.ongoing.length && !done && !notes.length && !view.paused && !pending;
-  if (empty) {                              // nothing yet: the field waits in the middle, under a question
-    return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-4 pb-[10vh]">
-        <h2 className="text-headline font-semibold text-bright">What do you want done?</h2>
-        <RequestComposer centred />
-      </div>
-    );
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div className={`min-h-0 flex-1 overflow-y-auto px-4 py-3 ${empty ? "flex flex-col justify-end" : ""}`}>
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
+          {empty && <h2 className="pb-2 text-center text-headline font-semibold text-bright">What do you want done?</h2>}
           {done && (
             <section aria-label="Chosen from Completed" className="flex flex-col gap-2">
               <div className="flex items-center justify-between px-1">
@@ -66,7 +58,6 @@ export function RequestsView() {
           {view.paused && <p className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-body text-warn">{view.paused.reason}</p>}
           <BulkApprove cards={chat} />
           {sections.ongoing.map(item)}
-          {!sections.ongoing.length && !done && <p className="text-body text-muted">Nothing under way.</p>}
         </div>
       </div>
       <RequestComposer />

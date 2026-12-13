@@ -6,17 +6,18 @@ import { MicButton } from "../../../voice/MicButton";
 import { useDictating } from "../../../voice/useDictating";
 import { call, failed } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
-import { counter, isSubmitKey, privacyText, projectChoices, requestProblem } from "../requestRules";
+import { counter, draftedByLabel, isSubmitKey, privacyText, projectChoices, requestProblem } from "../requestRules";
 import { useRequests } from "../requestsStore";
 import { useGrow } from "../ui";
-import { Composer, composerSelect } from "../../../components/Composer";
+import { Composer } from "../../../components/Composer";
+import { AddMenu } from "./AddMenu";
 import { InfoTip } from "../../../components/InfoTip";
 import { requestField } from "../voiceFields";
 
 /** The request field docked under the cards, centred: it grows with the request up to a cap, then scrolls inside.
- *  Enter is a new line, ⌘Enter (or the send button) drafts. `centred`: the empty chat's field, in the middle. Drafting only makes cards; each still waits for its approval. The field
+ *  Enter is a new line, ⌘Enter (or the send button) drafts. Drafting only makes cards; each still waits for its approval. The field
  *  keeps the request until the chat says how drafting went (useDraftSettlement). */
-export function RequestComposer({ centred = false }: { centred?: boolean }) {
+export function RequestComposer() {
   const { view, reload } = useAgentContext();
   const text = useRequests((s) => s.request);
   const pending = useRequests((s) => s.pending);
@@ -59,7 +60,7 @@ export function RequestComposer({ centred = false }: { centred?: boolean }) {
   const choices = projectChoices(projects.map((p) => ({ name: p.name, path: p.path })));
 
   return (
-    <div className={centred ? "w-full" : "shrink-0 px-4 pt-2 pb-4"}>
+    <div className="shrink-0 px-4 pt-2 pb-4">
       <div className="mx-auto w-full max-w-3xl">
         <Composer
           boxRef={(el) => { box.current = el; requestField.box.current = el; }}
@@ -70,15 +71,10 @@ export function RequestComposer({ centred = false }: { centred?: boolean }) {
             ? "Try a chain: In acme-api have Codex review the rate limiter, then in mobile-app have Claude add the retry it recommends."
             : "Describe the work, e.g. add a command palette to docs-site and improve search in mobile-app"}
           tools={<>
-            <select value="" aria-label="Insert a project into the request" title="Insert a project into the request (you can still edit it)"
-              onChange={(e) => pickProject(e.target.value)} className={composerSelect}>
-              <option value="">{projects.length ? "Add a project" : "No project known yet"}</option>
-              {choices.map((p) => (
-                <option key={p.path} value={p.path} title={p.sub}>{p.duplicate ? `${p.label} — ${p.path}` : p.label}</option>
-              ))}
-            </select>
-            <span className="flex h-8 items-center gap-1.5 px-2 text-body text-muted">
-              {`${view.providerLabel}${view.model ? " · " + view.model : ""}`}
+            <AddMenu projects={choices.map((p) => ({ path: p.path, sub: p.sub, label: p.duplicate ? `${p.label} — ${p.path}` : p.label }))}
+              onProject={pickProject} />
+            <span className="flex h-8 items-center gap-1.5 px-1 text-body text-muted">
+              {draftedByLabel(view.provider, view.model)}
               <InfoTip text={privacyText(view.provider)} label="What drafting sends" />
             </span>
           </>}
