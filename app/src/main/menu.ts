@@ -35,6 +35,13 @@ export function buildMenu(send: (command: AppCommand) => void): Menu {
         { type: "separator" },
         command("Show Next Tab", "CmdOrCtrl+Shift+]", "next-terminal"),
         command("Show Previous Tab", "CmdOrCtrl+Shift+[", "previous-terminal"),
+        {
+          label: "Show Tab",
+          submenu: [
+            ...([1, 2, 3, 4, 5, 6, 7, 8] as const).map((n) => command(`Tab ${n}`, `CmdOrCtrl+${n}`, `select-tab-${n}`)),
+            command("Last Tab", "CmdOrCtrl+9", "select-tab-9"),
+          ],
+        },
       ],
     },
     { role: "editMenu" },
