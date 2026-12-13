@@ -9,7 +9,7 @@
 //   items with their function_call_output.
 //
 // It fills the same fields as a Claude transcript (events, turns, edits, pending tools, context), so the
-// dashboard shows both the same way. Costs stay at zero: Codex is paid through a ChatGPT plan, and its own
+// dashboard shows both the same way. Costs stay at zero: Codex is paid through your Codex plan, and its own
 // usage limits are kept in `limits` instead.
 import { dirname } from "node:path";
 import { clip, oneLine, parseTs, shortPath } from "@shared/format";

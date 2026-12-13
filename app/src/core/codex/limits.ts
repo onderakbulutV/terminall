@@ -1,4 +1,4 @@
-// Codex's usage limits (the ChatGPT plan's 5-hour and weekly windows), as a rollout writes them down.
+// Codex's usage limits (your Codex plan's 5-hour and weekly windows), as a rollout writes them down.
 import { isObject, num, str } from "../json";
 
 export interface RateLimit {
