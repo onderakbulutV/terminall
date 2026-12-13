@@ -15,6 +15,8 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ["⌘T", "New terminal"],
     ["⌘W", "Close the tab"],
     ["⌘⇧] or ⌘⇧[", "Next or previous tab"],
+    ["⌘1 to ⌘8", "The tab in that place"],
+    ["⌘9", "The last tab"],
     ["⌘B", "Show or hide the sidebar"],
     ["⌘,", "Settings"],
   ] },

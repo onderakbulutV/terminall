@@ -2,8 +2,11 @@
 
 export const CommandChannel = "app:command";
 
+/** ⌘1 to ⌘8 show the tab in that place; ⌘9 the last one. */
+export type TabNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
 export type AppCommand = "open-palette" | "show-dashboard" | "new-terminal" | "close-terminal" | "next-terminal" | "previous-terminal"
-  | "open-settings" | "toggle-sidebar";
+  | "open-settings" | "toggle-sidebar" | `select-tab-${TabNumber}`;
 
 export interface CommandApi {
   onCommand(listener: (command: AppCommand) => void): () => void;

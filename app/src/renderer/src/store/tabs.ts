@@ -37,6 +37,8 @@ interface TabsState {
   remove(id: string): void;
   select(id: string): void;
   selectNext(step: 1 | -1): void;
+  /** Shows the tab in place `n` (1 is the first), or with 9 the last one; nothing when there is no such tab. */
+  selectAt(n: number): void;
   rename(id: string, title: string): void;
 }
 
@@ -87,6 +89,11 @@ export const useTabs = create<TabsState>()((set) => ({
 
   select: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? { activeId: id } : s)),
 
+  selectAt: (n) =>
+    set((s) => {
+      const tab = n >= 9 ? s.tabs.at(-1) : s.tabs[n - 1];
+      return tab ? { activeId: tab.id } : s;
+    }),
   selectNext: (step) =>
     set((s) => {
       if (s.tabs.length < 2) return s;
