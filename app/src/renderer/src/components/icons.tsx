@@ -2,7 +2,7 @@
 // Components ask for an icon by what it means here; the size comes from the className (Tailwind size-*).
 import {
   IconAlertTriangle, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
-  IconLoader2, IconCornerDownRight, IconDiamondFilled, IconDots, IconFolder, IconFolderPlus, IconInfoCircle, IconLayoutDashboard,
+  IconLoader2, IconCornerDownRight, IconHelpCircleFilled, IconDots, IconFolder, IconFolderPlus, IconInfoCircle, IconLayoutDashboard,
   IconLayoutSidebar, IconList, IconMessageChatbot, IconMicrophone, IconPlayerTrackNext, IconPlus, IconPoint,
   IconSettings, IconTerminal2, IconFileText, IconX, type Icon as TablerIcon,
 } from "@tabler/icons-react";
@@ -45,12 +45,13 @@ export function ChevronIcon({ open, className = "size-3" }: { open: boolean; cla
   return <IconChevronRight className={`${className} transition-transform ${open ? "rotate-90" : ""}`} stroke={STROKE} aria-hidden />;
 }
 
-/** A session's status as a mark: working (a turning spinner, a little larger so it reads), waiting for you (diamond),
- *  idle (ring), closed (point). */
+/** A session's status as a mark: working (a turning spinner) and waiting for your answer (a question mark in a filled
+ *  circle) at full size so they stand out; idle (ring) and closed (point) smaller. */
 export function StatusIcon({ status, className }: { status: "working" | "input?" | "idle" | "closed"; className?: string }) {
   if (status === "working") {
     return <IconLoader2 className={`${className ?? "size-3.5"} animate-spin motion-reduce:animate-none`} stroke={2.25} aria-label="working" />;
   }
-  const Mark = status === "input?" ? IconDiamondFilled : status === "idle" ? IconCircle : IconPoint;
+  if (status === "input?") return <IconHelpCircleFilled className={className ?? "size-3.5"} aria-label="waiting for your answer" />;
+  const Mark = status === "idle" ? IconCircle : IconPoint;
   return <Mark className={className ?? "size-2.5"} stroke={2} aria-label={status} />;
 }
