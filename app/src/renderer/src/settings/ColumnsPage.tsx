@@ -28,7 +28,7 @@ export function ColumnsPage({ view }: { view: SettingsView }) {
           </div>
         </Wide>
       </Group>
-      <Note>Tags shows only while a session has a tag. Doing and Model are on each session's second line.</Note>
+      <Note>Doing and Model show on each session's second line.</Note>
     </>
   );
 }

@@ -1,6 +1,7 @@
 import type { AgentCard, AgentRunChanges } from "@shared/agent";
 import { cleanupLine, progressLine, runChangesText, runStatus } from "../cardText";
 import { LABEL, PRE } from "../ui";
+import { InfoTip } from "../../../components/InfoTip";
 
 const LOG_TONE: Record<string, string> = { asks: "text-warn", allowed: "text-ok", denied: "text-err", message: "text-text" };
 
@@ -43,10 +44,10 @@ function RunChanges({ changes }: { changes: AgentRunChanges }) {
   const t = runChangesText(changes);
   return (
     <div className="mt-1">
-      <p className={LABEL}>Changes from this run</p>
+      <p className={`${LABEL} flex items-center gap-1.5`}>Changes from this run
+        <InfoTip text="What changed in the worktree while it ran." label="About these changes" /></p>
       {t.problem ? <p className="text-muted">{t.problem}</p> : (
         <>
-          <p className="text-muted">Observed in the worktree between the start and the end of the run.</p>
           {t.mixed.length > 0 && <p className="text-warn"><strong>May include other changes. </strong>{t.mixed.join(" ")}</p>}
           {t.notes.map((n, i) => <p key={i} className="text-warn">{n}</p>)}
           {t.none && <p className="text-muted">No changes were observed.</p>}

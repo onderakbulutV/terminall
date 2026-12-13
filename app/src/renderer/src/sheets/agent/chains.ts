@@ -79,7 +79,6 @@ export function chainApprovalHelp(steps: ChainStepView[]): string {
     const before = steps.find((x) => x.step === s.step - 1);
     return `${where(before, s.step - 1)}'s answer goes to ${where(s, s.step)}`;
   });
-  return "Approve chain: you approve each step's prompt before it is sent. Run automatically: every later step is sent "
-    + "without asking again — " + forwards.join("; ") + ". An answer that is too long and cut still waits for your "
-    + "approval, and every send checks its session first. Editing a step takes this approval back.";
+  return "Approve chain: you approve each step. Run automatically: later steps go without asking — "
+    + forwards.join("; ") + ".";
 }

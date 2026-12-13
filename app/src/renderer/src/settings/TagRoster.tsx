@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { TagAssignment, TagInfo, TagRosterRow } from "@shared/tags";
 import { notify } from "../store/toasts";
-import { inputClass, Note, Toggle } from "./controls";
+import { inputClass, Toggle } from "./controls";
 import { flipTag, saveQueue } from "./tagEdits";
 import { CheckIcon } from "../components/icons";
+import { InfoTip } from "../components/InfoTip";
 
 const KIND = { claude: "Claude Code", codex: "Codex" } as const;
 
@@ -50,8 +51,8 @@ export function TagRoster({ tags, rows, closed, onClosed, onRow, spot }: Props) 
   });
   return (
     <section>
-      <h3 className="mb-2 px-1 text-title font-semibold text-bright">Who has which</h3>
-      <Note>Click a tag to put it on a session, and again to take it off. Each click is saved right away.</Note>
+      <h3 className="mb-2 flex items-center gap-1.5 px-1 text-title font-semibold text-bright">Who has which
+        <InfoTip text="Click a tag to add or remove it. Saved right away." label="About tagging sessions" /></h3>
       <div className="my-2.5 flex flex-wrap items-center gap-3">
         <input type="search" placeholder="Find a session" aria-label="Find a session" value={filter}
           onChange={(e) => setFilter(e.target.value)} className={`${inputClass} min-w-52 flex-1`} />
@@ -94,7 +95,7 @@ function RosterRow({ row, tags, error, spot, onFlip }: RowProps) {
           <span className={`truncate font-mono text-body font-semibold ${row.live ? "text-bright" : "text-muted"}`}>{row.name}</span>
         </div>
         <div className="mt-0.5 truncate text-body text-muted">{where}</div>
-        {!row.durable && <div className="mt-0.5 text-body text-faint">Its tags last until terminALL closes: this window can't be recognised after a restart.</div>}
+        {!row.durable && <div className="mt-0.5 text-body text-faint">Its tags last until terminALL closes.</div>}
         {error && <div role="alert" className="mt-1 text-body text-err">{error}</div>}
       </div>
       <div role="group" aria-label={`Tags of ${row.name}`} className="flex flex-wrap justify-end gap-1.5">

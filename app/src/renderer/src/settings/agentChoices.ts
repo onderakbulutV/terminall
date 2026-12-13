@@ -3,10 +3,10 @@
 import type { AgentSettings } from "@shared/settings";
 
 export const PROVIDER_CHOICES: [AgentSettings["provider"], string, string][] = [
-  ["claude-code", "Claude Code", "Your Claude plan, through the claude command you're signed in to. Each draft counts toward your plan's usage limits. No API key."],
-  ["codex", "Codex", "Your ChatGPT plan, through the codex command you're signed in to. Each draft counts toward your plan's usage limits. No API key."],
-  ["anthropic", "Claude API", "An Anthropic API key you add below. Each draft is billed to your Anthropic account."],
-  ["fake", "Built-in splitter", "Splits the request by the project names it mentions. No AI, and nothing leaves this Mac."],
+  ["claude-code", "Claude Code", "Uses your plan through the claude command. No API key."],
+  ["codex", "Codex", "Uses your plan through the codex command. No API key."],
+  ["anthropic", "Claude API", "Uses an Anthropic API key, billed to your account."],
+  ["fake", "Built-in splitter", "Splits by project name. No AI; nothing leaves this Mac."],
 ];
 
 export const MODEL_NAMES: Record<string, string> = {

@@ -40,6 +40,6 @@ describe("the request composer", () => {
 
   it("says what drafting sends, and to whom", () => {
     expect(privacyText("fake")).toMatch(/^Drafted on this Mac/);
-    expect(privacyText("codex")).toMatch(/to Codex, with your plan\./);
+    expect(privacyText("codex")).toMatch(/go to Codex, with your plan\./);
   });
 });

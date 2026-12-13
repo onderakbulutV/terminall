@@ -78,6 +78,6 @@ const SENDS: Record<string, string> = { anthropic: "the Anthropic API with your 
 export function privacyText(provider: string): string {
   const sends = SENDS[provider];
   return sends
-    ? `Drafting sends your request, your instructions and the names of the open projects to ${sends}. Transcripts, terminal output and code aren't sent. Drafting types nothing anywhere: each card is sent only once you approve it.`
-    : "Drafted on this Mac by splitting the request by project name — nothing leaves it. Drafting types nothing anywhere: each card is sent only once you approve it.";
+    ? `Your request, instructions and project names go to ${sends}. No code or transcripts. Nothing is typed until you approve a card.`
+    : "Drafted on this Mac by project name; nothing leaves it. Nothing is typed until you approve a card.";
 }
