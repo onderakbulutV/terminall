@@ -14,7 +14,7 @@ export function TabBar() {
   const rows = useDashboard((s) => s.state?.sessions);
 
   return (
-    <header className="drag flex h-10 shrink-0 items-center gap-1 border-b border-border bg-bar pr-2 pl-20">
+    <header data-window-bar className="drag flex h-10 shrink-0 items-center gap-1 border-b border-border bg-bar pr-2 pl-20">
       <div role="tablist" aria-label="Views" className="flex min-w-0 items-center gap-1 overflow-x-auto">
         <button
           type="button"
