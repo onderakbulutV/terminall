@@ -8,8 +8,10 @@ import { askToConfirm } from "../dialogs/confirm";
 import { closeQuestion } from "../terminal/closeQuestion";
 import { useChats } from "../store/chats";
 import { chatStatusIcon } from "../chat/chatStatus";
+import { chatTitle } from "../chat/chatTitle";
 
-/** Closes a tab (a terminal's ends its shell too); a terminal with a session still running in it asks first. */
+/** Closes a tab (a terminal's ends its shell too, a chat's ends the chat, which stays in the sidebar); a terminal
+ *  with a session still running in it, or a busy chat, asks first. */
 export async function closeTab(tab: Tab): Promise<void> {
   const chat = tab.kind === "chat" && tab.chat ? useChats.getState().chats[tab.chat] : undefined;
   const question = closeQuestion(tab, useDashboard.getState().state?.sessions ?? [], chat?.status);
@@ -36,8 +38,8 @@ export function TabStrip() {
           // a terminal running a Claude Code or Codex session is named after it, with its status
           const session = tab.kind === "terminal" ? rows?.find((r) => r.live && r.terminal === tab.id) : undefined;
           const tone = session ? STATUS_TONE[session.status] : null;
-          const label = session?.name || tab.title || tab.name;
           const chat = tab.kind === "chat" && tab.chat ? chats[tab.chat] : undefined;
+          const label = session?.name || (chat ? chatTitle(chat) : "") || tab.title || tab.name;
           const icon: ReactNode = tone
             ? <span className={tone.className}><StatusIcon status={session!.status} /></span>
             : chat ? <span className={STATUS_TONE[chatStatusIcon(chat.status)].className}><StatusIcon status={chatStatusIcon(chat.status)} /></span>

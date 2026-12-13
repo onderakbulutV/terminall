@@ -117,6 +117,7 @@ const chat: ChatApi = {
   answer: (id, permission, allow) => ipcRenderer.invoke(ChatChannel.answer, id, permission, allow),
   interrupt: (id) => ipcRenderer.invoke(ChatChannel.interrupt, id),
   close: (id) => ipcRenderer.invoke(ChatChannel.close, id),
+  forget: (id) => ipcRenderer.invoke(ChatChannel.forget, id),
   list: () => ipcRenderer.invoke(ChatChannel.list),
   onState: (listener) => listen<[ChatState]>(ChatChannel.state, listener),
 };

@@ -4,7 +4,7 @@
 import type { ChatAgent, ChatStatus } from "@shared/chat";
 import type { SessionRow } from "@shared/dashboard";
 import { workspaceOf, type Workspace } from "@shared/workspaces";
-import { sessionTabId } from "../store/tabs";
+import { chatTabId, sessionTabId } from "../store/tabs";
 
 export type SidebarItem =
   /** A terminal running a Claude Code or Codex session: shown as the session. */
@@ -13,8 +13,8 @@ export type SidebarItem =
   | { kind: "terminal"; key: string; tabId: string; name: string }
   /** A session running outside the app; it opens in a tab to read. */
   | { kind: "elsewhere"; key: string; tabId: string; row: SessionRow }
-  /** A Claude chat. */
-  | { kind: "chat"; key: string; tabId: string; name: string; status: ChatStatus; agent: ChatAgent };
+  /** A chat with Claude or Codex, running or kept from before. */
+  | { kind: "chat"; key: string; tabId: string; chat: string; name: string; status: ChatStatus; agent: ChatAgent };
 
 export interface SidebarGroup {
   /** The workspace; null for Other (what belongs to none). */
@@ -23,7 +23,6 @@ export interface SidebarGroup {
 }
 
 export interface ChatInfo {
-  /** Its tab's id. */
   id: string;
   agent: ChatAgent;
   name: string;
@@ -56,7 +55,7 @@ export function sidebarGroups(workspaces: Workspace[], rows: SessionRow[], termi
     const w = workspaceOf(r.cwd, workspaces);
     (w ? placed.get(w.id)! : other).push({ kind: "elsewhere", key: `s:${r.sid}`, tabId: sessionTabId(r.sid), row: r });
   }
-  const chat = (c: ChatInfo): SidebarItem => ({ kind: "chat", key: `c:${c.id}`, tabId: c.id, name: c.name, status: c.status, agent: c.agent });
+  const chat = (c: ChatInfo): SidebarItem => ({ kind: "chat", key: `c:${c.id}`, tabId: chatTabId(c.id), chat: c.id, name: c.name, status: c.status, agent: c.agent });
   const groups: SidebarGroup[] = workspaces.map((w) => ({
     workspace: w,
     items: [...chats.filter((c) => c.workspace === w.id).map(chat), ...terminals.filter((t) => t.workspace === w.id).map(item), ...placed.get(w.id)!],

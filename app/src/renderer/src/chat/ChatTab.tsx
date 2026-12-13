@@ -8,6 +8,7 @@ import { AgentMark } from "../components/ProviderMark";
 import { closeTab } from "../components/TabStrip";
 import { modelLabel } from "../sheets/agent/requestRules";
 import { AGENT_NAMES, continueChat, useChats } from "../store/chats";
+import { chatTitle } from "./chatTitle";
 import type { Tab } from "../store/tabs";
 import { chatStatusIcon, chatStatusLabel } from "./chatStatus";
 import { chatField, useChatDrafts } from "./chatInput";
@@ -17,12 +18,13 @@ import { chatField, useChatDrafts } from "./chatInput";
 export function ChatTab({ tab }: { tab: Tab }) {
   const id = tab.chat ?? "";
   const chat = useChats((s) => s.chats[id]);
-  if (!chat) return <p className="p-6 text-body text-muted">Starting Claude…</p>;
+  if (!chat) return <p className="p-6 text-body text-muted">Starting…</p>;
+  const name = chatTitle(chat);
   return (
     <div className="absolute inset-0 flex flex-col bg-bg">
       <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
         <AgentMark agent={chat.agent} className="size-4 shrink-0" />
-        <span className="min-w-0 truncate text-title text-bright" title={chat.cwd}>{tab.name}</span>
+        <span className="min-w-0 truncate text-title text-bright" title={`${name}\n${chat.cwd}`}>{name}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-body text-muted">
           <StatusIcon status={chatStatusIcon(chat.status)} className={chat.status === "working" || chat.status === "waiting" ? "size-4" : "size-3"} />
           {chatStatusLabel(chat.status)}
@@ -31,13 +33,7 @@ export function ChatTab({ tab }: { tab: Tab }) {
         <IconOnlyButton label="Close the chat (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
       </header>
       <Conversation chat={chat} />
-      {chat.status === "ended" && chat.sessionId && (
-        <div className="flex shrink-0 items-center justify-center gap-3 px-4 pt-2 text-body text-muted">
-          This chat has ended.
-          <Button variant="primary" onClick={() => void continueChat(tab, chat)}>Continue it</Button>
-        </div>
-      )}
-      <ChatInput chat={chat} name={tab.name} />
+      <ChatInput chat={chat} name={name} />
     </div>
   );
 }
@@ -131,9 +127,17 @@ function ChatInput({ chat, name }: { chat: ChatState; name: string }) {
   const text = useChatDrafts((s) => s.drafts[chat.id] ?? "");
   const field = chatField(chat.id, () => name);
   const ended = chat.status === "ended";
-  const send = () => {
+  const [resuming, setResuming] = useState(false);
+  // writing in an ended chat picks it up again, then sends
+  const send = async () => {
     const sent = text.trim();
-    if (!sent || ended) return;
+    if (!sent || resuming) return;
+    if (ended) {
+      setResuming(true);
+      const ok = await continueChat(chat);
+      setResuming(false);
+      if (!ok) return;
+    }
     void window.terminall.chat.send(chat.id, sent);
     if ((useChatDrafts.getState().drafts[chat.id] ?? "").trim() === sent) useChatDrafts.getState().set(chat.id, "");
   };
@@ -142,9 +146,9 @@ function ChatInput({ chat, name }: { chat: ChatState; name: string }) {
     <div className="shrink-0 px-4 pt-2 pb-4">
       <div className="mx-auto w-full max-w-3xl">
         <Composer boxRef={(el) => { field.box.current = el; }} value={text} onChange={(v) => useChatDrafts.getState().set(chat.id, v)}
-          label={`Message to ${AGENT_NAMES[chat.agent]}`} placeholder={ended ? "This chat has ended" : `Message ${AGENT_NAMES[chat.agent]}`}
-          voice={field} disabled={ended} rows={2}
-          send={{ label: "Send", run: send, can: Boolean(text.trim()) && !ended,
+          label={`Message to ${AGENT_NAMES[chat.agent]}`} placeholder={ended ? `Message ${AGENT_NAMES[chat.agent]} to continue this chat` : `Message ${AGENT_NAMES[chat.agent]}`}
+          voice={field} rows={2}
+          send={{ label: "Send", run: () => void send(), can: Boolean(text.trim()) && !resuming, busy: resuming,
             stop: busy ? { label: `Stop ${AGENT_NAMES[chat.agent]}`, run: () => void window.terminall.chat.interrupt(chat.id) } : undefined }}
           model={<span className="flex h-8 items-center px-2.5 text-body text-muted" title="The chat's model">
             {chat.model ? modelLabel(chat.model) : AGENT_NAMES[chat.agent]}</span>} />
