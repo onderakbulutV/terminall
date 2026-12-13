@@ -21,14 +21,14 @@ export function companionOf(tabId: string): string | undefined {
 }
 
 /** Whether `other` is shown beside `tabId` now (one in the middle, the other in the side panel). */
-export function isBeside(s: { activeId: string | null; sideId: string | null }, tabId: string, other: string | undefined): boolean {
-  return Boolean(other) && ((s.activeId === tabId && s.sideId === other) || (s.sideId === tabId && s.activeId === other));
+export function isBeside(s: { activeId: string | null; sideId: string | null; sideOpen: boolean }, tabId: string, other: string | undefined): boolean {
+  return Boolean(other) && s.sideOpen && ((s.activeId === tabId && s.sideId === other) || (s.sideId === tabId && s.activeId === other));
 }
 
 /** Shows `other` beside `tabId`: in the side panel, or in the middle when `tabId` is the side panel's, and goes there. */
 export function showBeside(tabId: string, other: string): void {
   const tabs = useTabs.getState();
-  if (tabs.sideId === tabId) { tabs.select(other); return; }
+  if (tabs.sideId === tabId) { tabs.select(other); tabs.setSideOpen(true); return; }
   tabs.openToSide(other);
   tabs.select(tabId);
   tabs.focusSide(true);
@@ -38,7 +38,7 @@ export function showBeside(tabId: string, other: string): void {
 export function toggleTerminalBeside(chatTabId: string, cwd: string, workspace?: string): void {
   const tabs = useTabs.getState();
   const terminal = companionOf(chatTabId);
-  if (terminal && tabs.sideId === terminal && tabs.activeId === chatTabId) { tabs.closeSide(); return; }
+  if (terminal && isBeside(tabs, chatTabId, terminal) && tabs.activeId === chatTabId) { tabs.setSideOpen(false); return; }
   const id = terminal ?? terminals.open({ launch: { cwd }, name: `Terminal · ${folderName(cwd)}`, background: true, workspace });
   pair(chatTabId, id);
   showBeside(chatTabId, id);
@@ -59,7 +59,7 @@ export async function chatBesideTerminal(terminalId: string, agent: ChatAgent, c
 export function followBesideTerminal(terminalId: string, sid: string, name: string): void {
   const tabs = useTabs.getState();
   const id = followTabId(sid);
-  if (tabs.activeId === terminalId && tabs.sideId === id) { tabs.closeSide(); return; }      // shown beside: hidden again
+  if (tabs.activeId === terminalId && isBeside(tabs, terminalId, id)) { tabs.setSideOpen(false); return; }      // shown beside: hidden again
   if (!tabs.tabs.some((t) => t.id === id)) {
     tabs.openFollow(sid, name);
     tabs.select(terminalId);

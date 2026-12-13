@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { activeTab, focusedTab, lettersFree, OVERVIEW_ID, terminalTabs, useTabs } from "./tabs";
+import { activeTab, focusedTab, lettersFree, OVERVIEW_ID, sideTab, terminalTabs, useTabs } from "./tabs";
 
 const state = () => useTabs.getState();
 const ids = () => state().tabs.map((t) => t.id);
 
 describe("tabs", () => {
-  beforeEach(() => useTabs.setState({ tabs: [{ id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" }], activeId: OVERVIEW_ID, sideId: null, sideFocused: false, opened: 0 }));
+  beforeEach(() => useTabs.setState({ tabs: [{ id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" }], activeId: OVERVIEW_ID, sideId: null, sideOpen: false, sideFocused: false, opened: 0 }));
 
   it("starts on the overview and shows a new terminal at once", () => {
     expect(activeTab(state())?.kind).toBe("overview");
@@ -127,15 +127,28 @@ describe("tabs", () => {
     expect(state()).toMatchObject({ activeId: "a", sideId: null });
   });
 
-  it("closes the side panel when its tab closes, and keeps its tab when only the panel closes", () => {
+  it("hides the side panel keeping its tab, shows it again with it, and takes its tab to the middle", () => {
     state().add("a");
     state().add("b");
     state().openToSide("a");
-    state().closeSide();
-    expect(state()).toMatchObject({ sideId: null, sideFocused: false });
+    state().toggleSide();
+    expect(state()).toMatchObject({ sideId: "a", sideOpen: false, sideFocused: false });
+    expect(sideTab(state())).toBeUndefined();
+    expect(focusedTab(state())?.id).toBe("b");
+    state().select("a");                       // its tab along the top shows the panel again
+    expect(state()).toMatchObject({ sideOpen: true, sideFocused: true, activeId: "b" });
+    state().toMiddle("a");
+    expect(state()).toMatchObject({ sideId: null, sideOpen: false, activeId: "a" });
     expect(ids()).toContain("a");
+  });
+
+  it("closes the side panel when its tab closes, and shows an empty one when asked", () => {
+    state().add("a");
+    state().add("b");
     state().openToSide("a");
     state().remove("a");
-    expect(state()).toMatchObject({ activeId: "b", sideId: null });
+    expect(state()).toMatchObject({ activeId: "b", sideId: null, sideOpen: false });
+    state().toggleSide();
+    expect(state()).toMatchObject({ sideId: null, sideOpen: true });
   });
 });
