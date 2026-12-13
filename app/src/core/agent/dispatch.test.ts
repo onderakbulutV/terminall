@@ -82,12 +82,12 @@ describe("sending", () => {
     world.claude.status = "working";
     dispatcher.approve(t);
     expect(await dispatcher.dispatch(t)).toBe(BLOCKED);
-    expect(t.note).toContain("is working — approve again when it is idle");
+    expect(t.note).toContain("is busy. Approve again when it's idle");
     world.claude.status = "input?";
     world.claude.doing = "Bash: rm -rf build";
     dispatcher.approve(t);
     expect(await dispatcher.dispatch(t)).toBe(BLOCKED);
-    expect(t.note).toContain("is asking something (Bash: rm -rf build)");
+    expect(t.note).toContain("is waiting for an answer (Bash: rm -rf build)");
     expect(writer.calls).toEqual([]);
   });
 
@@ -156,7 +156,7 @@ describe("approval", () => {
     expect(dispatcher.approve(t)).toEqual({ ok: false, why: "This card is already on its way." });
     t.goal = "Something else";
     expect(await dispatcher.dispatch(t)).toBe(BLOCKED);
-    expect(t.note).toContain("changed after approval");
+    expect(t.note).toContain("session changed. Approve it again");
     expect(writer.calls).toEqual([]);
   });
 

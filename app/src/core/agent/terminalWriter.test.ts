@@ -170,8 +170,7 @@ describe("typing a card into one of the app's terminals", () => {
   it("says why a session can't take text: outside the app, not in front, a menu, no input line", async () => {
     const term = new Term();
     const writer = new TerminalWriter(term);
-    expect(await writer.problem({ ...target, tty: "ttys009" })).toBe("terminall-7 doesn't run in one of terminALL's "
-      + "terminals, so terminALL can't type into it — open the session in terminALL, or send the prompt from its own window.");
+    expect(await writer.problem({ ...target, tty: "ttys009" })).toBe("terminall-7 runs outside terminALL. Continue it here, or choose another session.");
     term.front = false;
     expect(await writer.problem(target)).toBe("claude is not in the foreground of ttys001.");
     term.front = true;
@@ -179,6 +178,6 @@ describe("typing a card into one of the app's terminals", () => {
     expect(await writer.problem(target)).toBe("A menu is open in terminall-7 — answer it first.");
     term.menu = false;
     expect(await writer.problem(target)).toBe("");
-    expect(await writer.problem(backgroundTarget("claude", "/x"))).toContain("doesn't run in one of terminALL's terminals");
+    expect(await writer.problem(backgroundTarget("claude", "/x"))).toContain("runs outside terminALL");
   });
 });

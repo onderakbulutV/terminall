@@ -148,15 +148,15 @@ export class Dispatcher {
     const problem = this.identityProblem(t);
     if (problem) return problem;
     const { status, doing } = this.options.store.find(t.sid)!.activity(this.options.clock());
-    if (status === "input?") return `${t.name} is asking something (${doing}) — answer it first (q, or /focus).`;
-    if (status === "working") return `${t.name} is working — approve again when it is idle.`;
+    if (status === "input?") return `${t.name} is waiting for an answer (${doing}). Answer it first.`;
+    if (status === "working") return `${t.name} is busy. Approve again when it's idle.`;
     return this.options.writer.problem(t);
   }
 
   private async send(card: Card): Promise<void> {
     const t = card.target!;
     const { store, writer, clock } = this.options;
-    if (card.approved !== card.binding()) return this.set(card, BLOCKED, "The prompt or the session changed after approval — approve it again.");
+    if (card.approved !== card.binding()) return this.set(card, BLOCKED, "The prompt or session changed. Approve it again.");
     const problem = await this.sessionProblem(t);
     if (problem) return this.set(card, BLOCKED, `${problem} Nothing was sent.`);
 
