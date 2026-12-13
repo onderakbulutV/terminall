@@ -59,8 +59,11 @@ export class Conversation {
   private status: ChatStatus = "starting";
   private sessionId = "";
   private model = "";
-  /** The text blocks of the message Claude is writing now, by their index in it. */
+  /** The text Claude is streaming now, by its block's index in the streamed message (for the deltas). */
   private live = new Map<number, string>();
+  /** Streamed texts not yet matched with a whole message, oldest first. Claude Code sends each block as a message of
+   *  its own, so a whole text is matched by order, not by its index. */
+  private unmatched: string[] = [];
 
   /** The folder as Claude Code names its files: with links resolved (macOS's /var is /private/var). */
   private readonly root: string;
@@ -99,7 +102,7 @@ export class Conversation {
 
   ended(): void {
     this.status = "ended";
-    for (const item of this.items) if (item.kind === "claude") item.live = false;
+    this.settle();
   }
 
   /** One message from the SDK; true when the state changed. */
@@ -119,6 +122,7 @@ export class Conversation {
         this.note(str(m.result) || "Claude stopped with an error.", "error");
       }
       this.live.clear();
+      this.settle();
       if (this.status !== "ended") this.status = "idle";
       return true;
     }
@@ -130,6 +134,7 @@ export class Conversation {
     if (e.type === "content_block_start" && obj(e.content_block).type === "text") {
       const id = randomUUID();
       this.live.set(Number(e.index), id);
+      this.unmatched.push(id);
       this.items.push({ kind: "claude", id, text: "", live: true });
       return true;
     }
@@ -146,17 +151,22 @@ export class Conversation {
   /** A whole message: its text replaces what streamed, and its tool calls are listed. */
   private assistant(message: Obj): boolean {
     const blocks = Array.isArray(message.content) ? message.content.map(obj) : [];
-    blocks.forEach((b, index) => {
+    blocks.forEach((b) => {
       if (b.type === "text") {
-        const id = this.live.get(index);
+        const id = this.unmatched.shift();
         if (id) this.update(id, (item) => (item.kind === "claude" ? { ...item, text: str(b.text), live: false } : item));
         else if (str(b.text).trim()) this.items.push({ kind: "claude", id: randomUUID(), text: str(b.text) });
       } else if (b.type === "tool_use") {
         this.items.push({ kind: "tool", id: str(b.id), tool: str(b.name), summary: toolSummary(str(b.name), b.input, this.root), status: "running", output: "" });
       }
     });
-    this.live.clear();
     return blocks.length > 0;
+  }
+
+  /** The turn ended: what streamed and never came whole stays as it streamed. */
+  private settle(): void {
+    for (const id of this.unmatched) this.update(id, (item) => (item.kind === "claude" ? { ...item, live: false } : item));
+    this.unmatched = [];
   }
 
   /** Tool results: each tool call gets its outcome. */
