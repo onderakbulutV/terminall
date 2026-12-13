@@ -1,6 +1,7 @@
 // The git changes view's queries: "changes" lists the changed files of the selected row (or of every open
 // session) and remembers them by id; "change" shows one of the last list's files, so the window never names a path.
 import type { ChangesArgs, ChangesView, ChangeView } from "@shared/changes";
+import type { Pair } from "@shared/queries";
 import type { Session } from "../claude/session";
 import { collectChanges, type ChangedFile } from "../git/changes";
 import { changesView, changeView } from "../git/changesView";
@@ -34,13 +35,27 @@ export class ChangeLists {
 
   /** A new list; the ids of the one before stop working. */
   list(args: ChangesArgs, ctx: ChangesContext): ChangesView {
-    const scope = scopeFor({ sid: typeof args.sid === "string" ? args.sid : null, all: args.all === true }, ctx);
-    const files = collectChanges(scope.roots, scope.edits, ctx.git);
+    return this.lists([{ sid: typeof args.sid === "string" ? args.sid : null, all: args.all === true }], ctx)[0];
+  }
+
+  /** Two rows' lists side by side (the compare view): the files of both can be shown. */
+  pair(left: string | null, right: string | null, ctx: ChangesContext): Pair<ChangesView> {
+    const [l, r] = this.lists([{ sid: left, all: false }, { sid: right, all: false }], ctx);
+    return { left: l, right: r };
+  }
+
+  /** New lists, one per scope, whose files all keep their ids until the next call. */
+  private lists(scopes: ChangesArgs[], ctx: ChangesContext): ChangesView[] {
     this.run += 1;
-    const ids = new Map(files.map((f, i) => [f, `${this.run}:${i}`]));
-    this.files = new Map([...ids].map(([f, id]) => [id, f]));
+    this.files = new Map();
     this.shown = new Map();
-    return changesView(scope.label, files, ids, args.all === true, ctx.git.home);
+    return scopes.map((args, side) => {
+      const scope = scopeFor(args, ctx);
+      const files = collectChanges(scope.roots, scope.edits, ctx.git);
+      const ids = new Map(files.map((f, i) => [f, scopes.length > 1 ? `${this.run}:${side}:${i}` : `${this.run}:${i}`]));
+      for (const [f, id] of ids) this.files.set(id, f);
+      return changesView(scope.label, files, ids, args.all, ctx.git.home);
+    });
   }
 
   /** One file of the last list. */

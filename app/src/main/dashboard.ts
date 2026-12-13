@@ -105,5 +105,6 @@ function validOptions(options: DashboardOptions): DashboardOptions {
     includeClosed: options?.includeClosed === true,
     feedFor: typeof options?.feedFor === "string" ? options.feedFor : null,
     filesAll: options?.filesAll !== false,
+    feedAll: options?.feedAll !== false,
   };
 }

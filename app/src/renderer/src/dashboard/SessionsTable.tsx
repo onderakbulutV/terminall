@@ -20,13 +20,17 @@ interface Props {
   limits: AlertLimits;
   /** A session's colour as it reads on the theme. */
   tint(color: string): string;
+  /** Why there are no rows, when a filter hides them all. */
+  empty?: string;
 }
 
 /** The sessions: working first, then waiting for you, idle and closed. Each takes two lines: its numbers, and
- *  under them what it is doing, so that stays in view at any width. A click shows only that session's feed. */
-export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab, hidden, limits, tint }: Props) {
+ *  under them what it is doing, so that stays in view at any width. A click selects the session (again: none). */
+export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab, hidden, limits, tint, empty }: Props) {
   if (!rows.length) {
-    return <p className="p-6 text-sm text-muted">No Claude Code session is open. Start one in a terminal tab (⌘T) with claude.</p>;
+    return <p className="p-6 text-sm text-muted">
+      {empty || "No Claude Code session is open. Start one in a terminal tab (⌘T) with claude."}
+    </p>;
   }
   const shown = shownColumns(hidden, rows);
   const columns = SESSION_COLUMNS.filter(([id]) => shown.has(id) && id !== "doing" && id !== "model");

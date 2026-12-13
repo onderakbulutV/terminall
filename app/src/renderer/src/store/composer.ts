@@ -20,6 +20,10 @@ interface ComposerStore {
   closeWaiting: PendingCloseView | null;
   /** Counts up each time a field is asked to take the focus. */
   focusRequest: number;
+  /** The session whose input box got the last typed text and still waits for the second Enter (null: none), from
+   *  the message field or a replies view: an Enter on either's empty field submits it. */
+  typedFor: string | null;
+  setTypedFor(sid: string | null): void;
   setMode(mode: ComposerMode, focus?: boolean): void;
   setMessage(text: string): void;
   setCommand(text: string): void;
@@ -37,6 +41,8 @@ export const useComposer = create<ComposerStore>()((set) => ({
   staged: null,
   closeWaiting: null,
   focusRequest: 0,
+  typedFor: null,
+  setTypedFor: (typedFor) => set({ typedFor }),
   setMode: (mode, focus = true) => set((s) => ({ mode, focusRequest: s.focusRequest + (focus ? 1 : 0) })),
   setMessage: (message) => set({ message }),
   setCommand: (command) => set({ command }),

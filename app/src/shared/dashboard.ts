@@ -17,6 +17,8 @@ export interface SessionRow {
   statusSince: number;
   doing: string;
   stuck: boolean;
+  /** Open and waiting for an answer, or possibly stuck (the Needs attention filter shows only these). */
+  attention: boolean;
   started: number;
   lastTs: number;
   cost: number;           // all of it (Claude only: API-equivalent)
@@ -45,7 +47,8 @@ export interface UsageSummary {
   warning: string;
 }
 
-export type FeedKind = "tool" | "prompt" | "open" | "start" | "done" | "close";
+/** "dash", "enter" and "answer" are what terminALL did: typed into the session, submitted, answered its question. */
+export type FeedKind = "tool" | "prompt" | "open" | "start" | "done" | "close" | "dash" | "enter" | "answer";
 
 export interface FeedLine {
   ts: number;
@@ -139,6 +142,10 @@ export interface DashboardState {
   usage: UsageSummary;
   sessions: SessionRow[];
   feed: FeedLine[];
+  /** The feed holds every session's lines (else only the selected session's: DashboardOptions.feedAll). */
+  feedAll: boolean;
+  /** Open sessions waiting for an answer or possibly stuck, whatever the table shows. */
+  attention: number;
   /** Where sessions ran, most recent first. */
   projects: Project[];
   /** The selected session (DashboardOptions.feedFor) in full; null when none is selected. */
@@ -156,10 +163,12 @@ export interface DashboardState {
 /** What the window chooses to see. */
 export interface DashboardOptions {
   includeClosed: boolean;
-  /** Only this session's feed (null: every session's). */
+  /** The selected session: its details, and its feed and files when those show only the selected session's. */
   feedFor: string | null;
   /** Recently edited files of every session (the default), or false: only the selected session's. */
   filesAll?: boolean;
+  /** The live feed of every session (the default), or false: only the selected session's (feedFor). */
+  feedAll?: boolean;
 }
 
 export const DashboardChannel = {

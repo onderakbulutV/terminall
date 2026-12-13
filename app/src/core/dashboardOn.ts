@@ -9,14 +9,16 @@ import type { ScreenOf } from "./questions/watch";
 import type { CoreSettings } from "./settings";
 import type { Sources } from "./sources";
 
-/** `screen`: what a session's terminal shows now (Codex's rows read their prompts from it). */
-export function dashboardOn(sources: Sources, settings: CoreSettings, screen: ScreenOf, prices?: PriceTable): Dashboard {
+/** `screen`: what a session's terminal shows now (Codex's rows read their prompts from it). `trim`: false keeps every
+ *  event of the transcripts, for a report of a whole day. */
+export function dashboardOn(sources: Sources, settings: CoreSettings, screen: ScreenOf, prices?: PriceTable,
+  trim?: boolean): Dashboard {
   const { home } = sources;
   const claude = new ClaudeSessions(claudeFolders(sources.claudeDir),
-    { read: readTail, processes: sources.processes, home, settings, prices });
+    { read: readTail, processes: sources.processes, home, settings, prices, trim });
   const codex = settings.codex ? new CodexSessions(sources.codexHome, {
     read: readTail, processes: sources.ttyProcesses, workingDirs: sources.workingDirs, home, settings,
-    readOtherPrompt: parseQuestion, screen,
+    readOtherPrompt: parseQuestion, screen, trim,
   }) : null;
   return new Dashboard(claude, settings, codex);
 }

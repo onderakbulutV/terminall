@@ -1,14 +1,16 @@
-import { fmtDur } from "@shared/format";
+import { fmtDur, oneLine } from "@shared/format";
 import { RAW_BUSY, type Session } from "./claude/session";
 
 export type StatusChange = "open" | "start" | "done" | "close";
+/** What terminALL did in a session: typed text into its input box, pressed Enter, answered its question. */
+export type SentKind = "dash" | "enter" | "answer";
 
 export interface StatusEvent {
   ts: number;
   sid: string;
   name: string;
   color: string;
-  kind: StatusChange;
+  kind: StatusChange | SentKind;
   text: string;
 }
 
@@ -21,7 +23,8 @@ interface Seen {
 
 const KEEP = 300;
 
-/** Turns the open sessions' status changes into feed lines: opened, started working, finished, closed. */
+/** Turns the open sessions' status changes into feed lines (opened, started working, finished, closed), and keeps
+ *  the lines for what terminALL did in them (the Python store's add_flow). */
 export class StatusFeed {
   events: StatusEvent[] = [];
   private seen = new Map<string, Seen>();
@@ -50,6 +53,12 @@ export class StatusFeed {
     const at = s.statusSince || now;
     if (s.status === RAW_BUSY) this.add({ ...line, ts: at, kind: "start", text: "started working" });
     else if (before.status === RAW_BUSY) this.add({ ...line, ts: at, kind: "done", text: `finished · ${fmtDur(at - before.since)}` });
+  }
+
+  /** Notes something terminALL did in session `sid`: typed into it ("dash"), submitted ("enter") or answered
+   *  its question ("answer"); `text` is cut to one line of 80 characters. */
+  sent(ts: number, s: { sid: string; name: string; color: string }, kind: SentKind, text: string): void {
+    this.add({ ts, sid: s.sid, name: s.name, color: s.color, kind, text: oneLine(text, 80) });
   }
 
   private add(event: StatusEvent): void {

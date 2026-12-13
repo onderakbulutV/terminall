@@ -1,5 +1,5 @@
 // The dashboard thread's answers to the window's queries (shared/queries.ts), one handler per kind.
-import type { QueryArgs, QueryKind, QueryReply, QueryResult } from "@shared/queries";
+import type { QueryArgs, QueryKind, QueryReply, QueryResult, Replies } from "@shared/queries";
 import type { AgentService } from "./agent/agentService";
 import type { Dashboard } from "./dashboard";
 import type { SessionTags } from "./tags/sessionTags";
@@ -34,10 +34,22 @@ function tagsOf(ctx: QueryContext): SessionTags {
 
 type Handlers = { [K in QueryKind]: (args: QueryArgs<K>, ctx: QueryContext) => QueryResult<K> | Promise<QueryResult<K>> };
 
+/** A session's replies view (null when the row isn't a listed session). */
+function repliesOf(sid: unknown, ctx: QueryContext): Replies | null {
+  const s = typeof sid === "string" ? ctx.dashboard.sessions.find((x) => x.sid === sid) : undefined;
+  return s ? replies(s, ctx.now, ctx.terminalOnTty?.get(s.tty) ?? null) : null;
+}
+
+const SENT_KINDS = new Set(["dash", "enter"]);
+
 const handlers: Handlers = {
-  replies: ({ sid }, { dashboard, now }) => {
-    const s = dashboard.sessions.find((x) => x.sid === sid);
-    return s ? replies(s, now) : null;
+  replies: ({ sid }, ctx) => repliesOf(sid, ctx),
+  compareReplies: ({ left, right }, ctx) => ({ left: repliesOf(left, ctx), right: repliesOf(right, ctx) }),
+  noteSent: ({ sid, kind, text }, ctx) => {
+    const s = ctx.dashboard.sessions.find((x) => x.sid === sid);
+    if (!s || !SENT_KINDS.has(kind)) return { noted: false };
+    ctx.dashboard.addFlow(ctx.now, s.sid, s.name, kind, kind === "enter" ? "" : String(text ?? ""));
+    return { noted: true };
   },
   tags: ({ includeClosed }, ctx) => tagsOf(ctx).roster(includeClosed === true, ctx.now),
   tagCreate: ({ name }, ctx) => tagsOf(ctx).create(name),

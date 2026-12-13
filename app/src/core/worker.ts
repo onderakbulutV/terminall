@@ -84,13 +84,16 @@ function refresh(): void {
   setTimeout(refresh, REFRESH_MS);
 }
 
+/** Queries that change what the window shows: tags, and the feed lines for what terminALL typed or answered. */
+const changesState = (kind: string) => kind.startsWith("tag") || kind === "noteSent" || kind === "answerResult";
+
 parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "query") {
     void answer(message.kind, message.args as never,
       { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service })
       .then((reply) => {
         parentPort?.postMessage({ type: "answer", id: message.id, reply });
-        if (message.kind.startsWith("tag")) post();       // the sessions table shows the change at once
+        if (changesState(message.kind)) post();           // the sessions table and the feed show it at once
       });
     return;
   }

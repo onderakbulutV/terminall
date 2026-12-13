@@ -1,13 +1,19 @@
 // The dashboard's one-letter keys for the views (the Python window's): l timeline, d git changes, q answer,
-// y replies, t which edited files. DOM-free: the hook says whether the key was typed into a field.
-import { openAnswer, openChanges, openReplies, openTimeline, toggleFiles } from "../sheets/openViews";
+// y replies, c compare, t which edited files, f which feed, n needs attention. DOM-free: the hook says whether the
+// key was typed into a field.
+import {
+  openAnswer, openChanges, openCompare, openReplies, openTimeline, toggleAttention, toggleFeed, toggleFiles,
+} from "../sheets/openViews";
 
 export const VIEW_KEYS: Record<string, () => void> = {
   l: () => openTimeline(),
   d: () => openChanges(),
   q: () => void openAnswer(),
   y: () => openReplies(),
+  c: () => openCompare(),
   t: () => toggleFiles(),
+  f: () => toggleFeed(),
+  n: () => toggleAttention(),
 };
 
 export interface KeyLike {

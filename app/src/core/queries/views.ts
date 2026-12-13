@@ -4,7 +4,7 @@ import type { GitRoots } from "../git/root";
 import type { QueryContext } from "../queries";
 import type { SessionQuestions } from "../questions/watch";
 import type { RecentWork } from "../recent/recentWork";
-import type { ChangeLists } from "./changes";
+import type { ChangeLists, ChangesContext } from "./changes";
 import { answerOutcome, askedQuestion, prepareAnswer, type PendingAnswers, type QuestionContext } from "./questions";
 import { timelineFor } from "./timeline";
 
@@ -20,7 +20,7 @@ export interface ViewServices {
   pending: PendingAnswers;
 }
 
-type ViewKind = "timeline" | "changes" | "change" | "question" | "answerInput" | "answerResult";
+type ViewKind = "timeline" | "changes" | "compareChanges" | "change" | "question" | "answerInput" | "answerResult";
 type ViewHandlers = { [K in ViewKind]: (args: QueryArgs<K>, ctx: QueryContext) => QueryResult<K> };
 
 function servicesOf(ctx: QueryContext): ViewServices {
@@ -40,7 +40,16 @@ function questionContext(ctx: QueryContext): QuestionContext {
     },
     terminalOf: (tty) => terminals.get(tty),
     pending: views.pending,
+    noteAnswer: (s, picked) => ctx.dashboard.addFlow(ctx.now, s.sid, s.name, "answer", picked),
   };
+}
+
+const textOrNull = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
+
+function changesContext(ctx: QueryContext): ChangesContext {
+  const { git, recent } = servicesOf(ctx);
+  const sessions = ctx.dashboard.sessions;
+  return { sessions, git, now: ctx.now, edits: (limit) => recent.edits(sessions, limit) };
 }
 
 export const viewHandlers: ViewHandlers = {
@@ -48,11 +57,8 @@ export const viewHandlers: ViewHandlers = {
     const { git, historyHours } = servicesOf(ctx);
     return timelineFor(args, { sessions: ctx.dashboard.sessions, flow: ctx.dashboard.feed.events, git, historyHours, now: ctx.now });
   },
-  changes: (args, ctx) => {
-    const { changes, git, recent } = servicesOf(ctx);
-    const sessions = ctx.dashboard.sessions;
-    return changes.list(args, { sessions, git, now: ctx.now, edits: (limit) => recent.edits(sessions, limit) });
-  },
+  changes: (args, ctx) => servicesOf(ctx).changes.list(args, changesContext(ctx)),
+  compareChanges: ({ left, right }, ctx) => servicesOf(ctx).changes.pair(textOrNull(left), textOrNull(right), changesContext(ctx)),
   change: ({ id }, ctx) => {
     const { changes, git } = servicesOf(ctx);
     return changes.show(String(id), git.home);

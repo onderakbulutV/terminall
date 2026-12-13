@@ -1,7 +1,9 @@
 import type { SessionRow } from "@shared/dashboard";
 import type { NoticeTarget } from "@shared/notifications";
 import { useDashboard } from "../store/dashboard";
+import { useComposer } from "../store/composer";
 import { useTabs } from "../store/tabs";
+import { notify } from "../store/toasts";
 
 /** Shows a session: its tab when it runs in the app, else the dashboard with it selected. */
 export function showSession(row: SessionRow): void {
@@ -23,5 +25,11 @@ export function showNoticeTarget(target: NoticeTarget): void {
 
 function select(sid: string): void {
   useTabs.getState().showDashboard();
-  if (useDashboard.getState().options.feedFor !== sid) useDashboard.getState().focus(sid);
+  const dashboard = useDashboard.getState();
+  const row = dashboard.state?.sessions.find((r) => r.sid === sid);
+  if (dashboard.attention && row && !row.attention && useComposer.getState().typedFor !== sid) {
+    dashboard.showAttention(false);                       // the filter would hide it
+    notify("Needs attention filter turned off to show " + row.name, "information", 3);
+  }
+  dashboard.select(sid);
 }

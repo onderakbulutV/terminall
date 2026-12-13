@@ -24,6 +24,8 @@ export interface ClaudeDeps {
   home: string;
   settings: CoreSettings;
   prices?: PriceTable;
+  /** false: keep every event of the transcripts (a report counts the whole day); the dashboard keeps the recent ones. */
+  trim?: boolean;
 }
 
 export interface ClaudeScan {
@@ -125,7 +127,7 @@ export class ClaudeSessions {
   private transcript(path: string, isAgent = false): Transcript {
     let t = this.transcripts.get(path);
     if (!t) {
-      t = new Transcript(path, { home: this.deps.home, prices: this.deps.prices });
+      t = new Transcript(path, { home: this.deps.home, prices: this.deps.prices, trim: this.deps.trim });
       this.transcripts.set(path, t);
       if (isAgent) t.desc = str(obj(readJson(path.replace(/\.jsonl$/, ".meta.json"))).description).trim();
     }
