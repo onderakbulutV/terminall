@@ -32,7 +32,7 @@ export function SidebarRow({ item, active, canAddFolder = false }: { item: Sideb
   const where = item.kind === "elsewhere" ? "\nRuns outside terminALL: opens here to read" : "";
   const button = (
     <button type="button" className={base} title={`${row.doing || row.name}${where}`} onClick={show}>
-      <AgentMark agent={row.agent} className="size-4 shrink-0 self-start mt-0.5" />
+      <AgentMark agent={row.agent} className="size-4 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{row.name}</span>
         <span className={`block truncate text-body ${row.stuck ? "text-warn" : "text-muted"}`}>{row.doing}</span>

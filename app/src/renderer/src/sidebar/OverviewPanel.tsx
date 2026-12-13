@@ -40,7 +40,7 @@ function Section({ title, rows, isShown }: { title: string; rows: SessionRow[]; 
         <button key={r.sid} type="button" onClick={() => showSession(r)} title={r.doing || r.name}
           className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-title ${
             isShown(r) ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`}>
-          <AgentMark agent={r.agent} className="mt-0.5 size-4 shrink-0 self-start" />
+          <AgentMark agent={r.agent} className="size-4 shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block truncate">{r.name}</span>
             <span className={`block truncate text-body ${r.stuck ? "text-warn" : "text-muted"}`}>
