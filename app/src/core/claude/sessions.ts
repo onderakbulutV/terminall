@@ -71,8 +71,12 @@ export class ClaudeSessions {
       const alive = Boolean(process) && (command.includes("claude") || command.includes("node"));
       // "??": no terminal (claude -p, a background run): shown like a closed tab, so nothing is typed into it
       const tty = process && process.tty !== "??" ? process.tty : "-";
-      sessions.push(this.build(sid, this.transcriptPath(sid), record, alive, tty));
+      const session = this.build(sid, this.transcriptPath(sid), record, alive, tty);
       seen.add(sid);
+      // Claude Code keeps a background process ready for its next background job: until one takes it, it has no
+      // conversation and isn't a session to list
+      if (session.background && !session.main?.records) continue;
+      sessions.push(session);
     }
     for (const path of this.recentPaths) {
       const sid = basename(path, ".jsonl");
@@ -156,6 +160,7 @@ export class ClaudeSessions {
       main,
       agents,
       largeContext: this.largeContext,
+      background: str(r.kind) === "bg",
     }, this.deps.settings);
   }
 }
