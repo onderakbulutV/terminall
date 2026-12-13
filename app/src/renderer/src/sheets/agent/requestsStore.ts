@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import type { ChainTab } from "./chains";
 import type { PendingDraft } from "./requestRules";
 
 type Flags = Record<string, boolean>;
@@ -11,9 +10,9 @@ const flag = (flags: Flags, id: string, on: boolean): Flags => {
 };
 
 interface RequestsStore {
-  /** The chains shown: Ongoing each time the chat opens. */
-  chainTab: ChainTab;
-  /** Chains you opened (all closed each time the chat opens). */
+  /** The chain or card chosen in the sidebar: shown (and opened) in the chat; "" for none. */
+  focus: string;
+  /** Chains you opened, here or in the sidebar (they stay open between openings of the chat). */
   expanded: Flags;
   /** Agents' steps whose "Review and edit" you opened. */
   opened: Flags;
@@ -22,7 +21,7 @@ interface RequestsStore {
   /** The request being written, and the one being drafted. */
   request: string;
   pending: PendingDraft | null;
-  setChainTab(tab: ChainTab): void;
+  setFocus(id: string): void;
   setExpanded(id: string, open: boolean): void;
   setOpened(id: string, open: boolean): void;
   setRetargeting(id: string, on: boolean): void;
@@ -34,17 +33,17 @@ interface RequestsStore {
 
 /** What the Requests tab keeps while the window is open, across redraws and openings of the chat. */
 export const useRequests = create<RequestsStore>()((set) => ({
-  chainTab: "ongoing",
+  focus: "",
   expanded: {},
   opened: {},
   retargeting: {},
   request: "",
   pending: null,
-  setChainTab: (chainTab) => set({ chainTab }),
+  setFocus: (focus) => set({ focus }),
   setExpanded: (id, open) => set((s) => ({ expanded: flag(s.expanded, id, open) })),
   setOpened: (id, open) => set((s) => ({ opened: flag(s.opened, id, open) })),
   setRetargeting: (id, on) => set((s) => ({ retargeting: flag(s.retargeting, id, on) })),
   setRequest: (request) => set({ request }),
   setPending: (pending) => set({ pending }),
-  opening: () => set({ chainTab: "ongoing", expanded: {}, pending: null, retargeting: {} }),
+  opening: () => set({ pending: null, retargeting: {} }),
 }));
