@@ -121,11 +121,11 @@ function TabMenu({ tab, at, close }: { tab: Tab; at: { x: number; y: number }; c
   return (
     <Menu at={at} onClose={close}>
       {side
-        ? <MenuItem icon={<ToMiddleIcon className="size-4" />} onClick={run(() => { tabs.closeSide(); tabs.select(tab.id); })}>Show in the middle</MenuItem>
+        ? <MenuItem icon={<ToMiddleIcon className="size-4" />} onClick={run(() => tabs.toMiddle(tab.id))}>Show in the middle</MenuItem>
         : <MenuItem icon={<SideIcon className="size-4" />} disabled={tab.id === OVERVIEW_ID || tabs.tabs.length < 2}
             onClick={run(() => tabs.openToSide(tab.id))}>Open to the side</MenuItem>}
-      {tabs.sideId && !side && (
-        <MenuItem icon={<CloseIcon className="size-4" />} onClick={run(() => tabs.closeSide())}>Close the side panel</MenuItem>
+      {tabs.sideOpen && (
+        <MenuItem icon={<SideIcon className="size-4" />} onClick={run(() => tabs.setSideOpen(false))}>Hide the side panel</MenuItem>
       )}
       <MenuItem icon={<CloseIcon className="size-4" />} onClick={run(() => void closeTab(tab))}>Close tab</MenuItem>
     </Menu>

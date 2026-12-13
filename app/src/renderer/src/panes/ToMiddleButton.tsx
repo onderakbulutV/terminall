@@ -7,7 +7,7 @@ import { usePlace } from "./place";
 export function ToMiddleButton({ tabId }: { tabId: string }) {
   if (usePlace() !== "side") return null;
   return (
-    <IconOnlyButton label="Show in the middle" size="sm" onClick={() => { useTabs.getState().closeSide(); useTabs.getState().select(tabId); }}>
+    <IconOnlyButton label="Show in the middle" size="sm" onClick={() => useTabs.getState().toMiddle(tabId)}>
       <ToMiddleIcon className="size-4" />
     </IconOnlyButton>
   );

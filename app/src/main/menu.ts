@@ -49,6 +49,7 @@ export function buildMenu(send: (command: AppCommand) => void): Menu {
       label: "View",
       submenu: [
         command("Show or Hide Sidebar", "CmdOrCtrl+B", "toggle-sidebar"),
+        command("Show or Hide Side Panel", "Alt+CmdOrCtrl+B", "toggle-side-panel"),
         { type: "separator" },
         ...(app.isPackaged
           ? [{ role: "togglefullscreen" } as MenuItemConstructorOptions]

@@ -18,6 +18,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ["⌘1 to ⌘8", "The tab in that place"],
     ["⌘9", "The last tab"],
     ["⌘B", "Show or hide the sidebar"],
+    ["⌥⌘B", "Show or hide the side panel"],
     ["⌘,", "Settings"],
   ] },
   { title: "Overview", about: "On the Overview tab, while the cursor isn't in a field.", keys: [
