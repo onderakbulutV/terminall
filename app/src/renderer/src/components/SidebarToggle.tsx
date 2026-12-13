@@ -1,7 +1,7 @@
 import { useLayout } from "../store/layout";
 import { SidebarIcon } from "./icons";
 
-/** Shows or hides the sidebar (⌘B). It sits right after the window buttons, on their line. */
+/** Shows or hides the sidebar (⌘B). */
 export function SidebarToggle() {
   const sidebar = useLayout((s) => s.sidebar);
   const toggle = useLayout((s) => s.toggleSidebar);
@@ -14,5 +14,17 @@ export function SidebarToggle() {
   );
 }
 
-/** Room for the window's own buttons (close, minimise, zoom) at the top left. */
-export const WINDOW_BUTTONS = "pl-[84px]";
+/** The top-left corner: the window's own buttons (close, minimise, zoom; hidden in full screen), the app's name, then
+ *  the sidebar button. With the sidebar open it is as wide as the activity bar and the sidebar together, so the tabs
+ *  start where the middle does. */
+export function WindowCorner() {
+  const fullScreen = useLayout((s) => s.fullScreen);
+  const sidebar = useLayout((s) => s.sidebar);
+  return (
+    <div className={`flex shrink-0 items-center gap-1.5 border-r border-border ${fullScreen ? "pl-4" : "pl-[88px]"} ${
+      sidebar ? "w-[304px]" : "pr-2"}`}>
+      <span className="text-[13px] font-semibold tracking-tight text-bright select-none">terminALL</span>
+      <SidebarToggle />
+    </div>
+  );
+}

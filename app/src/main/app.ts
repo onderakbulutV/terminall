@@ -3,11 +3,12 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { app, BrowserWindow, Menu } from "electron";
+import { app, BrowserWindow, ipcMain, Menu } from "electron";
 import { spawn } from "node-pty";
 import { CommandChannel } from "@shared/commands";
 import { DashboardChannel } from "@shared/dashboard";
 import { NotificationChannel, type NoticeTarget } from "@shared/notifications";
+import { WindowChannel } from "@shared/windowState";
 import { MemoryKeychain } from "../core/agent/keychain";
 import { windowBackground } from "../core/config/windowSettings";
 import { defaultAgentSetup, registerAgentSetupIpc } from "./agentSetup";
@@ -103,9 +104,13 @@ export function startApp(): void {
       terminals.closeAll();
       window = null;
     });
+    // the page lays out its top-left corner by it: the window buttons are hidden in full screen
+    window.on("enter-full-screen", () => send(WindowChannel.fullScreen, true));
+    window.on("leave-full-screen", () => send(WindowChannel.fullScreen, false));
   }
 
   app.whenReady().then(() => {
+    ipcMain.handle(WindowChannel.isFullScreen, () => Boolean(window?.isFullScreen()));
     registerTerminalIpc(terminals, isOwnPage);
     registerLibraryIpc(library, isOwnPage);
     registerCommandBarIpc(commandBar, isOwnPage, () => {

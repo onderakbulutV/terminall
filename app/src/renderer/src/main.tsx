@@ -7,6 +7,7 @@ import { registerChainLaunch } from "./sheets/agent/chainLaunch";
 import { useDashboard } from "./store/dashboard";
 import { useSettings } from "./store/settings";
 import { watchWorkspaces } from "./store/workspaces";
+import { watchFullScreen } from "./store/layout";
 
 window.terminall.dashboard.onState((state) => {
   useDashboard.getState().receive(state);
@@ -14,5 +15,6 @@ window.terminall.dashboard.onState((state) => {
 });
 registerChainLaunch();
 watchWorkspaces();
+watchFullScreen();
 void useSettings.getState().load();
 createRoot(document.getElementById("root")!).render(<App />);

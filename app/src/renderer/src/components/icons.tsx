@@ -2,7 +2,7 @@
 // Components ask for an icon by what it means here; the size comes from the className (Tailwind size-*).
 import {
   IconAlertTriangle, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
-  IconCircleFilled, IconCornerDownRight, IconDiamondFilled, IconDots, IconFolder, IconInfoCircle, IconLayoutDashboard,
+  IconCircleFilled, IconCornerDownRight, IconDiamondFilled, IconDots, IconFolder, IconFolderPlus, IconInfoCircle, IconLayoutDashboard,
   IconLayoutSidebar, IconList, IconMessageChatbot, IconMicrophone, IconPlayerTrackNext, IconPlus, IconPoint,
   IconSettings, IconTerminal2, IconFileText, IconX, type Icon as TablerIcon,
 } from "@tabler/icons-react";
@@ -23,6 +23,7 @@ export const TerminalIcon = make(IconTerminal2);
 export const ViewIcon = make(IconFileText);
 export const SidebarIcon = make(IconLayoutSidebar);
 export const FolderIcon = make(IconFolder);
+export const AddFolderIcon = make(IconFolderPlus, "size-4");
 export const GearIcon = make(IconSettings);
 export const ChatIcon = make(IconMessageChatbot);
 export const BookIcon = make(IconBook2);

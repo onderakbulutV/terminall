@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import type { AppCommand } from "@shared/commands";
+import { ActivityBar } from "./components/ActivityBar";
+import { WindowCorner } from "./components/SidebarToggle";
 import { closeTab, TabStrip } from "./components/TabStrip";
 import { TerminalView } from "./components/TerminalView";
 import { Toasts } from "./components/Toasts";
@@ -32,7 +34,8 @@ function runCommand(command: AppCommand): void {
   else if (command === "toggle-sidebar") useLayout.getState().toggleSidebar();
 }
 
-/** The window: the sidebar of workspaces, the tabs in the middle, the status bar. */
+/** The window: the top line (window buttons and tabs), the activity bar and the sidebar on the left, the tab shown in
+ *  the middle, the status bar. */
 export function App() {
   const tabs = useTabs((s) => s.tabs);
   const shown = useTabs((s) => activeTab(s));
@@ -44,10 +47,16 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">
+      {/* the top line: the window buttons, the app's name and the sidebar button, then the tabs; its empty space
+          moves the window */}
+      <header data-window-bar className="drag flex h-10 shrink-0 items-stretch border-b border-border bg-bar">
+        <WindowCorner />
+        <TabStrip />
+      </header>
       <div className="flex min-h-0 flex-1">
+        <ActivityBar />
         {sidebar && <Sidebar />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <TabStrip />
           <main className="relative min-h-0 flex-1">
             {/* every terminal keeps its view (and scrollback) while another tab is shown */}
             {terminalTabs(tabs).map((tab) => (

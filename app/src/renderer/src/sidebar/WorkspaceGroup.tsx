@@ -45,7 +45,7 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
         </button>
         {w && (
           <>
-            <HeaderButton label={`New in ${w.name}`} pressed={menu === "new"} onClick={() => setMenu(menu === "new" ? "" : "new")}>
+            <HeaderButton label={`New session in ${w.name}`} pressed={menu === "new"} hidden onClick={() => setMenu(menu === "new" ? "" : "new")}>
               <PlusIcon />
             </HeaderButton>
             <HeaderButton label="More" pressed={menu === "more"} hidden onClick={() => setMenu(menu === "more" ? "" : "more")}>
@@ -72,7 +72,7 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
         <div className="mt-0.5 flex flex-col gap-px">
           {group.items.map((item) => <SidebarRow key={item.key} item={item} active={activeTab === item.tabId} />)}
           {!group.items.length && w && (
-            <p className="py-1 pl-6 text-[12px] text-faint">Nothing open yet — + starts a session here.</p>
+            <p className="py-1 pl-6 text-[12px] text-faint">No sessions yet.</p>
           )}
         </div>
       )}
