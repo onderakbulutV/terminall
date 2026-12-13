@@ -1,8 +1,10 @@
 // Opening the views over the dashboard for the selected session (from the palette, the shortcuts and the panels).
+import { attentionNotice } from "../dashboard/attention";
 import { useDashboard } from "../store/dashboard";
 import { useSheet } from "../store/sheet";
 import { useTabs } from "../store/tabs";
 import { notify } from "../store/toasts";
+import { comparePair, NOTHING_TO_COMPARE } from "./compare/compareLogic";
 
 /** The session selected in the dashboard (null: none). */
 const selected = () => useDashboard.getState().options.feedFor;
@@ -48,4 +50,28 @@ export function toggleFiles(): void {
   const all = useDashboard.getState().options.filesAll === false;
   useDashboard.getState().showAllFiles(all);
   notify("Recently edited files: " + (all ? "all" : "selected session only"), "information", 2);
+}
+
+/** Switches the live feed between every session and the selected one. */
+export function toggleFeed(): void {
+  const all = useDashboard.getState().options.feedAll === false;
+  useDashboard.getState().showAllFeed(all);
+  notify("Live feed: " + (all ? "all" : "selected session only"), "information", 2);
+}
+
+/** Shows only the rows waiting for an answer or possibly stuck, or every row again. */
+export function toggleAttention(): void {
+  const on = !useDashboard.getState().attention;
+  useDashboard.getState().showAttention(on);
+  notify(attentionNotice(on), "information", 3);
+}
+
+/** Two sessions side by side: the selected one and another, their replies or their git changes. */
+export function openCompare(): void {
+  const pair = comparePair(useDashboard.getState().state?.sessions ?? [], selected());
+  if (!pair) {
+    notify(NOTHING_TO_COMPARE, "information", 3);
+    return;
+  }
+  show("compare", pair);
 }

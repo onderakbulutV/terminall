@@ -19,7 +19,7 @@ export interface PaletteItem {
   run(): void;
 }
 
-function actions(includeClosed: boolean): PaletteItem[] {
+function actions(includeClosed: boolean, attention: boolean): PaletteItem[] {
   return [
     { kind: "Action", label: "Dashboard", sub: "sessions, usage, details and the live feed", shortcut: "⌘0",
       run: () => useTabs.getState().showDashboard() },
@@ -30,7 +30,7 @@ function actions(includeClosed: boolean): PaletteItem[] {
         useTabs.getState().showDashboard();
         if (sid) useSheet.getState().open("replies", { sid });
       } },
-    ...viewItems(),
+    ...viewItems(attention),
     { kind: "Action", label: "Library of prompts and commands", sub: "fill in, preview, then send with the usual two Enters",
       shortcut: "s", run: openLibrary },
     { kind: "Action", label: "Project presets", sub: "open a set of windows in one go", shortcut: "p", run: openPresets },
@@ -64,9 +64,9 @@ function tabItem(tab: Tab): PaletteItem {
 
 /** Everything the palette can find right now. */
 export function paletteItems(): PaletteItem[] {
-  const { state, options } = useDashboard.getState();
+  const { state, options, attention } = useDashboard.getState();
   return [
-    ...actions(options.includeClosed),
+    ...actions(options.includeClosed, attention),
     ...(state?.sessions ?? []).map(sessionItem),
     ...useTabs.getState().tabs.map(tabItem),
   ];

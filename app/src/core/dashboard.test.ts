@@ -9,6 +9,7 @@ import { GitRoots } from "./git/root";
 import { DEFAULT_SETTINGS } from "./settings";
 import type { ProcessInfo } from "./system/processes";
 import { assistant, HOME, tempDir, user, writeLines } from "./testing/fixtures";
+import { flowEntries } from "./timeline/flowEntries";
 
 const now = Date.now() / 1000;
 let claudeDir: string;
@@ -119,12 +120,51 @@ describe("ClaudeSessions and Dashboard", () => {
     expect(view.usage.todayOutput).toBe(200);
     expect(view.projects).toEqual([{ name: "proj", path: "/tmp/proj" }]);
     expect(view.details).toBeNull();
-    const chosen = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now, { includeClosed: true, feedFor: "s-1" });
+    const chosen = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now,
+      { includeClosed: true, feedFor: "s-1", feedAll: false });
     expect(chosen.details).toMatchObject({ sid: "s-1", name: "demo", status: "idle", model: "claude-opus-5-5",
       lastReply: { text: "hi" }, total: { output: 100 } });
     expect(chosen.feed.every((l) => l.sid === "s-1")).toBe(true);
     const open = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now, { includeClosed: false, feedFor: null });
     expect(open.sessions.map((r) => r.sid)).toEqual(["s-1"]);
+  });
+});
+
+describe("the live feed", () => {
+  it("shows every session's lines, or only the selected one's with feedAll false", () => {
+    record(4242, "s-1", "idle");
+    record(4343, "s-2", "idle");
+    running.set(4343, { tty: "ttys002", command: "claude" });
+    transcript("s-1", [user(now - 30, "first question")]);
+    transcript("s-2", [user(now - 20, "second question")]);
+    const d = makeDashboard();
+    d.refresh(now);
+    const view = (feedAll?: boolean) => dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now,
+      { includeClosed: true, feedFor: "s-1", feedAll });
+    expect(new Set(view().feed.map((l) => l.sid))).toEqual(new Set(["s-1", "s-2"]));
+    expect(view().feedAll).toBe(true);
+    expect(view(false).feed.map((l) => l.sid)).toEqual(["s-1"]);
+    expect(view(false).feedAll).toBe(false);
+    const none = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now, { includeClosed: true, feedFor: null, feedAll: false });
+    expect(none.feed).toEqual([]);                    // only the selected row's, and no row is selected
+  });
+
+  it("has a line for what terminALL typed, submitted and answered, which the timeline shows too", () => {
+    record(4242, "s-1", "idle");
+    transcript("s-1", [user(now - 30, "first question")]);
+    const d = makeDashboard();
+    d.refresh(now);
+    d.addFlow(now - 3, "s-1", "old name", "dash", "fix the tests\nand push");
+    d.addFlow(now - 2, "s-1", "old name", "enter", "");
+    d.addFlow(now - 1, "gone", "a closed one", "answer", "1. Yes");
+    const feed = dashboardView(d, new GitRoots(HOME), DEFAULT_SETTINGS.feedWindow, now, { includeClosed: true, feedFor: null }).feed;
+    const own = feed.filter((l) => ["dash", "enter", "answer"].includes(l.kind));
+    expect(own.map((l) => [l.kind, l.name, l.text])).toEqual([
+      ["answer", "a closed one", "1. Yes"], ["enter", "demo", ""], ["dash", "demo", "fix the tests and push"]]);
+    expect(own[2].color).toBe(d.sessions[0].color);
+    const titles = flowEntries(d.feed.events, null, 0, new Map(), null).map((e) => e.title);
+    expect(titles).toEqual(expect.arrayContaining(["terminALL typed: “fix the tests and push”", "terminALL submitted",
+      "terminALL answered: “1. Yes”"]));
   });
 });
 

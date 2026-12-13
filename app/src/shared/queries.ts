@@ -15,6 +15,18 @@ export interface ReplyTurn {
   text: string;
 }
 
+/** The session a replies view writes to: its reply field types into it only while it runs in the app's terminal. */
+export interface ReplyTarget {
+  sid: string;
+  name: string;
+  /** "Claude" or "Codex". */
+  provider: string;
+  tty: string;
+  live: boolean;
+  /** The app's terminal it runs in; null when it runs elsewhere or is closed. */
+  terminal: string | null;
+}
+
 /** A session's latest messages, oldest first. */
 export interface Replies {
   title: string;
@@ -22,11 +34,30 @@ export interface Replies {
   sub: string;
   working: boolean;
   turns: ReplyTurn[];
+  target: ReplyTarget;
+}
+
+/** Two rows side by side (the compare view): each side's answer, or null when that row has none. */
+export interface Pair<T> {
+  left: T;
+  right: T;
+}
+
+/** What terminALL typed into a session from the window, for the live feed: "dash" typed, "enter" submitted. */
+export interface SentNote {
+  sid: string;
+  kind: "dash" | "enter";
+  text: string;
 }
 
 /** Every query: its arguments and its answer. A view adds its own here. */
 export interface Queries {
   replies: { args: { sid: string }; result: Replies | null };
+  /** The compare view: two rows' replies, and their git changes (the files of both open with "change"). */
+  compareReplies: { args: { left: string | null; right: string | null }; result: Pair<Replies | null> };
+  compareChanges: { args: { left: string | null; right: string | null }; result: Pair<ChangesView> };
+  /** The message field or the replies view typed into a session: a line in the live feed and the timeline. */
+  noteSent: { args: SentNote; result: { noted: boolean } };
   /** Settings › Tags: the tags, and which sessions have which. The others change them. */
   tags: { args: { includeClosed: boolean }; result: TagRoster };
   tagCreate: { args: { name: string }; result: TagChange };

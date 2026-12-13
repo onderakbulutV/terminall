@@ -4,13 +4,21 @@ import type { DashboardOptions, DashboardState } from "@shared/dashboard";
 interface DashboardStore {
   state: DashboardState | null;
   options: DashboardOptions;
+  /** Only the rows that need attention (the table's own filter: the dashboard thread sends every row). */
+  attention: boolean;
   receive(state: DashboardState): void;
   /** Shows or hides closed sessions. */
   showClosed(show: boolean): void;
-  /** Shows only this session's feed; the same session again (or null) shows every session's. */
+  /** Selects a session; the same session again (or null) clears the selection. */
   focus(sid: string | null): void;
+  /** Selects a session (null: none), whichever was selected before. */
+  select(sid: string | null): void;
   /** Recently edited files of every session, or only the selected session's. */
   showAllFiles(all: boolean): void;
+  /** The live feed of every session, or only the selected session's. */
+  showAllFeed(all: boolean): void;
+  /** Only the rows waiting for an answer or possibly stuck, or every row. */
+  showAttention(on: boolean): void;
 }
 
 /** The latest dashboard from the main process, and what the window chose to see. */
@@ -23,9 +31,15 @@ export const useDashboard = create<DashboardStore>()((set, get) => {
   return {
     state: null,
     options: { includeClosed: false, feedFor: null },
+    attention: false,
     receive: (state) => set({ state }),
     showClosed: (show) => change({ includeClosed: show }),
     focus: (sid) => change({ feedFor: sid === get().options.feedFor ? null : sid }),
+    select: (sid) => {
+      if (sid !== get().options.feedFor) change({ feedFor: sid });
+    },
     showAllFiles: (all) => change({ filesAll: all }),
+    showAllFeed: (all) => change({ feedAll: all }),
+    showAttention: (on) => set({ attention: on }),
   };
 });

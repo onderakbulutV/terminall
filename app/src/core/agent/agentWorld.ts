@@ -25,7 +25,7 @@ export function dashboardWorld(dashboard: Dashboard, git: GitRoots, clock: () =>
       dashboard.rescan();                      // a first prompt creates the transcript, or links a Codex window
       dashboard.refresh(clock());
     },
-    addFlow: () => {},                         // the live feed shows the prompt once the session records it
+    addFlow: (ts, sid, name, kind, text) => dashboard.addFlow(ts, sid, name, kind, text),   // typed, submitted
   };
 }
 

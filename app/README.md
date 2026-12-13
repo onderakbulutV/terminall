@@ -30,6 +30,20 @@ sends the signal twice), the next demo removes it. The window's own storage goes
 `~/Library/Application Support/terminALL Demo`, apart from the real app's. The data is in `src/core/demo` (the
 Python app's `demo.py`).
 
+## Command line
+
+Started with one of these, the app prints the answer to stdout and quits without opening a window:
+
+```sh
+terminALL.app/Contents/MacOS/terminALL --report                 # today's work, as Markdown
+terminALL.app/Contents/MacOS/terminALL --report 2026-11-18      # another day
+terminALL.app/Contents/MacOS/terminALL --report today --project acme-api   # one project (its name or folder)
+terminALL.app/Contents/MacOS/terminALL --json [--all]           # the open sessions (--all: closed too) as JSON
+```
+
+In development, `npx electron . --report` runs the built app (`npm run build` first). With `--demo` they read the
+demo's made-up world.
+
 ## Layout
 
 | Folder | What it holds |

@@ -1,11 +1,11 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ChangedFile } from "../git/changes";
 import { changeView } from "../git/changesView";
 import { GitRoots } from "../git/root";
 import { recentEdits } from "../git/sessionRepos";
-import { dirtyRepo, realTempDir } from "../git/testRepo";
+import { dirtyRepo, g, realTempDir } from "../git/testRepo";
 import { fakeSession } from "../git/testSessions";
 import { ChangeLists, type ChangesContext } from "./changes";
 
@@ -74,5 +74,33 @@ describe("one file", () => {
     expect(changeView({ ...f, root: "/r", kind: "committed", badge: "✓" }, "/nowhere", "").note)
       .toBe("No change to this file found in recent commits — current contents: (could not read: No such file or directory)");
     expect(changeView({ ...f, root: "/r", kind: "dirty", badge: "M" }, "/nowhere", "").note).toBe("(no differences)");
+  });
+});
+
+describe("two sessions' changes side by side", () => {
+  it("lists each session's files, and both lists' files can be shown", () => {
+    const home = realTempDir();
+    const sessions = ["acme-api", "docs-site"].map((name, i) => {
+      const root = join(home, "code", name);
+      mkdirSync(root, { recursive: true });
+      g(root, "init", "-q", "-b", "main");
+      const file = i === 0 ? "a.py" : "b.py";
+      writeFileSync(join(root, file), "x = 1\n");
+      g(root, "add", "-A");
+      g(root, "commit", "-q", "-m", "init");
+      writeFileSync(join(root, file), "x = 2\n");
+      return fakeSession({ sid: `s${i + 1}`, name, cwd: root, edits: [] });
+    });
+    const git = new GitRoots(home);
+    const ctx: ChangesContext = { sessions, git, now, edits: (limit) => recentEdits(sessions, { limit }) };
+    const lists = new ChangeLists();
+    const pair = lists.pair("s1", "s2", ctx);
+    const names = (view: typeof pair.left) => view.repos.flatMap((r) => r.folders.flatMap((f) => f.files.map((x) => x.name)));
+    expect(names(pair.left)).toEqual(["a.py"]);
+    expect(names(pair.right)).toEqual(["b.py"]);
+    const left = pair.left.repos[0].folders[0].files[0].id, right = pair.right.repos[0].folders[0].files[0].id;
+    expect(left).not.toBe(right);
+    expect(lists.show(left, home).name).toBe("a.py");
+    expect(lists.show(right, home).name).toBe("b.py");
   });
 });

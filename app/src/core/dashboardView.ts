@@ -5,6 +5,7 @@ import type {
 } from "@shared/dashboard";
 import { sparkCounts, todayStart } from "@shared/format";
 import type { TagChip } from "@shared/tags";
+import { attentionCount, needsAttention } from "./attention";
 import { warningText } from "./claude/formatCheck";
 import { limitsSummary } from "./codex/limits";
 import type { Session } from "./claude/session";
@@ -38,7 +39,10 @@ export function dashboardView(
     home: git.home,
     usage: usageSummary(dashboard, now, start),
     sessions: dashboard.ordered(options.includeClosed, now).map((s) => sessionRow(s, git, now, start, terminals, tagsOf)),
-    feed: feedLines(dashboard, now - feedWindow, options.feedFor),
+    feed: options.feedAll === false && !options.feedFor ? []         // only the selected row's, and none is selected
+      : feedLines(dashboard, now - feedWindow, options.feedAll === false ? options.feedFor : null),
+    feedAll: options.feedAll !== false,
+    attention: attentionCount(dashboard.sessions, now),
     projects: recentProjects(dashboard.sessions, git),
     details: details(selected, now, start, sessionQuestion(selected, found.questions)),
     files: recentFiles(dashboard.sessions, selected, options, git, found.recent),
@@ -136,6 +140,7 @@ export function sessionRow(
     statusSince: s.statusSince,
     doing,
     stuck: s.live && s.isStuck(now),
+    attention: needsAttention(s, now),
     started: s.started,
     lastTs: s.lastTs,
     cost: s.agent === "claude" ? all.cost : 0,
@@ -150,7 +155,8 @@ export function sessionRow(
   };
 }
 
-/** The newest feed lines since `since`: every tool call and prompt, and the status changes. */
+/** The newest feed lines since `since`: every tool call and prompt, the status changes and what terminALL did;
+ *  only session `only`'s when given. */
 function feedLines(dashboard: Dashboard, since: number, only: string | null): FeedLine[] {
   const lines: FeedLine[] = [];
   for (const s of dashboard.sessions) {

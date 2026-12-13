@@ -9,6 +9,7 @@ describe("the views' one-letter keys", () => {
   it("open a view from the dashboard", () => {
     expect(viewKey(key("l"), free)).toBe(VIEW_KEYS.l);
     expect(viewKey(key("q"), free)).toBe(VIEW_KEYS.q);
+    for (const k of ["n", "c", "f", "t"]) expect(viewKey(key(k), free)).toBe(VIEW_KEYS[k]);
     expect(viewKey(key("x"), free)).toBeNull();
     expect(viewKey(key("toString"), free)).toBeNull();
   });

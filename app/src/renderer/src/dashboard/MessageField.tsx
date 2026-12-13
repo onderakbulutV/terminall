@@ -10,6 +10,7 @@ import { notify } from "../store/toasts";
 import { messageField, setMessageBox } from "../voice/messageField";
 import { MicButton } from "../voice/MicButton";
 import { useDictating } from "../voice/useDictating";
+import { noteSent } from "./noteSent";
 import { nextSend } from "./sendFlow";
 
 /** The field under the sessions, in two modes: Write to session (Enter types into the selected session, Enter
@@ -28,7 +29,8 @@ function SessionField({ target }: { target: SessionRow | null }) {
   const text = useComposer((s) => s.message);
   const setText = useComposer((s) => s.setMessage);
   // the session whose input box got the last typed text and still waits for the second Enter
-  const [typedFor, setTypedFor] = useState<string | null>(null);
+  const typedFor = useComposer((s) => s.typedFor);
+  const setTypedFor = useComposer((s) => s.setTypedFor);
   const [note, setNote] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useFocusRequest(field);
@@ -65,6 +67,7 @@ function SessionField({ target }: { target: SessionRow | null }) {
     }
     setNote(step.note);
     window.terminall.terminals.write(step.terminal, step.data);
+    noteSent(sid, step.kind, sent);
     if (step.kind === "type") {
       if (useComposer.getState().message === sent) setText("");
       setTypedFor(sid);

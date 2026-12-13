@@ -10,15 +10,18 @@ export const REPLIES_SHOWN = 12;   // messages in a session's replies view
 
 export type { Replies, ReplyTurn } from "@shared/queries";
 
-/** The session's last messages, oldest first. */
-export function replies(s: Session, now: number, shown = REPLIES_SHOWN): Replies {
+/** The session's last messages, oldest first. `terminal`: the app's terminal it runs in (null: elsewhere). */
+export function replies(s: Session, now: number, terminal: string | null = null, shown = REPLIES_SHOWN): Replies {
   const turns = (s.main?.turns ?? []).slice(-shown);
+  const agent = AGENT_LABEL[s.agent] ?? s.agent;
   return {
     title: `Replies · ${s.name}`,
-    agent: AGENT_LABEL[s.agent] ?? s.agent,
+    agent,
     sub: `last ${turns.length} messages · live`,
     working: s.activity(now).status === "working",
     turns: turns.map((t) => ({ role: t.role === "user" ? "you" : "claude", time: hm(t.ts), text: t.text })),
+    target: { sid: s.sid, name: s.name, provider: agent, tty: s.live ? s.tty : "", live: s.live,
+      terminal: s.live ? terminal : null },
   };
 }
 

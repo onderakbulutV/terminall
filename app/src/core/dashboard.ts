@@ -8,7 +8,7 @@ import type { CodexLimits } from "./codex/limits";
 import type { Owner } from "./codex/owners";
 import { STATUS_ORDER, type Session } from "./claude/session";
 import type { CoreSettings } from "./settings";
-import { StatusFeed } from "./statusFeed";
+import { StatusFeed, type SentKind } from "./statusFeed";
 
 const FORMAT_GRACE = 60; // seconds a format problem must last before the dashboard warns
 
@@ -16,6 +16,8 @@ export class Dashboard {
   sessions: Session[] = [];
   usageWindow: UsageWindow | null = null;
   formatIssues: string[] = [];
+  /** What looks wrong in the files as of the last refresh, before it has lasted (a one-off read can't wait). */
+  formatIssuesNow: string[] = [];
   claudeVersion = "";
   codexLimits: CodexLimits | null = null;
   /** sid -> who a Codex row's tags belong to. */
@@ -46,8 +48,16 @@ export class Dashboard {
       .flatMap((s) => s.transcripts.flatMap((t) => [...t.msgs.values()].map((m) => m.ts)));
     this.usageWindow = currentWindow(replies, now, this.settings.usageWindow);
     this.feed.track(this.sessions, now);
-    this.formatIssues = this.formatWatch.update(formatIssues(scan.records, scan.malformed, scan.sessions), now);
+    const issues = formatIssues(scan.records, scan.malformed, scan.sessions);
+    this.formatIssuesNow = issues.map((i) => i.text);
+    this.formatIssues = this.formatWatch.update(issues, now);
     this.claudeVersion = String(scan.records.find((r) => r.version)?.version ?? "");
+  }
+
+  /** A feed line for something terminALL did in session `sid` (in its colour; `name` when it is no longer listed). */
+  addFlow(ts: number, sid: string, name: string, kind: SentKind, text: string): void {
+    const s = this.sessions.find((x) => x.sid === sid);
+    this.feed.sent(ts, { sid, name: s?.name ?? name, color: s?.color ?? "" }, kind, text);
   }
 
   /** Looks for new transcripts and processes on the next refresh, whenever they were last looked for. */

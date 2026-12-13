@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import { AgentSheet } from "./agent/AgentSheet";
 import { AnswerSheet } from "./answer/AnswerSheet";
 import { ChangesSheet } from "./changes/ChangesSheet";
+import { CompareSheet } from "./compare/CompareSheet";
 import { LibrarySheet } from "./library/LibrarySheet";
 import { PresetsSheet } from "./presets/PresetsSheet";
 import { RepliesSheet } from "./RepliesSheet";
@@ -25,6 +26,7 @@ export const SHEETS: Record<string, SheetDefinition> = {
   replies: { title: "Replies", component: RepliesSheet },
   timeline: { title: "Timeline", component: TimelineSheet },
   changes: { title: "Git changes", component: ChangesSheet },
+  compare: { title: "Compare", component: CompareSheet },
   answer: { title: "Answer", component: AnswerSheet },
   settings: { title: "Settings", component: SettingsSheet },
   library: { title: "Library", component: LibrarySheet },

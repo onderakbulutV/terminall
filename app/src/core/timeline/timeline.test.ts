@@ -305,7 +305,7 @@ describe("replies", () => {
     const d = new Date((now - 600) * 1000);
     expect(data.turns[0].time).toBe(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
     expect(JSON.parse(JSON.stringify(data))).toEqual(data);
-    expect(replies(s, now, 1).turns.map((t) => t.role)).toEqual(["claude"]);
+    expect(replies(s, now, null, 1).turns.map((t) => t.role)).toEqual(["claude"]);
   });
 
   it("is empty for a session without a transcript", () => {

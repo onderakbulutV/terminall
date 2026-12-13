@@ -67,6 +67,13 @@ describe("demo mode", () => {
     expect(state.sessions.find((s) => s.name === "docs-site")?.doing).toContain("Deploy a preview of the docs site");
   });
 
+  it("counts the sessions that need attention: docs-site waits for an answer", () => {
+    const { refresh } = demo();
+    const state = refresh(now);
+    expect(state.attention).toBe(1);
+    expect(state.sessions.filter((s) => s.attention).map((s) => s.name)).toEqual(["docs-site"]);
+  });
+
   it("reads the docs-site question from its screen", () => {
     const { dashboard, world } = demo();
     const sources = demoSources(world, () => new Map(), () => now);

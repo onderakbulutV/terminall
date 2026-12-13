@@ -13,6 +13,8 @@ interface Pending {
   seen: Question;
   row: number;
   text: string;
+  /** What was picked, for the live feed ("3. No"). */
+  picked: string;
 }
 
 /** Answers on their way, by session and question fingerprint. */
@@ -26,6 +28,8 @@ export interface QuestionContext {
   /** The app's terminal on a tty. */
   terminalOf(tty: string): string | undefined;
   pending: PendingAnswers;
+  /** Notes an answer in the live feed ("answered"); absent where there is no feed. */
+  noteAnswer?(s: Session, picked: string): void;
 }
 
 const SEVERITY: Record<Notice["severity"], AnswerSeverity> = { info: "information", warning: "warning", error: "error" };
@@ -66,7 +70,7 @@ export function prepareAnswer(req: AnswerRequest, ctx: QuestionContext): Prepare
   if (terminal === undefined) return refuse(`${s.name} closed or moved to another window — not answered`);
   const confirmed = confirmAnswer(s.name, s.agent, seen, readQuestion(s, ctx.screenOf), req.row, checked.text);
   if (!confirmed.ok) return { ok: false, outcome: outcome(false, confirmed.notice) };
-  ctx.pending.set(key, { seen, row: req.row, text: checked.text });
+  ctx.pending.set(key, { seen, row: req.row, text: checked.text, picked: confirmed.picked });
   return { ok: true, terminal, input: confirmed.input, name: s.name };
 }
 
@@ -77,5 +81,6 @@ export function answerOutcome(req: AnswerRequest, ctx: Omit<QuestionContext, "qu
   ctx.pending.delete(key);
   const s = ctx.sessions.find((x) => x.sid === req.sid);
   if (!sent || !s) return { ok: true, message: "Answer sent", severity: "information" };
+  ctx.noteAnswer?.(s, sent.picked);
   return outcome(true, answerResult(s.name, sent.seen, readQuestion(s, ctx.screenOf), sent.row, sent.text));
 }

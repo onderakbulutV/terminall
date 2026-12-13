@@ -137,4 +137,16 @@ describe("answering", () => {
     expect(answerOutcome(request, ctx)).toEqual({ ok: true, message: "↵ demo: answered “3. No”", severity: "information" });
     expect(ctx.pending.size).toBe(0);
   });
+
+  it("notes each answer written in the live feed, with what was picked", () => {
+    const { ctx, fp } = setup(PERMISSION);
+    const noted: [string, string][] = [];
+    const withFeed = { ...ctx, noteAnswer: (s: { name: string }, picked: string) => noted.push([s.name, picked]) };
+    const request = { sid: "s1", fingerprint: fp(), row: 2, text: "" };
+    answerOutcome(request, withFeed);                      // nothing was written: nothing to note
+    expect(noted).toEqual([]);
+    expect(prepareAnswer(request, withFeed).ok).toBe(true);
+    answerOutcome(request, withFeed);
+    expect(noted).toEqual([["demo", "3. No"]]);
+  });
 });

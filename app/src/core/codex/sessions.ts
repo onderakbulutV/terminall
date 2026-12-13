@@ -27,6 +27,8 @@ export interface CodexDeps {
   settings: CoreSettings;
   /** pid -> when it started ("YYYYmmddHHMMSS"), so a window's tags outlive a restart; none keeps them in memory. */
   processStarts?: (pids: number[]) => Map<number, string>;
+  /** false: keep every event of the rollouts (a report counts the whole day). */
+  trim?: boolean;
   /** Reads a menu Codex's own parser doesn't know (Claude Code's parser), so it still shows as a prompt. */
   readOtherPrompt?: ReadQuestion;
 }
@@ -140,7 +142,7 @@ export class CodexSessions {
       if (!tid) continue;
       let tr = this.transcripts.get(path);
       if (!tr) {
-        tr = new CodexTranscript(path, { home: this.deps.home });
+        tr = new CodexTranscript(path, { home: this.deps.home, trim: this.deps.trim });
         this.transcripts.set(path, tr);
       }
       tr.update(this.deps.read);
