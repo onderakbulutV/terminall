@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 /** A small menu under the button that opened it (above it with `up`, for a field at the bottom), or at the pointer
  *  (`at`, for a right click); a click elsewhere or Esc closes it. */
-export function Menu({ onClose, at, up = false, children }: { onClose(): void; at?: { x: number; y: number }; up?: boolean; children: ReactNode }) {
+export function Menu({ onClose, at, up = false, align = "left", children }:
+  { onClose(): void; at?: { x: number; y: number }; up?: boolean; align?: "left" | "right"; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -22,7 +23,7 @@ export function Menu({ onClose, at, up = false, children }: { onClose(): void; a
   const place = at ? { position: "fixed" as const, left: Math.min(at.x, window.innerWidth - 270), top: Math.min(at.y, window.innerHeight - 120) } : undefined;
   return (
     <div ref={box} role="menu" style={place}
-      className={`z-30 min-w-64 max-w-96 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl ${at ? "" : up ? "absolute bottom-full left-0 mb-2" : "absolute top-8 right-1"}`}>
+      className={`z-30 min-w-64 max-w-96 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl ${at ? "" : up ? `absolute bottom-full mb-2 ${align === "right" ? "right-0" : "left-0"}` : "absolute top-8 right-1"}`}>
       {children}
     </div>
   );

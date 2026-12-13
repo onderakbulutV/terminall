@@ -6,11 +6,12 @@ import { MicButton } from "../../../voice/MicButton";
 import { useDictating } from "../../../voice/useDictating";
 import { call, failed } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
-import { counter, draftedByLabel, isSubmitKey, privacyText, projectChoices, requestProblem } from "../requestRules";
+import { counter, isSubmitKey, privacyText, projectChoices, requestProblem } from "../requestRules";
 import { useRequests } from "../requestsStore";
 import { useGrow } from "../ui";
 import { Composer } from "../../../components/Composer";
 import { AddMenu } from "./AddMenu";
+import { ModelMenu } from "./ModelMenu";
 import { InfoTip } from "../../../components/InfoTip";
 import { requestField } from "../voiceFields";
 
@@ -73,12 +74,10 @@ export function RequestComposer() {
           tools={<>
             <AddMenu projects={choices.map((p) => ({ path: p.path, sub: p.sub, label: p.duplicate ? `${p.label} — ${p.path}` : p.label }))}
               onProject={pickProject} />
-            <span className="flex h-8 items-center gap-1.5 px-1 text-body text-muted">
-              {draftedByLabel(view.provider, view.model)}
-              <InfoTip text={privacyText(view.provider)} label="What drafting sends" />
-            </span>
+            <InfoTip control text={privacyText(view.provider)} label="What drafting sends" />
           </>}
           status={text.length > max * 0.8 ? <span className={count.over ? "text-err" : ""}>{count.text}</span> : null}
+          model={<ModelMenu provider={view.provider} model={view.model} />}
           mic={<MicButton field={requestField} />} />
       </div>
     </div>
