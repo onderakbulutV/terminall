@@ -59,8 +59,8 @@ export function RequestComposer({ centred = false }: { centred?: boolean }) {
   const choices = projectChoices(projects.map((p) => ({ name: p.name, path: p.path })));
 
   return (
-    <div className={centred ? "w-full" : "shrink-0 px-6 pt-2 pb-6"}>
-      <div className="w-full">
+    <div className={centred ? "w-full" : "shrink-0 px-4 pt-2 pb-4"}>
+      <div className="mx-auto w-full max-w-3xl">
         <Composer
           boxRef={(el) => { box.current = el; requestField.box.current = el; }}
           value={text} onChange={(v) => useRequests.getState().setRequest(v)} onSubmit={() => void draft()} isSubmitKey={submitKey}
