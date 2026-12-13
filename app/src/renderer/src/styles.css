@@ -84,6 +84,15 @@ body,
 /* a composer's text has no ring of its own: its whole box shows the focus (Composer.tsx) */
 .composer textarea:focus-visible { outline: none; }
 
+/* the card under the pointer while a tab is dragged (tabDrag.ts): off screen, the browser only takes its picture */
+.tab-drag-card {
+  position: fixed; top: -200px; left: -400px; display: flex; align-items: center; gap: 8px; max-width: 260px;
+  padding: 6px 12px; border-radius: 8px; border: 1px solid var(--color-border-focus); background: var(--color-panel);
+  color: var(--color-bright); font-size: 0.875rem; white-space: nowrap; box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.tab-drag-card span { overflow: hidden; text-overflow: ellipsis; }
+.tab-drag-card svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--color-muted); }
+
 /* xterm.js fills its box */
 .xterm {
   height: 100%;
