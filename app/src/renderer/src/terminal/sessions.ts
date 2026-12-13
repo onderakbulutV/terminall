@@ -12,6 +12,8 @@ export interface OpenOptions {
   background?: boolean;
   /** The workspace it is opened from (its tab is listed under it). */
   workspace?: string;
+  /** ms before its shell starts (terminals opened together start one after another). */
+  startDelay?: number;
 }
 
 /** The page's terminals: opening and ending them keeps the tabs, the views and the shells in step. */
@@ -27,7 +29,7 @@ export class Terminals {
   /** Opens a terminal in a new tab; returns its id. */
   open(options: OpenOptions = {}): string {
     const id = crypto.randomUUID();
-    const session = new TerminalSession(id, this.api, (title) => useTabs.getState().rename(id, title), options.launch);
+    const session = new TerminalSession(id, this.api, (title) => useTabs.getState().rename(id, title), options.launch, options.startDelay);
     session.setTheme(this.theme);
     this.sessions.set(id, session);
     useTabs.getState().add(id, options.name, options.background, options.workspace);

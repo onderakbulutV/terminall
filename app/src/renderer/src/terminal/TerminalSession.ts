@@ -19,6 +19,8 @@ export class TerminalSession {
     onTitle: (title: string) => void,
     /** Where its shell opens and the agent it starts there (none: a plain shell in the home folder). */
     private readonly launch?: Launch,
+    /** ms to wait before its shell starts (terminals opened together start one after another). */
+    private readonly startDelay = 0,
   ) {
     this.term = new Terminal({
       fontFamily: '"SF Mono", Menlo, monospace',
@@ -43,6 +45,11 @@ export class TerminalSession {
     return this.launch?.cwd;
   }
 
+  /** How it was opened: its folder, and the agent started in it (continuing a session, maybe). */
+  get launchedWith(): Launch {
+    return this.launch ?? {};
+  }
+
   /** Shows the terminal in `parent`; the first time, its shell starts at the size that fits. */
   mount(parent: HTMLElement): void {
     if (this.term.element) {
@@ -53,9 +60,11 @@ export class TerminalSession {
     this.fit();
     if (!this.started) {
       this.started = true;
-      this.api.open(this.id, { cols: this.term.cols, rows: this.term.rows }, this.launch).catch(() => {
+      const start = () => this.api.open(this.id, { cols: this.term.cols, rows: this.term.rows }, this.launch).catch(() => {
         this.term.write("\r\nterminALL couldn't start your shell. Close this tab and open a new one (⌘T).\r\n");
       });
+      if (this.startDelay > 0) setTimeout(start, this.startDelay);
+      else void start();
     }
   }
 
