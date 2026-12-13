@@ -52,6 +52,8 @@ export interface SessionInit {
   resumeId?: string;
   /** A background job Claude Code runs on its own (often started from another session, whose name it takes). */
   background?: boolean;
+  /** A background job's id, as `claude stop` takes it. */
+  jobId?: string;
 }
 
 export class Session {
@@ -73,6 +75,8 @@ export class Session {
   readonly resumeId: string;
   /** A background job Claude Code runs on its own, not a session in a terminal. */
   readonly background: boolean;
+  /** A background job's id ("" for any other session). */
+  readonly jobId: string;
 
   constructor(init: SessionInit, private readonly settings: CoreSettings) {
     this.sid = init.sid;
@@ -90,6 +94,7 @@ export class Session {
     this.agent = init.agent ?? "claude";
     this.reportedWindow = init.reportedWindow ?? 0;
     this.background = init.background ?? false;
+    this.jobId = init.jobId ?? "";
     this.resumeId = init.resumeId ?? (this.agent === "codex" ? (init.sid.startsWith("codex:") && !/^codex:\d+$/.test(init.sid) ? init.sid.slice(6) : "") : init.sid);
   }
 
