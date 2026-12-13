@@ -1,4 +1,5 @@
 // The question as the window shows it, and picking the parser for a session's agent.
+import type { QuestionRowView, QuestionView } from "@shared/questions";
 import { parseQuestion } from "./parse";
 import { AGENT_LABEL, fingerprint, rowTitle, takesText, type Question } from "./question";
 
@@ -12,23 +13,7 @@ export function parseFor(agent: string, screen: string, codex?: ScreenParser): Q
   return parseQuestion(screen);
 }
 
-export interface QuestionRowView {
-  title: string;
-  detail: string;
-  text: boolean;        // the row takes text
-  available: boolean;   // terminALL can pick it
-  note: string;         // why it can't
-}
-
-export interface QuestionView {
-  title: string;
-  agent: string;
-  kind: string;
-  context: string[];
-  rows: QuestionRowView[];
-  cursor: number;
-  fingerprint: string;  // the page answers by fingerprint, so an answer can't land on a question that replaced it
-}
+export type { QuestionRowView, QuestionView };
 
 /** The question for the window's answer view. */
 export function questionView(session: { name: string; agent: string }, q: Question): QuestionView {

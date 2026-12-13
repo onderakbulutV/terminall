@@ -10,15 +10,16 @@ export function isOwnPage(url: string): boolean {
   return url.startsWith("file://") && decodeURI(new URL(url).pathname) === PAGE;
 }
 
-/** The main window. The page has no Node access: it reaches the app only through the preload's API. */
-export function createMainWindow(): BrowserWindow {
+/** The main window. The page has no Node access: it reaches the app only through the preload's API.
+ *  `background`: its colour until the page has loaded (the theme's). */
+export function createMainWindow(background = "#0b0d10"): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 720,
     minHeight: 480,
     show: false,
-    backgroundColor: "#0b0d10",
+    backgroundColor: background,
     titleBarStyle: "hiddenInset",
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),

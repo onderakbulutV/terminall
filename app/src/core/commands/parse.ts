@@ -1,12 +1,16 @@
 // The command field's commands (/create, /close, /interrupt, /focus, /restart, /help): parsing one line.
+import { notice, type CommandNotice, type CreateMode, type Severity } from "@shared/commandBar";
 import { shlexSplit } from "./shlex";
 
-export const COMMANDS = ["/create terminal-session", "/create claude-session", "/close", "/interrupt", "/focus",
-  "/restart", "/help"] as const;
+export { notice, type CommandNotice, type CreateMode, type Severity };
+
+export const COMMANDS = ["/create terminal-session", "/create claude-session", "/create codex-session", "/close",
+  "/interrupt", "/focus", "/restart", "/help"] as const;
 
 export const HELP_TEXT = "Commands (Tab completes):\n"
   + "/create terminal-session [folder] [--name name]  → new terminal\n"
   + "/create claude-session [folder] [--name name]  → starts claude in a new terminal\n"
+  + "/create codex-session [folder] [--name name]  → starts codex in a new terminal\n"
   + "/close  → closes the selected row's terminal (asks to confirm)\n"
   + "/interrupt  → sends Ctrl+C to the selected row\n"
   + "/focus  → shows the selected row's terminal\n"
@@ -14,23 +18,8 @@ export const HELP_TEXT = "Commands (Tab completes):\n"
   + "/help  → this list\n"
   + "Without a folder, the selected row's folder is used.";
 
-export const CREATE_USAGE = "Usage: /create terminal-session [folder] [--name name]  or  /create claude-session …";
-
-export type Severity = "information" | "warning" | "error";
-
-/** A message for the user, shown under the command field. */
-export interface CommandNotice {
-  message: string;
-  severity: Severity;
-  /** Seconds it stays up. */
-  timeout: number;
-  title?: string;
-}
-
-export const notice = (message: string, severity: Severity = "information", timeout = 4, title?: string): CommandNotice =>
-  (title === undefined ? { message, severity, timeout } : { message, severity, timeout, title });
-
-export type CreateMode = "terminal" | "claude";
+export const CREATE_USAGE = "Usage: /create terminal-session [folder] [--name name]  or  /create claude-session …  "
+  + "or  /create codex-session …";
 
 export type Command =
   | { name: "help" | "restart" | "focus" | "close" | "interrupt" }
@@ -60,6 +49,7 @@ export function parseCommand(raw: string): Command | CommandNotice {
 function createMode(what: string): CreateMode | null {
   if (["terminal-session", "terminal", "term"].includes(what)) return "terminal";
   if (["claude-session", "claude"].includes(what)) return "claude";
+  if (["codex-session", "codex"].includes(what)) return "codex";
   return null;
 }
 

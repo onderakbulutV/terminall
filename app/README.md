@@ -10,10 +10,25 @@ is still the one to use.
 cd app
 npm install          # also builds node-pty for Electron
 npm run dev          # the app with live reload
+npm run demo         # the same on made-up data (see Demo mode)
 npm test             # vitest
 npm run typecheck
 npm run dist         # an unsigned arm64 .dmg in app/dist
 ```
+
+## Demo mode
+
+`npm run demo` (or `TERMINALL_DEMO=1 npm run dev`, or the built app started with `--demo`) opens the app on
+made-up data only, for screenshots and manual checks: three Claude Code sessions and a Codex one in three
+projects, with their costs, feed, commits and a question on screen. The demo writes them as real files into a
+new temporary folder that stands in for the home folder (`.claude`, `.codex`, `terminall-demo/` with small git
+repositories, and `.config/terminall` for the settings, library and tags), and the dashboard reads only that
+folder: its sessions' processes and screens are made up, so ps and lsof are never asked about yours. It posts no
+notifications, keeps an API key in memory only, and the terminals open in the demo's projects folder. The folder
+is removed when the app quits; when the app is killed first (Ctrl-C in the terminal that runs `npm run demo`
+sends the signal twice), the next demo removes it. The window's own storage goes to
+`~/Library/Application Support/terminALL Demo`, apart from the real app's. The data is in `src/core/demo` (the
+Python app's `demo.py`).
 
 ## Layout
 

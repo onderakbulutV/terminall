@@ -1,0 +1,63 @@
+// Settings' pages, in groups (as in macOS's settings), and the filter over them (DOM-free).
+import type { SettingsView } from "@shared/settings";
+import { shortcutText } from "./shortcuts";
+
+export type PageId = "appearance" | "columns" | "tags" | "notifications" | "alerts" | "agent" | "voice" | "shortcuts";
+
+export interface SettingsPage {
+  id: PageId;
+  title: string;
+  about: string;
+  /** More words the filter finds it by. */
+  keywords: string;
+}
+
+export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
+  ["Dashboard", [
+    { id: "appearance", title: "Appearance", about: "Theme, accent colour, text size and the font for data.",
+      keywords: "theme dark light dimmed colour color accent font size" },
+    { id: "columns", title: "Columns", about: "Which columns the sessions table shows.", keywords: "table sessions hide" },
+    { id: "tags", title: "Tags", about: "Create tags, then choose which sessions have them.",
+      keywords: "tag tags label labels role roles session release developer rename delete create assign" },
+  ]],
+  ["Attention", [
+    { id: "notifications", title: "Notifications", about: "macOS notifications when a session needs you. Nothing leaves your Mac.",
+      keywords: "sound banner notify" },
+    { id: "alerts", title: "Alerts", about: "When the sessions table warns about a session.", keywords: "context stuck warning threshold" },
+  ]],
+  ["Agent", [
+    { id: "agent", title: "General Agent Chat", about: "Turns one request into a reviewed prompt for each project.",
+      keywords: "ai claude codex subscription plan api key model instructions prompt provider" },
+  ]],
+  ["Input", [
+    { id: "voice", title: "Voice", about: "Dictate a prompt with a field's microphone or ⌃⇧V, in English or Turkish. It is recognised on this Mac.",
+      keywords: "voice microphone dictation dictate speech speak talk language english turkish push hold toggle" },
+  ]],
+  ["Help", [
+    { id: "shortcuts", title: "Keyboard shortcuts", about: "Every key terminALL listens to, by where it works.",
+      keywords: "keys keyboard shortcuts hotkeys" },
+  ]],
+];
+
+export const DEFAULT_PAGE: PageId = "appearance";
+
+export function findPage(id: unknown): SettingsPage {
+  for (const [, pages] of SETTINGS_PAGES) for (const p of pages) if (p.id === id) return p;
+  return findPage(DEFAULT_PAGE);
+}
+
+/** The text a page is found by: its title, about, keywords, and its settings' names and help. */
+function pageText(page: SettingsPage, view: SettingsView | null): string {
+  const rows = page.id === "shortcuts" ? shortcutText()
+    : page.id === "notifications" || page.id === "alerts" ? (view?.options[page.id] ?? []).map((r) => `${r.label} ${r.help}`).join(" ")
+    : "";
+  return `${page.title} ${page.about} ${page.keywords} ${rows}`.toLowerCase();
+}
+
+/** The groups and pages that have every word of `filter`. */
+export function filterPages(filter: string, view: SettingsView | null): [string, SettingsPage[]][] {
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  return SETTINGS_PAGES
+    .map(([group, pages]): [string, SettingsPage[]] => [group, pages.filter((p) => words.every((w) => pageText(p, view).includes(w)))])
+    .filter(([, pages]) => pages.length > 0);
+}

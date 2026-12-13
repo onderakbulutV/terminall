@@ -1,6 +1,6 @@
 import { FitAddon } from "@xterm/addon-fit";
-import { Terminal } from "@xterm/xterm";
-import type { TerminalApi } from "@shared/terminal";
+import { Terminal, type ITheme } from "@xterm/xterm";
+import type { Launch, TerminalApi } from "@shared/terminal";
 import { terminalTheme } from "./theme";
 
 /**
@@ -17,6 +17,8 @@ export class TerminalSession {
     readonly id: string,
     private readonly api: TerminalApi,
     onTitle: (title: string) => void,
+    /** Where its shell opens and the agent it starts there (none: a plain shell in the home folder). */
+    private readonly launch?: Launch,
   ) {
     this.term = new Terminal({
       fontFamily: '"SF Mono", Menlo, monospace',
@@ -46,7 +48,7 @@ export class TerminalSession {
     this.fit();
     if (!this.started) {
       this.started = true;
-      this.api.open(this.id, { cols: this.term.cols, rows: this.term.rows }).catch(() => {
+      this.api.open(this.id, { cols: this.term.cols, rows: this.term.rows }, this.launch).catch(() => {
         this.term.write("\r\nterminALL couldn't start your shell. Close this tab and open a new one (⌘T).\r\n");
       });
     }
@@ -59,6 +61,11 @@ export class TerminalSession {
 
   focus(): void {
     this.term.focus();
+  }
+
+  /** New colours (Settings › Appearance). */
+  setTheme(theme: ITheme): void {
+    this.term.options.theme = theme;
   }
 
   dispose(): void {

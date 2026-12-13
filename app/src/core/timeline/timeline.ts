@@ -1,30 +1,14 @@
 // The session timeline: what Claude Code and Codex sessions and the terminals did, as one searchable list,
 // newest first. collect() gathers plain values; finish() sorts, searches and cuts them, and needs no lock.
-import { collect, type Collected, type MissingHistory, type TimelineMeta } from "./collect";
-import type { Entry } from "./entry";
+import type { Entry, EntryView, Timeline } from "@shared/timeline";
+import { collect, type Collected } from "./collect";
 import { dayMonthHm, hms, sameDay, stamp } from "./localTime";
 import { matches, parseQuery } from "./query";
 import type { TimelineSource } from "./source";
 
 export const LIMIT = 300;   // entries returned at most (newest first); the counts say how many matched
 
-/** An entry as the window shows it, with its time written out. */
-export interface EntryView extends Entry {
-  time: string;    // "14:05:09" today, "12.12 09:30" before
-  stamp: string;   // "2026-12-13 14:05:09"
-}
-
-export interface Timeline {
-  title: string;
-  scope: "row" | "all";
-  meta: TimelineMeta | null;
-  hours: number;
-  total: number;
-  matched: number;
-  entries: EntryView[];
-  missing: MissingHistory[];
-  notes: string[];
-}
+export type { EntryView, Timeline };
 
 function view(e: Entry, now: number): EntryView {
   return { ...e, time: sameDay(now, e.ts) ? hms(e.ts) : dayMonthHm(e.ts), stamp: stamp(e.ts) };

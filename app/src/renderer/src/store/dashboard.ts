@@ -9,6 +9,8 @@ interface DashboardStore {
   showClosed(show: boolean): void;
   /** Shows only this session's feed; the same session again (or null) shows every session's. */
   focus(sid: string | null): void;
+  /** Recently edited files of every session, or only the selected session's. */
+  showAllFiles(all: boolean): void;
 }
 
 /** The latest dashboard from the main process, and what the window chose to see. */
@@ -24,5 +26,6 @@ export const useDashboard = create<DashboardStore>()((set, get) => {
     receive: (state) => set({ state }),
     showClosed: (show) => change({ includeClosed: show }),
     focus: (sid) => change({ feedFor: sid === get().options.feedFor ? null : sid }),
+    showAllFiles: (all) => change({ filesAll: all }),
   };
 });

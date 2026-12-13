@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
-/* terminALL's colours and fonts (the same as the Python window's dark theme), as Tailwind tokens:
-   bg-panel, text-muted, border-border-focus… */
+/* terminALL's colours and fonts (the same as the Python window's themes), as Tailwind tokens: bg-panel,
+   text-muted, border-border-focus… Dark is the default; dimmed and light redefine the colours below, and
+   Settings › Appearance can set the accent, the data font and the text size over them (theme/applyAppearance.ts). */
 @theme {
   --color-bg: #0b0d10;
   --color-panel: #121418;
@@ -12,15 +13,39 @@
   --color-text: #c5cad3;
   --color-bright: #eceef2;
   --color-muted: #9aa1ad;
+  --color-dim: #8b929e;
   --color-faint: #7b828e;
   --color-ok: #4cc38a;
+  --color-ok2: #7dd8a9;
   --color-warn: #e5b454;
   --color-err: #f2727c;
+  --color-orange: #f3a161;
   --color-accent: #c4a2ff;
   --color-blue: #74b4ff;
+  --color-model: #9cc4f7;
   --color-cyan: #5ccad3;
+  --color-pink: #ef8dc4;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+}
+
+:root[data-theme="dimmed"] {
+  --color-bg: #191c22; --color-panel: #1f232a; --color-bar: #252a32; --color-border: #323844; --color-border-focus: #4a5260;
+  --color-row-hover: rgb(255 255 255 / 0.04); --color-text: #bcc3ce; --color-bright: #e2e6ed; --color-muted: #a3abb8;
+  --color-dim: #98a0ad; --color-faint: #858d9a; --color-ok: #66c793; --color-ok2: #8ad6ab; --color-warn: #dcb057;
+  --color-err: #f5888d; --color-orange: #f0a265; --color-accent: #cdb0ff; --color-blue: #78b6f7; --color-model: #9dc3f2;
+  --color-cyan: #62c7cf; --color-pink: #ec93c5;
+}
+:root[data-theme="light"] {
+  --color-bg: #eef0f3; --color-panel: #ffffff; --color-bar: #f6f7f9; --color-border: #e1e4e9; --color-border-focus: #c2c8d1;
+  --color-row-hover: rgb(15 23 42 / 0.035); --color-text: #2b303a; --color-bright: #14171d; --color-muted: #535a67;
+  --color-dim: #5e6572; --color-faint: #676e7a; --color-ok: #16774c; --color-ok2: #11613d; --color-warn: #875e00;
+  --color-err: #c81e2c; --color-orange: #a84d06; --color-accent: #7048c8; --color-blue: #0a5fbf; --color-model: #0a4e9c;
+  --color-cyan: #14707a; --color-pink: #b02f78;
+  color-scheme: light;
+}
+:root {
+  color-scheme: dark;
 }
 
 html,
@@ -50,4 +75,26 @@ body,
 /* xterm.js fills its box */
 .xterm {
   height: 100%;
+}
+
+/* session tags: a coloured chip per tag (tone 0 to 7, from its id), in each theme's colours */
+.tag-tone-0 { --tag: var(--color-blue); } .tag-tone-1 { --tag: var(--color-ok2); } .tag-tone-2 { --tag: var(--color-orange); }
+.tag-tone-3 { --tag: var(--color-pink); } .tag-tone-4 { --tag: var(--color-cyan); } .tag-tone-5 { --tag: var(--color-accent); }
+.tag-tone-6 { --tag: var(--color-warn); } .tag-tone-7 { --tag: var(--color-model); }
+.tag-chip {
+  display: inline-block; max-width: 14em; height: 16px; margin-right: 4px; padding: 0 7px; overflow: hidden;
+  vertical-align: middle; text-overflow: ellipsis; white-space: nowrap; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tag, var(--color-muted)) 38%, transparent);
+  background: color-mix(in srgb, var(--tag, var(--color-muted)) 14%, transparent);
+  color: var(--tag, var(--color-muted)); font: 500 11px/14px var(--font-sans);
+}
+/* Settings › Tags: off, a tag is a dashed outline in its colour; on, it fills with that colour */
+.tag-toggle {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed color-mix(in srgb, var(--tag) 45%, transparent); color: var(--color-muted); font-size: 12px;
+}
+.tag-toggle:hover { color: var(--tag); border-style: solid; }
+.tag-toggle[aria-pressed="true"] {
+  border: 1px solid color-mix(in srgb, var(--tag) 55%, transparent); color: var(--tag); font-weight: 600;
+  background: color-mix(in srgb, var(--tag) 18%, transparent);
 }

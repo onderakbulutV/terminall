@@ -1,10 +1,14 @@
 // What the command palette offers: the views and actions, the sessions and the terminal tabs. Each item says what
 // it does when picked; the palette only finds and runs them.
 import type { SessionRow } from "@shared/dashboard";
+import { showSession } from "../dashboard/showSession";
+import { openSettings } from "../settings/openSettings";
+import { openLibrary, openPresets, openWorktree } from "../sheets/openWorkViews";
 import { useDashboard } from "../store/dashboard";
 import { useSheet } from "../store/sheet";
 import { useTabs, type Tab } from "../store/tabs";
 import { terminals } from "../terminal/sessions";
+import { viewItems } from "./viewItems";
 
 export interface PaletteItem {
   kind: "Action" | "Session" | "Terminal";
@@ -12,17 +16,6 @@ export interface PaletteItem {
   sub: string;
   shortcut?: string;
   run(): void;
-}
-
-/** Shows a session: its tab when it runs in the app, else the dashboard with it selected. */
-function showSession(row: SessionRow): void {
-  const tabs = useTabs.getState();
-  if (row.terminal && tabs.tabs.some((t) => t.id === row.terminal)) {
-    tabs.select(row.terminal);
-    return;
-  }
-  tabs.showDashboard();
-  if (useDashboard.getState().options.feedFor !== row.sid) useDashboard.getState().focus(row.sid);
 }
 
 function actions(includeClosed: boolean): PaletteItem[] {
@@ -36,8 +29,20 @@ function actions(includeClosed: boolean): PaletteItem[] {
         useTabs.getState().showDashboard();
         if (sid) useSheet.getState().open("replies", { sid });
       } },
+    ...viewItems(),
+    { kind: "Action", label: "Library of prompts and commands", sub: "fill in, preview, then send with the usual two Enters",
+      shortcut: "s", run: openLibrary },
+    { kind: "Action", label: "Project presets", sub: "open a set of windows in one go", shortcut: "p", run: openPresets },
+    { kind: "Action", label: "Create worktree and open session",
+      sub: "a new branch and folder from the selected row's checkout, with a terminal, Claude Code or Codex in it", run: openWorktree },
     { kind: "Action", label: includeClosed ? "Hide closed sessions" : "Show closed sessions", sub: "in the sessions table",
       run: () => useDashboard.getState().showClosed(!includeClosed) },
+    { kind: "Action", label: "Tags of the selected session", sub: "choose its roles, such as release or developer — in Settings",
+      run: () => openSettings("tags", useDashboard.getState().options.feedFor ?? undefined) },
+    { kind: "Action", label: "Manage tags", sub: "create, rename and delete tags — in Settings", run: () => openSettings("tags") },
+    { kind: "Action", label: "Settings", sub: "appearance, columns, tags, notifications, alerts, voice", shortcut: "⌘,",
+      run: () => openSettings() },
+    { kind: "Action", label: "Keyboard shortcuts", sub: "every key, by where it works — in Settings", run: () => openSettings("shortcuts") },
   ];
 }
 

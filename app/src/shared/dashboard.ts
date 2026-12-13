@@ -1,5 +1,6 @@
 // What the window shows of the dashboard: plain data (numbers, states, text) that the components format.
 // Times are seconds since the epoch.
+import type { TagChip } from "./tags";
 
 export type SessionStatus = "working" | "input?" | "idle" | "closed";
 
@@ -26,6 +27,7 @@ export interface SessionRow {
   /** The app's terminal it runs in; null when it runs elsewhere (Terminal.app, an IDE…) or is closed. */
   terminal: string | null;
   spark: number[];        // actions per bucket over the last 30 minutes, oldest first
+  tags: TagChip[];        // its session tags (Settings › Tags)
 }
 
 export interface UsageSummary {
@@ -78,6 +80,49 @@ export interface SessionDetails {
   started: number;
   lastPrompt: string;
   lastReply: { ts: number; text: string } | null;
+  /** The question on its screen, while it waits for an answer; null when it isn't asking. */
+  question: SessionQuestion | null;
+}
+
+/** What a waiting session asks, for the Details panel (the answer view shows it in full). */
+export interface SessionQuestion {
+  prompt: string;
+  choices: number;
+  /** terminALL can pick one of its choices (else it is answered in its own window). */
+  answerable: boolean;
+}
+
+/** A file a session edited recently: by a tool, or a change found on disk in its folder. */
+export interface EditedFile {
+  ts: number;
+  path: string;
+  name: string;
+  /** Its folder from the session's folder ("." for the same, "…/a/b/c" when deep). */
+  folder: string;
+  tool: string;           // Edit, Write…, or "disk"
+  sid: string;
+  session: string;
+  color: string;
+}
+
+/** The Recently edited files panel: every session's edits, or only the selected session's. */
+export interface FilesPanel {
+  title: string;
+  all: boolean;
+  rows: EditedFile[];
+  empty: string;          // why there are none ("" when there are)
+}
+
+/** A recent commit in a repository the sessions work in. */
+export interface CommitRow {
+  hash: string;
+  ts: number;
+  repo: string;
+  subject: string;
+  claude: boolean;        // made with Claude Code
+  tags: string[];
+  unpushed: boolean;
+  owner: string;          // the session working in its repository ("" when unknown)
 }
 
 /** A folder sessions ran in (its repository when it has one), to start a new session there. */
@@ -97,6 +142,10 @@ export interface DashboardState {
   projects: Project[];
   /** The selected session (DashboardOptions.feedFor) in full; null when none is selected. */
   details: SessionDetails | null;
+  /** Recently edited files (rescanned every few seconds). */
+  files: FilesPanel;
+  /** Recent commits across the sessions' repositories, newest first (rescanned every few seconds). */
+  commits: CommitRow[];
 }
 
 /** What the window chooses to see. */
@@ -104,6 +153,8 @@ export interface DashboardOptions {
   includeClosed: boolean;
   /** Only this session's feed (null: every session's). */
   feedFor: string | null;
+  /** Recently edited files of every session (the default), or false: only the selected session's. */
+  filesAll?: boolean;
 }
 
 export const DashboardChannel = {

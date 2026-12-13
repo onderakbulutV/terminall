@@ -30,6 +30,8 @@ describe("parseCommand", () => {
     ["/create claude-session ~/proj --name api", { name: "create", mode: "claude", path: "~/proj", title: "api" }],
     ["/create term '/tmp/a b' -n x", { name: "create", mode: "terminal", path: "/tmp/a b", title: "x" }],
     ["/create term /tmp/a\\ b", { name: "create", mode: "terminal", path: "/tmp/a b", title: "" }],
+    ["/create codex-session ~/proj", { name: "create", mode: "codex", path: "~/proj", title: "" }],
+    ["/create codex", { name: "create", mode: "codex", path: null, title: "" }],
   ])("parses %s", (raw, expected) => {
     expect(parseCommand(raw)).toEqual(expected);
   });
@@ -110,6 +112,29 @@ describe("CommandBar", () => {
     expect(b.confirm(ROW)).toMatchObject({ notice: { message: expect.stringContaining("expired") } });
   });
 
+  it("names the terminal by its tab when the app gives one", () => {
+    const b = bar();
+    const labelled: Selection = { ...ROW, label: "Terminal 3" };
+    const ask = b.run("/close", labelled);
+    expect(ask.type === "notice" && ask.notice.message).toContain("Close ⌨ api (Terminal 3)?");
+    const close = b.confirm(labelled);
+    expect(close).toEqual({ type: "close", terminal: "t5", key: "term:t5", name: "⌨ api", label: "Terminal 3" });
+    expect(resultNotice(close, { ok: true, detail: "" }, HOME)?.message).toBe("■ Closed ⌨ api (Terminal 3)");
+  });
+
+  it("names no terminal when the app says its tab already shows the row", () => {
+    const b = bar();
+    const ask = b.run("/close", { ...ROW, label: "" });
+    expect(ask.type === "notice" && ask.notice.message).toMatch(/^Close ⌨ api\? its running program stops/);
+    expect(resultNotice(b.confirm({ ...ROW, label: "" }), { ok: true, detail: "" }, HOME)?.message).toBe("■ Closed ⌨ api");
+  });
+
+  it("opens a Codex session too", () => {
+    const action = bar().run(`/create codex-session ${dir}`, ROW);
+    expect(action).toEqual({ type: "create", mode: "codex", folder: dir, title: "" });
+    expect(resultNotice(action, { ok: true, detail: "Terminal 2" }, HOME)?.message).toContain("★ New Codex session opened: Terminal 2");
+  });
+
   it("says what stops when an agent's terminal closes", () => {
     const ask = bar().run("/close", { ...ROW, isAgent: true, agent: "codex" });
     expect(ask.type === "notice" && ask.notice.message).toContain("Codex stops and its terminal closes");
@@ -118,7 +143,7 @@ describe("CommandBar", () => {
 
 describe("completion", () => {
   it("completes command names", () => {
-    expect(complete("/cr", "/", HOME)).toEqual(["/create terminal-session", "/create claude-session"]);
+    expect(complete("/cr", "/", HOME)).toEqual(["/create terminal-session", "/create claude-session", "/create codex-session"]);
     expect(commonPrefix(complete("/cr", "/", HOME))).toBe("/create ");
     expect(complete("/cl", "/", HOME)).toEqual(["/close"]);
     expect(complete("cl", "/", HOME)).toEqual(["/close"]);                    // the leading slash is optional
@@ -137,6 +162,8 @@ describe("completion", () => {
     expect(complete(head + `${dir}/My`, "/", HOME)).toEqual([head + `${dir}/My\\ Projects/`]);
     expect(complete(head + "x --name ", dir, HOME)).toEqual([]);                        // past the folder argument
     expect(complete(head + "~/al", "/", dir)).toEqual([head + "~/alink/", head + "~/alpha/", head + "~/alps/"]);
+    expect(complete("/create codex-session al", dir, HOME)).toEqual(["/create codex-session alink/", "/create codex-session alpha/",
+      "/create codex-session alps/"]);
   });
 
   it("shows short names in the menu", () => {

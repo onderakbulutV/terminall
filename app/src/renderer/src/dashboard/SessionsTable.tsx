@@ -1,5 +1,9 @@
+import type { ReactNode } from "react";
 import { ago, fmtTok, oneLine } from "@shared/format";
 import type { SessionRow } from "@shared/dashboard";
+import { TagChip } from "../components/TagChip";
+import type { AlertLimits } from "../settings/values";
+import { SESSION_COLUMNS, shownColumns, type SessionColumn } from "./columns";
 import { contextTone, dollars, modelName, sparkHeights, STATUS_TONE } from "./present";
 
 interface Props {
@@ -10,28 +14,35 @@ interface Props {
   /** Whether the app has a terminal tab with this id. */
   hasTab(id: string): boolean;
   onShowTab(id: string): void;
+  /** Columns hidden in Settings › Columns. */
+  hidden: readonly string[];
+  /** Where context usage turns yellow and red (Settings › Alerts). */
+  limits: AlertLimits;
+  /** A session's colour as it reads on the theme. */
+  tint(color: string): string;
 }
-
-const COLUMNS = ["", "Type", "Session", "Project", "Status", "Up", "Activity 30m", "5h $", "Total $", "Out", "Ctx", "Last"];
 
 /** The sessions: working first, then waiting for you, idle and closed. Each takes two lines: its numbers, and
  *  under them what it is doing, so that stays in view at any width. A click shows only that session's feed. */
-export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab }: Props) {
+export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab, hidden, limits, tint }: Props) {
   if (!rows.length) {
     return <p className="p-6 text-sm text-muted">No Claude Code session is open. Start one in a terminal tab (⌘T) with claude.</p>;
   }
+  const shown = shownColumns(hidden, rows);
+  const columns = SESSION_COLUMNS.filter(([id]) => shown.has(id) && id !== "doing" && id !== "model");
   return (
     <table className="w-full border-separate border-spacing-0 font-mono text-xs">
       <thead className="sticky top-0 z-10 bg-panel text-left text-faint">
         <tr>
-          {COLUMNS.map((c) => (
-            <th key={c} scope="col" className="border-b border-border px-2 py-1.5 font-sans font-medium whitespace-nowrap">{c}</th>
+          {columns.map(([id, label]) => (
+            <th key={id} scope="col" className="border-b border-border px-2 py-1.5 font-sans font-medium whitespace-nowrap">{label}</th>
           ))}
         </tr>
       </thead>
       {rows.map((row) => (
-        <Row key={row.sid} row={row} now={now} selected={row.sid === selected} onSelect={onSelect}
-          where={<OpenTab row={row} hasTab={hasTab} onShowTab={onShowTab} />} />
+        <Row key={row.sid} row={row} selected={row.sid === selected} onSelect={onSelect} span={columns.length}
+          cells={columns.map(([id]) => <Cell key={id} {...cell(id, row, now, limits, tint)} />)}
+          line={<SecondLine row={row} shown={shown} where={<OpenTab row={row} hasTab={hasTab} onShowTab={onShowTab} />} />} />
       ))}
     </table>
   );
@@ -39,50 +50,75 @@ export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab
 
 interface RowProps {
   row: SessionRow;
-  now: number;
   selected: boolean;
   onSelect(sid: string): void;
-  where: React.ReactNode;
+  span: number;
+  cells: ReactNode[];
+  line: ReactNode;
 }
 
-function Row({ row, now, selected, onSelect, where }: RowProps) {
-  const tone = STATUS_TONE[row.status];
-  const muted = !row.live;
+function Row({ row, selected, onSelect, span, cells, line }: RowProps) {
   return (
     <tbody
       onClick={() => onSelect(row.sid)}
       aria-selected={selected}
-      className={`cursor-pointer ${selected ? "bg-accent/12" : "hover:bg-row-hover"} ${muted ? "text-faint" : "text-text"}`}
+      className={`cursor-pointer ${selected ? "bg-accent/12" : "hover:bg-row-hover"} ${row.live ? "text-text" : "text-faint"}`}
     >
+      <tr>{cells}</tr>
       <tr>
-        <Cell className={tone.className}>{tone.dot}</Cell>
-        <Cell className={muted ? "" : row.agent === "codex" ? "font-semibold text-ok" : "font-semibold text-accent"}>
-        {row.agent === "codex" ? "Codex" : "Claude"}
-      </Cell>
-        <Cell className="font-semibold" style={muted ? undefined : { color: row.color }} title={row.name}>{oneLine(row.name, 18)}</Cell>
-        <Cell className={muted ? "" : "text-bright"}>{row.project || "-"}</Cell>
-        <Cell>
-        <span className={tone.className}>{row.status}</span>
-        {row.statusSince > 0 && <span className="text-faint"> {ago(row.statusSince, now)}</span>}
-      </Cell>
-        <Cell>{row.live && row.started ? ago(row.started, now) : "-"}</Cell>
-        <Cell><Spark counts={row.spark} color={row.color} /></Cell>
-        <Cell className={row.costWindow ? "font-semibold text-warn" : "text-faint"}>{dollars(row.costWindow)}</Cell>
-        <Cell className="text-warn/80">{row.agent === "claude" ? dollars(row.cost) : "-"}</Cell>
-        <Cell className="text-blue">{fmtTok(row.output)}</Cell>
-        <Cell className={contextTone(row.contextPercent)}>{row.contextPercent === null ? "-" : `${row.contextPercent}%`}</Cell>
-        <Cell className="text-muted">{ago(row.lastTs, now)}</Cell>
-      </tr>
-      <tr>
-        <td className="border-b border-border/60" />
-        <td colSpan={COLUMNS.length - 1} className="max-w-0 truncate border-b border-border/60 px-2 pb-2 text-[11px]" title={row.doing}>
-          {where}
-          <span className={row.stuck ? "font-semibold text-warn" : muted ? "" : "text-muted"}>{row.doing || "-"}</span>
-          {row.model && <span className="text-faint"> · {modelName(row.model)}</span>}
+        {span > 1 && <td className="border-b border-border/60" />}
+        <td colSpan={Math.max(1, span - 1)} className="max-w-0 truncate border-b border-border/60 px-2 pb-2 text-[11px]" title={row.doing}>
+          {line}
         </td>
       </tr>
     </tbody>
   );
+}
+
+/** What it is doing and its model, under its numbers (each can be hidden in Settings › Columns). */
+function SecondLine({ row, shown, where }: { row: SessionRow; shown: Set<SessionColumn>; where: ReactNode }) {
+  const doing = shown.has("doing");
+  return (
+    <>
+      {where}
+      {doing && <span className={row.stuck ? "font-semibold text-warn" : row.live ? "text-muted" : ""}>{row.doing || "-"}</span>}
+      {shown.has("model") && row.model && <span className="text-faint">{doing ? " · " : ""}{modelName(row.model)}</span>}
+    </>
+  );
+}
+
+type CellProps = React.TdHTMLAttributes<HTMLTableCellElement>;
+
+/** One cell of a row by its column id. */
+function cell(id: SessionColumn, row: SessionRow, now: number, limits: AlertLimits, tint: (c: string) => string): CellProps {
+  const tone = STATUS_TONE[row.status];
+  const muted = !row.live;
+  switch (id) {
+    case "dot": return { className: tone.className, children: tone.dot };
+    case "kind": return {
+      className: muted ? "" : row.agent === "codex" ? "font-semibold text-ok" : "font-semibold text-accent",
+      children: row.agent === "codex" ? "Codex" : "Claude",
+    };
+    case "name": return {
+      className: "font-semibold", style: muted ? undefined : { color: tint(row.color) }, title: row.name, children: oneLine(row.name, 18),
+    };
+    case "tags": return { className: muted ? "opacity-55" : "", children: row.tags.map((t) => <TagChip key={t.id} tag={t} />) };
+    case "project": return { className: muted ? "" : "text-bright", children: row.project || "-" };
+    case "status": return { children: <>
+      <span className={tone.className}>{row.status}</span>
+      {row.statusSince > 0 && <span className="text-faint"> {ago(row.statusSince, now)}</span>}
+    </> };
+    case "up": return { children: row.live && row.started ? ago(row.started, now) : "-" };
+    case "spark": return { children: <Spark counts={row.spark} color={tint(row.color)} /> };
+    case "c5": return { className: row.costWindow ? "font-semibold text-warn" : "text-faint", children: dollars(row.costWindow) };
+    case "cost": return { className: "text-warn/80", children: row.agent === "claude" ? dollars(row.cost) : "-" };
+    case "out": return { className: "text-blue", children: fmtTok(row.output) };
+    case "ctx": return {
+      className: contextTone(row.contextPercent, limits), children: row.contextPercent === null ? "-" : `${row.contextPercent}%`,
+    };
+    case "last": return { className: "text-muted", children: ago(row.lastTs, now) };
+    default: return {};
+  }
 }
 
 /** For a session running in one of the app's terminals: a button that shows its tab. */
@@ -103,7 +139,7 @@ function OpenTab({ row, hasTab, onShowTab }: { row: SessionRow; hasTab(id: strin
   );
 }
 
-function Cell({ children, className = "", ...rest }: React.TdHTMLAttributes<HTMLTableCellElement>) {
+function Cell({ children, className = "", ...rest }: CellProps) {
   return <td className={`px-2 pt-1.5 pb-0.5 whitespace-nowrap ${className}`} {...rest}>{children}</td>;
 }
 

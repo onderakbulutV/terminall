@@ -4,7 +4,10 @@ import { TabBar } from "./components/TabBar";
 import { TerminalView } from "./components/TerminalView";
 import { Toasts } from "./components/Toasts";
 import { DashboardView } from "./dashboard/DashboardView";
+import { useDashboardKeys } from "./dashboard/useDashboardKeys";
+import { showNoticeTarget } from "./dashboard/showSession";
 import { Palette } from "./palette/Palette";
+import { openSettings } from "./settings/openSettings";
 import { Sheet } from "./sheets/Sheet";
 import { usePalette } from "./store/palette";
 import { useTabs } from "./store/tabs";
@@ -18,6 +21,7 @@ function runCommand(command: AppCommand): void {
   else if (command === "close-terminal" && activeId && !dashboard) terminals.close(activeId);
   else if (command === "next-terminal") selectNext(1);
   else if (command === "previous-terminal") selectNext(-1);
+  else if (command === "open-settings") openSettings();
 }
 
 export function App() {
@@ -26,6 +30,8 @@ export function App() {
   const dashboard = useTabs((s) => s.dashboard);
 
   useEffect(() => window.terminall.commands.onCommand(runCommand), []);
+  useDashboardKeys();
+  useEffect(() => window.terminall.notifications.onShowSession(showNoticeTarget), []);
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">

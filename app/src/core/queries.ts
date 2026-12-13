@@ -1,12 +1,31 @@
 // The dashboard thread's answers to the window's queries (shared/queries.ts), one handler per kind.
 import type { QueryArgs, QueryKind, QueryReply, QueryResult } from "@shared/queries";
 import type { Dashboard } from "./dashboard";
+import type { SessionTags } from "./tags/sessionTags";
+import { openNow, row } from "./queries/openNow";
+import { viewHandlers, type ViewServices } from "./queries/views";
+import { worktreeCreate, worktreeStart } from "./queries/worktree";
+import type { ShellProcess } from "./terminalLinks";
 import { replies } from "./timeline/replies";
 
 /** What a handler can read: the dashboard as of its last refresh, and the time. */
 export interface QueryContext {
   dashboard: Dashboard;
   now: number;
+  /** The app's terminals: tty -> terminal id, and each one's shell. */
+  terminalOnTty?: Map<string, string>;
+  shells?: ShellProcess[];
+  home?: string;
+  /** Session tags (absent where tags aren't kept). */
+  tags?: SessionTags;
+  /** What the timeline, git changes and answer views read (absent where they aren't available). */
+  views?: ViewServices;
+}
+
+/** The session tags, or an error the window shows. */
+function tagsOf(ctx: QueryContext): SessionTags {
+  if (!ctx.tags) throw new Error("Tags aren't available here.");
+  return ctx.tags;
 }
 
 type Handlers = { [K in QueryKind]: (args: QueryArgs<K>, ctx: QueryContext) => QueryResult<K> | Promise<QueryResult<K>> };
@@ -16,6 +35,16 @@ const handlers: Handlers = {
     const s = dashboard.sessions.find((x) => x.sid === sid);
     return s ? replies(s, now) : null;
   },
+  tags: ({ includeClosed }, ctx) => tagsOf(ctx).roster(includeClosed === true, ctx.now),
+  tagCreate: ({ name }, ctx) => tagsOf(ctx).create(name),
+  tagRename: ({ id, name }, ctx) => tagsOf(ctx).rename(id, name),
+  tagDelete: ({ id }, ctx) => tagsOf(ctx).delete(id),
+  tagAssign: ({ sid, owner, ids }, ctx) => tagsOf(ctx).assign(sid, owner, ids),
+  row: ({ sid }, ctx) => row(String(sid), { ...ctx, sessions: ctx.dashboard.sessions }),
+  openNow: (_args, ctx) => openNow({ ...ctx, sessions: ctx.dashboard.sessions }),
+  worktreeStart: ({ sid }, ctx) => worktreeStart(String(sid), ctx.dashboard.sessions, { home: ctx.home ?? "" }),
+  worktreeCreate: (args, ctx) => worktreeCreate(args, ctx.dashboard.sessions, { home: ctx.home ?? "" }),
+  ...viewHandlers,
 };
 
 /** Answers one query; a handler that throws becomes an error the window can show. */
