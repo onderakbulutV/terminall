@@ -98,6 +98,19 @@ describe("chats", () => {
     expect(codex.requests.at(-1)?.method).toBe("turn/start");
   });
 
+  it("shows a file Codex wants to change, with what goes into it, and lets the change through when you allow it", async () => {
+    const { states, service, start } = setup();
+    const id = await start("codex");
+    service.send(id, "edit the notes");
+    await settle();
+    const card = states.at(-1)!.items.find((i) => i.kind === "permission")!;
+    expect(card).toMatchObject({ tool: "Edit", summary: "Added notes.md", detail: "Added notes.md\nhello" });
+    service.answer(id, card.id, true);
+    await settle();
+    expect(states.at(-1)!.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "Edit", summary: "Added notes.md", status: "done" });
+    expect(states.at(-1)!.items.at(-1)).toMatchObject({ kind: "reply", text: "codex: edit the notes" });
+  });
+
   it("continues a Codex thread, and ends the chat when its server stops", async () => {
     const { codex, states, start } = setup();
     await start("codex", { resume: "th-9" });
