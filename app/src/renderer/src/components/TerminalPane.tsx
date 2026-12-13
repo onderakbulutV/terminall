@@ -8,6 +8,7 @@ import { AgentMark } from "./ProviderMark";
 import { TerminalView } from "./TerminalView";
 import { STATUS_TONE } from "../dashboard/present";
 import { ChatBesideButton } from "../panes/ChatBesideButton";
+import { tabDragSource } from "../panes/tabDrag";
 import { ToMiddleButton } from "../panes/ToMiddleButton";
 
 /** A terminal tab: a line naming what runs in it, and the terminal, where you type. While it runs Claude Code or
@@ -16,7 +17,7 @@ export function TerminalPane({ tab, active }: { tab: Tab; active: boolean }) {
   const row = useDashboard((s) => s.state?.sessions.find((r) => r.live && r.terminal === tab.id) ?? null);
   return (
     <div hidden={!active} className="absolute inset-0 flex flex-col bg-bg">
-      <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
+      <header {...tabDragSource(tab.id, row?.name || tab.title || tab.name)} className="flex h-10 shrink-0 cursor-grab items-center gap-2.5 border-b border-border pr-2 pl-4 active:cursor-grabbing">
         {row ? <AgentMark agent={row.agent} className="size-4 shrink-0" /> : <TerminalIcon className="size-4 shrink-0 text-muted" />}
         <span className="min-w-0 truncate text-title text-bright">{row?.name || tab.title || tab.name}</span>
         {row && (
