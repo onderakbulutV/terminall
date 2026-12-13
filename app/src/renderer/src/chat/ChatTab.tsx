@@ -6,7 +6,7 @@ import { CheckIcon, CloseIcon, SpinnerIcon, StatusIcon, WarningIcon } from "../c
 import { ClaudeMark } from "../components/ProviderMark";
 import { closeTab } from "../components/TabStrip";
 import { modelLabel } from "../sheets/agent/requestRules";
-import { useChats } from "../store/chats";
+import { continueChat, useChats } from "../store/chats";
 import type { Tab } from "../store/tabs";
 import { chatStatusIcon, chatStatusLabel } from "./chatStatus";
 import { chatField, useChatDrafts } from "./chatInput";
@@ -30,6 +30,12 @@ export function ChatTab({ tab }: { tab: Tab }) {
         <IconOnlyButton label="Close the chat (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
       </header>
       <Conversation chat={chat} />
+      {chat.status === "ended" && chat.sessionId && (
+        <div className="flex shrink-0 items-center justify-center gap-3 px-4 pt-2 text-body text-muted">
+          This chat has ended.
+          <Button variant="primary" onClick={() => void continueChat(tab, chat)}>Continue it</Button>
+        </div>
+      )}
       <ChatInput chat={chat} name={tab.name} />
     </div>
   );

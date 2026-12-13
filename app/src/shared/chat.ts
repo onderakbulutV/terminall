@@ -42,6 +42,8 @@ export interface ChatStart {
   model?: string;
   /** A Claude Code session to continue. */
   resume?: string;
+  /** The ended chat it continues: its conversation is shown again above the new messages. */
+  from?: string;
 }
 
 export interface ChatApi {
