@@ -33,8 +33,8 @@ export function AgentComposer({ agent: a }: { agent: AgentMission }) {
     if (withText && clearAfter(sent, now)) useAgents.getState().setMessage(id, "");   // only if it still holds what was sent
     await reload();
   };
-  const placeholder = a.state === "waiting for you to approve the step" ? "Not what you want? Say what to change, and it writes the step again."
-    : a.over ? "Give it more to do, and it carries on." : `Message ${a.name}`;
+  const placeholder = a.state === "waiting for you to approve the step" ? "Ask for changes to this step"
+    : a.over ? "Give it more to do" : `Message ${a.name}`;
 
   return (
     <Composer
