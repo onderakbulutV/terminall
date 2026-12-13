@@ -37,7 +37,7 @@ export function AgentProviders({ provider, onChange }: { provider: AgentSettings
               <span className="mt-0.5 block text-body text-muted">{about}</span>
               {missing && (
                 <span className="mt-0.5 block text-body text-muted">
-                  Install it, sign in once by running {id === "codex" ? "codex" : "claude"} in a terminal, then open Settings again.
+                  Install it and sign in once with {id === "codex" ? "codex" : "claude"} in a terminal.
                 </span>
               )}
             </span>

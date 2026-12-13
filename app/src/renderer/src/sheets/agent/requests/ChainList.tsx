@@ -21,7 +21,7 @@ export function ChainList({ chains, cards }: { chains: ChainGroup<AgentCard>[]; 
         {chains.map((chain) => <Chain key={chain.id} chain={chain} cards={cards} hidden={!shownIn(chain, tab)} />)}
         {!counts[tab] && (
           <p className="text-body text-muted">
-            {tab === "completed" ? "No completed chains yet — a chain is listed here once its last step's session has finished."
+            {tab === "completed" ? "No finished chains yet."
               : "No chains under way."}
           </p>
         )}

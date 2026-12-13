@@ -2,26 +2,31 @@
 // controls", with controls of one height and the type of the sidebar (15px names, 14px everything else).
 import type { ReactNode } from "react";
 import { Button as SharedButton, type ButtonVariant } from "../components/Button";
+import { InfoTip } from "../components/InfoTip";
 
-/** A titled box of rows; `about` is a line under the title. */
-export function Group({ title, about, children }: { title?: string; about?: string; children: ReactNode }) {
+/** A titled box of rows; `about` is a line under the title, `tip` a short explanation behind an ⓘ beside it. */
+export function Group({ title, about, tip, children }: { title?: string; about?: string; tip?: string; children: ReactNode }) {
   return (
     <section className="mb-7">
-      {title && <h3 className="px-1 text-title font-semibold text-bright">{title}</h3>}
+      {title && (
+        <h3 className="flex items-center gap-1.5 px-1 text-title font-semibold text-bright">
+          {title}{tip && <InfoTip text={tip} label={`About ${title}`} />}
+        </h3>
+      )}
       {about && <p className="px-1 text-body text-muted">{about}</p>}
       {(title || about) && <div className="h-2" />}
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-panel">{children}</div>
+      <div className="divide-y divide-border rounded-xl border border-border bg-panel">{children}</div>
     </section>
   );
 }
 
-/** A settings row: the name (and a line of help) on the left, the controls on the right, centred on each other. */
+/** A settings row: the name (with its help behind an ⓘ) on the left, the controls on the right, centred on each
+ *  other. */
 export function Field({ name, help, disabled = false, children }: { name: ReactNode; help?: string; disabled?: boolean; children?: ReactNode }) {
   return (
     <div className={`flex min-h-12 items-center gap-6 px-4 py-3 ${disabled ? "opacity-55" : ""}`}>
-      <div className="min-w-0 flex-1">
-        <div className="text-title text-bright">{name}</div>
-        {help && <div className="mt-0.5 text-body text-muted">{help}</div>}
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-title text-bright">
+        {name}{help && <InfoTip text={help} label={typeof name === "string" ? `About ${name}` : "About this setting"} />}
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{children}</div>
     </div>

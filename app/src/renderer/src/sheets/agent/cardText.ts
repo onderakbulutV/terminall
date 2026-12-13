@@ -32,10 +32,10 @@ export function approveLabel(card: AgentCard): string {
 export const retryLabel = (card: AgentCard): string =>
   card.background ? "Retry (I checked the project)" : "Retry (I checked the session)";
 
-/** The label over the exact text before it is sent. */
+/** What the exact text above the approval is, behind its ⓘ. */
 export const promptLabel = (card: AgentCard): string => card.background
-  ? "Exactly what the background run gets (it starts only after you approve it)"
-  : "Exactly what will be typed (one line; Enter submits it after a check)";
+  ? "What the background run gets. It starts only after you approve."
+  : "Typed into the session as one line, then submitted.";
 
 /** An agent's step as its compact head names it: its sub-agent, else "Developer 1" from the slot id. */
 export const slotName = (slot: string): string => slot.replace(/^./, (c) => c.toUpperCase()).replace("-", " ");

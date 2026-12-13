@@ -62,6 +62,6 @@ describe("chains", () => {
     expect(holdsChainApproval(makeCard(), [])).toBe(false);
     expect(chainStepLines(steps)[1]).toEqual({ project: "acme-api", target: "choose a session", missing: true,
       from: " — receives the answer of Codex · acme-api (ttys001)" });
-    expect(chainApprovalHelp(steps)).toMatch(/— Codex · acme-api \(ttys001\)'s answer goes to step 2\./);
+    expect(chainApprovalHelp(steps)).toMatch(/— Codex · acme-api \(ttys001\)'s answer goes to step 2\.$/);
   });
 });
