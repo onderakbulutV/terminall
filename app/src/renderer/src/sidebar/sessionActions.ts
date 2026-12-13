@@ -6,7 +6,7 @@ import { sessionTabId, useTabs } from "../store/tabs";
 import { terminals } from "../terminal/sessions";
 import { continueWording, resumeIdOf } from "./continueHere";
 import { closeWording } from "./closeWording";
-import { notify } from "../store/toasts";
+import { warn } from "../feedback/feedback";
 
 /** Asks, then opens a tab here that continues the session, under the workspace whose folder holds it. */
 export async function continueInApp(row: SessionRow, workspaces: Workspace[]): Promise<void> {
@@ -23,5 +23,5 @@ export async function closeSessionHere(row: SessionRow): Promise<void> {
   if (!(await askToConfirm(closeWording(row)))) return;
   const reply = await window.terminall.queries.query("closeSession", { sid: row.sid });
   const error = !reply.ok ? reply.error : reply.result.closed ? "" : reply.result.error;
-  if (error) notify(error, "warning", 5);
+  if (error) warn(error);
 }

@@ -2,13 +2,13 @@ import { useState } from "react";
 import { STEP_AGENTS, type LibraryEntry, type ParamValues } from "@shared/library";
 import { shortPath } from "@shared/format";
 import { useDashboard } from "../../store/dashboard";
-import { notify } from "../../store/toasts";
 import { handOffChain } from "./chainHandoff";
 import { EntryButtons, type EntryActions } from "./EntryDetail";
 import { kindLine, stepWaits } from "./libraryModel";
 import { ParamFields } from "./ParamFields";
 import { Select } from "../../components/Select";
 import { Actions, Button, Field, Label } from "./ui";
+import { succeed, warn } from "../../feedback/feedback";
 
 /** A chain template: its steps, its parameters, a project, and one button that makes the cards. */
 export function ChainDetail({ entry, values, onValues, actions, close }: {
@@ -26,11 +26,11 @@ export function ChainDetail({ entry, values, onValues, actions, close }: {
     const made = "error" in filled ? filled : await handOffChain({ origin: `From the library: ${entry.name}`, steps: filled.steps, root: project });
     setBusy(false);
     if ("error" in made) {
-      notify(made.error, "warning", 6);
+      warn(made.error);
       return;
     }
     close();
-    notify(`${made.cards} task cards made — review them, then approve the chain`, "information", 4);
+    succeed(`${made.cards} task cards made`, "Review them, then approve the chain.");
   };
 
   return (

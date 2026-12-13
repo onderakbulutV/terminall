@@ -1,11 +1,11 @@
 import { useState } from "react";
 import type { AgentCard } from "@shared/agent";
-import { notify } from "../../../store/toasts";
 import { call } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { approvalDisabled } from "../chains";
 import { useRequests } from "../requestsStore";
 import { Button } from "../ui";
+import { succeed, warn } from "../../../feedback/feedback";
 
 /** "Approve and send all N ready cards", when more than one card of the chat is ready (each as it is shown). */
 export function BulkApprove({ cards }: { cards: AgentCard[] }) {
@@ -16,13 +16,13 @@ export function BulkApprove({ cards }: { cards: AgentCard[] }) {
   if (ready.length < 2) return null;
 
   const approve = async () => {
-    if (saving) { notify("A session change is still being saved — approve after it", "warning", 3); return; }
+    if (saving) { warn("A session change is still saving", "Approve once it's saved."); return; }
     const shown = ready.map((c): [string, string, string] => [c.id, c.prompt, c.target?.sid ?? ""]);
     setClicked(true);
     const r = await call("agentApproveReady", { shown });
     setClicked(false);
-    if ("approved" in r && (r.approved || !r.error)) notify(`${r.approved} card(s) approved — sending one after another`, "information", 3);
-    else notify(r.error ?? "Nothing was approved.", "warning", 5);
+    if ("approved" in r && (r.approved || !r.error)) succeed(r.approved === 1 ? "1 card approved" : `${r.approved} cards approved`, "They're sent one after another.");
+    else warn(r.error ?? "Nothing was approved.");
     await reload();
   };
   return (

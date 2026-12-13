@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { useDashboard } from "../../../store/dashboard";
-import { notify } from "../../../store/toasts";
 import { insertText } from "../../../voice/insertText";
 import { call, failed } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
@@ -11,6 +10,7 @@ import { Composer } from "../../../components/Composer";
 import { AddMenu } from "./AddMenu";
 import { ModelMenu } from "./ModelMenu";
 import { requestField } from "../voiceFields";
+import { warn } from "../../../feedback/feedback";
 
 /** The request field docked under the cards, centred: it grows with the request up to a cap, then scrolls inside.
  *  Enter is a new line, ⌘Enter (or the send button) drafts. Drafting only makes cards; each still waits for its approval. The field
@@ -31,14 +31,14 @@ export function RequestComposer() {
     if (busy) return;
     const sent = text.trim();
     const problem = requestProblem(sent, max);
-    if (problem) { notify(problem, "warning", sent ? 6 : 2); return; }
+    if (problem) { warn(problem); return; }
     const store = useRequests.getState();
     const mine = { id: null as string | null, text: sent, since: Date.now() };
     store.setPending(mine);
     const r = await call("agentDraft", { request: sent });
     if (failed(r) || !("id" in r)) {                 // it never started: the request stays to be fixed
       if (useRequests.getState().pending === mine) store.setPending(null);
-      notify(failed(r) ? r.error : "The request couldn't be handed over — try again.", "warning", 5);
+      warn(failed(r) ? r.error : "The request couldn't be handed over — try again.");
       return;
     }
     if (useRequests.getState().pending === mine) store.setPending({ ...mine, id: r.id });

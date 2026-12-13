@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, isAbsolute } from "node:path";
 import { BrowserWindow, ipcMain } from "electron";
 import { WorkspaceChannel, type Workspace } from "@shared/workspaces";
+import { problemText } from "@shared/problems";
 
 const VERSION = 1;
 const MAX = 50;
@@ -52,7 +53,7 @@ export class WorkspaceStore {
       renameSync(temp, this.path);
       return { workspaces, problem: "" };
     } catch (error) {
-      return { workspaces, problem: `The workspaces couldn't be saved: ${error instanceof Error ? error.message : String(error)}` };
+      return { workspaces, problem: `The workspaces couldn't be saved: ${problemText(error)}` };
     }
   }
 }

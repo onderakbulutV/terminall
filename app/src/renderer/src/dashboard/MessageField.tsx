@@ -6,12 +6,12 @@ import { stagedProblem } from "../composer/staging";
 import { useFocusRequest } from "../composer/useFocusRequest";
 import { useComposer } from "../store/composer";
 import { BUSY_NOTE, cardGoingTo } from "../sheets/agent/cardSending";
-import { notify } from "../store/toasts";
 import { messageField, setMessageBox } from "../voice/messageField";
 import { MicButton } from "../voice/MicButton";
 import { useDictating } from "../voice/useDictating";
 import { noteSent } from "./noteSent";
 import { nextSend } from "./sendFlow";
+import { warn } from "../feedback/feedback";
 
 /** The field under the sessions, in two modes: Write to session (Enter types into the selected session, Enter
  *  again sends) and Terminall command. */
@@ -51,7 +51,7 @@ function SessionField({ target }: { target: SessionRow | null }) {
     // text put in the field from the Library goes only to the row it was checked for
     const problem = stagedProblem(useComposer.getState().staged, text, target?.sid ?? null);
     if (problem) {
-      notify(problem, "warning", 6);
+      warn(problem);
       return;
     }
     const step = nextSend(text, target, typedFor);
@@ -62,7 +62,7 @@ function SessionField({ target }: { target: SessionRow | null }) {
     const sid = target!.sid, sent = text;                 // what was sent, and where, whatever changes meanwhile
     if (await cardGoingTo(sid)) {                          // an approved task card is being typed into it: wait
       setNote(BUSY_NOTE);
-      notify(BUSY_NOTE, "warning", 5);
+      warn(BUSY_NOTE);
       return;
     }
     setNote(step.note);

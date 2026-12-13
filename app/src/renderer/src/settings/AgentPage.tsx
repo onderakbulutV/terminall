@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import type { AgentSettings, SettingsView } from "@shared/settings";
 import { useSettings } from "../store/settings";
-import { notify } from "../store/toasts";
 import { languageName, MODEL_NAMES } from "./agentChoices";
 import { AgentKey } from "./AgentKey";
 import { AgentProviders } from "./AgentProviders";
 import { Field, Group, Note, Select, Toggle, Wide } from "./controls";
 import { TextSetting } from "./TextSetting";
+import { succeed } from "../feedback/feedback";
 
 /** Settings › General Agent Chat: whether it is on, who drafts, the model, the language and the instructions. */
 export function AgentPage({ view }: { view: SettingsView }) {
@@ -53,14 +53,14 @@ export function AgentPage({ view }: { view: SettingsView }) {
         <Wide>
           <TextSetting label="Added to every prompt" rows={3} max={view.agent.maxRules} saved={s.rules} saveLabel="Save"
             placeholder="Nothing is added" fallback={view.agent.defaultRules}
-            onSave={(rules) => void set({ rules }).then((ok) => ok && notify("Saved: new cards end with it", "information", 3))} />
+            onSave={(rules) => void set({ rules }).then((ok) => ok && succeed("Saved", "New cards end with it."))} />
         </Wide>
       </Group>
       <Group title="Instructions" tip="Added to every draft. They shape the prompts and aren't typed on their own.">
         <Wide>
           <TextSetting label="Your instructions" rows={4} max={view.agent.maxInstructions} saved={s.instructions} saveLabel="Save instructions"
             placeholder="For example: Add or update tests for every change. Keep code comments in English."
-            onSave={(instructions) => void set({ instructions }).then((ok) => ok && notify("Instructions saved", "information", 3))} />
+            onSave={(instructions) => void set({ instructions }).then((ok) => ok && succeed("Instructions saved"))} />
         </Wide>
         <Wide><BuiltinInstructions language={s.language} /></Wide>
       </Group>

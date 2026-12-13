@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { OptionRow, OverrideSection, OverrideValue, SettingsView } from "@shared/settings";
 import { useSettings } from "../store/settings";
-import { notify } from "../store/toasts";
 import { Actions, Button, Field, Group, inputClass, Select, Toggle } from "./controls";
 import { isChanged, overrideValue, readNumber, shownValue, withOverride } from "./values";
 import { PlayIcon, UndoIcon } from "../components/icons";
+import { succeed, warn } from "../feedback/feedback";
 
 /** Settings › Notifications and › Alerts. The values start as config.toml's; a change here is saved for this
  *  window, and setting it back to config.toml's value forgets it. */
@@ -45,8 +45,8 @@ export function OverridesPage({ view, section }: { view: SettingsView; section: 
 function TestButton() {
   const test = async () => {
     const r = await window.terminall.settings.testNotification();
-    notify(r.sent ? "Sent — it should appear in the corner of the screen" : `Not sent: ${r.reason || "unknown reason"}`,
-      r.sent ? "information" : "warning", 5);
+    if (r.sent) succeed("Sent", "It should appear in the corner of the screen.");
+    else warn("Not sent", r.reason || "");
   };
   return <Button onClick={() => void test()}>Send a test notification</Button>;
 }
@@ -87,7 +87,7 @@ function NumberInput({ row, value, disabled, onChange }: { row: OptionRow; value
     const read = readNumber(row, text);
     if ("value" in read) onChange(read.value);
     else {
-      notify(read.error, "warning", 4);
+      warn(read.error);
       setText(String(value));
     }
   };

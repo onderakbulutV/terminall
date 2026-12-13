@@ -1,13 +1,13 @@
 import { useState } from "react";
 import type { AgentCard } from "@shared/agent";
 import { useSheet } from "../../../store/sheet";
-import { notify } from "../../../store/toasts";
 import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { approveLabel, changedSections, retryLabel } from "../cardText";
 import { approvalDisabled } from "../chains";
 import { Button } from "../ui";
 import type { Edits } from "./CardSections";
+import { succeed, warn } from "../../../feedback/feedback";
 
 /** A card's buttons: approve (or approve again), retry, stop its run, its session's timeline, and remove. Approving
  *  sends exactly what the card shows: an edit still in a field is saved first and shown for review instead. */
@@ -22,15 +22,15 @@ export function CardActions({ card, edits, clearEdits, waits, compact }: {
   const approve = async (retry: boolean) => {
     const dirty = card.editable ? changedSections(card, edits) : {};
     if (Object.keys(dirty).length) {
-      warnIf(await call("agentEdit", { cardId: card.id, fields: dirty }), 4);
+      warnIf(await call("agentEdit", { cardId: card.id, fields: dirty }));
       clearEdits();
       await reload();
-      notify("Your edit is saved — check the new prompt, then approve it", "information", 4);
+      succeed("Edit saved", "Check the new prompt, then approve it.");
       return;
     }
-    if (!card.target) { notify("Choose a session first", "warning", 3); return; }
-    if (view.paused) { notify(view.paused.reason, "warning", 5); return; }
-    if (waits) { notify("A session change is still being saved — approve after it", "warning", 3); return; }
+    if (!card.target) { warn("Choose a session first"); return; }
+    if (view.paused) { warn(view.paused.reason); return; }
+    if (waits) { warn("A session change is still saving", "Approve once it's saved."); return; }
     const { id, prompt } = card, sid = card.target.sid;          // exactly what was shown
     setClicked(true);
     warnIf(await call("agentApprove", { cardId: id, prompt, sid, retry }));
@@ -39,12 +39,12 @@ export function CardActions({ card, edits, clearEdits, waits, compact }: {
   };
   const stop = async () => {
     setStopping(true);
-    warnIf(await call("agentRunStop", { cardId: card.id }), 4);
+    warnIf(await call("agentRunStop", { cardId: card.id }));
     setStopping(false);
     await reload();
   };
   const remove = async () => {
-    warnIf(await call("agentRemove", { cardId: card.id }), 4);
+    warnIf(await call("agentRemove", { cardId: card.id }));
     await reload();
   };
   const timeline = () => {

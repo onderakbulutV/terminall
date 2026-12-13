@@ -11,6 +11,7 @@ import { systemClock, type Clock, type VoiceEngine, type VoiceEvent } from "./en
 import { CLOSED, couldntStart, NOTHING_HEARD, REPLACED, stoppedAfter, stoppedBecause, UNKNOWN, WRONG_LOCALE } from "./messages";
 import { isVoiceLocale, type VoiceLocale } from "./options";
 import type { VoiceReply, VoiceState, VoiceView } from "@shared/voice";
+import { problemText } from "@shared/problems";
 export type { VoiceReply, VoiceState, VoiceView } from "@shared/voice";
 
 const ACTIVE: readonly VoiceState[] = ["idle", "listening", "transcribing"];
@@ -79,7 +80,7 @@ export class Voice {
     try {
       this.engine.start(rec.id, locale);
     } catch (error) {
-      this.end(rec, "error", couldntStart(error instanceof Error ? error.message : String(error)));
+      this.end(rec, "error", couldntStart(problemText(error)));
     }
     return this.view(rec);
   }

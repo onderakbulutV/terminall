@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { TagAssignment, TagInfo, TagRosterRow } from "@shared/tags";
-import { notify } from "../store/toasts";
 import { inputClass, Toggle } from "./controls";
 import { flipTag, saveQueue } from "./tagEdits";
 import { CheckIcon } from "../components/icons";
 import { InfoTip } from "../components/InfoTip";
+import { warn } from "../feedback/feedback";
 
 const KIND = { claude: "Claude Code", codex: "Codex" } as const;
 
@@ -41,7 +41,7 @@ export function TagRoster({ tags, rows, closed, onClosed, onRow, spot }: Props) 
     if (!result.error) return;
     onRow(row, tag, -step);
     setErrors((e) => ({ ...e, [row.sid]: result.error }));
-    if (!rows.some((r) => r.sid === row.sid)) notify(result.error, "warning", 6);
+    if (!rows.some((r) => r.sid === row.sid)) warn(result.error);
   };
 
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { folderName, type Workspace } from "@shared/workspaces";
-import { notify } from "./toasts";
+import { warn } from "../feedback/feedback";
 
 interface WorkspacesStore {
   workspaces: Workspace[];
@@ -27,7 +27,7 @@ export const useWorkspaces = create<WorkspacesStore>()((set, get) => {
     loaded: false,
     receive: ({ workspaces, problem }) => {
       set({ workspaces, loaded: true });
-      if (problem && problem !== shown) notify(problem, "warning", 8);
+      if (problem && problem !== shown) warn(problem);
       shown = problem;
     },
     add: async () => {

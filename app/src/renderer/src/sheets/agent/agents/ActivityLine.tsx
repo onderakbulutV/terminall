@@ -19,7 +19,7 @@ export function ActivityLine({ agent, card, slotLabel }: { agent: AgentMission; 
   const stop = async () => {
     const id = card.id;                          // the run this button was drawn for, whatever comes next
     setStopping(true);
-    warnIf(await call("agentRunStop", { cardId: id }), 4);
+    warnIf(await call("agentRunStop", { cardId: id }));
     setStopping(false);
     await reload();
   };

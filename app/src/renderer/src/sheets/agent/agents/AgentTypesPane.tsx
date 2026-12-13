@@ -1,4 +1,3 @@
-import { notify } from "../../../store/toasts";
 import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { withKind } from "../agentDraft";
@@ -7,6 +6,7 @@ import { useAgents } from "../agentsStore";
 import { Button, PILL, TwoClicks } from "../ui";
 import { TypeEditor } from "./TypeEditor";
 import { useKinds } from "./useKinds";
+import { succeed } from "../../../feedback/feedback";
 
 /** Agent types: every type (built-in ones first) with what it works through and how many sessions it needs, with
  *  Use, Duplicate, Edit and Delete; and the editor, for a new type or one of yours. */
@@ -23,7 +23,7 @@ export function AgentTypesPane() {
   };
   const remove = async (t: AgentKind) => {
     const r = await call("agentTypeDelete", { id: t.id });
-    if (!warnIf(r, 4)) notify(`“${t.label}” deleted`, "information", 4);
+    if (!warnIf(r)) succeed(`“${t.label}” deleted`);
     await reload();
   };
   return (

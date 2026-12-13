@@ -1,4 +1,5 @@
 // Project presets as the window sees them: the saved presets, what opening one would do item by item, and the
+import { problemText } from "./problems";
 // result of opening it. The main process plans (it reads the disk and what is open); the window, which owns
 // the tabs, opens what the plan says to open.
 
@@ -47,7 +48,7 @@ export function launchRows(rows: PlanRow[], open: OpenRow): LaunchRow[] {
     try {
       outcome = open(row);
     } catch (e) {
-      outcome = { ok: false, result: e instanceof Error ? e.message : String(e) };
+      outcome = { ok: false, result: problemText(e) };
     }
     return outcome.ok
       ? { ...row, result: "opened", terminal: outcome.result, why: `Opened ${outcome.result}.` }

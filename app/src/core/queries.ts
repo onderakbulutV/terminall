@@ -11,6 +11,7 @@ import { closeSession, type SessionCloser } from "./queries/closeSession";
 import type { ShellProcess } from "./terminalLinks";
 import { replies } from "./timeline/replies";
 import { followed } from "./timeline/follow";
+import { problemText } from "@shared/problems";
 
 /** What a handler can read: the dashboard as of its last refresh, and the time. */
 export interface QueryContext {
@@ -85,6 +86,6 @@ export async function answer<K extends QueryKind>(kind: K, args: QueryArgs<K>, c
   try {
     return { ok: true, result: (await handler(args, ctx)) as QueryResult<K> };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    return { ok: false, error: problemText(error) };
   }
 }

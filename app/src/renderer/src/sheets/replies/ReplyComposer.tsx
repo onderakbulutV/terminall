@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import type { ReplyTarget } from "@shared/queries";
 import { noteSent } from "../../dashboard/noteSent";
 import { useComposer } from "../../store/composer";
-import { notify } from "../../store/toasts";
 import { MicButton } from "../../voice/MicButton";
 import { useDictating } from "../../voice/useDictating";
 import { BUSY_NOTE, cardGoingTo } from "../agent/cardSending";
@@ -10,6 +9,7 @@ import { clearAfter, isSubmitKey } from "../agent/requestRules";
 import { useGrow } from "../agent/ui";
 import { nextReply, oneLineReply, replyAction, replyInfo } from "./replyFlow";
 import { replyField, setRepliesOpen, useReplyDrafts } from "./replyField";
+import { warn } from "../../feedback/feedback";
 
 /** The reply field under a session's replies: ⌘Enter types the text into that session's input box, and ⌘Enter again
  *  on the empty field submits it (whichever row is selected on the dashboard). `target`: null once the session is
@@ -47,12 +47,12 @@ export function ReplyComposer({ sid, target }: { sid: string; target: ReplyTarge
     const step = nextReply(sent, target, useComposer.getState().typedFor);
     if (step.kind === "refuse") {
       setNote(step.note);
-      notify(step.note, "warning", 5);
+      warn(step.note);
       return;
     }
     if (await cardGoingTo(to)) {                          // an approved task card is being typed into it: wait
       setNote(BUSY_NOTE);
-      notify(BUSY_NOTE, "warning", 5);
+      warn(BUSY_NOTE);
       return;
     }
     setNote(step.note);

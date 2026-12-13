@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { notify } from "../store/toasts";
 import { Button, inputClass } from "./controls";
+import { succeed, warn } from "../feedback/feedback";
 
 type Status = { saved: boolean; available: boolean } | null;
 
@@ -25,8 +25,8 @@ export function AgentKey() {
     const typed = key;
     setKey("");
     const r = await window.terminall.agentSetup.saveKey(typed);
-    if (r.error) notify(r.error, "warning", 5);
-    else notify("Saved in your Keychain", "information", 3);
+    if (r.error) warn(r.error);
+    else succeed("Saved in your Keychain");
     void refresh();
   };
   return (

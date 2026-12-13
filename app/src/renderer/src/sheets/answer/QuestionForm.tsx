@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { QuestionView } from "@shared/questions";
-import { notify } from "../../store/toasts";
 import { ANSWER_HELP, armedText, moveChoice, pickAnswer, unavailableText, type Armed } from "./answerLogic";
 import { Choices } from "./Choices";
+import { tell } from "../../feedback/feedback";
 
 const CLEAR_STATUS_MS = 3000;
 
@@ -57,7 +57,7 @@ export function QuestionForm({ sid, view, onAnswered }: Props) {
     setSending(fingerprint);
     setStatus("answering…");
     const result = await window.terminall.answers.answer({ sid, fingerprint, row: index, text: answer });
-    notify(result.message, result.severity, result.ok ? 4 : 7);
+    tell(result.severity, result.message);
     if (!mounted.current) return;                        // closed, or another question now
     if (!result.ok) {
       setSending(null);
