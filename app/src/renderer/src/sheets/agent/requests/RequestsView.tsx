@@ -38,7 +38,7 @@ export function RequestsView() {
   const empty = !sections.ongoing.length && !done && !notes.length && !view.paused && !pending;
   if (empty) {                              // nothing yet: the field waits in the middle, under a question
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 pb-[10vh]">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-4 pb-[10vh]">
         <h2 className="text-headline font-semibold text-bright">What do you want done?</h2>
         <RequestComposer centred />
       </div>
@@ -47,8 +47,8 @@ export function RequestsView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <div className="flex w-full flex-col gap-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
           {done && (
             <section aria-label="Chosen from Completed" className="flex flex-col gap-2">
               <div className="flex items-center justify-between px-1">
