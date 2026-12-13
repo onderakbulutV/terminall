@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
-/** A small menu under the button that opened it, or at the pointer (`at`, for a right click); a click elsewhere or
- *  Esc closes it. */
-export function Menu({ onClose, at, children }: { onClose(): void; at?: { x: number; y: number }; children: ReactNode }) {
+/** A small menu under the button that opened it (above it with `up`, for a field at the bottom), or at the pointer
+ *  (`at`, for a right click); a click elsewhere or Esc closes it. */
+export function Menu({ onClose, at, up = false, children }: { onClose(): void; at?: { x: number; y: number }; up?: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -22,16 +22,16 @@ export function Menu({ onClose, at, children }: { onClose(): void; at?: { x: num
   const place = at ? { position: "fixed" as const, left: Math.min(at.x, window.innerWidth - 270), top: Math.min(at.y, window.innerHeight - 120) } : undefined;
   return (
     <div ref={box} role="menu" style={place}
-      className={`z-30 min-w-64 max-w-96 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl ${at ? "" : "absolute top-8 right-1"}`}>
+      className={`z-30 min-w-64 max-w-96 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl ${at ? "" : up ? "absolute bottom-full left-0 mb-2" : "absolute top-8 right-1"}`}>
       {children}
     </div>
   );
 }
 
-export function MenuItem({ icon, danger, onClick, children }: { icon?: ReactNode; danger?: boolean; onClick(): void; children: ReactNode }) {
+export function MenuItem({ icon, danger, disabled, onClick, children }: { icon?: ReactNode; danger?: boolean; disabled?: boolean; onClick(): void; children: ReactNode }) {
   return (
-    <button type="button" role="menuitem" onClick={onClick}
-      className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left whitespace-nowrap hover:bg-row-hover ${danger ? "text-err" : "text-text"}`}>
+    <button type="button" role="menuitem" onClick={onClick} disabled={disabled}
+      className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left whitespace-nowrap hover:bg-row-hover disabled:cursor-default disabled:text-muted disabled:hover:bg-transparent ${danger ? "text-err" : "text-text"}`}>
       {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
       {children}
     </button>
