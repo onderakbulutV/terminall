@@ -19,6 +19,17 @@ export type Agent = keyof typeof AGENTS;
 export interface Launch {
   cwd?: string;
   agent?: Agent;
+  /** The id of the agent's session to continue (with its history) instead of starting a new one. */
+  resume?: string;
+}
+
+/** What a session id to continue may look like: letters, digits and dashes only, as it is typed into the shell. */
+export const RESUME_ID = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/;
+
+/** The command typed into a new terminal to start the agent, or to continue one of its sessions. */
+export function agentCommand(agent: Agent, resume?: string): string {
+  if (!resume) return agent;
+  return agent === "codex" ? `codex resume ${resume}` : `claude --resume ${resume}`;
 }
 
 export interface TerminalSize {

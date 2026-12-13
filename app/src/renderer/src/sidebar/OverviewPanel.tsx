@@ -4,7 +4,10 @@ import { showSession } from "../dashboard/showSession";
 import { OpenIcon, StatusIcon } from "../components/icons";
 import { AgentMark } from "../components/ProviderMark";
 import { useDashboard } from "../store/dashboard";
-import { activeTab, useTabs } from "../store/tabs";
+import { activeTab, terminalTabs, useTabs } from "../store/tabs";
+import { useWorkspaces } from "../store/workspaces";
+import { workspaceOf } from "@shared/workspaces";
+import { sessionMenuItems, useRowMenu } from "./SessionMenu";
 import { PanelAction, PanelHeader } from "./PanelHeader";
 
 /** Every open Claude Code and Codex session on this Mac, wherever it runs: those waiting for you first. A click shows
@@ -36,20 +39,32 @@ function Section({ title, rows, isShown }: { title: string; rows: SessionRow[]; 
   return (
     <section className="mb-2">
       <p className="px-1.5 pt-1.5 pb-1 text-body font-semibold text-muted">{title}</p>
-      {rows.map((r) => (
-        <button key={r.sid} type="button" onClick={() => showSession(r)} title={r.doing || r.name}
-          className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-title ${
-            isShown(r) ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`}>
-          <AgentMark agent={r.agent} className="size-4 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate">{r.name}</span>
-            <span className={`block truncate text-body ${r.stuck ? "text-warn" : "text-muted"}`}>
-              {r.project ? `${r.project} · ` : ""}{r.doing}
-            </span>
-          </span>
-          <span title={r.status} className={`shrink-0 ${STATUS_TONE[r.status].className}`}><StatusIcon status={r.status} className={r.status === "working" || r.status === "input?" ? "size-4" : "size-3"} /></span>
-        </button>
-      ))}
+      {rows.map((r) => <OverviewRow key={r.sid} row={r} shown={isShown(r)} />)}
     </section>
+  );
+}
+
+/** An open session; a right click on one running outside the app offers to continue it here, or to make a workspace
+ *  of its folder when no workspace holds it. */
+function OverviewRow({ row, shown }: { row: SessionRow; shown: boolean }) {
+  const outside = !row.terminal || !terminalTabs(useTabs.getState().tabs).some((t) => t.id === row.terminal);
+  const { onContextMenu, menu } = useRowMenu((close) =>
+    outside ? sessionMenuItems(row, !workspaceOf(row.cwd, useWorkspaces.getState().workspaces), close) : []);
+  return (
+    <>
+      <button type="button" onClick={() => showSession(row)} onContextMenu={onContextMenu} title={row.doing || row.name}
+        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-title ${
+          shown ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`}>
+        <AgentMark agent={row.agent} className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{row.name}</span>
+          <span className={`block truncate text-body ${row.stuck ? "text-warn" : "text-muted"}`}>
+            {row.project ? `${row.project} · ` : ""}{row.doing}
+          </span>
+        </span>
+        <span title={row.status} className={`shrink-0 ${STATUS_TONE[row.status].className}`}><StatusIcon status={row.status} className={row.status === "working" || row.status === "input?" ? "size-4" : "size-3"} /></span>
+      </button>
+      {menu}
+    </>
   );
 }
