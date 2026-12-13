@@ -3,7 +3,7 @@
    is a short note just above the field (Dictation.tsx). Only its buttons take clicks. */
 
 .field-mic {
-  flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 999px;
+  flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 999px;
   border: 0; background: transparent; color: var(--color-muted); cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
