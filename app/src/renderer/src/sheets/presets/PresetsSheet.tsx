@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { launchSummary, type LaunchRow, type PresetsView } from "@shared/presets";
-import { notify } from "../../store/toasts";
 import { Actions, Button, INPUT, Label } from "../library/ui";
 import type { SheetProps } from "../registry";
 import { openPreset, tabLabels } from "./openPreset";
 import { PlanTable } from "./PlanTable";
+import { fail, inform, warn } from "../../feedback/feedback";
+import { problemText } from "@shared/problems";
 
 const api = () => window.terminall.library;
-const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const reason = (e: unknown) => problemText(e);
 
 /** Project presets: the windows a piece of work needs, opened in one go. Open checks the plan again first. */
 export function PresetsSheet(_props: SheetProps) {
@@ -21,7 +22,7 @@ export function PresetsSheet(_props: SheetProps) {
     try {
       setView(await api().presets(tabLabels()));
     } catch (e) {
-      notify(`Couldn't read what is open: ${reason(e)}`, "warning", 6);
+      fail(e, "Couldn't read what's open");
     }
   };
   useEffect(() => void reload(), []);
@@ -32,7 +33,7 @@ export function PresetsSheet(_props: SheetProps) {
 
   const saveOpen = async () => {
     const r = await api().presetFromOpen(name, tabLabels()).catch((e: unknown) => ({ error: reason(e), id: undefined }));
-    if (r.error) notify(r.error, "warning", 5);
+    if (r.error) warn(r.error);
     if (r.id) setName("");
     await reload();
   };
@@ -42,17 +43,17 @@ export function PresetsSheet(_props: SheetProps) {
     const r = await openPreset(id).catch((e: unknown) => ({ error: `Couldn't open it: ${reason(e)}` }));
     setOpening(null);
     if ("error" in r) {
-      notify(r.error, "warning", 5);
+      warn(r.error);
       return;
     }
     setResults((all) => ({ ...all, [id]: r.rows }));
     const said = launchSummary(r.name, r.rows);
-    notify(said.message, said.warn ? "warning" : "information", 5);
+    (said.warn ? warn : inform)(said.message);
   };
 
   const remove = async (id: string) => {
     const r = await api().presetDelete(id);
-    if (r.error) notify(r.error, "warning", 5);
+    if (r.error) warn(r.error);
     await reload();
   };
 

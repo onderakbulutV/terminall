@@ -37,7 +37,7 @@ export function TaskCard({ card, steps = [], compact = false, slotLabel = "" }: 
   const save = async (key: SectionKey) => {
     const fields = changedSections(card, { [key]: edits[key] });
     if (!card.editable || !Object.keys(fields).length) return;
-    warnIf(await call("agentEdit", { cardId: card.id, fields }), 4);
+    warnIf(await call("agentEdit", { cardId: card.id, fields }));
     setEdits((e) => { const next = { ...e }; delete next[key]; return next; });
     await reload();
   };

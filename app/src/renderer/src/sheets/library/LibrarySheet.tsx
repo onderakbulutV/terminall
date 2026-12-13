@@ -3,13 +3,13 @@ import type { EntryDraft, LibraryEntry, LibraryView, ParamValues } from "@shared
 import { stagedNotice, stageFor } from "../../composer/staging";
 import { useComposer } from "../../store/composer";
 import { useDashboard } from "../../store/dashboard";
-import { notify } from "../../store/toasts";
 import type { SheetProps } from "../registry";
 import { ChainDetail } from "./ChainDetail";
 import { EntryDetail, type EntryActions } from "./EntryDetail";
 import { EntryEditor } from "./EntryEditor";
 import { duplicateDraft, editDraft, missingParams, newDraft, rankEntries, toSave } from "./libraryModel";
 import { INPUT } from "./ui";
+import { tell, warn } from "../../feedback/feedback";
 
 const api = () => window.terminall.library;
 const selectedSid = () => useDashboard.getState().options.feedFor;
@@ -27,7 +27,7 @@ export function LibrarySheet({ close }: SheetProps) {
 
   const reload = async (selectId?: string) => {
     const next = await api().view();
-    for (const problem of next.problems) notify(problem, "warning", 10);
+    for (const problem of next.problems) warn(problem);
     setView(next);
     if (selectId) {
       setQuery("");
@@ -51,19 +51,19 @@ export function LibrarySheet({ close }: SheetProps) {
     const sent = { ...values };
     const r = await stageFor(selectedSid(), (key) => api().stage(chosen.id, sent, key));
     if ("error" in r) {
-      notify(r.error, "warning", 6);
+      warn(r.error);
       return;
     }
     close();
     const before = useComposer.getState().message;
     useComposer.getState().stage(r);
     const said = stagedNotice(r, selectedSid(), before);
-    notify(said.message, said.severity, said.seconds);
+    tell(said.severity, said.message);
   };
 
   const save = async (draft: EntryDraft) => {
     const r = await api().save(toSave(draft));
-    if (r.error) notify(r.error, "warning", 6);
+    if (r.error) warn(r.error);
     if (!r.id) return;
     setEditing(null);
     await reload(r.id);
@@ -74,7 +74,7 @@ export function LibrarySheet({ close }: SheetProps) {
     duplicate: () => setEditing(duplicateDraft(e)),
     remove: async () => {
       const r = await api().remove(e.id);
-      if (r.error) notify(r.error, "warning", 5);
+      if (r.error) warn(r.error);
       await reload();
     },
   });

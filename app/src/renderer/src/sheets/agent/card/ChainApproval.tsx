@@ -1,11 +1,11 @@
 import { useState } from "react";
 import type { AgentCard } from "@shared/agent";
-import { notify } from "../../../store/toasts";
 import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { approvalDisabled, chainApprovalHelp, chainStepLines, type ChainStepView } from "../chains";
 import { Button, LABEL } from "../ui";
 import { InfoTip } from "../../../components/InfoTip";
+import { inform } from "../../../feedback/feedback";
 
 /** The chain's steps and where each goes, with its two approvals (on its first step's card). */
 export function ChainApproval({ card, steps, waits }: { card: AgentCard; steps: ChainStepView[]; waits: boolean }) {
@@ -18,7 +18,7 @@ export function ChainApproval({ card, steps, waits }: { card: AgentCard; steps: 
     setClicked(true);
     const r = await call("agentApproveChain", { chain, mode, revision: chainRevision });
     setClicked(false);
-    if (!warnIf(r)) notify(mode === "auto" ? "Chain approved — step 1 is on its way" : "Chain approved — approve step 1 to send it", "information", 4);
+    if (!warnIf(r)) inform(mode === "auto" ? "Chain approved — step 1 is on its way" : "Chain approved — approve step 1 to send it");
     await reload();
   };
 

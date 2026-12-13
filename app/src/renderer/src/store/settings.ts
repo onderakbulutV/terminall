@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { SettingsView, WindowSettings } from "@shared/settings";
 import { applyAppearance } from "../theme/applyAppearance";
-import { notify } from "./toasts";
+import { fail, warn } from "../feedback/feedback";
 
 interface SettingsStore {
   /** null until loaded from the main process. */
@@ -22,18 +22,18 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     const view = await window.terminall.settings.load();
     set({ view });
     applyAppearance(view.settings.appearance, view.fontSizes);
-    for (const p of view.problems) notify(p, "warning", 8);
+    for (const p of view.problems) warn(p);
   },
   save: async (next) => {
     const result = await window.terminall.settings.save(next);
     if ("error" in result) {
-      notify(result.error, "error", 8);
+      fail(result.error);
       return false;
     }
     const view = get().view;
     if (view) set({ view: { ...view, settings: result.settings } });
     applyAppearance(result.settings.appearance, view?.fontSizes);
-    for (const p of result.problems) notify(p, "warning", 6);
+    for (const p of result.problems) warn(p);
     return true;
   },
   change: (part) => {

@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { findCli } from "../agent/cli";
 import type { Session } from "../claude/session";
 import { processTable, type ProcessTable } from "../system/processes";
+import { problemText } from "@shared/problems";
 
 export interface CloseResult {
   closed: boolean;
@@ -35,7 +36,7 @@ export async function closeSession(sid: string, sessions: Session[], closer: Ses
     else closer.end(s.pid);
     return { closed: true, error: "" };
   } catch (e) {
-    return { closed: false, error: `The session couldn't be closed: ${e instanceof Error ? e.message : String(e)}` };
+    return { closed: false, error: `The session couldn't be closed: ${problemText(e)}` };
   }
 }
 

@@ -18,7 +18,7 @@ function RunApproval({ card, approval }: { card: AgentCard; approval: AgentRunAp
   const [busy, setBusy] = useState(false);
   const decide = async (allow: boolean) => {
     setBusy(true);
-    warnIf(await call("agentRunAnswer", { cardId: card.id, approvalId: approval.id, allow }), 4);
+    warnIf(await call("agentRunAnswer", { cardId: card.id, approvalId: approval.id, allow }));
     setBusy(false);
     await reload();
   };

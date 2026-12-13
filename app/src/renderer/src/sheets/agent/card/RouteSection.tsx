@@ -15,7 +15,7 @@ export function RouteSection({ card }: { card: AgentCard }) {
 
   const chooseProject = async (root: string) => {
     if (!root) return;
-    warnIf(await call("agentProject", { cardId: card.id, root }), 4);
+    warnIf(await call("agentProject", { cardId: card.id, root }));
     await reload();
   };
   const chooseSession = async (sid: string) => {

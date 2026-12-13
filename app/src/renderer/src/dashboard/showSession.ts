@@ -3,7 +3,7 @@ import type { NoticeTarget } from "@shared/notifications";
 import { useDashboard } from "../store/dashboard";
 import { useComposer } from "../store/composer";
 import { useTabs } from "../store/tabs";
-import { notify } from "../store/toasts";
+import { inform } from "../feedback/feedback";
 
 /** Shows a session: its terminal tab when it runs in the app, else a tab to read it (and it becomes the selected
  *  session, for the views that act on that). */
@@ -32,7 +32,7 @@ function select(sid: string): void {
   const row = dashboard.state?.sessions.find((r) => r.sid === sid);
   if (dashboard.attention && row && !row.attention && useComposer.getState().typedFor !== sid) {
     dashboard.showAttention(false);                       // the filter would hide it
-    notify("Needs attention filter turned off to show " + row.name, "information", 3);
+    inform("Needs attention filter turned off to show " + row.name);
   }
   dashboard.select(sid);
 }

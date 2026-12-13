@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { QueryArgs, QueryKind } from "@shared/queries";
 import { tagUses, type TagChange, type TagInfo } from "@shared/tags";
 import { TagChip } from "../components/TagChip";
-import { notify } from "../store/toasts";
 import { Button, Field, Group, inputClass } from "./controls";
+import { inform } from "../feedback/feedback";
 
 type ChangeKind = Extract<QueryKind, "tagCreate" | "tagRename" | "tagDelete">;
 
@@ -33,7 +33,7 @@ export function TagList({ tags, onTags }: Props) {
     setConfirming(null);
     if (deleted) {
       const n = result.removed;
-      notify(n ? `Tag deleted and taken off ${n} session${n === 1 ? "" : "s"}` : "Tag deleted", "information", 3);
+      inform(n ? `Tag deleted and taken off ${n} session${n === 1 ? "" : "s"}` : "Tag deleted");
     }
     return true;
   };

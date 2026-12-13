@@ -5,6 +5,7 @@ import type { CommandAction, CommandNotice, CommandReply, Completion, Selection 
 import type { RowInfo } from "@shared/openNow";
 import { CommandBar } from "../core/commands/commandBar";
 import { complete, displayName } from "../core/commands/completion";
+import { problemText } from "@shared/problems";
 
 export interface CommandBarDeps {
   home: string;
@@ -50,7 +51,7 @@ export class CommandBarService {
     try {
       return await run();
     } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
+      const why = problemText(e);
       return { type: "notice", notice: { message: `The command couldn't run: ${why}`, severity: "error", timeout: 6 } };
     }
   }

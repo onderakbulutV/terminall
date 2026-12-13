@@ -1,5 +1,4 @@
 // The window's one recording controller, fed by Settings › Voice and drawn from the voice store.
-import { notify } from "../store/toasts";
 import { useSettings } from "../store/settings";
 import { createVoice, type VoiceSnapshot } from "./controller";
 import { deliver, selectedRow } from "./deliver";
@@ -10,13 +9,14 @@ import { messageField } from "./messageField";
 import { announce, useVoice, type Target } from "./store";
 import { pinTarget, type VoiceField } from "./target";
 import { announcement } from "./wording";
+import { inform } from "../feedback/feedback";
 
 function redraw(s: VoiceSnapshot<Target>): void {
   useVoice.setState(s.target ? { snapshot: s, last: s.target } : { snapshot: s });
   const said = announcement(s, languageName(useSettings.getState().view, s.locale));
   if (said) announce(said);
   if (s.phase === "ready" && s.message) {              // a short note once a recording ends ("Nothing was heard.")
-    notify(s.message, "information", 4);
+    inform(s.message);
     voice.dismiss();
   }
 }

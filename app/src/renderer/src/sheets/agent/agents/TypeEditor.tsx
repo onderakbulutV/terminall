@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { notify } from "../../../store/toasts";
 import { call, failed } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { typePayload, type TypeEditing } from "../agentKinds";
@@ -9,6 +8,7 @@ import { Button, IconButton, INPUT, LABEL } from "../ui";
 import { ListEditor } from "./ListEditor";
 import { Select } from "../../../components/Select";
 import { InfoTip } from "../../../components/InfoTip";
+import { succeed, warn } from "../../../feedback/feedback";
 
 type Sub = TypeEditing["subs"][number];
 const MAX_SUBS = 4;
@@ -36,15 +36,15 @@ export function TypeEditor({ start }: { start: TypeEditing }) {
   const change = (patch: Partial<TypeEditing>) => setE((x) => ({ ...x, ...patch }));
   const setSub = (i: number, patch: Partial<Sub>) => change({ subs: e.subs.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const addSub = () => {
-    if (e.subs.length >= MAX_SUBS) { notify("An agent type has at most 4 sub-agents", "warning", 4); return; }
+    if (e.subs.length >= MAX_SUBS) { warn("An agent type has at most 4 sub-agents"); return; }
     change({ subs: [...e.subs, { label: "", worker: "claude", instructions: "", readOnly: false, keepsPlan: false }] });
   };
   const save = async () => {
     const sent = e;
     const r = await call("agentTypeSave", { data: typePayload(sent) });
-    if (failed(r)) { notify(r.error, "warning", 6); return; }
-    if ("warning" in r && r.warning) notify(r.warning, "warning", 6);
-    notify(`“${sent.name.trim()}” saved — choose it when you start an agent`, "information", 4);
+    if (failed(r)) { warn(r.error); return; }
+    if ("warning" in r && r.warning) warn(r.warning);
+    succeed(`“${sent.name.trim()}” saved`, "Choose it when you start an agent.");
     useAgents.getState().set({ editing: null });
     await reload();
   };

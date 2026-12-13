@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
-import { notify } from "../../store/toasts";
 import type { SheetProps } from "../registry";
 import { useQuery } from "../useQuery";
 import { QuestionForm } from "./QuestionForm";
+import { inform } from "../../feedback/feedback";
 
 const ASK_AGAIN_MS = 1000;
 
@@ -16,7 +16,7 @@ export function AnswerSheet({ args, close }: SheetProps) {
 
   useEffect(() => {
     if (!asked || asked.asking) return;
-    if (!answered.current) notify(asked.reason, "information", 4);
+    if (!answered.current) inform(asked.reason);
     close();
   }, [asked, close]);
 

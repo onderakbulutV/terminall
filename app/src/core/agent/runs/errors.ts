@@ -1,5 +1,6 @@
 // A run that couldn't start, and system errors said the way Python says them (e.strerror).
 import { getSystemErrorMessage } from "node:util";
+import { problemText } from "@shared/problems";
 
 /** A run that couldn't start: the message says why, for the user. */
 export class RunError extends Error {
@@ -13,5 +14,5 @@ export function systemMessage(error: unknown): string {
     const words = getSystemErrorMessage(errno);
     if (words) return words.charAt(0).toUpperCase() + words.slice(1);
   }
-  return error instanceof Error ? error.message : String(error);
+  return problemText(error);
 }
