@@ -50,7 +50,7 @@ export function DashboardView() {
               title={attentionTitle(attention, state.attention)}
               className={`flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 ${attention ? "border-warn bg-accent/15 text-bright"
                 : state.attention ? "border-warn text-warn" : "border-border text-muted hover:text-bright"}`}>
-              <StatusIcon status="input?" className="size-2.5" />{state.attention ? state.attention : ""}
+              <StatusIcon status="input?" className="size-3.5" />{state.attention ? state.attention : ""}
             </button>
             <label className="flex cursor-pointer items-center gap-1.5 text-muted hover:text-bright">
               <input type="checkbox" className="cursor-pointer accent-accent" checked={options.includeClosed}

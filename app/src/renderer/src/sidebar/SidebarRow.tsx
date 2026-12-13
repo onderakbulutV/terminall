@@ -37,7 +37,7 @@ export function SidebarRow({ item, active, canAddFolder = false }: { item: Sideb
         <span className="block truncate">{row.name}</span>
         <span className={`block truncate text-body ${row.stuck ? "text-warn" : "text-muted"}`}>{row.doing}</span>
       </span>
-      <span title={row.status} className={`shrink-0 ${tone.className}`}><StatusIcon status={row.status} className={row.status === "working" ? "size-4" : "size-3"} /></span>
+      <span title={row.status} className={`shrink-0 ${tone.className}`}><StatusIcon status={row.status} className={row.status === "working" || row.status === "input?" ? "size-4" : "size-3"} /></span>
     </button>
   );
   if (!canAddFolder || item.kind !== "elsewhere" || !row.cwd) return button;

@@ -47,7 +47,7 @@ function Section({ title, rows, isShown }: { title: string; rows: SessionRow[]; 
               {r.project ? `${r.project} · ` : ""}{r.doing}
             </span>
           </span>
-          <span title={r.status} className={`shrink-0 ${STATUS_TONE[r.status].className}`}><StatusIcon status={r.status} className={r.status === "working" ? "size-4" : "size-3"} /></span>
+          <span title={r.status} className={`shrink-0 ${STATUS_TONE[r.status].className}`}><StatusIcon status={r.status} className={r.status === "working" || r.status === "input?" ? "size-4" : "size-3"} /></span>
         </button>
       ))}
     </section>
