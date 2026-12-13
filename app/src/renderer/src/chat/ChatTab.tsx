@@ -157,7 +157,7 @@ function ChatInput({ chat, name }: { chat: ChatState; name: string }) {
       <div className="mx-auto w-full max-w-3xl">
         <Composer boxRef={(el) => { field.box.current = el; }} value={text} onChange={(v) => useChatDrafts.getState().set(chat.id, v)}
           label={`Message to ${AGENT_NAMES[chat.agent]}`} placeholder={ended ? `Message ${AGENT_NAMES[chat.agent]} to continue this chat` : `Message ${AGENT_NAMES[chat.agent]}`}
-          voice={field} rows={2}
+          voice={field} rows={2} enterSends
           send={{ label: "Send", run: () => void send(), can: Boolean(text.trim()) && !resuming, busy: resuming,
             stop: busy ? { label: `Stop ${AGENT_NAMES[chat.agent]}`, run: () => void window.terminall.chat.interrupt(chat.id) } : undefined }}
           model={<span className="flex h-8 items-center px-2.5 text-body text-muted" title="The chat's model">
