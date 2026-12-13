@@ -6,25 +6,24 @@ import { ChatChannel, type ChatAgent, type ChatStart } from "@shared/chat";
 import { FileChatArchive } from "./chatArchive";
 import { ChatService } from "./chatService";
 import { claudeEngine, type StartQuery } from "./claude/claudeEngine";
-import { codexEngine, type MakeCodex } from "./codex/codexEngine";
+import { codexEngine, serverWire } from "./codex/codexEngine";
 
 /** The SDKs, loaded when the first chat of each agent starts. */
 const loadClaude = async (): Promise<StartQuery> => (await import("@anthropic-ai/claude-agent-sdk")).query as unknown as StartQuery;
-const loadCodex = async (): Promise<MakeCodex> => {
-  const { Codex } = await import("@openai/codex-sdk");
-  return (options) => new Codex(options) as unknown as ReturnType<MakeCodex>;
-};
 
-/** In the packaged app each SDK's executable is unpacked next to the archive, where it can run; in development the
- *  SDKs find their own. */
+/** In the packaged app each agent's executable is unpacked next to the archive, where it can run; in development
+ *  Claude's SDK finds its own. */
 const unpacked = (...parts: string[]): string => (app.isPackaged ? join(`${app.getAppPath()}.unpacked`, "node_modules", ...parts) : "");
+/** Codex's executable, from the package that ships it for this Mac. */
+const codexExecutable = (): string => join(app.isPackaged ? `${app.getAppPath()}.unpacked` : app.getAppPath(), "node_modules", "@openai",
+  `codex-${process.platform}-${process.arch}`, "vendor", CODEX_TRIPLE, "bin", "codex");
 const CODEX_TRIPLE = `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
 
 /** `kept`: the file the chats are kept in between runs. */
 export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (channel: string, ...args: unknown[]) => void, kept: string): ChatService {
   const service = new ChatService({
     claude: claudeEngine(loadClaude, unpacked("@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude")),
-    codex: codexEngine(loadCodex, unpacked("@openai", `codex-${process.platform}-${process.arch}`, "vendor", CODEX_TRIPLE, "bin", "codex")),
+    codex: codexEngine(serverWire(codexExecutable()), app.getVersion()),
   }, (state) => send(ChatChannel.state, state), 50, new FileChatArchive(kept));
   const own = (event: Electron.IpcMainInvokeEvent) => isOwnPage(event.senderFrame?.url ?? "");
   const text = (v: unknown) => (typeof v === "string" ? v : "");

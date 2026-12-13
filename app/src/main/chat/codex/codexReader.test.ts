@@ -4,35 +4,46 @@ import { CodexReader, commandText } from "./codexReader";
 
 const setup = () => { const c = new Conversation("c1", "codex", "/code/api"); return { c, r: new CodexReader(c) }; };
 
-describe("reading Codex's events", () => {
-  it("takes the thread, grows its message, and ends the turn", () => {
+describe("reading what Codex's server tells", () => {
+  it("grows Codex's message as it streams and settles it when it is complete, leaving your own message out", () => {
     const { c, r } = setup();
     c.you("hi");
-    r.take({ type: "thread.started", thread_id: "th-1" });
-    r.take({ type: "item.started", item: { id: "m1", type: "agent_message", text: "Hel" } });
-    r.take({ type: "item.updated", item: { id: "m1", type: "agent_message", text: "Hello" } });
+    expect(r.take("item/started", { item: { id: "u1", type: "userMessage", content: [] } })).toBe(false);
+    r.take("item/started", { item: { id: "m1", type: "agentMessage", text: "" } });
+    r.take("item/agentMessage/delta", { itemId: "m1", delta: "Hel" });
+    r.take("item/agentMessage/delta", { itemId: "m1", delta: "lo" });
     expect(c.state().items[1]).toMatchObject({ kind: "reply", text: "Hello", live: true });
-    r.take({ type: "item.completed", item: { id: "m1", type: "agent_message", text: "Hello." } });
-    r.take({ type: "turn.completed", usage: {} });
-    expect(c.state()).toMatchObject({ sessionId: "th-1", status: "idle", items: [{ kind: "you" }, { kind: "reply", text: "Hello.", live: false }] });
+    r.take("item/completed", { item: { id: "m1", type: "agentMessage", text: "Hello." } });
+    expect(c.state().items).toMatchObject([{ kind: "you" }, { kind: "reply", text: "Hello.", live: false }]);
   });
 
   it("shows a command as typed, failing when it exits with an error, and file changes by their path in the folder", () => {
     const { c, r } = setup();
-    r.take({ type: "item.started", item: { id: "x1", type: "command_execution", command: "bash -lc 'npm test'", aggregated_output: "", status: "in_progress" } });
+    r.take("item/started", { item: { id: "x1", type: "commandExecution", command: "/bin/zsh -lc 'npm test'", status: "inProgress" } });
     expect(c.state().items[0]).toMatchObject({ kind: "tool", tool: "Command", summary: "npm test", status: "running" });
-    r.take({ type: "item.completed", item: { id: "x1", type: "command_execution", command: "bash -lc 'npm test'", aggregated_output: "1 failed", exit_code: 1, status: "completed" } });
+    r.take("item/completed", { item: { id: "x1", type: "commandExecution", command: "/bin/zsh -lc 'npm test'", aggregatedOutput: "1 failed", exitCode: 1, status: "completed" } });
     expect(c.state().items[0]).toMatchObject({ status: "error", output: "1 failed" });
-    r.take({ type: "item.completed", item: { id: "f1", type: "file_change", status: "completed", changes: [{ path: "/code/api/src/a.ts", kind: "update" }, { path: "/code/api/b.md", kind: "add" }] } });
-    expect(c.state().items[1]).toMatchObject({ tool: "Edit", summary: "Changed src/a.ts, Added b.md", status: "done" });
+    r.take("item/started", { item: { id: "f1", type: "fileChange", status: "inProgress",
+      changes: [{ path: "/code/api/src/a.ts", kind: { type: "update", move_path: null }, diff: "-a\n+b" }, { path: "/code/api/b.md", kind: { type: "add" }, diff: "hi" }] } });
+    expect(c.state().items[1]).toMatchObject({ tool: "Edit", summary: "Changed src/a.ts, Added b.md", status: "running" });
+    expect(r.fileChange("f1")).toEqual({ summary: "Changed src/a.ts, Added b.md", detail: "Changed src/a.ts\n-a\n+b\n\nAdded b.md\nhi" });
   });
 
-  it("notes a failed turn and leaves Codex's reasoning out", () => {
+  it("keeps Codex's plan as a to-do list, notes an error it won't retry, and leaves its reasoning out", () => {
     const { c, r } = setup();
-    expect(r.take({ type: "item.completed", item: { id: "z", type: "reasoning", text: "thinking" } })).toBe(false);
-    r.take({ type: "turn.failed", error: { message: "Rate limited" } });
-    expect(c.state()).toMatchObject({ status: "idle", items: [{ kind: "note", tone: "error", text: "Rate limited" }] });
+    expect(r.take("item/completed", { item: { id: "z", type: "reasoning", summary: [], content: [] } })).toBe(false);
+    r.take("turn/plan/updated", { turnId: "t1", plan: [{ step: "Read", status: "completed" }, { step: "Fix", status: "inProgress" }] });
+    expect(c.state().items[0]).toMatchObject({ tool: "To-do", summary: "1 of 2 done", status: "running", output: "✓ Read\n› Fix" });
+    expect(r.take("error", { error: { message: "Reconnecting" }, willRetry: true })).toBe(false);
+    r.take("error", { error: { message: "Rate limited" }, willRetry: false });
+    expect(c.state().items[1]).toMatchObject({ kind: "note", tone: "error", text: "Rate limited" });
+  });
+
+  it("takes the shell's wrapper off a command", () => {
+    expect(commandText("/bin/zsh -lc ls")).toBe("ls");
     expect(commandText("/bin/zsh -lc \"ls -A\"")).toBe("ls -A");
+    expect(commandText("bash -lc 'npm test'")).toBe("npm test");
+    expect(commandText(String.raw`/bin/zsh -lc "printf '%s\\n' \"hi\" > a.txt"`)).toBe(String.raw`printf '%s\n' "hi" > a.txt`);
     expect(commandText("ls")).toBe("ls");
   });
 });
