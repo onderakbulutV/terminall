@@ -10,9 +10,9 @@
 
 ## Checks
 
-- [ ] `.venv/bin/python -m pyflakes src tests` prints nothing
-- [ ] `.venv/bin/python -m pytest -q` passes
+- [ ] `npm run typecheck` prints nothing (in `app/`)
+- [ ] `npm test` passes
 - [ ] A bug fix comes with a test that fails without the fix
-- [ ] Checked on the demo data (`./terminall --demo` or `./terminall --app --demo`)
+- [ ] Checked on the demo data (`npm run demo`)
 
 <!-- If you couldn't run a check, say which and why. -->

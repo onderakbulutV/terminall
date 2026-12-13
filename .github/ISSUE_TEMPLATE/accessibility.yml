@@ -19,10 +19,12 @@ body:
     attributes:
       label: Where does it happen?
       options:
-        - Terminal dashboard (./terminall)
-        - Desktop window (./terminall --app)
-        - Both
-        - Not sure
+        - Sessions and the overview
+        - Terminals
+        - Claude or Codex chats
+        - Agents or General Agent Chat
+        - Settings or the Library
+        - Somewhere else
     validations:
       required: true
   - type: textarea

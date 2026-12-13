@@ -238,13 +238,13 @@ describe("voice options", () => {
     expect(pickLocale("de-DE", "tr-TR")).toBe("de-DE");                       // still refused when it starts
   });
 
-  it("gives macOS the same reasons for its prompts as the Python app", () => {
+  it("gives macOS the same reasons for its prompts from the voice helper as from the app", () => {
     const plist = readFileSync(fileURLToPath(new URL("../../../native/voice/Info.plist", import.meta.url)), "utf8");
-    const makeApp = readFileSync(fileURLToPath(new URL("../../../../scripts/make_app.py", import.meta.url)), "utf8");
+    const builder = readFileSync(fileURLToPath(new URL("../../../electron-builder.yml", import.meta.url)), "utf8");
     for (const key of ["NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"]) {
-      const python = new RegExp(`"${key}": "([^"]+)"`).exec(makeApp)?.[1];
-      expect(python).toBeTruthy();
-      expect(plist).toContain(`<key>${key}</key>\n\t<string>${python}</string>`);
+      const app = new RegExp(`${key}: "([^"]+)"`).exec(builder)?.[1];
+      expect(app).toBeTruthy();
+      expect(plist).toContain(`<key>${key}</key>\n\t<string>${app}</string>`);
     }
   });
 });
