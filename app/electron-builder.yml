@@ -19,6 +19,8 @@ extraResources:
   - from: native/voice/build/terminall-voice
     to: terminall-voice
 mac:
+  # the icon the Python app drew (◆ on a dark window); build/ holds it and isn't packed into the app
+  icon: build/icon.icns
   extendInfo:
     NSMicrophoneUsageDescription: "terminALL listens while you dictate a prompt, and only then."
     NSSpeechRecognitionUsageDescription: "terminALL turns what you dictate into text on this Mac; nothing is sent to a server."
