@@ -9,7 +9,7 @@ import { notify } from "./toasts";
 export { AGENT_NAMES };
 
 interface ChatsStore {
-  /** Every chat: running ones and the ones kept from before, most recently busy first. */
+  /** Every chat: running ones and the ones kept from before, newest first. */
   chats: Record<string, ChatState>;
   receive(state: ChatState): void;
   drop(id: string): void;
@@ -18,11 +18,8 @@ interface ChatsStore {
 /** The chats the main process runs or keeps, as it last sent them. */
 export const useChats = create<ChatsStore>()((set) => ({
   chats: {},
-  // the chat that changed goes first: the most recently busy chats lead the list
-  receive: (state) => set((s) => {
-    const { [state.id]: _, ...rest } = s.chats;
-    return { chats: { [state.id]: state, ...rest } };
-  }),
+  // a new chat goes first; one already listed keeps its place, so rows don't jump while agents stream
+  receive: (state) => set((s) => ({ chats: state.id in s.chats ? { ...s.chats, [state.id]: state } : { [state.id]: state, ...s.chats } })),
   drop: (id) => set((s) => {
     const { [id]: _, ...chats } = s.chats;
     return { chats };
