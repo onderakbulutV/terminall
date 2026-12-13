@@ -26,6 +26,18 @@ beforeEach(() => {
 });
 
 describe("Transcript", () => {
+  it("notes how long the agent thought before each step, counted from its prompt or its last tool's result", () => {
+    const t = read("thought.jsonl", [
+      user(now - 50, "is this a session?"),
+      assistant(now - 46, "m1", [{ type: "thinking", thinking: "" }]),
+      assistant(now - 45, "m1", [{ type: "tool_use", id: "a", name: "Bash", input: { command: "ls" } }]),
+      user(now - 40, [{ type: "tool_result", tool_use_id: "a", is_error: false }]),
+      assistant(now - 33, "m2", [{ type: "thinking", thinking: "" }]),
+      assistant(now - 32, "m2", [{ type: "text", text: "Yes." }], "end_turn"),
+    ]);
+    expect(t.thoughts).toEqual([{ ts: now - 46, seconds: 4 }, { ts: now - 33, seconds: 7 }]);
+  });
+
   it("parses tools, results, prompts and edits", () => {
     const t = read("t.jsonl", [
       user(now - 50, "please fix the bug"),
@@ -50,9 +62,9 @@ describe("Transcript", () => {
 
   it("reads only appended lines", () => {
     const t = read("t.jsonl", [user(now - 5, "first")]);
-    appendFileSync(t.path, user(now - 1, "second") + "\n");
+    appendFileSync(t.path, user(now - 1, "ikinci") + "\n");
     t.update(readTail);
-    expect(t.events.map((e) => e.text)).toEqual(["first", "second"]);
+    expect(t.events.map((e) => e.text)).toEqual(["first", "ikinci"]);
   });
 
   it("waits for a line to be complete, and counts bytes, not characters", () => {
