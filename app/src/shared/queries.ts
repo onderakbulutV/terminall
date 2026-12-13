@@ -50,9 +50,22 @@ export interface SentNote {
   text: string;
 }
 
+/** One step of a session followed as a chat: what you wrote, what the agent wrote, a tool it used. */
+export type FollowItem =
+  | { kind: "you" | "reply"; id: string; text: string }
+  | { kind: "tool"; id: string; tool: string; summary: string; status: "running" | "done" | "error"; output: string };
+
+/** A session followed as a chat, from its transcript: its steps, oldest first, and whether it is working. */
+export interface Followed {
+  working: boolean;
+  items: FollowItem[];
+}
+
 /** Every query: its arguments and its answer. A view adds its own here. */
 export interface Queries {
   replies: { args: { sid: string }; result: Replies | null };
+  /** A session followed as a chat beside its terminal (null when it isn't listed). */
+  follow: { args: { sid: string }; result: Followed | null };
   /** The compare view: two rows' replies, and their git changes (the files of both open with "change"). */
   compareReplies: { args: { left: string | null; right: string | null }; result: Pair<Replies | null> };
   compareChanges: { args: { left: string | null; right: string | null }; result: Pair<ChangesView> };

@@ -9,6 +9,7 @@ import { viewHandlers, type ViewServices } from "./queries/views";
 import { worktreeCreate, worktreeStart } from "./queries/worktree";
 import type { ShellProcess } from "./terminalLinks";
 import { replies } from "./timeline/replies";
+import { followed } from "./timeline/follow";
 
 /** What a handler can read: the dashboard as of its last refresh, and the time. */
 export interface QueryContext {
@@ -44,6 +45,10 @@ const SENT_KINDS = new Set(["dash", "enter"]);
 
 const handlers: Handlers = {
   replies: ({ sid }, ctx) => repliesOf(sid, ctx),
+  follow: ({ sid }, ctx) => {
+    const s = ctx.dashboard.sessions.find((x) => x.sid === sid);
+    return s ? followed(s, ctx.now) : null;
+  },
   compareReplies: ({ left, right }, ctx) => ({ left: repliesOf(left, ctx), right: repliesOf(right, ctx) }),
   noteSent: ({ sid, kind, text }, ctx) => {
     const s = ctx.dashboard.sessions.find((x) => x.sid === sid);

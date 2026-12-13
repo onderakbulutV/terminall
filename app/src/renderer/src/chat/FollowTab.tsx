@@ -1,0 +1,79 @@
+import { STATUS_TONE } from "../dashboard/present";
+import { IconOnlyButton } from "../components/Button";
+import { Composer } from "../components/Composer";
+import { CloseIcon, SpinnerIcon, StatusIcon } from "../components/icons";
+import { AgentMark } from "../components/ProviderMark";
+import { closeTab } from "../components/TabStrip";
+import { ToMiddleButton } from "../panes/ToMiddleButton";
+import { modelLabel } from "../sheets/agent/requestRules";
+import { useQuery } from "../sheets/useQuery";
+import { useDashboard } from "../store/dashboard";
+import type { Tab } from "../store/tabs";
+import { terminalField, useTerminalDrafts } from "../terminal/sessionInput";
+import { terminals } from "../terminal/sessions";
+import { ChatItemView, useStickToBottom } from "./ChatItems";
+
+/** How often the conversation is read again from the session's transcript. */
+const EVERY_MS = 1500;
+
+/** A Claude Code or Codex session running in a terminal, followed as a chat: its messages, answers and tools as they
+ *  come, with its status. You work in its terminal; a message written here is typed into it. */
+export function FollowTab({ tab }: { tab: Tab }) {
+  const sid = tab.sid ?? "";
+  const row = useDashboard((s) => s.state?.sessions.find((r) => r.sid === sid) ?? null);
+  const loaded = useQuery("follow", { sid }, EVERY_MS);
+  const followed = loaded.state === "ready" ? loaded.value : null;
+  const items = followed?.items ?? [];
+  const scroll = useStickToBottom(items);
+  const name = row?.name || tab.name;
+  const status = row?.status ?? "closed";
+  const terminal = row?.live && row.terminal && terminals.get(row.terminal) ? row.terminal : null;
+  return (
+    <div className="absolute inset-0 flex flex-col bg-bg">
+      <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
+        {row && <AgentMark agent={row.agent} className="size-4 shrink-0" />}
+        <span className="min-w-0 truncate text-title text-bright" title={row?.cwd || name}>{name}</span>
+        <span className={`flex shrink-0 items-center gap-1.5 text-body ${STATUS_TONE[status].className}`}>
+          <StatusIcon status={status} className={status === "working" || status === "input?" ? "size-4" : "size-3"} />
+          <span className="font-normal">{status === "input?" ? "waiting for you" : status}</span>
+        </span>
+        <span className="flex-1" />
+        <ToMiddleButton tabId={tab.id} />
+        <IconOnlyButton label="Close (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
+      </header>
+      <div {...scroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <ol aria-label={`${name}, followed`} className="mx-auto flex w-full max-w-3xl flex-col gap-3">
+          {items.map((item) => <ChatItemView key={item.id} item={item} />)}
+          {followed?.working && <li className="flex items-center gap-2 text-body text-muted"><SpinnerIcon className="size-4 text-accent" />Working…</li>}
+          {loaded.state === "ready" && !followed && <li className="py-10 text-center text-body text-muted">This session isn't listed any more.</li>}
+          {followed && !items.length && !followed.working && (
+            <li className="py-10 text-center text-body text-muted">Nothing yet. What you do in its terminal shows here.</li>
+          )}
+        </ol>
+      </div>
+      {terminal && row && <FollowInput terminal={terminal} name={name} model={row.model} />}
+    </div>
+  );
+}
+
+/** The message field under a followed session: what you send is typed into its terminal, as if you typed it there. */
+function FollowInput({ terminal, name, model }: { terminal: string; name: string; model: string }) {
+  const text = useTerminalDrafts((s) => s.drafts[terminal] ?? "");
+  const field = terminalField(terminal, () => name);
+  const send = () => {
+    const sent = text.trim();
+    if (!sent) return;
+    terminals.get(terminal)?.type(sent);
+    if ((useTerminalDrafts.getState().drafts[terminal] ?? "").trim() === sent) useTerminalDrafts.getState().set(terminal, "");
+  };
+  return (
+    <div className="shrink-0 px-4 pt-2 pb-4">
+      <div className="mx-auto w-full max-w-3xl">
+        <Composer boxRef={(el) => { field.box.current = el; }} value={text} onChange={(v) => useTerminalDrafts.getState().set(terminal, v)}
+          label={`Message to ${name}`} placeholder={`Message ${name} (typed into its terminal)`} voice={field} rows={2} enterSends
+          send={{ label: "Send", run: send, can: Boolean(text.trim()) }}
+          model={model ? <span className="flex h-8 items-center px-2.5 text-body text-muted" title="The session's model">{modelLabel(model)}</span> : null} />
+      </div>
+    </div>
+  );
+}
