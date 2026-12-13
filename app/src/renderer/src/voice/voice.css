@@ -1,7 +1,6 @@
 /* Voice input. Each field's microphone sits just before its Send button: a quiet round icon that fills with the
-   accent while that field is being dictated into. The field then gets an accent ring and keeps room on its right
-   for the dictation bar (a live level, the newest words, Cancel and Done), placed over its right end by
-   Dictation.tsx. A problem is a short note just above the field. Only the buttons take clicks. */
+   accent while that field is being dictated into, and the field gets an accent ring. Nothing else opens; a problem
+   is a short note just above the field (Dictation.tsx). Only its buttons take clicks. */
 
 .field-mic {
   flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 999px;
@@ -22,57 +21,17 @@
 }
 
 .dictation { position: fixed; inset: 0; z-index: 35; pointer-events: none; }
-.dictation-bar, .dictation-problem { position: absolute; left: 0; top: 0; pointer-events: none; }
+.dictation-problem { position: absolute; left: 0; top: 0; pointer-events: none; }
 .dictation button { pointer-events: auto; cursor: pointer; }
-.dictation-bar {
-  display: flex; align-items: center; gap: 8px; height: 32px; max-width: min(380px, 60vw); padding: 0 4px 0 10px;
-  box-sizing: border-box; border-radius: 999px; background: color-mix(in srgb, var(--color-accent) 12%, var(--color-panel));
-  border: 1px solid color-mix(in srgb, var(--color-accent) 45%, var(--color-border)); --level: 0;
-  animation: dictation-in 0.18s ease-out;
-}
-/* the level: five bars, the middle ones the tallest, each rising with the voice (transform only) */
-.dictation-wave { flex: none; display: inline-flex; align-items: center; gap: 2.5px; height: 16px; }
-.dictation-wave i {
-  display: block; width: 3px; height: 16px; border-radius: 2px; background: var(--color-accent);
-  transform: scaleY(calc(0.18 + var(--level) * var(--w, 1) * 0.82)); transition: transform 0.12s ease-out;
-}
-.dictation-wave i:nth-child(1), .dictation-wave i:nth-child(5) { --w: 0.45; }
-.dictation-wave i:nth-child(2), .dictation-wave i:nth-child(4) { --w: 0.8; }
-.dictation-wave i:nth-child(3) { --w: 1; }
-.dictation-words {
-  min-width: 0; flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-size: 0.875rem; color: var(--color-bright);
-}
-.dictation-words.hint { color: var(--color-muted); }
-.dictation-button {
-  flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0;
-  border-radius: 50%; background: transparent; color: var(--color-muted);
-}
-.dictation-button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.dictation-button:hover { color: var(--color-bright); background: var(--color-row-hover); }
-.dictation-done { background: var(--color-accent); color: var(--color-bg); }
-.dictation-done:hover { color: var(--color-bg); background: color-mix(in srgb, var(--color-accent) 85%, var(--color-bright)); }
-/* starting: the bars wait, still; transcribing: they breathe slowly while the last words are finished */
-.dictation[data-state="starting"] .dictation-wave i { transform: scaleY(0.18); opacity: 0.5; }
-.dictation[data-state="transcribing"] .dictation-wave i { animation: dictation-breathe 1.2s ease-in-out infinite; }
-.dictation[data-state="transcribing"] .dictation-wave i:nth-child(2) { animation-delay: 0.15s; }
-.dictation[data-state="transcribing"] .dictation-wave i:nth-child(3) { animation-delay: 0.3s; }
-.dictation[data-state="transcribing"] .dictation-wave i:nth-child(4) { animation-delay: 0.45s; }
-.dictation[data-state="transcribing"] .dictation-wave i:nth-child(5) { animation-delay: 0.6s; }
-@keyframes dictation-breathe { 0%, 100% { transform: scaleY(0.2); } 50% { transform: scaleY(0.6); } }
-@keyframes dictation-in { from { opacity: 0; } to { opacity: 1; } }
 
 .dictation-problem {
   width: min(360px, calc(100vw - 24px)); box-sizing: border-box; padding: 10px 12px; background: var(--color-bar);
   border: 1px solid var(--color-border); border-left: 3px solid var(--color-warn); border-radius: 6px;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.4); font-size: 13px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.4); font-size: 0.875rem;
 }
 .dictation[data-state="error"] .dictation-problem { border-left-color: var(--color-err); }
 
-/* reduced motion: the bars stand still at a middle height; the words say the state */
 @media (prefers-reduced-motion: reduce) {
   .field-mic { transition: none; }
-  .dictation-bar { animation: none; }
-  .dictation-wave i { transition: none; animation: none !important; transform: scaleY(0.5) !important; }
   .dictating { transition: none; }
 }
