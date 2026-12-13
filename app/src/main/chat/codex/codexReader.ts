@@ -1,4 +1,5 @@
-// Turns what Codex's SDK streams (thread and turn events, and the items in them) into a chat's steps.
+// Turns what Codex's server tells about a turn (its items as they start, grow and finish, its plan and its errors)
+// into a chat's steps. The turn's end and the approval requests are the engine's.
 import type { Conversation, ToolStatus } from "../conversation";
 import { clip, firstLine, shortPath } from "../toolText";
 
@@ -7,66 +8,91 @@ const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Ob
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
 
-/** A command as you would type it: Codex runs it through `bash -lc '…'`, which says nothing. */
+/** A command as you would type it: Codex runs it through `zsh -lc …` or `bash -lc '…'`, which says nothing. */
 export function commandText(command: string): string {
-  const wrapped = /^(?:\/bin\/)?(?:ba|z)?sh -l?c ['"]([\s\S]*)['"]$/.exec(command.trim());
-  return wrapped ? wrapped[1] : command;
+  const wrapped = /^(?:\/bin\/)?(?:ba|z)?sh -l?c (?:'([\s\S]*)'|"([\s\S]*)"|([\s\S]*))$/.exec(command.trim());
+  if (!wrapped) return command;
+  if (wrapped[2] !== undefined) return wrapped[2].replace(/\\(["\\$`])/g, "$1");     // inside "…" the shell drops these backslashes
+  return wrapped[1] ?? wrapped[3];
 }
 
 const WORD: Record<string, string> = { add: "Added", delete: "Deleted", update: "Changed" };
 
+/** One file change in a line: "Added notes.txt". */
+const changeLine = (change: Obj, root: string): string =>
+  `${WORD[str(obj(change.kind).type)] ?? "Changed"} ${shortPath(str(change.path), root)}`;
+
+const STEP_MARK: Record<string, string> = { completed: "✓", inProgress: "›" };
+
 export class CodexReader {
+  /** The changes each file-change item makes (its approval request names only the item). */
+  private readonly changes = new Map<string, Obj[]>();
+
   constructor(private readonly c: Conversation) {}
 
-  /** One event from the SDK; true when the conversation changed. */
-  take(event: unknown): boolean {
-    const e = obj(event);
-    switch (e.type) {
-      case "thread.started": this.c.started(str(e.thread_id)); return true;
-      case "item.started": case "item.updated": case "item.completed": return this.item(obj(e.item), e.type === "item.completed");
-      case "turn.completed": this.c.idle(); return true;
-      case "turn.failed": this.c.note(str(obj(e.error).message) || "Codex stopped with an error.", "error"); this.c.idle(); return true;
-      case "error": this.c.note(str(e.message) || "Codex reported an error.", "error"); return true;
+  /** One notification; true when the conversation changed. */
+  take(method: string, params: unknown): boolean {
+    const p = obj(params);
+    switch (method) {
+      case "item/started": return this.item(obj(p.item), false);
+      case "item/completed": return this.item(obj(p.item), true);
+      case "item/agentMessage/delta": this.c.grow(str(p.itemId), str(p.delta)); return true;
+      case "turn/plan/updated": {
+        const steps = list(p.plan);
+        this.c.tool(`plan-${str(p.turnId)}`, "To-do", `${steps.filter((s) => s.status === "completed").length} of ${steps.length} done`,
+          steps.every((s) => s.status === "completed") ? "done" : "running",
+          steps.map((s) => `${STEP_MARK[str(s.status)] ?? "○"} ${str(s.step)}`).join("\n"));
+        return true;
+      }
+      case "error": {
+        if (p.willRetry) return false;
+        this.c.note(str(obj(p.error).message) || "Codex reported an error.", "error");
+        return true;
+      }
       default: return false;
     }
   }
 
+  /** What a file-change approval asks about: one line, and every change in full. */
+  fileChange(itemId: string): { summary: string; detail: string } {
+    const changes = this.changes.get(itemId) ?? [];
+    return {
+      summary: changes.map((ch) => changeLine(ch, this.c.root)).join(", ") || "Files in this folder",
+      detail: changes.map((ch) => `${changeLine(ch, this.c.root)}\n${str(ch.diff).slice(0, 2000)}`).join("\n\n"),
+    };
+  }
+
   private item(i: Obj, done: boolean): boolean {
     const id = str(i.id);
-    const status = (s: unknown, ok = true): ToolStatus => (s === "failed" || !ok ? "error" : s === "completed" ? "done" : "running");
+    const status = (s: unknown, ok = true): ToolStatus =>
+      s === "failed" || s === "declined" || !ok ? "error" : s === "completed" ? "done" : "running";
     switch (i.type) {
-      case "agent_message":
+      case "agentMessage":
         this.c.reply(id, str(i.text), !done);
         return true;
-      case "command_execution": {
-        const exit = typeof i.exit_code === "number" ? i.exit_code : 0;
-        this.c.tool(id, "Command", firstLine(commandText(str(i.command))), status(i.status, exit === 0), clip(str(i.aggregated_output)));
+      case "commandExecution": {
+        const exit = typeof i.exitCode === "number" ? i.exitCode : 0;
+        const output = i.status === "declined" ? "Not run: you declined it." : clip(str(i.aggregatedOutput));
+        this.c.tool(id, "Command", firstLine(commandText(str(i.command))), status(i.status, exit === 0), output);
         return true;
       }
-      case "file_change": {
-        const changes = list(i.changes).map((ch) => `${WORD[str(ch.kind)] ?? "Changed"} ${shortPath(str(ch.path), this.c.root)}`);
-        this.c.tool(id, "Edit", changes.join(", "), status(i.status), changes.join("\n"));
+      case "fileChange": {
+        const changes = list(i.changes);
+        this.changes.set(id, changes);
+        const lines = changes.map((ch) => changeLine(ch, this.c.root));
+        this.c.tool(id, "Edit", lines.join(", "), status(i.status), i.status === "declined" ? "Not changed: you declined it." : clip(lines.join("\n")));
         return true;
       }
-      case "mcp_tool_call": {
+      case "mcpToolCall": {
         const result = list(obj(i.result).content).map((b) => str(b.text)).filter(Boolean).join("\n") || str(obj(i.error).message);
         this.c.tool(id, `${str(i.server)} › ${str(i.tool)}`, firstLine(JSON.stringify(i.arguments ?? {}), 120), status(i.status), clip(result));
         return true;
       }
-      case "web_search":
+      case "webSearch":
         this.c.tool(id, "Web search", str(i.query), done ? "done" : "running");
         return true;
-      case "todo_list": {
-        const items = list(i.items);
-        this.c.tool(id, "To-do", `${items.filter((t) => t.completed).length} of ${items.length} done`, done ? "done" : "running",
-          items.map((t) => `${t.completed ? "✓" : "○"} ${str(t.text)}`).join("\n"));
-        return true;
-      }
-      case "error":
-        this.c.note(str(i.message), "error");
-        return true;
       default:
-        return false;                                       // its reasoning stays out of the chat
+        return false;                     // your own message (already shown), its reasoning and the rest stay out
     }
   }
 }
