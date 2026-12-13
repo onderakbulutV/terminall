@@ -28,10 +28,10 @@ export function AgentTypesPane() {
   };
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-5 text-xs">
+      <div className="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-5 text-body">
         <div className="flex items-start gap-3">
           <div className="flex-1">
-            <h2 className="text-base font-semibold text-bright">Agent types</h2>
+            <h2 className="text-headline font-bold text-bright">Agent types</h2>
             <p className="text-muted">
               What an agent is: its instructions, the sub-agents it hands work to, how it knows it is done, and its limits. An
               agent keeps its type as it was when it started.
@@ -45,7 +45,7 @@ export function AgentTypesPane() {
             <div className="min-w-0 flex-1">
               <p><b className="text-bright">{t.label}</b>{t.builtin && <span className={`${PILL} ml-2`}>built in</span>}</p>
               {t.about && <p className="text-muted">{t.about}</p>}
-              <p className="text-[11px] text-faint">{typeLine(t)}</p>
+              <p className="text-body text-faint">{typeLine(t)}</p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-1">
               <Button small primary onClick={() => use(t)}>Use</Button>

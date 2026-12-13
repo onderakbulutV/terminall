@@ -65,7 +65,7 @@ export function RequestComposer() {
         onChange={(e) => useRequests.getState().setRequest(e.target.value)}
         onKeyDown={(e) => { if (isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); void draft(); } }}
         className={`${INPUT} w-full resize-none py-1.5 ${dictating.className}`} style={dictating.style} />
-      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-body">
         <button type="button" aria-expanded={privacy} aria-controls="agent-privacy" title="What drafting sends, and to whom"
           onClick={() => setPrivacy(!privacy)} className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-muted hover:text-bright">
           {`${view.providerLabel}${view.model ? " · " + view.model : ""} ⓘ`}
@@ -82,11 +82,11 @@ export function RequestComposer() {
         <span className={count.over ? "text-err" : "text-faint"}>{count.text}</span>
         <MicButton field={requestField} />
         <button type="button" disabled={busy} onClick={() => void draft()}
-          className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1 text-xs text-bright hover:border-accent disabled:cursor-default disabled:opacity-60">
+          className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1 text-body text-bright hover:border-accent disabled:cursor-default disabled:opacity-60">
           {busy ? "Drafting…" : "Draft tasks"}
         </button>
       </div>
-      <p id="agent-privacy" hidden={!privacy} className="mt-1.5 text-[11px] text-muted">{privacyText(view.provider)}</p>
+      <p id="agent-privacy" hidden={!privacy} className="mt-1.5 text-body text-muted">{privacyText(view.provider)}</p>
     </div>
   );
 }

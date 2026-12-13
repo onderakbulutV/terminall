@@ -39,39 +39,39 @@ export function TaskCard({ card, steps = [], compact = false, slotLabel = "" }: 
     await reload();
   };
   const sections = <CardSections card={card} edits={edits} onEdit={(k, v) => setEdits((e) => ({ ...e, [k]: v }))} onSave={(k) => void save(k)} />;
-  const state = <span className={`text-[11px] ${STATE_TONE[card.state] ?? "text-muted"}`}>{card.state}</span>;
+  const state = <span className={`text-body ${STATE_TONE[card.state] ?? "text-muted"}`}>{card.state}</span>;
   const needs = stepNeedsYou(card);
 
   return (
     <article className={`flex flex-col gap-2 rounded-lg border border-border bg-panel px-3 py-2.5 ${compact ? "" : "shadow-sm"}`}>
       {compact ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-body">
           <b className="text-bright">{slotLabel || card.project || "Step"}</b>
           {card.editable || card.projects.length || card.target ? <RouteSection card={card} />
             : <span className="text-muted">no session yet</span>}
           {state}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-body">
           {card.slot && <span className={PILL}>{slotName(card.slot)}</span>}
           {card.chain && <span className={PILL}>{`Step ${card.step} of ${card.steps}`}</span>}
           <b className="text-bright">{card.project || "no project"}</b>
           <span className="text-faint">{card.root}</span>
           {state}
-          {card.target && <span className={`text-[11px] font-semibold ${card.target.provider === "Codex" ? "text-ok" : "text-accent"}`}>{card.target.provider}</span>}
+          {card.target && <span className={`text-body font-semibold ${card.target.provider === "Codex" ? "text-ok" : "text-accent"}`}>{card.target.provider}</span>}
         </div>
       )}
-      {card.note && (!compact || needs) && <p className="text-xs text-warn">{card.note}</p>}
+      {card.note && (!compact || needs) && <p className="text-body text-warn">{card.note}</p>}
       {holdsChainApproval(card, steps) && <ChainApproval card={card} steps={steps} waits={waits} />}
       {compact ? (
         <>
-          <p className="text-xs text-text">{card.goal}</p>
+          <p className="text-body text-text">{card.goal}</p>
           <details open={opened} onToggle={(e) => useRequests.getState().setOpened(card.id, e.currentTarget.open)}>
-            <summary className="cursor-pointer text-[11px] text-muted hover:text-bright">
+            <summary className="cursor-pointer text-body text-muted hover:text-bright">
               {card.editable ? "Review and edit the step" : "The step as it was sent"}
             </summary>
             <div className="mt-2 flex max-h-96 flex-col gap-2 overflow-auto">
-              {card.note && !needs && <p className="text-xs text-muted">{card.note}</p>}
+              {card.note && !needs && <p className="text-body text-muted">{card.note}</p>}
               {sections}
             </div>
           </details>
@@ -80,7 +80,7 @@ export function TaskCard({ card, steps = [], compact = false, slotLabel = "" }: 
         <>
           <RouteSection card={card} />
           {sections}
-          {card.source && <p className="text-[11px] text-faint">{`From your request: “${card.source}”`}</p>}
+          {card.source && <p className="text-body text-faint">{`From your request: “${card.source}”`}</p>}
         </>
       )}
       {card.approvals.length > 0 && <RunApprovals card={card} />}
@@ -88,8 +88,8 @@ export function TaskCard({ card, steps = [], compact = false, slotLabel = "" }: 
       <CardActions card={card} edits={edits} clearEdits={() => setEdits({})} waits={waits} compact={compact} />
       {card.log.length > 0 && !compact && (
         <details>
-          <summary className="cursor-pointer text-[11px] text-muted hover:text-bright">History</summary>
-          {card.log.map((x, i) => <p key={i} className="text-[11px] text-muted">{`${x.time} · ${x.state}${x.note ? " — " + x.note : ""}`}</p>)}
+          <summary className="cursor-pointer text-body text-muted hover:text-bright">History</summary>
+          {card.log.map((x, i) => <p key={i} className="text-body text-muted">{`${x.time} · ${x.state}${x.note ? " — " + x.note : ""}`}</p>)}
         </details>
       )}
     </article>

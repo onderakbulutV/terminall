@@ -38,7 +38,7 @@ export function AgentsView() {
         {selected === "new" ? <NewAgentPane />
           : selected === "types" ? <AgentTypesPane />
             : agent ? <AgentPane key={agent.id} agent={agent} />
-              : <p className="p-4 text-xs text-muted">Starting the agent…</p>}
+              : <p className="p-4 text-body text-muted">Starting the agent…</p>}
       </section>
     </div>
   );

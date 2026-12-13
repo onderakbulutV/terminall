@@ -7,7 +7,7 @@ import { useAgents } from "../agentsStore";
 import { Button, Icon, IconButton, TwoClicks } from "../ui";
 import { TONE_DOT } from "./toneDot";
 
-const TOOL = "cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-bright aria-pressed:border-accent/60 aria-pressed:text-bright";
+const TOOL = "cursor-pointer rounded-md border border-border px-2 py-0.5 text-body text-muted hover:text-bright aria-pressed:border-accent/60 aria-pressed:text-bright";
 
 /** Who the agent is, its state, auto mode, its actions, the line about where it stands, its phases and its checks. */
 export function AgentHeader({ agent: a }: { agent: AgentMission }) {
@@ -32,11 +32,11 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
   return (
     <header className="flex shrink-0 flex-col gap-1 border-b border-border px-4 py-2">
       <div className="flex items-center gap-2">
-        <h2 className="min-w-0 truncate text-sm font-semibold text-bright" title={a.name}>{a.name}</h2>
-        <span className="flex items-center gap-1 text-[11px] text-muted"><span className={`h-2 w-2 rounded-full ${TONE_DOT[status.tone]}`} />{status.label}</span>
+        <h2 className="min-w-0 truncate text-heading font-semibold text-bright" title={a.name}>{a.name}</h2>
+        <span className="flex items-center gap-1 text-body text-muted"><span className={`h-2 w-2 rounded-full ${TONE_DOT[status.tone]}`} />{status.label}</span>
         {a.mode === "auto" && !a.over && (
           <span title="The agent approves its steps itself and allows what its background runs ask, without asking you"
-            className="flex items-center gap-1 rounded-full bg-accent/15 px-2 text-[10px] text-accent"><Icon name="forward" />Auto mode on</span>
+            className="flex items-center gap-1 rounded-full bg-accent/15 px-2 text-body text-accent"><Icon name="forward" />Auto mode on</span>
         )}
         <span className="flex-1" />
         <button type="button" aria-pressed={showAll} className={TOOL} onClick={() => useAgents.getState().toggle("showAll", a.id)}
@@ -46,10 +46,10 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
         {a.removable && (a.over || a.state === "needs you") && <TwoClicks label="Remove" ask="Remove it?" act={remove} />}
         <IconButton name="info" label="About this agent" pressed={inspector} onClick={() => useAgents.getState().set({ inspector: !inspector })} />
       </div>
-      <p className="truncate text-xs text-text" title={a.note || a.goal}>{a.note || a.goal}</p>
+      <p className="truncate text-body text-text" title={a.note || a.goal}>{a.note || a.goal}</p>
       <div className="flex flex-wrap items-center gap-2">
         {a.phases.length > 0 && (
-          <ol aria-label="Progress" className="flex flex-wrap gap-1 text-[10px]">
+          <ol aria-label="Progress" className="flex flex-wrap gap-1 text-body">
             {a.phases.map((p, i) => (
               <li key={i} aria-current={i === a.phase ? "step" : undefined}
                 className={`rounded-full px-2 ${i < a.phase ? "bg-ok/15 text-ok" : i === a.phase ? "bg-accent/15 text-accent" : "text-faint"}`}>{p}</li>
@@ -57,7 +57,7 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
           </ol>
         )}
         <button type="button" title="Show the checks in the inspector" onClick={() => useAgents.getState().set({ inspector: true })}
-          className={`flex cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px] ${all ? "border-ok/50 text-ok" : "border-border text-muted hover:text-bright"}`}>
+          className={`flex cursor-pointer items-center gap-1 rounded-full border px-2 text-body ${all ? "border-ok/50 text-ok" : "border-border text-muted hover:text-bright"}`}>
           <Icon name={all ? "check" : "list"} />{`Done when · ${count} of ${a.criteria.length}`}
         </button>
       </div>

@@ -31,7 +31,7 @@ export function RouteSection({ card }: { card: AgentCard }) {
   const listed = target && card.choices.some((c) => c.sid === target.sid);
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
       {card.projects.length > 0 && (
         <label className="flex items-center gap-1">
           <span className="text-muted">Project</span>

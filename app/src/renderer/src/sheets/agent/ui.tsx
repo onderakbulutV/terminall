@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CheckIcon, ChevronIcon, CloseIcon, DownIcon, ForwardIcon, InfoIcon, ListIcon, PlusIcon } from "../../components/icons";
 
-const BUTTON = "cursor-pointer rounded-md border disabled:cursor-default disabled:opacity-50";
-const SIZE = { normal: "px-3 py-1 text-xs", small: "px-2 py-0.5 text-[11px]" };
+const BUTTON = "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-body disabled:cursor-default disabled:opacity-50";
+const SIZE = { normal: "h-8 px-3.5 font-medium", small: "h-7 px-2.5" };
 const LOOK = {
   primary: "border-accent/50 bg-accent/15 text-bright hover:border-accent",
   plain: "border-border text-muted hover:border-border-focus hover:text-bright",
@@ -59,7 +59,7 @@ export type IconName = keyof typeof ICONS;
 /** A small icon from the app's icon library, by name. */
 export const Icon = ({ name, className = "" }: { name: IconName; className?: string }) => {
   const Mark = ICONS[name];
-  return <Mark className={`inline-block size-3.5 shrink-0 ${className}`} />;
+  return <Mark className={`inline-block size-4 shrink-0 ${className}`} />;
 };
 
 function ChevronRight({ className }: { className?: string }) {
@@ -69,7 +69,7 @@ function ChevronRight({ className }: { className?: string }) {
 export function IconButton({ name, label, onClick, pressed }: { name: IconName; label: string; onClick(): void; pressed?: boolean }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} aria-pressed={pressed}
-      className="cursor-pointer rounded p-1 text-muted hover:bg-row-hover hover:text-bright aria-pressed:text-accent">
+      className="grid size-7 cursor-pointer place-items-center rounded-md text-muted hover:bg-row-hover hover:text-bright aria-pressed:text-accent">
       <Icon name={name} />
     </button>
   );
@@ -79,8 +79,8 @@ export function IconButton({ name, label, onClick, pressed }: { name: IconName; 
 export function Switch({ on, onChange, label, disabled = false }: { on: boolean; onChange(on: boolean): void; label: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
-      className={`relative h-4 w-7 shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-default disabled:opacity-50 ${on ? "bg-accent" : "bg-border-focus"}`}>
-      <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-bright transition-all ${on ? "left-3.5" : "left-0.5"}`} />
+      className={`relative h-[22px] w-[38px] shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-default disabled:opacity-50 ${on ? "bg-accent" : "bg-border-focus"}`}>
+      <span className={`absolute top-[2px] size-[18px] rounded-full bg-white shadow transition-all ${on ? "left-[18px]" : "left-[2px]"}`} />
     </button>
   );
 }
@@ -98,7 +98,7 @@ export function useGrow(box: RefObject<HTMLTextAreaElement | null>, value: strin
   }, [box, value]);
 }
 
-export const INPUT = "min-w-0 rounded-md border border-border bg-bar px-2 py-1 text-xs text-bright outline-none placeholder:text-faint focus:border-accent disabled:opacity-60";
-export const LABEL = "text-[11px] font-medium text-faint";
-export const PRE = "max-h-60 overflow-auto rounded-md border border-border bg-bar px-2 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-text";
-export const PILL = "rounded-full border border-border px-1.5 text-[10px] text-muted";
+export const INPUT = "min-w-0 rounded-lg border border-border bg-bar px-2.5 py-1.5 text-body text-bright outline-none placeholder:text-faint focus:border-accent disabled:opacity-60";
+export const LABEL = "text-body font-medium text-muted";
+export const PRE = "max-h-60 overflow-auto rounded-md border border-border bg-bar px-2 py-1.5 font-mono text-body whitespace-pre-wrap text-text";
+export const PILL = "rounded-full border border-border px-2 text-body text-muted";

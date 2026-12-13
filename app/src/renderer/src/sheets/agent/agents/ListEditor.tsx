@@ -23,7 +23,7 @@ export function ListEditor({ items, onChange, addLabel, placeholder, field }: {
         </div>
       ))}
       <button type="button" onClick={() => { added.current = true; onChange([...items, ""]); }}
-        className="w-fit cursor-pointer text-[11px] text-accent hover:underline">{addLabel}</button>
+        className="w-fit cursor-pointer text-body text-accent hover:underline">{addLabel}</button>
     </div>
   );
 }
