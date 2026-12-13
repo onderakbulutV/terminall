@@ -94,7 +94,7 @@ function SessionField({ target }: { target: SessionRow | null }) {
             }
           }}
           aria-label="Message to the selected session"
-          placeholder={target ? `Message ${target.name} — Enter, then Enter on the empty field` : "Select a session to write to it"}
+          placeholder={target ? `Message ${target.agent === "codex" ? "Codex" : "Claude Code"} — Enter, then Enter on the empty field` : "Select a session to write to it"}
           className={`min-w-0 flex-1 rounded-md border border-border bg-bar px-2.5 py-1.5 text-xs text-bright outline-none placeholder:text-faint focus:border-accent ${dictating.className}`}
           style={dictating.style}
         />

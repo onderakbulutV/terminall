@@ -4,7 +4,7 @@ import type { VoiceLocale } from "./options";
 
 export const DEMO_SENTENCES: Record<VoiceLocale, string> = {
   "en-US": "Add a test for the empty folder case and run the whole suite",
-  "tr-TR": "Boş klasör durumu için bir test ekle ve bütün testleri çalıştır",
+  "tr-TR": "Add a test for the empty folder case and run the whole suite",
 };
 
 interface DemoRun {

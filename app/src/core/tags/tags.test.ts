@@ -150,7 +150,7 @@ describe("the tag file", () => {
     const t = new Tags(null);
     t.create("Straße");
     expect(t.create("STRASSE").error).toContain("already a tag");
-    expect(t.create("ılık").error).toBe("");                                 // Turkish dotless ı isn't i
-    expect(t.create("ilik").error).toBe("");
+    expect(t.create("ıd").error).toBe("");                                   // a dotless ı isn't i
+    expect(t.create("id").error).toBe("");
   });
 });

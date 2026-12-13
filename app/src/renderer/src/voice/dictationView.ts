@@ -56,5 +56,5 @@ export function wordsTail(text: string | null | undefined, max = 48): string {
   if (words.length <= max) return words;
   const tail = words.slice(words.length - max + 1);
   const space = tail.indexOf(" ");
-  return "…" + (space > 0 && space < tail.length - 1 ? tail.slice(space + 1) : tail);
+  return "…" + (space >= 0 && space < tail.length - 1 ? tail.slice(space + 1) : tail);
 }
