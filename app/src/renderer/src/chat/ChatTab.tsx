@@ -13,6 +13,7 @@ import { useTabs, type Tab } from "../store/tabs";
 import { chatField, useChatDrafts } from "./chatInput";
 import { ChatItemView, useStickToBottom } from "./ChatItems";
 import { chatStatusIcon, chatStatusLabel } from "./chatStatus";
+import { tabDragSource } from "../panes/tabDrag";
 import { chatTitle } from "./chatTitle";
 
 /** A chat with Claude or Codex: a line naming it, the conversation (your messages, the agent's answers, the tools it
@@ -25,7 +26,7 @@ export function ChatTab({ tab }: { tab: Tab }) {
   const name = chatTitle(chat);
   return (
     <div className="absolute inset-0 flex flex-col bg-bg">
-      <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
+      <header {...tabDragSource(tab.id, name)} className="flex h-10 shrink-0 cursor-grab items-center gap-2.5 border-b border-border pr-2 pl-4 active:cursor-grabbing">
         <AgentMark agent={chat.agent} className="size-4 shrink-0" />
         <span className="min-w-0 truncate text-title text-bright" title={`${name}\n${chat.cwd}`}>{name}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-body text-muted">

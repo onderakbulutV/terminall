@@ -1,4 +1,5 @@
 // The tab being dragged, if any: the tab strip drags tabs, the middle and the side panel show where they can go.
+import type { DragEvent } from "react";
 import { create } from "zustand";
 
 /** What a dragged tab carries, so only tabs land where tabs go. */
@@ -22,4 +23,20 @@ export function setTabDragImage(e: { dataTransfer: DataTransfer }, tab: HTMLElem
   document.body.append(card);
   e.dataTransfer.setDragImage(card, 16, 16);
   setTimeout(() => card.remove(), 0);                       // the browser took its picture
+}
+
+/** What makes a pane's header a handle for its tab, as the tab along the top is: drag it to the side panel, or from
+ *  the side panel back to the middle. */
+export function tabDragSource(tabId: string, label: string) {
+  return {
+    draggable: true,
+    onDragStart: (e: DragEvent<HTMLElement>) => {
+      if ((e.target as HTMLElement).closest("button")) { e.preventDefault(); return; }     // its buttons stay buttons
+      e.dataTransfer.setData(TAB_DRAG_TYPE, tabId);
+      e.dataTransfer.effectAllowed = "move";
+      setTabDragImage(e, e.currentTarget, label);
+      useTabDrag.getState().set(tabId);
+    },
+    onDragEnd: () => useTabDrag.getState().set(null),
+  };
 }
