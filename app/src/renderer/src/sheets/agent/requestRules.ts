@@ -85,10 +85,13 @@ export function privacyText(provider: string): string {
 const PROVIDER_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", anthropic: "Claude", fake: "Built-in splitter" };
 const MODEL_LABELS: Record<string, string> = { "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5" };
 
+/** A model's short name ("Opus 5.5"), else its id. */
+export const modelLabel = (model: string): string => MODEL_LABELS[model] ?? model;
+
 /** Who drafts, as the request field shows it: the model's name (else the provider's), with "API" when it goes
  *  through an API key. */
 export function draftedByLabel(provider: string, model: string): string {
   if (provider === "fake") return PROVIDER_NAMES.fake;
-  const name = MODEL_LABELS[model] ?? (model || PROVIDER_NAMES[provider] || provider);
+  const name = model ? modelLabel(model) : PROVIDER_NAMES[provider] || provider;
   return provider === "anthropic" ? `${name} · API` : name;
 }
