@@ -33,12 +33,13 @@ export function SettingsSheet({ args }: SheetProps) {
         </label>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {groups.map(([group, pages]) => (
-            <div key={group} className="mt-3 first:mt-1">
-              <div className="px-2 pb-1 text-body font-semibold text-muted">{group}</div>
+            <div key={group} role="group" aria-labelledby={`settings-group-${group}`}
+              className="mt-3 border-t border-border pt-3 first:mt-1 first:border-t-0 first:pt-0">
+              <div id={`settings-group-${group}`} className="px-2 pb-1.5 text-body font-semibold tracking-wide text-faint uppercase">{group}</div>
               {pages.map((p) => (
                 <button key={p.id} type="button" aria-current={p.id === page ? "page" : undefined} onClick={() => setPage(p.id)}
                   className={`flex w-full cursor-pointer items-center rounded-md px-2 py-1.5 text-left text-title ${
-                    p.id === page ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`}>
+                    p.id === page ? "bg-accent/15 font-medium text-bright" : "text-bright hover:bg-row-hover"}`}>
                   <span className="truncate">{p.title}</span>
                 </button>
               ))}
