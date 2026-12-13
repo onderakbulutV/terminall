@@ -8,6 +8,7 @@ import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
 import { clearAfter, isSubmitKey } from "../requestRules";
 import { Button, useGrow } from "../ui";
+import { Composer } from "../../../components/Composer";
 import { agentField } from "../voiceFields";
 import { AutoSwitch } from "./AutoSwitch";
 
@@ -36,20 +37,16 @@ export function AgentComposer({ agent: a }: { agent: AgentMission }) {
     : a.over ? "Give it more to do, and it carries on." : `Message ${a.name}`;
 
   return (
-    <div className={`rounded-lg border border-border bg-panel px-2 py-1.5 ${a.canReply ? "" : "opacity-60"}`}>
-      <textarea ref={(el) => { box.current = el; field.box.current = el; }} rows={1} maxLength={2000} value={text} disabled={!a.canReply}
-        aria-label="Message to the agent" placeholder={placeholder}
-        onChange={(e) => useAgents.getState().setMessage(a.id, e.target.value)}
-        onKeyDown={(e) => { if (isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })) { e.preventDefault(); void send(true); } }}
-        className={`w-full resize-none bg-transparent text-body text-bright outline-none placeholder:text-faint ${dictating.className}`} style={dictating.style} />
-      <div className="mt-1 flex items-center gap-2">
+    <Composer
+      boxRef={(el) => { box.current = el; field.box.current = el; }}
+      value={text} onChange={(v) => useAgents.getState().setMessage(a.id, v)} onSubmit={() => void send(true)}
+      isSubmitKey={(e) => isSubmitKey({ ...e, isComposing: e.nativeEvent.isComposing })}
+      label="Message to the agent" placeholder={placeholder} maxLength={2000} disabled={!a.canReply} dictating={dictating}
+      canSubmit={a.canReply && Boolean(text.trim())} submitLabel="Send"
+      tools={<>
         {!a.over && <AutoSwitch agent={a} />}
         {a.canReply && a.state === "needs you" && <Button small onClick={() => void send(false)}>Try again</Button>}
-        <span className="flex-1" />
-        <span className="text-body text-faint">⌘Enter</span>
-        <MicButton field={field} />
-        <Button small primary disabled={!a.canReply} onClick={() => void send(true)}>Send</Button>
-      </div>
-    </div>
+      </>}
+      mic={<MicButton field={field} />} />
   );
 }

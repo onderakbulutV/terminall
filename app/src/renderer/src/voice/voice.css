@@ -14,6 +14,8 @@
 .field-mic[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--color-accent) 85%, var(--color-bright)); }
 .field-mic[data-state="listening"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 25%, transparent); }
 
+/* in a composer the whole box shows it (Composer's has-[.dictating]), not the borderless text inside */
+.composer .dictating { border-color: transparent !important; box-shadow: none !important; }
 .dictating {
   border-color: var(--color-accent) !important; transition: box-shadow 0.2s ease;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent) !important;
@@ -23,7 +25,7 @@
 .dictation-bar, .dictation-problem { position: absolute; left: 0; top: 0; pointer-events: none; }
 .dictation button { pointer-events: auto; cursor: pointer; }
 .dictation-bar {
-  display: flex; align-items: center; gap: 8px; height: 30px; max-width: min(380px, 60vw); padding: 0 4px 0 10px;
+  display: flex; align-items: center; gap: 8px; height: 32px; max-width: min(380px, 60vw); padding: 0 4px 0 10px;
   box-sizing: border-box; border-radius: 999px; background: color-mix(in srgb, var(--color-accent) 12%, var(--color-panel));
   border: 1px solid color-mix(in srgb, var(--color-accent) 45%, var(--color-border)); --level: 0;
   animation: dictation-in 0.18s ease-out;
@@ -39,7 +41,7 @@
 .dictation-wave i:nth-child(3) { --w: 1; }
 .dictation-words {
   min-width: 0; flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-size: 12.5px; color: var(--color-bright);
+  font-size: 0.875rem; color: var(--color-bright);
 }
 .dictation-words.hint { color: var(--color-muted); }
 .dictation-button {

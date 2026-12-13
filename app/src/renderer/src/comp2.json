@@ -1,0 +1,4 @@
+[ { "eval": "(() => { document.querySelector('[aria-label=\"General Agent Chat\"][aria-pressed]').click(); return 1; })()" }, { "wait": 600 },
+  { "eval": "(() => { document.querySelector('[aria-label=\"New request\"]').click(); return 1; })()" }, { "wait": 1500 },
+  { "eval": "(() => { const a = document.querySelector('main textarea'); a.focus(); return getComputedStyle(a).outlineStyle; })()" },
+  { "shot": "/comp2-chat.png" } ]
