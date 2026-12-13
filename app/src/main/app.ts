@@ -2,6 +2,7 @@
 // it unless the command line asks for a one-off job).
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { app, BrowserWindow, Menu } from "electron";
 import { spawn } from "node-pty";
 import { CommandChannel } from "@shared/commands";
@@ -29,6 +30,7 @@ import { registerSettingsIpc } from "./settings/ipc";
 import { configHomeFor } from "./paths";
 import { settingsPaths, SettingsStore } from "./settings/store";
 import { registerVoiceIpc } from "./voice";
+import { registerWorkspaceIpc, WorkspaceStore } from "./workspaces";
 import { TerminalService, type SpawnPty } from "./terminals";
 import { createMainWindow, isOwnPage } from "./window";
 
@@ -106,6 +108,7 @@ export function startApp(): void {
   app.whenReady().then(() => {
     registerTerminalIpc(terminals, isOwnPage);
     registerLibraryIpc(library, isOwnPage);
+    registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage);
     registerCommandBarIpc(commandBar, isOwnPage, () => {
       app.relaunch();
       app.quit();                    // quits as usual (before-quit closes the terminals), then starts again

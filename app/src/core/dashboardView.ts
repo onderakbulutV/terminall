@@ -7,7 +7,7 @@ import { sparkCounts, todayStart } from "@shared/format";
 import type { TagChip } from "@shared/tags";
 import { attentionCount, needsAttention } from "./attention";
 import { warningText } from "./claude/formatCheck";
-import { limitsSummary } from "./codex/limits";
+import { limitsSummary, limitWindows } from "./codex/limits";
 import type { Session } from "./claude/session";
 import type { Dashboard } from "./dashboard";
 import type { GitRoots } from "./git/root";
@@ -118,6 +118,7 @@ function usageSummary(dashboard: Dashboard, now: number, start: number | null): 
     todayCost: today.cost,
     todayOutput: today.output,
     codexLimits: limitsSummary(dashboard.codexLimits, now, false),
+    codexWindows: limitWindows(dashboard.codexLimits, now),
     warning: dashboard.formatIssues.length ? warningText(dashboard.formatIssues, dashboard.claudeVersion) : "",
   };
 }
@@ -134,6 +135,7 @@ export function sessionRow(
     name: s.name,
     color: s.color,
     project: git.projectOf(s.cwd),
+    cwd: s.cwd,
     live: s.live,
     busy: s.isBusy,
     status,

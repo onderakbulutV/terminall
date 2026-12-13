@@ -10,6 +10,7 @@ import { QueryChannel, type QueryApi } from "@shared/queries";
 import { AnswerChannel, type AnswerApi } from "@shared/questions";
 import { SettingsChannel, type SettingsApi } from "@shared/settings";
 import { VoiceChannel, type VoiceApi } from "@shared/voice";
+import { WorkspaceChannel, type Workspace, type WorkspacesApi } from "@shared/workspaces";
 import { TerminalChannel, type TerminalApi } from "@shared/terminal";
 
 function listen<T extends unknown[]>(channel: string, listener: (...args: T) => void): () => void {
@@ -97,6 +98,12 @@ const commandBar: CommandBarApi = {
 const agent = Object.fromEntries(AGENT_ACTIONS.map((kind) =>
   [kind, (args: unknown) => ipcRenderer.invoke(AgentChannel.action, kind, args)])) as AgentApi;
 
+const workspaces: WorkspacesApi = {
+  load: () => ipcRenderer.invoke(WorkspaceChannel.load),
+  save: (list) => ipcRenderer.invoke(WorkspaceChannel.save, list),
+  onChange: (listener) => listen<[{ workspaces: Workspace[]; problem: string }]>(WorkspaceChannel.load, listener),
+};
+
 contextBridge.exposeInMainWorld("terminall", {
-  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent,
+  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent, workspaces,
 });

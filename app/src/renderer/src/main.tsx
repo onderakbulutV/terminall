@@ -6,11 +6,13 @@ import { showAgentNotices } from "./sheets/agent/agentNotices";
 import { registerChainLaunch } from "./sheets/agent/chainLaunch";
 import { useDashboard } from "./store/dashboard";
 import { useSettings } from "./store/settings";
+import { watchWorkspaces } from "./store/workspaces";
 
 window.terminall.dashboard.onState((state) => {
   useDashboard.getState().receive(state);
   showAgentNotices(state.agentNotices);
 });
 registerChainLaunch();
+watchWorkspaces();
 void useSettings.getState().load();
 createRoot(document.getElementById("root")!).render(<App />);
