@@ -53,11 +53,16 @@ export interface SentNote {
 /** One step of a session followed as a chat: what you wrote, what the agent wrote, a tool it used. */
 export type FollowItem =
   | { kind: "you" | "reply"; id: string; text: string }
+  /** It thought before its next step (what it thought isn't written down). */
+  | { kind: "thought"; id: string; seconds: number }
   | { kind: "tool"; id: string; tool: string; summary: string; status: "running" | "done" | "error"; output: string };
 
-/** A session followed as a chat, from its transcript: its steps, oldest first, and whether it is working. */
+/** A session followed as a chat, from its transcript: its steps, oldest first, and what it is doing now. */
 export interface Followed {
-  working: boolean;
+  /** working: on your request; waiting: for your answer in its terminal; idle: your turn. */
+  now: "working" | "waiting" | "idle";
+  /** What it is doing, in one line ("thinking…", "Bash: npm test"); "" when idle. */
+  doing: string;
   items: FollowItem[];
 }
 

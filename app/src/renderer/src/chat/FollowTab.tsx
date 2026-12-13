@@ -15,7 +15,10 @@ import { tabDragSource } from "../panes/tabDrag";
 import { ChatItemView, useStickToBottom } from "./ChatItems";
 
 /** How often the conversation is read again from the session's transcript. */
-const EVERY_MS = 1500;
+const EVERY_MS = 1000;
+
+/** "thinking…" → "Thinking…": what it is doing, as a sentence. */
+const sentence = (doing: string): string => doing.charAt(0).toUpperCase() + doing.slice(1);
 
 /** A Claude Code or Codex session running in a terminal, followed as a chat: its messages, answers and tools as they
  *  come, with its status. You work in its terminal; a message written here is typed into it. */
@@ -45,15 +48,30 @@ export function FollowTab({ tab }: { tab: Tab }) {
       <div {...scroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <ol aria-label={`${name}, followed`} className="mx-auto flex w-full max-w-3xl flex-col gap-3">
           {items.map((item) => <ChatItemView key={item.id} item={item} />)}
-          {followed?.working && <li className="flex items-center gap-2 text-body text-muted"><SpinnerIcon className="size-4 text-accent" />Working…</li>}
+          {followed && followed.now !== "idle" && <NowLine now={followed.now} doing={followed.doing} />}
           {loaded.state === "ready" && !followed && <li className="py-10 text-center text-body text-muted">This session isn't listed any more.</li>}
-          {followed && !items.length && !followed.working && (
+          {followed && !items.length && followed.now === "idle" && (
             <li className="py-10 text-center text-body text-muted">Nothing yet. What you do in its terminal shows here.</li>
           )}
         </ol>
       </div>
       {terminal && row && <FollowInput terminal={terminal} name={name} model={row.model} />}
     </div>
+  );
+}
+
+/** What the session is doing now, under its last step: thinking, the tool it runs, or waiting for your answer. */
+function NowLine({ now, doing }: { now: "working" | "waiting"; doing: string }) {
+  return now === "waiting" ? (
+    <li className="flex min-w-0 items-center gap-2 text-body text-warn">
+      <StatusIcon status="input?" className="size-4 shrink-0" />
+      <span className="min-w-0 truncate" title={doing}>{`${sentence(doing)} (in its terminal)`}</span>
+    </li>
+  ) : (
+    <li className="flex min-w-0 items-center gap-2 text-body text-muted">
+      <SpinnerIcon className="size-4 shrink-0 text-accent" />
+      <span className="min-w-0 truncate" title={doing}>{sentence(doing || "working…")}</span>
+    </li>
   );
 }
 

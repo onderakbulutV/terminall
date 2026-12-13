@@ -61,6 +61,9 @@ export class Transcript {
   dirs = new Map<string, number>();        // a folder a tool touched -> when
   lastKind: "" | "tool" | "text" | "user" = "";
   turns: Turn[] = [];
+  /** When the agent thought before a step, and for how long (its thoughts themselves aren't written down). */
+  thoughts: { ts: number; seconds: number }[] = [];
+  private lastInput = 0;                   // when the agent last got something to work on: a prompt or a tool's result
   lastStop = "";                           // stop_reason of the latest assistant message
   lastInterrupt = 0;                       // when a turn was last interrupted
   desc = "";                               // a subagent's description (from its .meta.json)
@@ -106,6 +109,7 @@ export class Transcript {
     if (this.events.length > 1500) this.events = this.events.slice(-1000);
     if (this.turns.length > 60) this.turns = this.turns.slice(-40);
     if (this.edits.length > 200) this.edits = this.edits.slice(-200);
+    if (this.thoughts.length > 200) this.thoughts = this.thoughts.slice(-150);
   }
 
   private readLine(raw: Buffer, isAgent: boolean): void {
@@ -163,6 +167,7 @@ export class Transcript {
     for (const block of content.map(obj)) {
       if (block.type === "tool_use") this.readToolUse(block, ts, isAgent);
       else if (block.type === "text" && str(block.text).trim()) this.addAssistantText(str(block.text).trim(), ts);
+      else if (block.type === "thinking" && !isAgent && ts) this.thoughts.push({ ts, seconds: this.lastInput ? Math.max(0, Math.round(ts - this.lastInput)) : 0 });
     }
   }
 
@@ -217,6 +222,7 @@ export class Transcript {
     if (!event) return;
     this.pending.delete(id);
     event.done = ts || Date.now() / 1000;
+    this.lastInput = event.done;
     event.error = Boolean(block.is_error);
     if (event.error) event.output = clip(resultText(block.content), OUTPUT_CHARS, true);
   }
@@ -228,6 +234,7 @@ export class Transcript {
     const interrupted = text.startsWith("[Request interrupted");
     if (interrupted) this.lastInterrupt = ts || Date.now() / 1000;
     if (!text || text.startsWith("<") || interrupted) return;
+    this.lastInput = ts;
     this.events.push({
       ts, tool: "prompt", text: oneLine(text, 160), agent: isAgent, path: "", kind: "prompt",
       done: 0, error: false, detail: "", output: "",
