@@ -12,6 +12,7 @@ import { Sheet } from "./sheets/Sheet";
 import { usePalette } from "./store/palette";
 import { useTabs } from "./store/tabs";
 import { terminals } from "./terminal/sessions";
+import { VoiceLayer } from "./voice/VoiceLayer";
 
 function runCommand(command: AppCommand): void {
   const { activeId, dashboard, selectNext, showDashboard } = useTabs.getState();
@@ -45,6 +46,7 @@ export function App() {
         {dashboard && <Sheet />}
       </main>
       <Palette />
+      <VoiceLayer />
       <Toasts />
     </div>
   );

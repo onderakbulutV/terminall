@@ -23,6 +23,8 @@ export function VoicePage({ view }: { view: SettingsView }) {
         Your voice is turned into text on this Mac and never sent to a server. The microphone button next to a field's Send
         button starts and stops it, and the words go into that field; ⌃⇧V puts them where the cursor was when you started.
         Either way you edit and send them: nothing is sent by voice. Esc, Cancel, or switching to another app, cancels.
+        While it listens, the field shows it: a bar at its right end follows your voice and shows the newest words heard,
+        with Cancel and Done.
       </Note>
     </>
   );
