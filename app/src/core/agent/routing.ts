@@ -39,10 +39,14 @@ const trimSlash = (path: string): string => path.replace(/\/+$/, "");
 
 /** The repositories the open sessions and terminals work in, with the sessions that can take a task.
  *  background: the agents that can run without a window (offered in every project). */
+/** Claude Code's own scratch folders (/tmp/claude-501/…, or under the system's temporary folder): what runs there
+ *  is Claude Code's, not a project of yours. */
+export const isAgentScratch = (folder: string): boolean => /(?:^|\/)(?:tmp|T)\/claude-\d+(?:\/|$)/.test(folder);
+
 export function projects(source: ProjectSource, background: readonly string[] = []): Project[] {
   const roots = new Map<string, Project>();
   const project = (folder: string): Project | null => {
-    if (!folder || !source.folderExists(folder)) return null;     // a folder that no longer exists isn't a project
+    if (!folder || isAgentScratch(folder) || !source.folderExists(folder)) return null;     // a folder that no longer exists isn't a project
     const root = source.gitRoot(folder) || trimSlash(folder);
     if (!roots.has(root)) roots.set(root, { name: basename(root) || root, root, sessions: [], nearby: [], background: [] });
     return roots.get(root)!;
