@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import type { AgentForm } from "@shared/agent";
+import { branchFor, describeSettlement, draftPayload, draftSummary, fieldFor, formProblem, freshDraft, mergeDescribed, nameFrom,
+  projectIn, startPrivacy, withKind, type AgentDraft } from "./agentDraft";
+import type { AgentKind } from "./agentKinds";
+
+const kind = (over: Partial<AgentKind>): AgentKind => ({ id: "custom", label: "Custom agent", about: "", prompt: "", slots: [],
+  criteria: [], rounds: 6, oneProject: false, oneBranch: false, builtin: true, sessions: {}, maxPrompt: 6000, ...over });
+const PM = kind({ id: "product-manager", label: "Product manager", oneProject: true, oneBranch: true, rounds: 12,
+  criteria: ["Plan agreed", "Tests pass"], prompt: "You plan",
+  slots: [{ id: "planner", label: "Planner", worker: "codex", instructions: "", readOnly: true, keepsPlan: true }] });
+const CUSTOM = kind({});
+
+describe("a new agent's draft", () => {
+  it("takes its name, branch and project from what you wrote", () => {
+    expect(nameFrom("I want the mobile app to retry a 429 once. Done when…")).toBe("Mobile app retry 429");
+    expect(nameFrom("In mobile-app, retry a request that got a 429 once, after its Retry-After time.")).toBe("Retry request 429 Retry-After");
+    expect(nameFrom("")).toBe("");
+    expect(branchFor("Mobile app retry 429")).toBe("feature/mobile-app-retry-429");
+    expect(branchFor("!!")).toBe("feature/feature");
+    const projects = [{ name: "mobile-app", root: "/r/m" }, { name: "api", root: "/r/a" }, { name: "acme-api", root: "/r/aa" }];
+    expect(projectIn("In mobile-app, add retries", projects)).toBe("/r/m");
+    expect(projectIn("acme-api only", projects)).toBe("/r/aa");
+    expect(projectIn("mobile-app and api", projects)).toBe("");
+  });
+
+  it("adds what the supervisor prepared, never over what you set", () => {
+    const draft: AgentDraft = { ...freshDraft(PM), text: "Add ⌘K", name: "Mine", nameTouched: true, project: "/r/m", projectTouched: true,
+      agents: ["claude", "codex"], rounds: "12" };
+    const form: AgentForm = { name: "Palette", role: "", goal: "Ship a palette", criteria: ["tests pass", "⌘K opens it"],
+      constraints: ["Don't push"], projects: ["/r/other"], agents: ["codex"], rounds: 6 };
+    const pm = mergeDescribed(draft, PM, form);
+    expect([pm.name, pm.project, pm.agents]).toEqual(["Mine", "/r/m", ["claude", "codex"]]);
+    expect(pm.criteria).toEqual(["Plan agreed", "Tests pass", "⌘K opens it"]);
+    expect(pm.constraints).toEqual(["Don't push"]);
+    const c = mergeDescribed({ ...draft, nameTouched: false, projectTouched: false }, CUSTOM, form);
+    expect([c.name, c.goal, c.project, c.agents, c.criteria]).toEqual(["Palette", "Ship a palette", "/r/other", ["codex"], ["tests pass", "⌘K opens it"]]);
+    const p = draftPayload({ ...pm, ask: false }, PM);
+    expect([p.goal, p.mode, p.agents, p.projects, p.kind]).toEqual(["Add ⌘K", "auto", [], ["/r/m"], "product-manager"]);
+    expect(draftPayload({ ...draft, name: " " }, CUSTOM).name).toBe("Add K");
+    expect(draftPayload(draft, CUSTOM).mode).toBe("ask");
+  });
+
+  it("says what it still needs before it can start, and where", () => {
+    const p = { name: "N", goal: "G", criteria: ["c"], projects: ["/a"], agents: [], rounds: 12 };
+    expect(formProblem(p, PM)).toBe("");
+    expect(formProblem(p, CUSTOM)).toBe("Choose Claude Code, Codex or both.");
+    expect(formProblem({ ...p, projects: ["/a", "/b"] }, PM)).toBe("A product manager works in one project — choose only one.");
+    expect(formProblem({ ...p, goal: "" }, PM)).toBe("Write what you want done.");
+    expect(formProblem({ ...p, criteria: [] }, PM)).toBe("Add at least one check under Done when.");
+    expect(formProblem({ ...p, projects: [] }, PM)).toBe("Choose the project it works in.");
+    expect(formProblem({ ...p, rounds: 31 }, PM)).toBe("Steps go from 1 to 30.");
+    const ok = { name: "n", goal: "g", criteria: ["c"], projects: ["/a"], agents: ["claude" as const], rounds: 3 };
+    expect(fieldFor(formProblem({ ...ok, name: "" }, CUSTOM))).toBe("name");
+    expect(fieldFor(formProblem({ ...ok, goal: "" }, CUSTOM))).toBe("text");
+    expect(fieldFor(formProblem({ ...ok, criteria: [] }, CUSTOM))).toBe("checks");
+    expect(fieldFor(formProblem({ ...ok, projects: [] }, CUSTOM))).toBe("project");
+    expect(fieldFor(formProblem({ ...ok, agents: [] }, CUSTOM))).toBe("workers");
+  });
+
+  it("takes a description's result only under its own id, once it is done", () => {
+    const done = { done: true, ok: true, form: null, questions: [], error: "" };
+    const described = { a1: done, b2: { ...done, done: false } };
+    expect(describeSettlement({ id: null }, described)).toBeNull();
+    expect(describeSettlement({ id: "b2" }, described)).toBeNull();
+    expect(describeSettlement({ id: "c3" }, described)).toBeNull();
+    expect(describeSettlement({ id: "a1" }, described)).toBe(done);
+  });
+
+  it("follows a new type in what you didn't set, and sums itself up next to Start", () => {
+    const d = { ...freshDraft(CUSTOM), criteria: ["Mine"], criteriaTouched: true };
+    const moved = withKind(d, PM);
+    expect([moved.kind, moved.criteria, moved.instructions, moved.rounds]).toEqual(["product-manager", ["Mine"], "You plan", "12"]);
+    const projects = [{ root: "/r/m", name: "mobile-app", label: "mobile-app — ~/r/m" }];
+    expect(draftSummary({ ...moved, text: "In mobile-app, retry a 429 once.", project: "/r/m" }, PM, projects))
+      .toBe("“Retry 429” · in mobile-app · Planner · up to 12 steps · on feature/retry-429");
+    expect(draftSummary(moved, PM, projects)).toBe("");
+    expect(startPrivacy("", "fake", true).warn).toBe(true);
+    expect(startPrivacy("Claude Code", "anthropic", false).text).toMatch(/\(sent to the Anthropic API\)\. Auto mode:/);
+  });
+});

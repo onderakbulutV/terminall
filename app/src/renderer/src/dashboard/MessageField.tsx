@@ -5,6 +5,7 @@ import { ModeTabs } from "../composer/ModeTabs";
 import { stagedProblem } from "../composer/staging";
 import { useFocusRequest } from "../composer/useFocusRequest";
 import { useComposer } from "../store/composer";
+import { BUSY_NOTE, cardGoingTo } from "../sheets/agent/cardSending";
 import { notify } from "../store/toasts";
 import { messageField, setMessageBox } from "../voice/messageField";
 import { MicButton } from "../voice/MicButton";
@@ -32,8 +33,19 @@ function SessionField({ target }: { target: SessionRow | null }) {
   const field = useRef<HTMLInputElement>(null);
   useFocusRequest(field);
   const dictating = useDictating(messageField);
+  const sending = useRef(false);            // a second Enter while the first is still on its way does nothing
 
-  const send = () => {
+  const send = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      await sendNow();
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  const sendNow = async () => {
     // text put in the field from the Library goes only to the row it was checked for
     const problem = stagedProblem(useComposer.getState().staged, text, target?.sid ?? null);
     if (problem) {
@@ -41,12 +53,21 @@ function SessionField({ target }: { target: SessionRow | null }) {
       return;
     }
     const step = nextSend(text, target, typedFor);
+    if (step.kind === "refuse") {
+      setNote(step.note);
+      return;
+    }
+    const sid = target!.sid, sent = text;                 // what was sent, and where, whatever changes meanwhile
+    if (await cardGoingTo(sid)) {                          // an approved task card is being typed into it: wait
+      setNote(BUSY_NOTE);
+      notify(BUSY_NOTE, "warning", 5);
+      return;
+    }
     setNote(step.note);
-    if (step.kind === "refuse") return;
     window.terminall.terminals.write(step.terminal, step.data);
     if (step.kind === "type") {
-      setText("");
-      setTypedFor(target!.sid);
+      if (useComposer.getState().message === sent) setText("");
+      setTypedFor(sid);
     } else {
       setTypedFor(null);
     }
@@ -66,7 +87,7 @@ function SessionField({ target }: { target: SessionRow | null }) {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              send();
+              void send();
             }
           }}
           aria-label="Message to the selected session"
@@ -75,7 +96,7 @@ function SessionField({ target }: { target: SessionRow | null }) {
           style={dictating.style}
         />
         <MicButton field={messageField} />
-        <button type="button" onClick={send}
+        <button type="button" onClick={() => void send()}
           className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs text-bright hover:border-accent">
           {typedFor && !text.trim() && typedFor === target?.sid ? "Send" : "Type into session"}
         </button>

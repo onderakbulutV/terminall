@@ -1,0 +1,172 @@
+// A new agent, from what you write: its draft, the checks before it starts, what the supervisor's reading of your
+// text adds, and what agentsCreate gets. The core checks everything again. DOM-free, so it is tested in node.
+import type { AgentDescribed, AgentForm, AgentProjectChoice } from "@shared/agent";
+import type { AgentKind } from "./agentKinds";
+import { WORKERS, workerName, type Worker } from "./agentState";
+
+/** The agent being written, with what you set yourself marked (so the supervisor's reading never overwrites it). */
+export interface AgentDraft {
+  kind: string;
+  text: string;
+  name: string;
+  nameTouched: boolean;
+  goal: string;
+  criteria: string[];
+  criteriaTouched: boolean;
+  constraints: string[];
+  project: string;
+  projectTouched: boolean;
+  agents: Worker[];
+  ask: boolean;
+  rounds: string;
+  roundsTouched: boolean;
+  instructions: string;
+  instructionsTouched: boolean;
+  /** The text the supervisor read, or null when it hasn't. */
+  preparedText: string | null;
+}
+
+export function freshDraft(kind: AgentKind | undefined, kindId = "product-manager"): AgentDraft {
+  return {
+    kind: kind?.id ?? kindId, text: "", name: "", nameTouched: false, goal: "", criteria: [...(kind?.criteria ?? [])],
+    criteriaTouched: false, constraints: [], project: "", projectTouched: false, agents: WORKERS.map(([a]) => a), ask: true,
+    rounds: String(kind?.rounds ?? 6), roundsTouched: false, instructions: kind?.prompt ?? "", instructionsTouched: false,
+    preparedText: null,
+  };
+}
+
+/** The draft after choosing another type: what you didn't set yourself follows the type. */
+export function withKind(d: AgentDraft, to: AgentKind): AgentDraft {
+  return { ...d, kind: to.id, criteria: d.criteriaTouched ? d.criteria : [...to.criteria],
+    instructions: d.instructionsTouched ? d.instructions : to.prompt, rounds: d.roundsTouched ? d.rounds : String(to.rounds) };
+}
+
+export interface AgentPayload {
+  kind: string;
+  name: string;
+  goal: string;
+  criteria: string[];
+  constraints: string[];
+  projects: string[];
+  agents: Worker[];
+  mode: "ask" | "auto";
+  rounds: number;
+  instructions: string;
+}
+
+type KindNeeds = Pick<AgentKind, "label" | "slots" | "oneProject">;
+
+/** The first thing a new agent still needs before it can start, said for you, or "". */
+export function formProblem(p: Pick<AgentPayload, "name" | "goal" | "criteria" | "projects" | "agents" | "rounds">,
+  kind: KindNeeds | null = null): string {
+  const slotted = Boolean(kind?.slots.length);
+  if (!p.name) return "Give the agent a name.";
+  if (!p.goal) return slotted ? "Write what you want done." : "Write what the agent should do.";
+  if (!p.criteria.length) return "Add at least one check under Done when.";
+  if (!p.projects.length) return "Choose the project it works in.";
+  if (kind?.oneProject && p.projects.length !== 1) return `A ${kind.label.toLowerCase()} works in one project — choose only one.`;
+  if (!slotted && !p.agents.length) return "Choose Claude Code, Codex or both.";
+  if (p.rounds < 1 || p.rounds > 30) return "Steps go from 1 to 30.";
+  return "";
+}
+
+export type DraftField = "name" | "text" | "checks" | "project" | "workers" | "steps" | "";
+
+/** The field a disabled Start is waiting for, from what formProblem said. */
+export function fieldFor(problem: string): DraftField {
+  if (/name/i.test(problem)) return "name";
+  if (/write what/i.test(problem)) return "text";
+  if (/check/i.test(problem)) return "checks";
+  if (/project/i.test(problem)) return "project";
+  if (/Claude Code, Codex/.test(problem)) return "workers";
+  if (/Steps/.test(problem)) return "steps";
+  return "";
+}
+
+/** The result of the description `pending`, once the core has finished it (matched by its id only), else null. */
+export function describeSettlement(pending: { id: string | null } | null,
+  described: Record<string, AgentDescribed> | undefined): AgentDescribed | null {
+  if (!pending?.id) return null;
+  const r = described?.[pending.id];
+  return r && r.done ? r : null;
+}
+
+const FILLER = new Set(["the", "a", "an", "to", "in", "of", "for", "on", "please", "i", "we", "want", "would", "like",
+  "should", "that", "with", "and", "it", "its", "so", "can", "you", "my", "our", "have", "make", "let", "lets", "let's",
+  "got", "get", "gets", "once", "after", "before", "when", "is", "are", "be"]);
+
+/** A short name from what you wrote: its first few words that say something ("Mobile app retry 429"). */
+export function nameFrom(text: string): string {
+  const first = text.split(/[.!?\n]/)[0].replace(/^\s*in\s+[\w.-]+\s*,\s*/i, "");
+  const words = first.match(/[\p{L}\p{N}][\p{L}\p{N}'-]*/gu) ?? [];
+  const name = words.filter((w) => !FILLER.has(w.toLowerCase())).slice(0, 4).join(" ");
+  return name ? name[0].toUpperCase() + name.slice(1) : "";
+}
+
+/** The branch the core gives an agent whose developers work on one branch. */
+export function branchFor(name: string): string {
+  const slug = (name.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-").slice(0, 40);
+  return "feature/" + (slug || "feature");
+}
+
+/** The open project your text names, when it names exactly one (its root), else "". */
+export function projectIn(text: string, projects: Pick<AgentProjectChoice, "name" | "root">[]): string {
+  const low = text.toLowerCase();
+  const named = projects.filter((p) => {
+    const n = p.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^\\w-])${n}($|[^\\w-])`).test(low);
+  });
+  return named.length === 1 ? named[0].root : "";
+}
+
+/** The draft after the supervisor read your text: what you set yourself stays; a type with sub-agents keeps its
+ *  checks and gets the new ones added, and your text stays its goal; limits are added. */
+export function mergeDescribed(draft: AgentDraft, kind: Pick<AgentKind, "slots">, form: AgentForm): AgentDraft {
+  const slotted = kind.slots.length > 0;
+  const out = { ...draft };
+  if (!draft.nameTouched && form.name) out.name = form.name;
+  if (!slotted && form.goal) out.goal = form.goal;
+  const base = slotted ? draft.criteria : [];
+  out.criteria = [...base, ...form.criteria.filter((c) => !base.some((b) => b.toLowerCase() === c.toLowerCase()))];
+  if (!out.criteria.length) out.criteria = [...draft.criteria];
+  out.constraints = [...draft.constraints, ...form.constraints.filter((c) => !draft.constraints.includes(c))];
+  if (!draft.projectTouched && form.projects.length === 1) out.project = form.projects[0];
+  if (!slotted && form.agents.length) out.agents = form.agents.filter((a): a is Worker => a === "claude" || a === "codex");
+  if (form.rounds && !draft.roundsTouched) out.rounds = String(form.rounds);
+  return out;
+}
+
+/** What agentsCreate gets from a draft. The mode is only ever what you chose ("ask" unless you switched it). */
+export function draftPayload(d: AgentDraft, kind: Pick<AgentKind, "id" | "slots" | "rounds">): AgentPayload {
+  const slotted = kind.slots.length > 0;
+  return {
+    kind: kind.id, name: d.name.trim() || nameFrom(d.text), goal: slotted ? d.text.trim() : (d.goal || d.text).trim(),
+    criteria: d.criteria.map((c) => c.trim()).filter(Boolean), constraints: d.constraints.map((c) => c.trim()).filter(Boolean),
+    projects: d.project ? [d.project] : [], agents: slotted ? [] : [...d.agents], mode: d.ask ? "ask" : "auto",
+    rounds: Number.parseInt(d.rounds, 10) || kind.rounds, instructions: d.instructions.trim(),
+  };
+}
+
+/** The one-line summary next to Start: “Name” · in project · who · up to n steps · on its branch ("" before any text). */
+export function draftSummary(d: AgentDraft, kind: AgentKind, projects: AgentProjectChoice[]): string {
+  if (!d.text.trim()) return "";
+  const name = d.name || nameFrom(d.text);
+  const project = projects.find((p) => p.root === d.project);
+  const who = kind.slots.length ? kind.slots.map((s) => s.label).join(", ")
+    : d.agents.map(workerName).join(" or ") || "no workers yet";
+  const branch = kind.oneBranch ? branchFor(name) : "";
+  return [`“${name || "Untitled"}”`, project ? `in ${project.name}` : "", who, `up to ${d.rounds} steps`, branch && `on ${branch}`]
+    .filter(Boolean).join(" · ");
+}
+
+/** What starting sends, and to whom; or what an agent needs before one can start (warn). */
+export function startPrivacy(supervisor: string, provider: string, ask: boolean): { text: string; warn: boolean } {
+  if (!supervisor) {
+    return { text: "An agent needs an AI supervisor: in Settings › Agent, choose Claude Code or Codex with your plan, or your Anthropic API key.",
+      warn: true };
+  }
+  return { warn: false, text: `${supervisor} supervises it and reads each step's answer, which can include code`
+    + (provider === "anthropic" ? " (sent to the Anthropic API)" : "") + ". "
+    + (ask ? "Nothing reaches a session before you approve the step."
+      : "Auto mode: it approves its steps and allows what its background runs ask, without asking you.") };
+}

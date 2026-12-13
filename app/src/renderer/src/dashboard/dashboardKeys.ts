@@ -1,9 +1,9 @@
-// The dashboard's single-letter keys, as in the Python window: they work only while the dashboard is shown with no
+// The dashboard's single-letter keys (s Library, p presets, g General Agent Chat), as in the Python window: they work only while the dashboard is shown with no
 // view, list or text field taking the keys. DOM-free, so it is tested in node.
 
-export type DashboardKey = "library" | "presets" | "command" | "cancel";
+export type DashboardKey = "library" | "presets" | "agent" | "command" | "cancel";
 
-const KEYS: Record<string, DashboardKey> = { s: "library", p: "presets", "/": "command", Escape: "cancel" };
+const KEYS: Record<string, DashboardKey> = { s: "library", p: "presets", g: "agent", "/": "command", Escape: "cancel" };
 
 export interface KeyContext {
   /** The dashboard is shown, with no view over it and the palette closed. */
