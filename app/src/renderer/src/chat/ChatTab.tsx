@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChatItem, ChatState } from "@shared/chat";
 import { Button, IconOnlyButton } from "../components/Button";
 import { Composer } from "../components/Composer";
+import { Markdown } from "../components/Markdown";
 import { CheckIcon, CloseIcon, SpinnerIcon, StatusIcon, WarningIcon } from "../components/icons";
 import { ClaudeMark } from "../components/ProviderMark";
 import { closeTab } from "../components/TabStrip";
@@ -69,7 +70,7 @@ function Item({ chatId, item }: { chatId: string; item: ChatItem }) {
     case "you":
       return <li className="max-w-[80%] self-end rounded-2xl bg-accent/12 px-4 py-2 text-title whitespace-pre-wrap text-bright">{item.text}</li>;
     case "claude":
-      return <li className="text-title whitespace-pre-wrap text-text">{item.text}</li>;
+      return <li className="text-title text-text"><Markdown text={item.text} /></li>;
     case "tool":
       return <ToolRow item={item} />;
     case "permission":
