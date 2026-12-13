@@ -12,7 +12,6 @@ import { useGrow } from "../ui";
 import { Composer } from "../../../components/Composer";
 import { AddMenu } from "./AddMenu";
 import { ModelMenu } from "./ModelMenu";
-import { InfoTip } from "../../../components/InfoTip";
 import { requestField } from "../voiceFields";
 
 /** The request field docked under the cards, centred: it grows with the request up to a cap, then scrolls inside.
@@ -74,10 +73,9 @@ export function RequestComposer() {
           tools={<>
             <AddMenu projects={choices.map((p) => ({ path: p.path, sub: p.sub, label: p.duplicate ? `${p.label} — ${p.path}` : p.label }))}
               onProject={pickProject} />
-            <InfoTip control text={privacyText(view.provider)} label="What drafting sends" />
           </>}
           status={text.length > max * 0.8 ? <span className={count.over ? "text-err" : ""}>{count.text}</span> : null}
-          model={<ModelMenu provider={view.provider} model={view.model} />}
+          model={<ModelMenu provider={view.provider} model={view.model} about={privacyText(view.provider)} />}
           mic={<MicButton field={requestField} />} />
       </div>
     </div>
