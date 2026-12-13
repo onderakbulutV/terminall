@@ -115,6 +115,19 @@ describe("launching an agent", () => {
     expect(validLaunch({ cwd: "/no/such/folder", agent: "toString" })).toEqual({ cwd: undefined, agent: undefined });
     expect(validLaunch(null)).toEqual({ cwd: undefined, agent: undefined });
   });
+
+  it("continues a session by its id, typed only when the id is safe to type", () => {
+    const { service, ptys } = setup();
+    const id = "3f2a9c1e-7b4d-4e8a-9f00-1234567890ab";
+    service.open("a", { cols: 80, rows: 24 }, validLaunch({ agent: "claude", resume: id }));
+    service.open("b", { cols: 80, rows: 24 }, validLaunch({ agent: "codex", resume: id }));
+    expect(ptys[0].written).toEqual([`claude --resume ${id}\r`]);
+    expect(ptys[1].written).toEqual([`codex resume ${id}\r`]);
+    for (const bad of ["abc; rm -rf ~", "$(reboot)", "short", "a".repeat(80), 42]) {
+      expect(validLaunch({ agent: "claude", resume: bad })).toEqual({ cwd: undefined, agent: "claude" });
+    }
+    expect(validLaunch({ resume: id })).toEqual({ cwd: undefined, agent: undefined });
+  });
 });
 
 describe("the screen mirror", () => {

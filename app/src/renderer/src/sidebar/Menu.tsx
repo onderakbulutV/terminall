@@ -1,11 +1,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
-/** A small menu under the button that opened it; a click elsewhere or Esc closes it. */
-export function Menu({ onClose, children }: { onClose(): void; children: ReactNode }) {
+/** A small menu under the button that opened it, or at the pointer (`at`, for a right click); a click elsewhere or
+ *  Esc closes it. */
+export function Menu({ onClose, at, children }: { onClose(): void; at?: { x: number; y: number }; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: MouseEvent) => {
-      if (box.current && !box.current.parentElement?.contains(e.target as Node)) onClose();
+      const inside = at ? box.current?.contains(e.target as Node) : box.current?.parentElement?.contains(e.target as Node);
+      if (box.current && !inside) onClose();
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -16,10 +18,11 @@ export function Menu({ onClose, children }: { onClose(): void; children: ReactNo
       window.removeEventListener("mousedown", away);
       window.removeEventListener("keydown", esc);
     };
-  }, [onClose]);
+  }, [onClose, at]);
+  const place = at ? { position: "fixed" as const, left: Math.min(at.x, window.innerWidth - 270), top: Math.min(at.y, window.innerHeight - 120) } : undefined;
   return (
-    <div ref={box} role="menu"
-      className="absolute top-8 right-1 z-30 w-64 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl">
+    <div ref={box} role="menu" style={place}
+      className={`z-30 min-w-64 max-w-96 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl ${at ? "" : "absolute top-8 right-1"}`}>
       {children}
     </div>
   );
@@ -28,7 +31,7 @@ export function Menu({ onClose, children }: { onClose(): void; children: ReactNo
 export function MenuItem({ icon, danger, onClick, children }: { icon?: ReactNode; danger?: boolean; onClick(): void; children: ReactNode }) {
   return (
     <button type="button" role="menuitem" onClick={onClick}
-      className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-row-hover ${danger ? "text-err" : "text-text"}`}>
+      className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left whitespace-nowrap hover:bg-row-hover ${danger ? "text-err" : "text-text"}`}>
       {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
       {children}
     </button>

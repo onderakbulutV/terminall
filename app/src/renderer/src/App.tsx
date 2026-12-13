@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { AppCommand } from "@shared/commands";
 import { ActivityBar } from "./components/ActivityBar";
+import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 import { WindowCorner } from "./components/SidebarToggle";
 import { closeTab, TabStrip } from "./components/TabStrip";
 import { TerminalView } from "./components/TerminalView";
@@ -73,6 +74,7 @@ export function App() {
       <Palette />
       <VoiceLayer />
       <Toasts />
+      <ConfirmDialog />
     </div>
   );
 }

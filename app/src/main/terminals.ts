@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import { AGENTS, type Agent, type Launch, type TerminalSize } from "@shared/terminal";
+import { AGENTS, agentCommand, RESUME_ID, type Agent, type Launch, type TerminalSize } from "@shared/terminal";
 import type { ShellProcess } from "../core/terminalLinks";
 
 /** The part of a pseudo-terminal the service uses (node-pty's IPty has it). */
@@ -66,7 +66,7 @@ export class TerminalService {
       this.events.changed();
     });
     this.events.changed();
-    if (launch.agent) pty.write(`${launch.agent}\r`);
+    if (launch.agent) pty.write(`${agentCommand(launch.agent, launch.resume)}\r`);
   }
 
   write(id: string, data: string): void {
@@ -103,12 +103,14 @@ export class TerminalService {
   }
 }
 
-/** A launch the app can do, whatever the window sent: an existing absolute folder, and a known agent. */
+/** A launch the app can do, whatever the window sent: an existing absolute folder, a known agent, and a session id
+ *  to continue that is only letters, digits and dashes (it is typed into the shell). */
 export function validLaunch(launch: unknown): Launch {
   const l = (typeof launch === "object" && launch !== null ? launch : {}) as Record<string, unknown>;
   const cwd = typeof l.cwd === "string" && isAbsolute(l.cwd) && isFolder(l.cwd) ? l.cwd : undefined;
   const agent = typeof l.agent === "string" && Object.hasOwn(AGENTS, l.agent) ? (l.agent as Agent) : undefined;
-  return { cwd, agent };
+  const resume = agent && typeof l.resume === "string" && RESUME_ID.test(l.resume) ? l.resume : undefined;
+  return resume ? { cwd, agent, resume } : { cwd, agent };
 }
 
 function isFolder(path: string): boolean {
