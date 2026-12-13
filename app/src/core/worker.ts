@@ -19,6 +19,7 @@ import type { PendingAnswers } from "./queries/questions";
 import type { ViewServices } from "./queries/views";
 import { SessionQuestions } from "./questions/watch";
 import { RecentWork } from "./recent/recentWork";
+import { demoCloser, systemCloser } from "./queries/closeSession";
 import type { DashboardInit, FromDashboard, ToDashboard } from "./workerProtocol";
 
 const REFRESH_MS = 1000;
@@ -92,7 +93,8 @@ const changesState = (kind: string) => kind.startsWith("tag") || kind === "noteS
 parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "query") {
     void answer(message.kind, message.args as never,
-      { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service })
+      { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service,
+        closer: init.demo ? demoCloser : systemCloser })
       .then((reply) => {
         parentPort?.postMessage({ type: "answer", id: message.id, reply });
         if (changesState(message.kind)) post();           // the sessions table and the feed show it at once

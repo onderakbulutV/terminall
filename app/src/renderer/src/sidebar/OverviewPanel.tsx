@@ -7,7 +7,7 @@ import { useDashboard } from "../store/dashboard";
 import { activeTab, terminalTabs, useTabs } from "../store/tabs";
 import { useWorkspaces } from "../store/workspaces";
 import { workspaceOf } from "@shared/workspaces";
-import { sessionMenuItems, useRowMenu } from "./SessionMenu";
+import { closeSessionItems, sessionMenuItems, useRowMenu } from "./SessionMenu";
 import { PanelAction, PanelHeader } from "./PanelHeader";
 
 /** Every open Claude Code and Codex session on this Mac, wherever it runs: those waiting for you first. A click shows
@@ -44,12 +44,12 @@ function Section({ title, rows, isShown }: { title: string; rows: SessionRow[]; 
   );
 }
 
-/** An open session; a right click on one running outside the app offers to continue it here, or to make a workspace
- *  of its folder when no workspace holds it. */
+/** An open session; a right click offers to close it, and on one running outside the app to continue it here, or to
+ *  make a workspace of its folder when no workspace holds it. */
 function OverviewRow({ row, shown }: { row: SessionRow; shown: boolean }) {
   const outside = !row.terminal || !terminalTabs(useTabs.getState().tabs).some((t) => t.id === row.terminal);
   const { onContextMenu, menu } = useRowMenu((close) =>
-    outside ? sessionMenuItems(row, !workspaceOf(row.cwd, useWorkspaces.getState().workspaces), close) : []);
+    [...(outside ? sessionMenuItems(row, !workspaceOf(row.cwd, useWorkspaces.getState().workspaces), close) : []), ...closeSessionItems(row, close)]);
   return (
     <>
       <button type="button" onClick={() => showSession(row)} onContextMenu={onContextMenu} title={row.doing || row.name}

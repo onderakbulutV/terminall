@@ -7,6 +7,7 @@ import { agentHandlers } from "./queries/agent";
 import { openNow, row } from "./queries/openNow";
 import { viewHandlers, type ViewServices } from "./queries/views";
 import { worktreeCreate, worktreeStart } from "./queries/worktree";
+import { closeSession, type SessionCloser } from "./queries/closeSession";
 import type { ShellProcess } from "./terminalLinks";
 import { replies } from "./timeline/replies";
 import { followed } from "./timeline/follow";
@@ -23,6 +24,8 @@ export interface QueryContext {
   tags?: SessionTags;
   /** What the timeline, git changes and answer views read (absent where they aren't available). */
   views?: ViewServices;
+  /** What closing a session does (absent: sessions can't be closed here). */
+  closer?: SessionCloser;
   /** General Agent Chat and the agents (absent where they aren't running). */
   agent?: AgentService;
 }
@@ -63,6 +66,12 @@ const handlers: Handlers = {
   tagAssign: ({ sid, owner, ids }, ctx) => tagsOf(ctx).assign(sid, owner, ids),
   row: ({ sid }, ctx) => row(String(sid), { ...ctx, sessions: ctx.dashboard.sessions }),
   openNow: (_args, ctx) => openNow({ ...ctx, sessions: ctx.dashboard.sessions }),
+  closeSession: async ({ sid }, ctx) => {
+    if (!ctx.closer) return { closed: false, error: "Sessions can't be closed here." };
+    const result = await closeSession(String(sid), ctx.dashboard.sessions, ctx.closer);
+    if (result.closed) ctx.dashboard.rescan();                      // it leaves the list on the next refresh
+    return result;
+  },
   worktreeStart: ({ sid }, ctx) => worktreeStart(String(sid), ctx.dashboard.sessions, { home: ctx.home ?? "" }),
   worktreeCreate: (args, ctx) => worktreeCreate(args, ctx.dashboard.sessions, { home: ctx.home ?? "" }),
   ...viewHandlers,
