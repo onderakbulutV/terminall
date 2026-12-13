@@ -7,7 +7,8 @@ import { handOffChain } from "./chainHandoff";
 import { EntryButtons, type EntryActions } from "./EntryDetail";
 import { kindLine, stepWaits } from "./libraryModel";
 import { ParamFields } from "./ParamFields";
-import { Actions, Button, Field, INPUT, Label } from "./ui";
+import { Select } from "../../components/Select";
+import { Actions, Button, Field, Label } from "./ui";
 
 /** A chain template: its steps, its parameters, a project, and one button that makes the cards. */
 export function ChainDetail({ entry, values, onValues, actions, close }: {
@@ -47,9 +48,9 @@ export function ChainDetail({ entry, values, onValues, actions, close }: {
       <ParamFields params={entry.params} values={values} onChange={onValues} />
       <Label>Project</Label>
       <Field label="Project">
-        <select value={root} onChange={(e) => setRoot(e.target.value)} className={`${INPUT} cursor-pointer`}>
+        <Select value={root} onChange={(e) => setRoot(e.target.value)}>
           {projects.map((p) => <option key={p.path} value={p.path}>{p.name} — {shortPath(p.path, home)}</option>)}
-        </select>
+        </Select>
       </Field>
       {!projects.length && <p className="mt-1 text-xs text-muted">No project is open — open a session in one first.</p>}
       <p className="mt-2 text-[11px] text-muted">

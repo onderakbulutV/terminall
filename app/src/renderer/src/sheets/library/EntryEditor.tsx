@@ -1,5 +1,6 @@
 import { MAX_STEP, MAX_STEPS, STEP_AGENTS, type ChainStep, type EntryDraft, type EntryKind, type StepAgent } from "@shared/library";
 import { addStep, KIND_OPTIONS, removeStep, withKind } from "./libraryModel";
+import { Select } from "../../components/Select";
 import { Actions, Button, Field, INPUT, Label } from "./ui";
 
 const AGENT_ORDER: StepAgent[] = ["codex", "claude", "any"];
@@ -18,9 +19,9 @@ export function EntryEditor({ draft, onChange, onSave, onCancel }: {
         <input autoFocus type="text" value={draft.name} onChange={(e) => set({ name: e.target.value })} className={INPUT} />
       </Field>
       <Field label="Kind">
-        <select value={draft.kind} onChange={(e) => onChange(withKind(draft, e.target.value as EntryKind))} className={`${INPUT} cursor-pointer`}>
+        <Select value={draft.kind} onChange={(e) => onChange(withKind(draft, e.target.value as EntryKind))}>
           {KIND_OPTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-        </select>
+        </Select>
       </Field>
       <Field label="Description">
         <input type="text" value={draft.description} onChange={(e) => set({ description: e.target.value })} className={INPUT} />
@@ -31,9 +32,9 @@ export function EntryEditor({ draft, onChange, onSave, onCancel }: {
           {draft.steps.map((step, i) => (
             <div key={i} className="grid grid-cols-[4rem_8rem_1fr_auto] items-start gap-2 text-xs">
               <span className="pt-1 text-muted">Step {i + 1}</span>
-              <select value={step.agent} onChange={(e) => setStep(i, { agent: e.target.value as StepAgent })} className={`${INPUT} cursor-pointer`}>
+              <Select value={step.agent} onChange={(e) => setStep(i, { agent: e.target.value as StepAgent })}>
                 {AGENT_ORDER.map((a) => <option key={a} value={a}>{STEP_AGENTS[a]}</option>)}
-              </select>
+              </Select>
               <textarea rows={2} maxLength={MAX_STEP} value={step.text} onChange={(e) => setStep(i, { text: e.target.value })} className={INPUT} />
               <Button disabled={draft.steps.length <= 2} onClick={() => set({ steps: removeStep(draft.steps, i) })}>Remove</Button>
             </div>
