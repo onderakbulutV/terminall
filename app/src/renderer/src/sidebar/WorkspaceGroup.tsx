@@ -6,7 +6,7 @@ import { useWorkspaces } from "../store/workspaces";
 import type { SidebarGroup } from "./groups";
 import { Menu, MenuItem } from "./Menu";
 import { SidebarRow } from "./SidebarRow";
-import { createAgentIn, openSessionIn } from "./workspaceActions";
+import { createAgentIn, openChatIn, openSessionIn } from "./workspaceActions";
 
 /** A workspace with the sessions in its folders. Its + starts a Claude Code or Codex session in its folder, or a new
  *  agent; its "More" menu renames it, adds a folder or removes it. The last group, Other, lists what belongs to no
@@ -54,6 +54,7 @@ export function WorkspaceGroup({ group, activeTab }: { group: SidebarGroup; acti
             </HeaderButton>
             {menu === "new" && (
               <Menu onClose={close}>
+                <MenuItem icon={<ClaudeMark />} onClick={() => { close(); openChatIn(w); }}>New Claude chat</MenuItem>
                 <MenuItem icon={<ClaudeMark />} onClick={() => { close(); openSessionIn(w, "claude"); }}>Open new Claude session</MenuItem>
                 <MenuItem icon={<CodexMark />} onClick={() => { close(); openSessionIn(w, "codex"); }}>Open new Codex session</MenuItem>
                 <MenuItem icon={<ChatIcon />} onClick={() => { close(); createAgentIn(w); }}>Create agent</MenuItem>

@@ -3,6 +3,7 @@ import { AddFolderIcon, FolderIcon } from "../components/icons";
 import { useDashboard } from "../store/dashboard";
 import { terminalTabs, useTabs } from "../store/tabs";
 import { useWorkspaces } from "../store/workspaces";
+import { useChats } from "../store/chats";
 import { sidebarGroups } from "./groups";
 import { PanelAction, PanelHeader } from "./PanelHeader";
 import { WorkspaceGroup } from "./WorkspaceGroup";
@@ -14,12 +15,15 @@ export function WorkspacesPanel() {
   const rows = useDashboard((s) => s.state?.sessions);
   const tabs = useTabs((s) => s.tabs);
   const activeId = useTabs((s) => s.activeId);
+  const chats = useChats((s) => s.chats);
   const add = () => void useWorkspaces.getState().add();
 
   const groups = useMemo(() => {
     const terms = terminalTabs(tabs).map((t) => ({ id: t.id, name: t.title || t.name, workspace: t.workspace }));
-    return sidebarGroups(workspaces, rows ?? [], terms);
-  }, [workspaces, rows, tabs]);
+    const chatTabs = tabs.filter((t) => t.kind === "chat" && t.chat)
+      .map((t) => ({ id: t.id, name: t.name, workspace: t.workspace, status: chats[t.chat!]?.status ?? "starting" }));
+    return sidebarGroups(workspaces, rows ?? [], terms, chatTabs);
+  }, [workspaces, rows, tabs, chats]);
 
   return (
     <>
