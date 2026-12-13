@@ -6,6 +6,7 @@ import { filterPages, findPage } from "./pages";
 import { alertLimits, effectiveValue, isChanged, readNumber, shownValue, withOverride } from "./values";
 import { SHORTCUTS } from "./shortcuts";
 import { VIEW_KEYS } from "../dashboard/viewShortcuts";
+import { KEYS } from "../dashboard/dashboardKeys";
 
 const row = (key: string, kind: OptionRow["kind"], base: OptionRow["base"], extra: Partial<OptionRow> = {}): OptionRow =>
   ({ key, label: key, help: "", unit: "", kind, min: 1, max: 100, base, locked: false, lockedValue: null, ...extra });
@@ -73,6 +74,7 @@ describe("session columns", () => {
 describe("the keyboard shortcuts page", () => {
   it("lists exactly the Overview's one-letter keys", () => {
     const listed = SHORTCUTS.find((g) => g.title === "Overview")!.keys.map(([k]) => k).sort();
-    expect(listed).toEqual(Object.keys(VIEW_KEYS).sort());
+    const letters = Object.keys(KEYS).filter((k) => /^[a-z]$/.test(k));
+    expect(listed).toEqual([...Object.keys(VIEW_KEYS), ...letters].sort());
   });
 });
