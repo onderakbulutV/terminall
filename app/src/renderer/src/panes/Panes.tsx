@@ -1,5 +1,4 @@
 import { useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { SideIcon, ToMiddleIcon } from "../components/icons";
 import { SIDE_MIN, useLayout } from "../store/layout";
 import { activeTab, OVERVIEW_ID, sideTab, terminalTabs, useTabs } from "../store/tabs";
 import { PlaceContext } from "./place";
@@ -23,7 +22,7 @@ export function Panes({ empty }: { empty: ReactNode }) {
         {terminalTabs(tabs).filter((t) => t.id !== side?.id).map((tab) => <TabView key={tab.id} tab={tab} active={shown?.id === tab.id} />)}
         {shown && shown.kind !== "terminal" && <TabView key={shown.id} tab={shown} active />}
         {!shown && empty}
-        <DropZone />
+        <DropTarget area="middle" />
       </div>
       {side && (
         <>
@@ -45,6 +44,7 @@ function SidePanel({ children }: { children: ReactNode }) {
     <section aria-label="Side panel" style={{ width }} onFocusCapture={() => useTabs.getState().focusSide(true)}
       onPointerDownCapture={() => useTabs.getState().focusSide(true)} className="relative min-w-0 shrink-0">
       {children}
+      <DropTarget area="side" />
     </section>
   );
 }
@@ -69,31 +69,53 @@ function Divider({ row }: { row: RefObject<HTMLDivElement | null> }) {
   );
 }
 
-/** While a tab is dragged, where it can land in the middle: the right part opens it to the side, and the side
- *  panel's own tab comes back to the middle anywhere in it. */
-function DropZone() {
+/** Where a dragged tab lands in an area: "split" opens it to the side, "here" shows it in the area itself. */
+type Landing = "split" | "here" | null;
+
+/** How far right in the middle a tab must be dragged to open it to the side (as a share of the middle's width). */
+const SPLIT_FROM = 0.6;
+
+/** While a tab is dragged, the area it would take is shaded as you move over it: the right of the middle opens it to
+ *  the side (shaded as wide as the panel will be), the side panel takes it in place of its tab, and the side panel's
+ *  own tab comes back anywhere in the middle. Nothing is drawn where it can't land. */
+function DropTarget({ area }: { area: "middle" | "side" }) {
   const dragging = useTabDrag((s) => s.dragging);
   const sideId = useTabs((s) => s.sideId);
-  const [hot, setHot] = useState(false);              // :hover doesn't follow a drag
-  if (!dragging || dragging === OVERVIEW_ID) return null;
-  const back = dragging === sideId;
-  const over = (e: DragEvent) => { if (e.dataTransfer.types.includes(TAB_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } };
-  const drop = (e: DragEvent) => {
+  const sideWidth = useLayout((s) => s.sideWidth);
+  const [landing, setLanding] = useState<{ at: Landing; width: number }>({ at: null, width: 0 });
+  if (!dragging || dragging === OVERVIEW_ID || (area === "side" && dragging === sideId)) return null;
+
+  const pick = (e: DragEvent<HTMLDivElement>): Landing => {
+    if (area === "side" || dragging === sideId) return "here";
+    const box = e.currentTarget.getBoundingClientRect();
+    return e.clientX > box.left + box.width * SPLIT_FROM ? "split" : null;
+  };
+  const over = (e: DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
+    const at = pick(e);
+    if (at) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }
+    // the panel takes its width, leaving the middle its room
+    const width = Math.min(sideWidth, e.currentTarget.clientWidth - MIDDLE_MIN);
+    if (at !== landing.at || width !== landing.width) setLanding({ at, width });
+  };
+  const drop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const tabs = useTabs.getState();
     const moved = e.dataTransfer.getData(TAB_DRAG_TYPE) || dragging;
-    if (back) { tabs.closeSide(); tabs.select(moved); } else tabs.openToSide(moved);
-    setHot(false);
+    const tabs = useTabs.getState();
+    if (landing.at && dragging === sideId && area === "middle") { tabs.closeSide(); tabs.select(moved); }
+    else if (landing.at) tabs.openToSide(moved);
+    setLanding({ at: null, width: 0 });
     useTabDrag.getState().set(null);
   };
+  const leave = (e: DragEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) setLanding((l) => ({ ...l, at: null }));
+  };
+  const shade = landing.at === "split" ? { width: Math.max(0, landing.width - 8) } : { left: 4 };
   return (
-    <div onDragOver={over} onDrop={drop} onDragEnter={() => setHot(true)} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setHot(false); }}
-      className={`absolute inset-y-0 right-0 z-30 p-3 ${back ? "left-0" : "w-2/5"}`}>
-      <div className={`flex h-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed text-body transition-colors ${
-        hot ? "border-accent bg-panel/95 text-bright" : "border-accent/40 bg-bg/90 text-muted"}`}>
-        {back ? <ToMiddleIcon className="size-6" /> : <SideIcon className="size-6" />}
-        {back ? "Show in the middle" : "Open to the side"}
-      </div>
+    <div onDragOver={over} onDrop={drop} onDragLeave={leave} className="absolute inset-0 z-30">
+      <div aria-hidden style={shade}
+        className={`pointer-events-none absolute inset-y-1 right-1 rounded-lg bg-accent/12 ring-1 ring-accent/45 ring-inset transition-[opacity,width] duration-150 ease-out ${
+          landing.at ? "opacity-100" : "opacity-0"}`} />
     </div>
   );
 }
