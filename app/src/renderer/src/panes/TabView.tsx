@@ -1,4 +1,5 @@
 import { ChatTab } from "../chat/ChatTab";
+import { FollowTab } from "../chat/FollowTab";
 import { TerminalPane } from "../components/TerminalPane";
 import { ViewTab } from "../components/ViewTab";
 import { DashboardView } from "../dashboard/DashboardView";
@@ -13,5 +14,6 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
     case "view": return active ? <ViewTab tab={tab} /> : null;
     case "session": return active ? <SessionTab tab={tab} /> : null;
     case "chat": return active ? <ChatTab tab={tab} /> : null;
+    case "follow": return active ? <FollowTab tab={tab} /> : null;
   }
 }
