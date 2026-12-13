@@ -40,8 +40,8 @@ export function TagsPage({ spot }: { spot: string | null }) {
     return () => { current = false; };
   }, [closed, spot]);
 
-  if (error) return <p className="text-xs text-err">{error}</p>;
-  if (!roster) return <p className="text-xs text-muted">Loading…</p>;
+  if (error) return <p className="text-body text-err">{error}</p>;
+  if (!roster) return <p className="text-body text-muted">Loading…</p>;
 
   const onTags = (tags: TagInfo[], deleted?: string) => setRoster((r) => r && {
     ...r, tags, rows: deleted ? r.rows.map((row) => ({ ...row, on: row.on.filter((id) => id !== deleted) })) : r.rows,
@@ -51,11 +51,11 @@ export function TagsPage({ spot }: { spot: string | null }) {
   });
   return (
     <>
-      <p className="mb-4 rounded-lg border border-accent/30 bg-accent/8 px-3 py-2 text-xs text-text">
+      <p className="mb-4 rounded-lg border border-accent/30 bg-accent/8 px-3 py-2 text-body text-text">
         Give each session a role, such as release, developer or reviewer, and tell your agents apart at a glance: a
         session's tags show next to its name in the Sessions table.
       </p>
-      {roster.problems.map((p) => <p key={p} role="alert" className="mb-3 text-[11px] text-warn">{p}</p>)}
+      {roster.problems.map((p) => <p key={p} role="alert" className="mb-3 text-body text-warn">{p}</p>)}
       <TagList tags={roster.tags} onTags={onTags} />
       <TagRoster tags={roster.tags} rows={roster.rows} closed={closed} onClosed={setClosed} onRow={onRow} spot={spot} />
     </>

@@ -26,17 +26,17 @@ export function AgentProviders({ provider, onChange }: { provider: AgentSettings
             <input type="radio" name="agent-provider" className="mt-0.5 cursor-pointer accent-accent" checked={provider === id}
               disabled={missing} onChange={() => onChange(id)} />
             <span className="min-w-0">
-              <span className="flex items-center gap-2 text-xs font-medium text-bright">
+              <span className="flex items-center gap-2 text-body font-medium text-bright">
                 {title}
                 {isCli(id) && tools !== null && (
-                  <span className={`rounded-full px-1.5 text-[10px] ${version ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"}`}>
+                  <span className={`rounded-full px-2 text-body ${version ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"}`}>
                     {version || "Not installed"}
                   </span>
                 )}
               </span>
-              <span className="mt-0.5 block text-[11px] leading-snug text-muted">{about}</span>
+              <span className="mt-0.5 block text-body text-muted">{about}</span>
               {missing && (
-                <span className="mt-0.5 block text-[11px] text-muted">
+                <span className="mt-0.5 block text-body text-muted">
                   Install it, sign in once by running {id === "codex" ? "codex" : "claude"} in a terminal, then open Settings again.
                 </span>
               )}

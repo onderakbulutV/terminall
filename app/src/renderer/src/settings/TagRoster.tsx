@@ -50,12 +50,12 @@ export function TagRoster({ tags, rows, closed, onClosed, onRow, spot }: Props) 
   });
   return (
     <section>
-      <h3 className="mb-1.5 text-xs font-semibold text-bright">Who has which</h3>
+      <h3 className="mb-2 px-1 text-title font-semibold text-bright">Who has which</h3>
       <Note>Click a tag to put it on a session, and again to take it off. Each click is saved right away.</Note>
       <div className="my-2.5 flex flex-wrap items-center gap-3">
         <input type="search" placeholder="Find a session" aria-label="Find a session" value={filter}
           onChange={(e) => setFilter(e.target.value)} className={`${inputClass} min-w-52 flex-1`} />
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+        <label className="flex cursor-pointer items-center gap-2 text-body text-muted">
           <Toggle label="Closed sessions too" on={closed} onChange={onClosed} />
           Closed sessions too
         </label>
@@ -64,8 +64,8 @@ export function TagRoster({ tags, rows, closed, onClosed, onRow, spot }: Props) 
         {shown.map((row) => (
           <RosterRow key={row.sid} row={row} tags={tags} error={errors[row.sid] ?? ""} spot={row.sid === spot} onFlip={(t) => void flip(row, t)} />
         ))}
-        {!rows.length && <p className="px-4 py-3 text-xs text-muted">No session is open right now.</p>}
-        {rows.length > 0 && !shown.length && <p className="px-4 py-3 text-xs text-muted">Nothing matches “{filter.trim()}”.</p>}
+        {!rows.length && <p className="px-4 py-3 text-body text-muted">No session is open right now.</p>}
+        {rows.length > 0 && !shown.length && <p className="px-4 py-3 text-body text-muted">Nothing matches “{filter.trim()}”.</p>}
       </div>
     </section>
   );
@@ -90,22 +90,22 @@ function RosterRow({ row, tags, error, spot, onFlip }: RowProps) {
       className={`grid grid-cols-[minmax(170px,34%)_1fr] items-center gap-x-4 gap-y-1 px-4 py-2.5 ${spot ? "bg-accent/12 shadow-[inset_3px_0_0_var(--color-accent)]" : ""}`}>
       <div className="min-w-0">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className={`shrink-0 text-[10.5px] font-semibold ${row.agent === "codex" ? "text-ok2" : "text-accent"}`}>{KIND[row.agent]}</span>
-          <span className={`truncate font-mono text-xs font-semibold ${row.live ? "text-bright" : "text-muted"}`}>{row.name}</span>
+          <span className={`shrink-0 text-body font-semibold ${row.agent === "codex" ? "text-ok2" : "text-accent"}`}>{KIND[row.agent]}</span>
+          <span className={`truncate font-mono text-body font-semibold ${row.live ? "text-bright" : "text-muted"}`}>{row.name}</span>
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-muted">{where}</div>
-        {!row.durable && <div className="mt-0.5 text-[11px] text-faint">Its tags last until terminALL closes: this window can't be recognised after a restart.</div>}
-        {error && <div role="alert" className="mt-1 text-[11px] text-err">{error}</div>}
+        <div className="mt-0.5 truncate text-body text-muted">{where}</div>
+        {!row.durable && <div className="mt-0.5 text-body text-faint">Its tags last until terminALL closes: this window can't be recognised after a restart.</div>}
+        {error && <div role="alert" className="mt-1 text-body text-err">{error}</div>}
       </div>
       <div role="group" aria-label={`Tags of ${row.name}`} className="flex flex-wrap justify-end gap-1.5">
-        {!tags.length && <span className="text-[11px] text-faint">Add a tag above first</span>}
+        {!tags.length && <span className="text-body text-faint">Add a tag above first</span>}
         {tags.map((tag) => {
           const on = row.on.includes(tag.id);
           return (
             <button key={tag.id} type="button" aria-pressed={on} onClick={() => onFlip(tag.id)}
               title={on ? `Take “${tag.name}” off ${row.name}` : `Put “${tag.name}” on ${row.name}`}
               className={`tag-toggle tag-tone-${tag.tone}`}>
-              {on && <CheckIcon className="size-3" />}
+              {on && <CheckIcon className="size-3.5" />}
               {tag.name}
             </button>
           );

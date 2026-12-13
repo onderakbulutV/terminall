@@ -26,7 +26,7 @@ export function AgentPage({ view }: { view: SettingsView }) {
         </Field>
       </Group>
       <section className="mb-5">
-        <h3 className="mb-1.5 text-xs font-semibold text-bright">Drafted by</h3>
+        <h3 className="mb-2 px-1 text-title font-semibold text-bright">Drafted by</h3>
         <AgentProviders provider={s.provider} onChange={(provider) => void set({ provider })} />
       </section>
       {s.provider === "claude-code" && (
@@ -84,8 +84,8 @@ function BuiltinInstructions({ language }: { language: string }) {
   }, [language]);
   return (
     <details>
-      <summary className="cursor-pointer text-xs text-muted hover:text-bright">Built-in instructions</summary>
-      <pre className="mt-2 max-h-72 overflow-auto rounded-md bg-bar p-2.5 font-mono text-[11px] whitespace-pre-wrap text-text">{text}</pre>
+      <summary className="cursor-pointer text-body text-muted hover:text-bright">Built-in instructions</summary>
+      <pre className="mt-2 max-h-72 overflow-auto rounded-md bg-bar p-2.5 font-mono text-body whitespace-pre-wrap text-text">{text}</pre>
     </details>
   );
 }
