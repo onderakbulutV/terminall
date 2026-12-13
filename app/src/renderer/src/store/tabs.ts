@@ -24,7 +24,12 @@ export const OVERVIEW_ID = "overview";
 
 interface TabsState {
   tabs: Tab[];
+  /** The tab shown in the middle of the window. */
   activeId: string | null;
+  /** The tab shown in the side panel, on the right of the middle (never the one in the middle), if any. */
+  sideId: string | null;
+  /** Whether you are in the side panel (⌘W and the like act on its tab then). */
+  sideFocused: boolean;
   /** Terminals opened so far, for their names. */
   opened: number;
   /** Shows the overview tab, opening it when it is closed. */
@@ -44,12 +49,31 @@ interface TabsState {
   /** Shows the tab in place `n` (1 is the first), or with 9 the last one; nothing when there is no such tab. */
   selectAt(n: number): void;
   rename(id: string, title: string): void;
+  /** Shows a tab in the side panel (the tab there before goes back among the others); the overview stays in the
+   *  middle, and so does a tab alone. */
+  openToSide(id: string): void;
+  /** Closes the side panel; its tab stays open among the others. */
+  closeSide(): void;
+  /** Whether you are in the side panel or in the middle. */
+  focusSide(focused: boolean): void;
+  /** Moves a tab to place `index` along the top (0 is the first). */
+  move(id: string, index: number): void;
 }
 
 const OVERVIEW: Tab = { id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" };
 const viewId = (kind: string) => `view:${kind}`;
 export const sessionTabId = (sid: string) => `session:${sid}`;
 export const chatTabId = (chat: string) => `chat:${chat}`;
+
+/** What showing tab `id` changes: the middle shows it, unless it is in the side panel, which then takes you. */
+const showing = (s: { sideId: string | null }, id: string) => (id === s.sideId ? { sideFocused: true } : { activeId: id, sideFocused: false });
+
+/** The tab next to `index` once it is gone (the one after it, else the one before), skipping the side panel's. */
+function neighbour(tabs: Tab[], index: number, skip: string | null): string | null {
+  const left = tabs.slice(0, index).filter((t) => t.id !== skip);
+  const right = tabs.slice(index + 1).filter((t) => t.id !== skip);
+  return (right[0] ?? left.at(-1))?.id ?? null;
+}
 
 /** Adds `tab` at the end, or replaces the tab with its id. */
 function upsert(tabs: Tab[], tab: Tab): Tab[] {
@@ -61,31 +85,33 @@ function upsert(tabs: Tab[], tab: Tab): Tab[] {
 export const useTabs = create<TabsState>()((set) => ({
   tabs: [OVERVIEW],
   activeId: OVERVIEW_ID,
+  sideId: null,
+  sideFocused: false,
   opened: 0,
 
   showOverview: () =>
-    set((s) => ({ tabs: s.tabs.some((t) => t.id === OVERVIEW_ID) ? s.tabs : [OVERVIEW, ...s.tabs], activeId: OVERVIEW_ID })),
+    set((s) => ({ tabs: s.tabs.some((t) => t.id === OVERVIEW_ID) ? s.tabs : [OVERVIEW, ...s.tabs], activeId: OVERVIEW_ID, sideFocused: false })),
 
   add: (id, name, background = false, workspace) =>
     set((s) => ({
       tabs: [...s.tabs, { id, kind: "terminal", name: name || `Terminal ${s.opened + 1}`, title: "", ...(workspace ? { workspace } : {}) }],
-      activeId: background ? (s.activeId ?? id) : id,
+      ...(background ? { activeId: s.activeId ?? id } : { activeId: id, sideFocused: false }),
       opened: s.opened + 1,
     })),
 
   openView: (kind, title, args = {}) =>
     set((s) => ({
       tabs: upsert(s.tabs, { id: viewId(kind), kind: "view", name: title, title: "", view: { kind, args } }),
-      activeId: viewId(kind),
+      ...showing(s, viewId(kind)),
     })),
 
   openSession: (sid, name) =>
-    set((s) => ({ tabs: upsert(s.tabs, { id: sessionTabId(sid), kind: "session", name, title: "", sid }), activeId: sessionTabId(sid) })),
+    set((s) => ({ tabs: upsert(s.tabs, { id: sessionTabId(sid), kind: "session", name, title: "", sid }), ...showing(s, sessionTabId(sid)) })),
 
   openChat: (chat, name, workspace) =>
     set((s) => ({
       tabs: upsert(s.tabs, { id: chatTabId(chat), kind: "chat", name, title: "", chat, ...(workspace ? { workspace } : {}) }),
-      activeId: chatTabId(chat),
+      ...showing(s, chatTabId(chat)),
     })),
 
   remove: (id) =>
@@ -93,26 +119,51 @@ export const useTabs = create<TabsState>()((set) => ({
       const index = s.tabs.findIndex((t) => t.id === id);
       if (index < 0) return s;
       const tabs = s.tabs.filter((t) => t.id !== id);
-      // the closed tab's neighbour is shown: the one after it, else the one before
-      const activeId = s.activeId === id ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? null) : s.activeId;
-      return { tabs, activeId };
+      if (s.sideId === id) return { tabs, sideId: null, sideFocused: false };
+      // the closed tab's neighbour is shown: the one after it, else the one before (the side panel keeps its own)
+      const activeId = s.activeId === id ? neighbour(s.tabs, index, s.sideId) : s.activeId;
+      return activeId ? { tabs, activeId } : { tabs, activeId: s.sideId, sideId: null, sideFocused: false };
     }),
 
-  select: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? { activeId: id } : s)),
+  select: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? showing(s, id) : s)),
 
   selectAt: (n) =>
     set((s) => {
       const tab = n >= 9 ? s.tabs.at(-1) : s.tabs[n - 1];
-      return tab ? { activeId: tab.id } : s;
+      return tab ? showing(s, tab.id) : s;
     }),
   selectNext: (step) =>
     set((s) => {
-      if (s.tabs.length < 2) return s;
-      const index = s.tabs.findIndex((t) => t.id === s.activeId);
-      return { activeId: s.tabs[(index + step + s.tabs.length) % s.tabs.length].id };
+      const middle = s.tabs.filter((t) => t.id !== s.sideId);
+      if (middle.length < 2) return s;
+      const index = middle.findIndex((t) => t.id === s.activeId);
+      return { activeId: middle[(index + step + middle.length) % middle.length].id, sideFocused: false };
     }),
 
   rename: (id, title) => set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, title } : t)) })),
+
+  openToSide: (id) =>
+    set((s) => {
+      const index = s.tabs.findIndex((t) => t.id === id);
+      if (index < 0 || id === OVERVIEW_ID) return s;
+      if (id === s.sideId) return { sideFocused: true };
+      if (id !== s.activeId) return { sideId: id, sideFocused: true };
+      const activeId = neighbour(s.tabs, index, null);         // the tab in the middle moves over: its neighbour takes its place
+      return activeId ? { sideId: id, activeId, sideFocused: true } : s;
+    }),
+
+  closeSide: () => set({ sideId: null, sideFocused: false }),
+
+  focusSide: (focused) => set((s) => (s.sideId && s.sideFocused !== focused ? { sideFocused: focused } : s)),
+
+  move: (id, index) =>
+    set((s) => {
+      const from = s.tabs.findIndex((t) => t.id === id);
+      if (from < 0) return s;
+      const tabs = s.tabs.filter((t) => t.id !== id);
+      tabs.splice(Math.max(0, Math.min(index, tabs.length)), 0, s.tabs[from]);
+      return { tabs };
+    }),
 }));
 
 /** The tab shown, if any. */
@@ -122,9 +173,16 @@ export const activeTab = (s: { tabs: Tab[]; activeId: string | null }): Tab | un
 /** The terminal tabs only (each has a shell in the main process). */
 export const terminalTabs = (tabs: Tab[]): Tab[] => tabs.filter((t) => t.kind === "terminal");
 
-/** Whether the one-letter keys are free: the tab shown is the overview or a session (views and terminals take
+/** The tab you are in: the side panel's when you are there, else the one in the middle. */
+export const focusedTab = (s: { tabs: Tab[]; activeId: string | null; sideId: string | null; sideFocused: boolean }): Tab | undefined =>
+  (s.sideFocused && s.sideId ? s.tabs.find((t) => t.id === s.sideId) : undefined) ?? activeTab(s);
+
+/** The tab in the side panel, if any. */
+export const sideTab = (s: { tabs: Tab[]; sideId: string | null }): Tab | undefined => (s.sideId ? s.tabs.find((t) => t.id === s.sideId) : undefined);
+
+/** Whether the one-letter keys are free: the tab you are in is the overview or a session (views and terminals take
  *  their own keys). */
-export const lettersFree = (s: { tabs: Tab[]; activeId: string | null }): boolean => {
-  const kind = activeTab(s)?.kind;
+export const lettersFree = (s: { tabs: Tab[]; activeId: string | null; sideId: string | null; sideFocused: boolean }): boolean => {
+  const kind = focusedTab(s)?.kind;
   return kind === "overview" || kind === "session";
 };

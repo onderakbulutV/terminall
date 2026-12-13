@@ -17,8 +17,6 @@ export interface OpenOptions {
 /** The page's terminals: opening and ending them keeps the tabs, the views and the shells in step. */
 export class Terminals {
   private readonly sessions = new Map<string, TerminalSession>();
-  /** What to do when a terminal shown outside the tabs ends (its panel closes). */
-  private readonly endings = new Map<string, () => void>();
   private theme: ITheme = terminalTheme;
 
   constructor(private readonly api: TerminalApi) {
@@ -28,23 +26,11 @@ export class Terminals {
 
   /** Opens a terminal in a new tab; returns its id. */
   open(options: OpenOptions = {}): string {
-    const id = this.create(options.launch, (title) => useTabs.getState().rename(id, title));
-    useTabs.getState().add(id, options.name, options.background, options.workspace);
-    return id;
-  }
-
-  /** Opens a terminal shown outside the tabs (beside a chat); `ended` runs when its shell ends. Returns its id. */
-  openBeside(launch: Launch, ended: () => void): string {
-    const id = this.create(launch, () => undefined);
-    this.endings.set(id, ended);
-    return id;
-  }
-
-  private create(launch: Launch | undefined, onTitle: (title: string) => void): string {
     const id = crypto.randomUUID();
-    const session = new TerminalSession(id, this.api, onTitle, launch);
+    const session = new TerminalSession(id, this.api, (title) => useTabs.getState().rename(id, title), options.launch);
     session.setTheme(this.theme);
     this.sessions.set(id, session);
+    useTabs.getState().add(id, options.name, options.background, options.workspace);
     return id;
   }
 
@@ -67,9 +53,6 @@ export class Terminals {
     this.sessions.get(id)?.dispose();
     this.sessions.delete(id);
     useTabs.getState().remove(id);
-    const ended = this.endings.get(id);
-    this.endings.delete(id);
-    ended?.();
   }
 }
 

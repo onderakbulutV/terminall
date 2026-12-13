@@ -10,7 +10,12 @@ interface Saved {
   sidebar: boolean;
   activity: Activity;
   collapsed: string[];
+  /** The side panel's width in px. */
+  sideWidth: number;
 }
+
+export const SIDE_MIN = 320;
+const SIDE_DEFAULT = 520;
 
 function load(): Saved {
   try {
@@ -19,9 +24,10 @@ function load(): Saved {
       sidebar: raw.sidebar !== false,
       activity: ACTIVITIES.includes(raw.activity as Activity) ? (raw.activity as Activity) : "workspaces",
       collapsed: Array.isArray(raw.collapsed) ? raw.collapsed.filter((x) => typeof x === "string") : [],
+      sideWidth: typeof raw.sideWidth === "number" && raw.sideWidth >= SIDE_MIN ? raw.sideWidth : SIDE_DEFAULT,
     };
   } catch {
-    return { sidebar: true, activity: "workspaces", collapsed: [] };
+    return { sidebar: true, activity: "workspaces", collapsed: [], sideWidth: SIDE_DEFAULT };
   }
 }
 
@@ -33,21 +39,23 @@ interface LayoutStore extends Saved {
   showActivity(activity: Activity): void;
   /** Folds or unfolds a workspace in the sidebar ("" is the last group). */
   toggleGroup(id: string): void;
+  setSideWidth(width: number): void;
 }
 
-/** The window's own layout (the sidebar open or closed and what it shows, the workspaces folded), kept between
- *  launches. */
+/** The window's own layout (the sidebar open or closed and what it shows, the workspaces folded, the side panel's
+ *  width), kept between launches. */
 export const useLayout = create<LayoutStore>()((set, get) => {
   const keep = (change: Partial<Saved>) => {
     set(change);
-    const { sidebar, activity, collapsed } = get();
-    localStorage.setItem(KEY, JSON.stringify({ sidebar, activity, collapsed }));
+    const { sidebar, activity, collapsed, sideWidth } = get();
+    localStorage.setItem(KEY, JSON.stringify({ sidebar, activity, collapsed, sideWidth }));
   };
   return {
     ...load(),
     fullScreen: false,
     toggleSidebar: () => keep({ sidebar: !get().sidebar }),
     showActivity: (activity) => keep(get().sidebar && get().activity === activity ? { sidebar: false } : { sidebar: true, activity }),
+    setSideWidth: (width) => keep({ sideWidth: Math.round(width) }),
     toggleGroup: (id) => {
       const collapsed = get().collapsed;
       keep({ collapsed: collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id] });

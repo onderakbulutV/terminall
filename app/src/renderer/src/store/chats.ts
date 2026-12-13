@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import type { ChatAgent, ChatState } from "@shared/chat";
 import { AGENT_NAMES, chatTitle } from "../chat/chatTitle";
-import { useChatPanels } from "../chat/chatPanel";
 import { askToConfirm } from "../dialogs/confirm";
 import { chatTabId, useTabs } from "./tabs";
 import { notify } from "./toasts";
@@ -40,11 +39,13 @@ export function openChat(chat: ChatState): void {
   useTabs.getState().openChat(chat.id, chatTitle(chat), chat.workspace);
 }
 
-/** Starts a chat with `agent` in `cwd` and shows it in a tab (under `workspace`, when started from one). */
-export async function startChat(agent: ChatAgent, cwd: string, workspace?: string): Promise<void> {
+/** Starts a chat with `agent` in `cwd` and shows it in a tab (under `workspace`, when started from one); returns its
+ *  tab's id, or null when it couldn't start. */
+export async function startChat(agent: ChatAgent, cwd: string, workspace?: string): Promise<string | null> {
   const reply = await window.terminall.chat.start({ agent, cwd, workspace });
-  if ("error" in reply) { notify(reply.error, "warning", 5); return; }
+  if ("error" in reply) { notify(reply.error, "warning", 5); return null; }
   useTabs.getState().openChat(reply.id, chatTitle({ agent, cwd, items: [] }), workspace);
+  return chatTabId(reply.id);
 }
 
 /** Continues an ended chat in place: the agent picks its session up again and the conversation stays. Whether it
@@ -60,7 +61,6 @@ export async function forgetChat(chat: ChatState): Promise<void> {
   const busy = chat.status === "working" || chat.status === "waiting";
   if (busy && !(await askToConfirm({ title: "Remove this chat?", body: `${AGENT_NAMES[chat.agent]} stops what it is doing.`, confirm: "Remove", danger: true }))) return;
   await window.terminall.chat.forget(chat.id);
-  useChatPanels.getState().end(chat.id);
   useTabs.getState().remove(chatTabId(chat.id));
   useChats.getState().drop(chat.id);
 }
