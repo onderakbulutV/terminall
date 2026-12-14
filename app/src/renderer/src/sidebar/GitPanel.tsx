@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { badgeOf } from "@shared/changes";
 import type { GitFileRow, GitRepoRow } from "@shared/git";
 import type { PullRow } from "@shared/github";
@@ -6,6 +6,7 @@ import { fail } from "../feedback/feedback";
 import { BranchIcon, ChevronIcon } from "../components/icons";
 import { aheadBehind, branchText, groupRepos, isOpen, splitPath } from "../git/gitGroups";
 import { CHECKS, MERGED_SHOWN, pullLine } from "../git/pulls";
+import { useGitRound } from "../git/refresh";
 import { useReloadable } from "../git/useReload";
 import { TONE_CLASS } from "../sheets/changes/changesLogic";
 import { useQuery } from "../sheets/useQuery";
@@ -119,6 +120,9 @@ function GitHubLine() {
 /** A repository's pull requests: open ones, then the last few merged; or, until you allow it, how to. */
 function Pulls({ repo }: { repo: GitRepoRow }) {
   const [loaded, reload] = useReloadable("githubPulls", { repo: repo.id }, PULLS_EVERY_MS);
+  const round = useGitRound((s) => s.round);
+  // a merge made here asks GitHub again at once (the list is read every minute otherwise)
+  useEffect(() => { if (round) reload(); }, [round]);
   const allow = async (allowed: boolean) => {
     const reply = await window.terminall.queries.query("githubAllow", { repo: repo.id, allowed });
     if (!reply.ok) fail(reply.error, "Couldn't change GitHub access");

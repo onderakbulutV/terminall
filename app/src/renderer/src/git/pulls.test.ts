@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PullRow } from "@shared/github";
-import { ago, pullLine } from "./pulls";
+import { ago, mergeQuestion, pullLine } from "./pulls";
 
 const NOW = Date.parse("2026-12-14T12:00:00Z");
 const row = (p: Partial<PullRow>): PullRow => ({
@@ -21,6 +21,14 @@ describe("pull requests as the window shows them", () => {
   it("puts the number, the author, the time, a draft and the review on one line", () => {
     expect(pullLine(row({ review: "approved" }), NOW)).toBe("#7 · octo · updated 5m ago · approved");
     expect(pullLine(row({ draft: true }), NOW)).toBe("#7 · octo · updated 5m ago · draft");
+    expect(pullLine(row({ updated: "2026-12-14T12:00:00Z" }), NOW)).toBe("#7 · octo · updated just now");
     expect(pullLine(row({ state: "merged", merged: "2026-12-14T09:00:00Z", review: "approved" }), NOW)).toBe("#7 · octo · merged 3h ago");
+  });
+
+  it("says before merging what goes where, and how", () => {
+    expect(mergeQuestion(row({ title: "Add a thing", head: "thing" }), "squash")).toEqual({
+      title: "Merge #7 into main?", confirm: "Merge",
+      body: "“Add a thing” (thing) goes into main as one squashed commit. This changes main on GitHub.",
+    });
   });
 });

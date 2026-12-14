@@ -1,7 +1,7 @@
 // GitHub through the user's own GitHub CLI (gh): its sign-in, a repository's pull requests, one pull request and
 // its diff. Every call names the repository ("-R owner/name"), so it never depends on a folder, and runs with a
 // time limit. The runner is injected: tests and the demo never start gh.
-import type { ChecksState, GitHubStatus, PullCheck, PullDetail, PullRow } from "@shared/github";
+import { MERGE_METHODS, type ChecksState, type GitHubStatus, type MergeMethod, type PullCheck, type PullDetail, type PullRow } from "@shared/github";
 import type { RunCli } from "../agent/cli";
 import { isObject } from "../json";
 
@@ -12,6 +12,8 @@ export interface GitHubClient {
   pull(slug: string, number: number): Promise<PullDetail>;
   /** The pull request's changes as one unified diff. */
   diff(slug: string, number: number): Promise<string>;
+  /** Merges an open pull request on GitHub (never past branch protection: no admin override). */
+  merge(slug: string, number: number, method: MergeMethod): Promise<void>;
 }
 
 const SECONDS = 30;
@@ -122,5 +124,9 @@ export function ghClient(gh: string | null, run: RunCli, cwd: string): GitHubCli
       return detail;
     },
     diff: (slug, number) => call(["pr", "diff", String(Math.trunc(number)), ...repo(slug), "--color", "never"]),
+    async merge(slug, number, method) {
+      if (!MERGE_METHODS.includes(method)) throw new Error("That isn't a way to merge.");
+      await call(["pr", "merge", String(Math.trunc(number)), ...repo(slug), `--${method}`]);
+    },
   };
 }
