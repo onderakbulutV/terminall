@@ -68,7 +68,7 @@ describe("a new agent", () => {
     expect(m!.definition()).toEqual(PYTHON.mineDefinition);
     expect(m!.criteria).toEqual(REVIEWER.checks);
     expect(m!.instructions.startsWith("You are a code-quality lead")).toBe(true);
-    expect(m!.branch).toBe("feature/tidy");
+    expect(m!.branch).toBe("");                     // the supervisor names it in its first decision
   });
 
   it("keeps its own copy of its type: changing or deleting the type never changes it", () => {

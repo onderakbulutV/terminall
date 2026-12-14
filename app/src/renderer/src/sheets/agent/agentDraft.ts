@@ -103,12 +103,6 @@ export function nameFrom(text: string): string {
   return name ? name[0].toUpperCase() + name.slice(1) : "";
 }
 
-/** The branch the core gives an agent whose developers work on one branch. */
-export function branchFor(name: string): string {
-  const slug = (name.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-").slice(0, 40);
-  return "feature/" + (slug || "feature");
-}
-
 /** The open project your text names, when it names exactly one (its root), else "". */
 export function projectIn(text: string, projects: Pick<AgentProjectChoice, "name" | "root">[]): string {
   const low = text.toLowerCase();
@@ -147,15 +141,15 @@ export function draftPayload(d: AgentDraft, kind: Pick<AgentKind, "id" | "slots"
   };
 }
 
-/** The one-line summary next to Start: “Name” · in project · who · up to n steps · on its branch ("" before any text). */
+/** The one-line summary next to Start: “Name” · in project · who · up to n steps · on its own branch ("" before any
+ *  text). The agent names that branch itself, in English, when it starts. */
 export function draftSummary(d: AgentDraft, kind: AgentKind, projects: AgentProjectChoice[]): string {
   if (!d.text.trim()) return "";
   const name = d.name || nameFrom(d.text);
   const project = projects.find((p) => p.root === d.project);
   const who = kind.slots.length ? kind.slots.map((s) => s.label).join(", ")
     : d.agents.map(workerName).join(" or ") || "no workers yet";
-  const branch = kind.oneBranch ? branchFor(name) : "";
-  return [`“${name || "Untitled"}”`, project ? `in ${project.name}` : "", who, `up to ${d.rounds} steps`, branch && `on ${branch}`]
+  return [`“${name || "Untitled"}”`, project ? `in ${project.name}` : "", who, `up to ${d.rounds} steps`, kind.oneBranch && "on its own branch"]
     .filter(Boolean).join(" · ");
 }
 

@@ -1,5 +1,5 @@
 import type { AgentDraft } from "../agentDraft";
-import { branchFor, nameFrom } from "../agentDraft";
+import { nameFrom } from "../agentDraft";
 import type { AgentKind } from "../agentKinds";
 import { WORKERS, workerName } from "../agentState";
 import { useAgentContext } from "../AgentContext";
@@ -15,7 +15,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
   const update = useAgents((s) => s.update);
   const describing = useAgents((s) => s.describing);
   const slotted = kind.slots.length > 0;
-  const branch = kind.oneBranch ? branchFor(d.name || nameFrom(d.text)) : "";
+
   return (
     <div className="flex flex-col gap-1.5 pt-2">
       <Group>
@@ -77,7 +77,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
           </Button>
         </Row>
       </Group>
-      {branch && <p className="text-body text-muted">{`Its work goes on the branch ${branch}.`}</p>}
+      {kind.oneBranch && <p className="text-body text-muted">Its work goes on one branch, which the agent names in English when it starts.</p>}
     </div>
   );
 }

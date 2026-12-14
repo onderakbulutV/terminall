@@ -8,7 +8,7 @@ import type { AgentDescribed, AgentMission, AgentPlanText } from "@shared/agent"
 import { isObject, type Json } from "../json";
 import type { AgentChat, Result } from "./chat";
 import { DELIVERED, IN_FLIGHT, type Card } from "./drafts";
-import { APPROVAL, DONE, FAILED, MODES, NEEDS_YOU, newMission, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED,
+import { APPROVAL, DONE, FAILED, fallbackBranch, MODES, NEEDS_YOU, newMission, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED,
   type Mission } from "./missions";
 import { ProviderError } from "./plan";
 import { languageLine } from "./prompts";
@@ -334,6 +334,7 @@ export class Agents implements StepHost {
       this.set(m, NEEDS_YOU, `${problem} Reply to try again (you can add guidance), or stop the agent.`);
     } else {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
+      nameBranch(m, decision);
       this.apply(m, decision);
     }
     this.chat.save();
@@ -376,4 +377,12 @@ export class Agents implements StepHost {
     if (!m.plan) return { error: "There is no plan yet." };
     return { text: m.plan, round: m.planRound, cut: m.planCut };
   }
+}
+
+/** The branch of an agent whose work goes on one branch, once: the name its supervisor gave, or, when it sends a step
+ *  without a name it may use, one after the agent's id. A branch already named stays. */
+export function nameBranch(m: Mission, d: Pick<Decision, "action" | "branch">): void {
+  if (m.branch || !m.type().oneBranch) return;
+  if (d.branch) m.branch = d.branch;
+  else if (d.action === SEND) m.branch = fallbackBranch(m.id);
 }

@@ -22,6 +22,13 @@ export function isBranchName(name: string): boolean {
   return /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock$)[A-Za-z0-9._/-]{1,200}(?<![./])$/.test(name) && !name.startsWith("/");
 }
 
+/** A branch name an agent may give its work: English, lowercase, a prefix (feature/, fix/, docs/, refactor/ or test/)
+ *  and two to eight words joined by hyphens, at most 60 characters ("feature/csv-export-for-orders"); "" otherwise. */
+export function agentBranchName(text: unknown): string {
+  const name = typeof text === "string" ? text.trim() : "";
+  return name.length <= 60 && /^(feature|fix|docs|refactor|test)\/[a-z0-9]+(?:-[a-z0-9]+){1,7}$/.test(name) ? name : "";
+}
+
 /** A repository's branches, for the branch picker. */
 export interface BranchList {
   current: string | null;

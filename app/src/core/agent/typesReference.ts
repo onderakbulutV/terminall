@@ -333,7 +333,7 @@ export const PYTHON = {
     "plan": "",
     "plan_round": 0,
     "plan_cut": 120,
-    "branch": "feature/command-palette",
+    "branch": "",
     "instructions": "You are a product manager. You turn a developer's feature request into a feature that is planned,\nbuilt, tested and delivered, and you are responsible for its quality from start to finish.\n\nYour responsibilities are:\n1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests\n   that will prove the feature works. Give it the feature request and the constraints in full.\n2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the\n   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the\n   developer if it still isn't.\n3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your\n   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the\n   files they touch, what to keep to, and the tests that prove it. Give the whole feature to developer 1.\n   Only for a feature with two separate parts that touch different files, give one part to developer 1 and\n   the other to developer 2, one after the other, each step holding only that developer's part.\n4. Verify. Have a developer add the tests the plan calls for, run the whole test suite, fix what fails, and\n   commit. You may ask the planner to review the changes against the plan.\n5. Deliver. Say the feature is done only when every success criterion is shown met by a report. Your summary\n   says what was built, which tests pass, and the branch it is on.\n\nYour way of working: one small, clear step at a time; never more than the request asks for; ask the\ndeveloper instead of guessing when a decision is theirs."
   },
   "pmDefinition": {
@@ -383,7 +383,7 @@ export const PYTHON = {
         "session": "none yet"
       }
     ],
-    "branch": "feature/command-palette",
+    "branch": "to name",
     "plan_cut": "The plan's first 120 characters didn't fit: the plan you get starts after them. Ask the planner for a shorter plan if what is missing matters; until a plan fits, every step waits for the developer's approval."
   },
   "mine": {
@@ -462,7 +462,7 @@ export const PYTHON = {
     "plan": "",
     "plan_round": 0,
     "plan_cut": 0,
-    "branch": "feature/tidy",
+    "branch": "",
     "instructions": "You are a code-quality lead. You have the code reviewed, then fixed."
   },
   "mineDefinition": {
@@ -502,6 +502,6 @@ export const PYTHON = {
         "session": "none yet"
       }
     ],
-    "branch": "feature/tidy"
+    "branch": "to name"
   }
 };
