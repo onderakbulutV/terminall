@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GitFileRow, GitRepoRow } from "@shared/git";
-import { branchChoices, commitPlan, pickRepo, splitChanges, syncAction, titleFromBranch } from "./sourceControlLogic";
+import { fetchedText, messagePlaceholder, pickRepo, primaryAction, splitChanges, titleFromBranch } from "./sourceControlLogic";
 
 const file = (path: string, staged: boolean, unstaged: boolean): GitFileRow => ({ path, old: null, badge: "M", adds: "1", dels: "0", staged, unstaged });
 const repo = (id: string, files: GitFileRow[] = []): GitRepoRow => ({
@@ -22,18 +22,18 @@ describe("the source control view", () => {
     expect(changes.map((f) => f.path)).toEqual(["b", "c"]);
   });
 
-  it("commits what is staged, or every change when nothing is", () => {
-    expect(commitPlan("main", 2, 5)).toEqual({ label: "Commit to main", all: false, ready: true });
-    expect(commitPlan("main", 0, 3)).toEqual({ label: "Commit all to main", all: true, ready: true });
-    expect(commitPlan(null, 0, 0)).toEqual({ label: "Commit", all: true, ready: false });
+  it("shows Commit while there are changes, else Sync Changes, Publish Branch, or nothing to do", () => {
+    const branch = { branch: "main", upstream: "origin/main", origin: true, ahead: 0, behind: 0 };
+    expect(primaryAction(branch, 2, 5, "Fix it")).toMatchObject({ kind: "commit", enabled: true, all: false });
+    expect(primaryAction(branch, 0, 3, "Fix it")).toMatchObject({ kind: "commit", enabled: true, all: true, title: "Nothing is staged: commits every change on main" });
+    expect(primaryAction(branch, 0, 3, " ")).toMatchObject({ kind: "commit", enabled: false });
+    expect(primaryAction({ ...branch, ahead: 2, behind: 1 }, 0, 0, "")).toMatchObject({ kind: "sync", label: "Sync Changes 1↓ 2↑" });
+    expect(primaryAction({ ...branch, upstream: null }, 0, 0, "")).toMatchObject({ kind: "publish", label: "Publish Branch" });
+    expect(primaryAction(branch, 0, 0, "")).toMatchObject({ kind: "commit", enabled: false });
+    expect(primaryAction({ ...branch, origin: false, ahead: 3 }, 0, 0, "")).toMatchObject({ kind: "commit", enabled: false });
+    expect(messagePlaceholder("main")).toBe("Message (⌘Enter to commit on “main”)");
   });
 
-  it("lists local branches, then origin's not checked out", () => {
-    expect(branchChoices({ current: "main", local: ["main", "x"], remote: ["y"], base: "main" })).toEqual([
-      { value: "main", label: "main", group: "Local" }, { value: "x", label: "x", group: "Local" },
-      { value: "y", label: "origin/y", group: "On origin" },
-    ]);
-  });
 
   it("makes a pull request's first title from its branch", () => {
     expect(titleFromBranch("feature/add-login")).toBe("Add login");
@@ -41,18 +41,10 @@ describe("the source control view", () => {
     expect(titleFromBranch("x/")).toBe("");
   });
 
-  it("picks the one sync action the branch needs, and says when it last fetched", () => {
+  it("says when a repository last fetched", () => {
     const now = Date.parse("2026-12-14T12:00:00Z");
-    const at = (minutes: number) => now - minutes * 60_000;
-    const branch = { branch: "main", upstream: "origin/main", origin: true, ahead: 0, behind: 0, fetched: at(5) };
-    expect(syncAction(branch, now)).toEqual({ kind: "fetch", label: "Fetch", note: "Fetched 5m ago" });
-    expect(syncAction({ ...branch, ahead: 2 }, now)).toEqual({ kind: "push", label: "Push ↑2", note: "Fetched 5m ago" });
-    expect(syncAction({ ...branch, behind: 3 }, now)).toEqual({ kind: "pull", label: "Pull ↓3", note: "Fetched 5m ago" });
-    expect(syncAction({ ...branch, behind: 3, ahead: 1 }, now)).toEqual({ kind: "pull", label: "Pull ↓3", note: "Then push ↑1 · Fetched 5m ago" });
-    expect(syncAction({ ...branch, upstream: null, branch: "topic" }, now)).toEqual({ kind: "publish", label: "Publish branch", note: "topic isn't on origin yet" });
-    expect(syncAction({ ...branch, fetched: null }, now).note).toBe("Never fetched");
-    expect(syncAction({ ...branch, fetched: now }, now).note).toBe("Fetched just now");
-    expect(syncAction({ ...branch, origin: false }, now).kind).toBeNull();
-    expect(syncAction({ ...branch, branch: null }, now).kind).toBeNull();
+    expect(fetchedText(now - 5 * 60_000, now)).toBe("Fetched 5m ago");
+    expect(fetchedText(now, now)).toBe("Fetched just now");
+    expect(fetchedText(null, now)).toBe("Never fetched");
   });
 });

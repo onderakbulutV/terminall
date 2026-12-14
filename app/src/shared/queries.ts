@@ -98,14 +98,15 @@ export interface Queries {
   gitBranches: { args: { repo: string }; result: BranchList };
   /** Stages or unstages some of a repository's changed files (paths as the panel listed them). */
   gitStage: { args: { repo: string; files: string[]; staged: boolean }; result: { done: boolean } };
-  /** Commits what is staged (everything, when `all`); pushes too when `push`. */
-  gitCommit: { args: { repo: string; summary: string; description: string; all: boolean; push: boolean }; result: { hash: string } };
+  /** Commits what is staged (everything, when `all`) with the message (its first line the summary), then pushes or
+   *  syncs (pull, then push) when asked. */
+  gitCommit: { args: { repo: string; message: string; all: boolean; then: "none" | "push" | "sync" }; result: { hash: string } };
   /** Switches to a branch, or creates one from the current commit (`create`). */
   gitBranch: { args: { repo: string; branch: string; create: boolean }; result: { done: boolean } };
-  /** Fetches, pulls (fast-forward only) or pushes the current branch. */
-  gitSync: { args: { repo: string; action: "fetch" | "pull" | "push" }; result: { done: boolean } };
-  /** Opens a pull request for the current branch (pushed first when it has commits the remote lacks). */
-  githubCreatePull: { args: { repo: string } & Omit<NewPull, "head">; result: { number: number } };
+  /** Fetches, pulls (fast-forward only), pushes, or syncs (pull, then push) the current branch. */
+  gitSync: { args: { repo: string; action: "fetch" | "pull" | "push" | "sync" }; result: { done: boolean } };
+  /** Opens a pull request from `head` into `base` (`head` is pushed first, so GitHub has its newest commits). */
+  githubCreatePull: { args: { repo: string } & NewPull; result: { number: number } };
   /** GitHub CLI's sign-in (asked again after a minute, or at once when `fresh`). */
   githubStatus: { args: { fresh?: boolean }; result: GitHubStatus };
   /** A repository's open and recently merged pull requests. */

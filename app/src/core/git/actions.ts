@@ -79,12 +79,12 @@ export class GitActions {
     await this.git(root, ["reset", "-q", "HEAD", ...paths(files)], "unstage the files");
   }
 
-  /** Commits what is staged (everything, when `all`), with the summary and an optional description. */
-  async commit(root: string, summary: string, description = "", all = false): Promise<string> {
-    const title = summary.trim();
-    if (!title) throw new Error("Write a commit message first.");
+  /** Commits what is staged (everything, when `all`) with the message: its first line is the summary, the rest the
+   *  description. */
+  async commit(root: string, text: string, all = false): Promise<string> {
+    const message = text.replace(/\s+$/, "").replace(/^\s*\n/, "");
+    if (!message.trim()) throw new Error("Write a commit message first.");
     if (all) await this.git(root, ["add", "-A"], "stage the changes");
-    const message = description.trim() ? `${title}\n\n${description.trim()}` : title;
     await this.git(root, ["commit", "-q", "-m", message], "commit");
     return (await this.git(root, ["rev-parse", "--short", "HEAD"], "read the commit")).trim();
   }
@@ -109,6 +109,19 @@ export class GitActions {
   /** Brings in the upstream's commits when the branch can move forward to them (never a merge it didn't ask for). */
   async pull(root: string): Promise<void> {
     await this.git(root, ["pull", "--ff-only", "--quiet"], "pull", NETWORK);
+  }
+
+  /** Pulls what the upstream has, then pushes what it doesn't; a branch with no upstream yet is published. */
+  async sync(root: string): Promise<void> {
+    const upstream = (await this.run(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], root, LOCAL)).code === 0;
+    if (upstream) await this.pull(root);
+    await this.push(root);
+  }
+
+  /** Pushes a branch to origin under its own name, tracking it (for a pull request from a branch not checked out). */
+  async pushBranch(root: string, branch: string): Promise<void> {
+    if (!isBranchName(branch)) throw new Error("That isn't a branch name.");
+    await this.git(root, ["push", "--quiet", "--set-upstream", "origin", `${branch}:${branch}`], `push ${branch}`, NETWORK);
   }
 
   /** Pushes the current branch; one with no upstream yet is pushed to origin and tracks it from then on. */
