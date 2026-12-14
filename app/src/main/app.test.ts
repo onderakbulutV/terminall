@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NotificationChannel } from "@shared/notifications";
 import { TerminalChannel } from "@shared/terminal";
 
 // startApp with every collaborator replaced by a fake that writes to one log, so the order of what it does when the
@@ -7,6 +8,7 @@ const fake = vi.hoisted(() => ({
   log: [] as string[],
   appListeners: [] as { event: string; listener: (event?: unknown) => void }[],
   windows: [] as FakeWindow[],
+  sent: [] as unknown[][],
   notify: null as null | ((target: unknown) => void),
   publish: null as null | ((workspaces: { folders: string[] }[]) => void),
   restart: null as null | (() => void),
@@ -24,6 +26,11 @@ interface FakeWindow {
   events: Map<string, () => void>;
   on: (event: string, listener: () => void) => void;
   isDestroyed: () => boolean;
+  minimized: boolean;
+  isMinimized: () => boolean;
+  restore: () => void;
+  show: () => void;
+  focus: () => void;
 }
 
 vi.mock("electron", () => ({
@@ -184,11 +191,19 @@ vi.mock("./window", () => ({
         events: new Map(),
         on(event, listener) { this.events.set(event, listener); },
         once: (event: string) => fake.log.push(`webContents.once ${event}`),
-        send: (channel: unknown) => fake.log.push(`send ${String(channel)}`),
+        send: (channel: unknown, ...args: unknown[]) => {
+          fake.log.push(`send ${String(channel)}`);
+          fake.sent.push([channel, ...args]);
+        },
       },
       events: new Map(),
       on(event, listener) { this.events.set(event, listener); },
       isDestroyed: () => false,
+      minimized: false,
+      isMinimized() { return this.minimized; },
+      restore: () => fake.log.push("window.restore"),
+      show: () => fake.log.push("window.show"),
+      focus: () => fake.log.push("window.focus"),
     };
     fake.windows.push(window);
     return window;
@@ -217,6 +232,7 @@ beforeEach(() => {
   fake.log = [];
   fake.appListeners = [];
   fake.windows = [];
+  fake.sent = [];
   fake.paths = {};
 });
 
@@ -314,6 +330,21 @@ describe("the page going away", () => {
     fake.notify!({ sid: "s1" });
     expect(fake.log).toEqual(["createMainWindow", "webContents.once did-finish-load"]);
   });
+
+  it.each([
+    { minimized: true, steps: ["window.restore", "window.show", "window.focus"] },
+    { minimized: false, steps: ["window.show", "window.focus"] },
+  ])("brings the open window to the front and shows a clicked notice in it (minimized: $minimized)",
+    async ({ minimized, steps }) => {
+      const window = await started();
+      window.minimized = minimized;
+      const target = { sid: "s1" };
+      fake.notify!(target);
+      expect(fake.log).toEqual([...steps, `send ${NotificationChannel.showSession}`]);
+      expect(fake.sent).toEqual([[NotificationChannel.showSession, target]]);
+      expect(fake.sent[0][1]).toBe(target);
+      expect(fake.windows).toEqual([window]);
+    });
 
   it("tells the page when the window enters and leaves full screen", async () => {
     const window = await started();
