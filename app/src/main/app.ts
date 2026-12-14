@@ -87,9 +87,9 @@ export function startApp(): void {
       return false;
     }
   };
-  const open = openSource(dashboard);
-  const library = new LibraryService(libraryPaths(home, configHome), home, open);
-  const commandBar = new CommandBarService({ home, isDir: isFolder, row: open.row });
+  const openSessionSource = openSource(dashboard);
+  const library = new LibraryService(libraryPaths(home, configHome), home, openSessionSource);
+  const commandBar = new CommandBarService({ home, isDir: isFolder, row: openSessionSource.row });
 
   const terminals = new TerminalService(spawnShell, {
     data: (id, data) => send(TerminalChannel.data, id, data),
@@ -100,16 +100,21 @@ export function startApp(): void {
   let chats: ChatService | null = null;
   const tabLayout = new TabLayoutStore(join(configHome, "tabs.json"));
 
+  /** Ends what the page had open: its tabs are kept as they are first, then its terminals and chats close. */
+  function teardownPageSessions(): void {
+    tabLayout.freeze();
+    terminals.closeAll();
+    chats?.closeAll();
+  }
+
   function openWindow(): void {
     window = createMainWindow(windowBackground(settings.current));
     // the page's terminals end with it (a reload or a closed window leaves no shell behind)
     window.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
-      if (isMainFrame && !isSameDocument) { tabLayout.freeze(); terminals.closeAll(); chats?.closeAll(); }
+      if (isMainFrame && !isSameDocument) teardownPageSessions();
     });
     window.on("closed", () => {
-      tabLayout.freeze();
-      terminals.closeAll();
-      chats?.closeAll();
+      teardownPageSessions();
       window = null;
     });
     // the page lays out its top-left corner by it: the window buttons are hidden in full screen
@@ -117,9 +122,9 @@ export function startApp(): void {
     window.on("leave-full-screen", () => send(WindowChannel.fullScreen, false));
   }
 
-  app.whenReady().then(() => {
-    // the packaged app has its icon in its bundle; while developing, the Dock shows it too
-    if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), "build", "icon.png"));
+  /** What the page calls that needs no dashboard thread yet: the window's state, terminals, tabs, chats, the
+   *  Library and the command bar. */
+  function registerPageServices(): void {
     ipcMain.handle(WindowChannel.isFullScreen, () => Boolean(window?.isFullScreen()));
     registerTerminalIpc(terminals, isOwnPage);
     registerTabLayoutIpc(tabLayout, isOwnPage);
@@ -130,6 +135,12 @@ export function startApp(): void {
       app.relaunch();
       app.quit();                    // quits as usual (before-quit closes the terminals), then starts again
     });
+  }
+
+  app.whenReady().then(() => {
+    // the packaged app has its icon in its bundle; while developing, the Dock shows it too
+    if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), "build", "icon.png"));
+    registerPageServices();
     dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
       tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window) } });
     // after the dashboard's thread is up: it gets the folders at once
@@ -168,9 +179,7 @@ export function startApp(): void {
       void agentIpc.shutdown().finally(() => app.quit());
       return;
     }
-    tabLayout.freeze();
-    terminals.closeAll();
-    chats?.closeAll();
+    teardownPageSessions();
     dashboard.stop();
   });
 }
