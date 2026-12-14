@@ -25,6 +25,8 @@ export interface AgentSettings {
   instructions: string;
   rules: string;
   language: string;
+  /** The most characters a step an agent writes may have (its goal and lists together): Settings › Agents. */
+  step_limit: number;
 }
 
 export interface WindowSettings {
@@ -72,6 +74,8 @@ export interface SettingsView {
     defaultRules: string;
     maxRules: number;
     maxInstructions: number;
+    /** The step limits to choose from, the default first. */
+    stepLimits: number[];
   };
   /** What was wrong in the settings or config file when they were read, for the user. */
   problems: string[];

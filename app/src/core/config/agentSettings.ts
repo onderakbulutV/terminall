@@ -8,6 +8,9 @@ export const AGENT_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-hai
 export const DRAFT_LANGUAGES = ["English", "Turkish", "German", "French", "Spanish", "same"] as const;
 export const MAX_INSTRUCTIONS = 2000;
 export const MAX_RULES = 600;
+/** The longest step an agent may send, to choose from (characters of its goal and lists together); 4000 by default.
+ *  Agents aim for about 1500: a short step keeps the session on it. */
+export const STEP_LIMITS = [4000, 3000, 2000] as const;
 
 /** Added to every prompt the agent sends (one line; the user can change or clear it in Settings › Agent). */
 export const DEFAULT_RULES = "When you commit, write each commit message as a single English sentence, add no Co-Authored-By "
@@ -26,15 +29,17 @@ export interface AgentSettings {
   instructions: string;
   rules: string;
   language: (typeof DRAFT_LANGUAGES)[number];
+  step_limit: (typeof STEP_LIMITS)[number];
 }
 
 export const DEFAULT_AGENT: Readonly<AgentSettings> = {
   enabled: false, provider: "fake", model: "claude-opus-5-5", instructions: "", rules: DEFAULT_RULES, language: "English",
+  step_limit: STEP_LIMITS[0],
 };
 
 export const defaultAgent = (): AgentSettings => ({ ...DEFAULT_AGENT });
 
-const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
+const oneOf = <T extends string | number>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
 
 export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   const out = defaultAgent();
@@ -58,5 +63,7 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   } else if (has("rules")) problems.push("agent.rules: not text — using the default");
   if (oneOf(DRAFT_LANGUAGES, value.language)) out.language = value.language;
   else if (has("language")) problems.push("agent.language: unknown language — drafting in English");
+  if (oneOf(STEP_LIMITS as readonly number[], value.step_limit)) out.step_limit = value.step_limit as AgentSettings["step_limit"];
+  else if (has("step_limit")) problems.push(`agent.step_limit: not one of ${STEP_LIMITS.join(", ")} — using ${DEFAULT_AGENT.step_limit}`);
   return { value: out, problems };
 }

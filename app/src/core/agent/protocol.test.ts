@@ -95,16 +95,11 @@ describe("decisions", () => {
     expect([plain.ok?.task?.agent, plain.ok?.task?.slot]).toEqual(["", ""]);
   });
 
-  it("refuses a step longer than one prompt can hold, and lets the largest that fits through", () => {
+  it("takes a long step whole (the supervisor checks it against the step limit) and asks for short ones", () => {
     const big = decision("send", { project: "terminall", agent: "claude", goal: "Build it", changes: Array(8).fill("x".repeat(600)) });
     const d = protocol.validateDecision(big, ["terminall"], ["claude"]);
-    expect(d.ok).toBeNull();
-    expect(d.why).toContain("more than the 4500 a step can hold");
-    const full = { project: "terminall", slot: "developer-1", goal: "g".repeat(300), changes: Array(12).fill("c".repeat(345)),
-      constraints: [], acceptance: [] };
-    const ok = protocol.validateDecision(decision("send", full), ["terminall"], ["claude", "codex"], [], slots);
-    expect(ok.why).toBe("");
-    expect(protocol.taskSize(ok.ok!.task!)).toBeLessThanOrEqual(protocol.MAX_TASK);
+    expect(protocol.taskSize(d.ok!.task!)).toBe(8 + 8 * 600);
+    expect(protocol.SUPERVISOR_SYSTEM).toContain(`about ${protocol.STEP_TARGET} characters`);
     expect(Object.keys(protocol.DECISION_SCHEMA.properties.task.properties)).not.toContain("attach_plan");
     expect(protocol.SUPERVISOR_SYSTEM).not.toContain("attach_plan");
   });

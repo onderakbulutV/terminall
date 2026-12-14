@@ -2,6 +2,7 @@
 // settings, where the cards and agent types are kept, and whether this is the demo (the built-in splitter, the
 // scripted supervisor and scripted background runs; nothing reaches a real agent or the Keychain).
 import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { SessionNotice } from "@shared/notifications";
 import { defaultAgent, type AgentSettings } from "../config/agentSettings";
 import type { Dashboard } from "../dashboard";
@@ -17,6 +18,7 @@ import { cliEnv, draftsDir, findCli, isDraftDir, spawnCli } from "./cli";
 import { Keychain, MemoryKeychain } from "./keychain";
 import { agentRunner, demoRunner, realSystem } from "./runs";
 import { realPaths } from "./safetyPaths";
+import { diskStepFiles } from "./stepFiles";
 import { Agents } from "./supervisor";
 import { TerminalWriter } from "./terminalWriter";
 import { AgentTypes } from "./typesStore";
@@ -86,7 +88,9 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
     home,
   });
   const agents = new Agents({ chat, supervisor: () => supervisorFor(settings(), providerDeps),
-    types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home) });
+    types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home),
+    // a step longer than the limit goes whole to a file next to the settings, outside every project
+    stepFiles: deps.init?.inboxPath ? diskStepFiles(join(dirname(deps.init.inboxPath), "agent-steps")) : undefined });
   service = new AgentService({
     chat, agents, demo, settings: deps.init?.settings ?? defaultAgent(),
     notify: (title, message) => {

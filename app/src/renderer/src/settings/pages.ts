@@ -2,7 +2,7 @@
 import type { SettingsView } from "@shared/settings";
 import { shortcutText } from "./shortcuts";
 
-export type PageId = "appearance" | "columns" | "tags" | "notifications" | "alerts" | "agent" | "github" | "voice" | "shortcuts";
+export type PageId = "appearance" | "columns" | "tags" | "notifications" | "alerts" | "agent" | "agents" | "github" | "voice" | "shortcuts";
 
 export interface SettingsPage {
   id: PageId;
@@ -28,6 +28,8 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
   ["Agent", [
     { id: "agent", title: "General Agent Chat", about: "Turns one request into a prompt per project.",
       keywords: "ai claude codex subscription plan api key model instructions prompt provider" },
+    { id: "agents", title: "Agents", about: "How long a step an agent sends may be.",
+      keywords: "agent agents step steps prompt length limit characters long short file" },
   ]],
   ["Accounts", [
     { id: "github", title: "GitHub", about: "Your GitHub connection: sign in or out.",

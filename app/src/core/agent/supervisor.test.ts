@@ -1,5 +1,5 @@
 import { agentBranchName } from "@shared/git";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,6 +12,7 @@ import { ProviderError } from "./plan";
 import { AGENT_DRAFT_SCHEMA, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REPORT_INSTRUCTION, REPORT_OPEN, UNKNOWN } from "./protocol";
 import { approval } from "./runs";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
+import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
 import { Agents, nameBranch } from "./supervisor";
 import { AUTO_ALLOWED, AUTO_HELD, NO_SUPERVISOR, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
@@ -465,5 +466,79 @@ describe("an agent's branch", () => {
     for (const bad of ["feature/ı-ş-ğ", "feature/one", "Feature/Two-Words", "main", "feature/a b", "chore/two-words", 7]) {
       expect(agentBranchName(bad)).toBe("");
     }
+  });
+});
+
+describe("a step longer than the step limit", () => {
+  const long = (): Json => decision("send", { project: "terminall", agent: "claude", goal: "Build it",
+    changes: Array(8).fill("x".repeat(600)), acceptance: ["Tests pass"] });
+  const withFiles = async (sup: TestSupervisor, files: StepFiles | undefined) => {
+    const t = testChat({ rules: RULES });
+    const agents = new Agents({ chat: t.chat, supervisor: async () => sup, paths: { home: "/Users/test", realpath: (p) => p },
+      stepFiles: files });
+    const r = await agents.create({ ...FORM, projects: [TERMINALL] });
+    return { ...t, agents, m: agents.find((r as { id: string }).id)! };
+  };
+
+  it("is asked once to be shorter, and a shorter one is sent as it is", async () => {
+    const sup = new TestSupervisor([long(), send()]);
+    const { agents, m, chat } = await withFiles(sup, undefined);
+    await run(agents);
+    expect(sup.asked).toHaveLength(2);
+    const second = sup.asked[1] as { messages: { body: { text?: string } }[] };
+    expect(second.messages.at(-1)!.body.text).toContain("more than the step limit of 4000");
+    expect(m.messages.some((e) => JSON.stringify(e.body).includes("step limit"))).toBe(false);   // only that call saw it
+    expect(chat.find(m.card)!.goal).toBe("Add a command palette");
+  });
+
+  it("goes whole to a file when it is still too long, and the session gets a short prompt that points to it", async () => {
+    const written: [string, string][] = [];
+    const files: StepFiles = { write: (name, text) => { written.push([name, text]); return `/steps/${name}`; } };
+    const { agents, m, chat } = await withFiles(new TestSupervisor([long(), long()]), files);
+    await run(agents);
+    expect(written.map(([name]) => name)).toEqual([`${m.id}-round-1.md`]);
+    expect(written[0][1]).toContain("## Requested changes");
+    const card = chat.find(m.card)!;
+    expect(card.goal).toContain(`is in the file /steps/${m.id}-round-1.md: read it first`);
+    expect(card.changes).toEqual([]);
+    expect(m.messages.some((e) => String((e.body as { text?: string }).text ?? "").includes("more than the step limit"))).toBe(true);
+  });
+
+  it("is refused when there is nowhere to write it", async () => {
+    const { agents, m } = await withFiles(new TestSupervisor([long(), long()]), undefined);
+    await run(agents);
+    expect(m.state).toBe("needs you");
+    expect(m.note).toContain("also when asked to shorten it");
+  });
+
+  it("follows the limit chosen in Settings › Agents", async () => {
+    const over = decision("send", { project: "terminall", agent: "claude", goal: "Build it", changes: Array(4).fill("x".repeat(550)) });
+    const sup = Object.assign(new TestSupervisor([over, send()]), { stepLimit: 2000 });
+    const { agents } = await withFiles(sup, undefined);
+    await run(agents);
+    expect(sup.asked).toHaveLength(2);
+  });
+});
+
+describe("step files", () => {
+  it("hold the whole step, and are named after the agent and round", () => {
+    const task = { project: "terminall", agent: "claude", slot: "", goal: "Add it", changes: ["One", "Two"], constraints: [], acceptance: ["Tests pass"] };
+    expect(stepFileName("agent-3", 4)).toBe("agent-3-round-4.md");
+    expect(stepFileText("Palette", 4, task)).toBe("# Step 4 of the agent “Palette”\n\nProject: terminall\n\n## Goal\n\nAdd it\n\n"
+      + "## Requested changes\n\n1. One\n2. Two\n\n## Acceptance criteria\n\n1. Tests pass\n");
+    const short = pointerTask({ ...task, goal: "g".repeat(500) }, "/s/a.md");
+    expect(short.goal).toMatch(/^g{400}… The whole step \(516 characters\) is in the file \/s\/a\.md: read it first/);
+  });
+
+  it("are written in their folder, and a month later removed", () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "steps-")), "agent-steps");
+    let now = Date.now();
+    const files = diskStepFiles(dir, () => now);
+    const first = files.write("a-round-1.md", "one");
+    expect(readFileSync(first, "utf8")).toBe("one");
+    now += 31 * 24 * 3600 * 1000;
+    files.write("a-round-2.md", "two");
+    expect(existsSync(first)).toBe(false);
+    expect(existsSync(join(dir, "a-round-2.md"))).toBe(true);
   });
 });
