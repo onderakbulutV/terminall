@@ -1,10 +1,11 @@
 import { useState, type DragEvent, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { STATUS_TONE } from "../dashboard/present";
 import { useDashboard } from "../store/dashboard";
-import { OVERVIEW_ID, useTabs, type Tab } from "../store/tabs";
+import { OVERVIEW_ID, stripTabs, type Tab, useTabs } from "../store/tabs";
 import { setTabDragImage, TAB_DRAG_TYPE, useTabDrag } from "../panes/tabDrag";
 import { dropIndex } from "../panes/tabOrder";
-import { Menu, MenuItem } from "../sidebar/Menu";
+import { Menu, MenuItem } from "./Menu";
 import { terminals } from "../terminal/sessions";
 import { BranchIcon, ChatIcon, CloseIcon, OverviewIcon, PlusIcon, SideIcon, StatusIcon, TerminalIcon, ToMiddleIcon, ViewIcon } from "./icons";
 import { askToConfirm } from "../dialogs/confirm";
@@ -29,7 +30,7 @@ export async function closeTab(tab: Tab): Promise<void> {
 /** The tabs along the top, in the order you put them (drag one to move it, or onto the right of the middle to open
  *  it to the side; right-click for the same), with New terminal at the end. */
 export function TabStrip() {
-  const tabs = useTabs((s) => s.tabs);
+  const tabs = useTabs(useShallow((s) => stripTabs(s.tabs)));
   const activeId = useTabs((s) => s.activeId);
   const sideId = useTabs((s) => s.sideId);
   const sideFocused = useTabs((s) => s.sideFocused);
