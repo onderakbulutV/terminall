@@ -22,7 +22,7 @@ import { registerCommandBarIpc } from "./commandBarIpc";
 import { agentPaths, registerAgentIpc, type AgentIpc } from "./agentIpc";
 import { DashboardService } from "./dashboard";
 import { startDemo } from "./demo";
-import { registerTerminalIpc } from "./ipc";
+import { registerTerminalIpc } from "./terminalIpc";
 import { LibraryService, libraryPaths } from "./library";
 import { registerLibraryIpc } from "./libraryIpc";
 import { loginShell } from "./loginShell";
