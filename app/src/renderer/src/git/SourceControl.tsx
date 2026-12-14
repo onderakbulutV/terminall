@@ -2,22 +2,22 @@ import { useEffect, useMemo, useState } from "react";
 import { badgeOf } from "@shared/changes";
 import type { GitFileRow, GitRepoRow } from "@shared/git";
 import { Button, IconOnlyButton } from "../components/Button";
-import { BranchIcon, DotsIcon } from "../components/icons";
+import { BranchIcon, ChevronIcon, DotsIcon } from "../components/icons";
 import { Select } from "../components/Select";
 import { succeed } from "../feedback/feedback";
 import { TONE_CLASS } from "../sheets/changes/changesLogic";
 import { Menu, MenuItem } from "../sidebar/Menu";
-import { useQuery } from "../sheets/useQuery";
 import { GIT_TAB_ID, useTabs } from "../store/tabs";
 import { useWorkspaces } from "../store/workspaces";
 import { gitAct } from "./act";
+import { useBranchPicker } from "./BranchPicker";
 import { GitHubConnect } from "./GitHubConnect";
 import { aheadBehind, groupRepos, splitPath } from "./gitGroups";
 import { PullList } from "./PullList";
 import { useGitRound } from "./refresh";
 import { SectionHeader } from "./SectionHeader";
 import { useGitSelection } from "./selection";
-import { branchChoices, commitPlan, NEW_BRANCH, pickRepo, splitChanges, syncAction, type SyncKind } from "./sourceControlLogic";
+import { commitPlan, pickRepo, splitChanges, syncAction, type SyncKind } from "./sourceControlLogic";
 import { useReloadable } from "./useReload";
 
 /** How often the repositories are read again. */
@@ -80,12 +80,9 @@ const SYNC_WORDS: Record<SyncKind, { running: string; done: string; failed: stri
   fetch: { running: "Fetching…", done: "", failed: "Couldn't fetch", git: "fetch" },
 };
 
-/** The branch picker (switch, or create a new branch from here), then the one sync action the branch needs now
- *  (publish, pull, push or fetch) with when it last fetched, and every sync action in its menu. */
+/** The branch (switched in the branch picker), then the one sync action the branch needs now (publish, pull, push or
+ *  fetch) with when it last fetched, and every sync action in its menu. */
 function BranchRow({ repo }: { repo: GitRepoRow }) {
-  const loaded = useQuery("gitBranches", { repo: repo.id });
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState("");
   const [busy, setBusy] = useState("");
   const [menu, setMenu] = useState(false);
   const sync = syncAction(repo, Date.now());
@@ -96,13 +93,6 @@ function BranchRow({ repo }: { repo: GitRepoRow }) {
     await work();
     setBusy("");
   };
-  const choose = (value: string) => {
-    if (value === NEW_BRANCH) { setNaming(true); return; }
-    if (value !== repo.branch) void run("switch", () => gitAct("gitBranch", { repo: repo.id, branch: value, create: false }, `Couldn't switch to ${value}`));
-  };
-  const create = () => void run("create", async () => {
-    if (await gitAct("gitBranch", { repo: repo.id, branch: name.trim(), create: true }, "Couldn't create the branch")) { setNaming(false); setName(""); }
-  });
   const syncAct = (kind: SyncKind) => {
     setMenu(false);
     const words = SYNC_WORDS[kind];
@@ -113,36 +103,13 @@ function BranchRow({ repo }: { repo: GitRepoRow }) {
 
   return (
     <div className="flex flex-col gap-2 border-b border-border px-3 pb-3">
-      {naming ? (
-        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); create(); }}>
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="New branch name" aria-label="New branch name"
-            onKeyDown={(e) => { if (e.key === "Escape") setNaming(false); }}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-bg px-2.5 text-body text-bright outline-none focus:border-accent" />
-          <Button type="submit" size="sm" variant="primary" disabled={!name.trim() || busy !== ""}>Create</Button>
-          <Button size="sm" variant="ghost" onClick={() => setNaming(false)}>Cancel</Button>
-        </form>
-      ) : (
-        <div className="flex items-center gap-2">
-          <BranchIcon className="size-4 shrink-0 text-muted" />
-          <Select aria-label="Branch" className="flex-1" value={repo.branch ?? ""} disabled={busy !== ""} onChange={(e) => choose(e.target.value)}
-            title={repo.upstream ? `Tracks ${repo.upstream}${distance ? ` (${distance}, as of the last fetch)` : ""}` : "Not on a remote yet"}>
-            {!repo.branch && <option value="">detached HEAD</option>}
-            {loaded.state === "ready" ? (
-              <>
-                <optgroup label="Local">
-                  {branchChoices(loaded.value).filter((c) => c.group === "Local").map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                </optgroup>
-                {loaded.value.remote.length > 0 && (
-                  <optgroup label="On origin">
-                    {branchChoices(loaded.value).filter((c) => c.group === "On origin").map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                  </optgroup>
-                )}
-              </>
-            ) : repo.branch && <option value={repo.branch}>{repo.branch}</option>}
-            <option value={NEW_BRANCH}>New branch…</option>
-          </Select>
-        </div>
-      )}
+      <button type="button" onClick={() => useBranchPicker.getState().open({ id: repo.id, name: repo.name })}
+        title="Switch branch, or create one (also from the branch in the status bar)"
+        className="flex w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-body text-bright hover:bg-row-hover">
+        <BranchIcon className="size-4 shrink-0 text-muted" />
+        <span className="truncate">{repo.branch ?? "detached HEAD"}</span>
+        <ChevronIcon open={false} className="size-3 shrink-0 rotate-90 text-muted" />
+      </button>
       {sync.kind ? (
         <div className="flex items-center gap-2">
           <Button size="sm" className="min-w-0 flex-1" disabled={busy !== ""} onClick={() => sync.kind && syncAct(sync.kind)}>

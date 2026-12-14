@@ -8,6 +8,7 @@ import { Toasts } from "./components/Toasts";
 import { useDashboardKeys } from "./dashboard/useDashboardKeys";
 import { showNoticeTarget } from "./dashboard/showSession";
 import { Palette } from "./palette/Palette";
+import { BranchPicker } from "./git/BranchPicker";
 import { openSettings } from "./settings/openSettings";
 import { Sidebar } from "./sidebar/Sidebar";
 import { StatusBar } from "./status/StatusBar";
@@ -61,6 +62,7 @@ export function App() {
       </PaneRow>
       <StatusBar />
       <Palette />
+      <BranchPicker />
       <VoiceLayer />
       <Toasts />
       <ConfirmDialog />
