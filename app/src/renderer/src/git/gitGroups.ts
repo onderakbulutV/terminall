@@ -22,16 +22,8 @@ export function aheadBehind(repo: Pick<GitRepoRow, "ahead" | "behind">): string 
   return [repo.ahead ? `↑${repo.ahead}` : "", repo.behind ? `↓${repo.behind}` : ""].filter(Boolean).join(" ");
 }
 
-/** The branch as shown: its name, or "detached" when HEAD isn't on a branch. */
-export const branchText = (repo: Pick<GitRepoRow, "branch">): string => repo.branch ?? "detached";
-
 /** A changed file's name and the folder it is in ("src/app.ts" -> ["app.ts", "src"]). */
 export function splitPath(path: string): [name: string, folder: string] {
   const at = path.lastIndexOf("/");
   return at < 0 ? [path, ""] : [path.slice(at + 1), path.slice(0, at)];
-}
-
-/** Which repositories start open: those with changes. A repository opened or closed by hand stays so. */
-export function isOpen(repo: Pick<GitRepoRow, "id" | "files">, toggled: ReadonlyMap<string, boolean>): boolean {
-  return toggled.get(repo.id) ?? repo.files.length > 0;
 }

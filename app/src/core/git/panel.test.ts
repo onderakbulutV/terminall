@@ -28,7 +28,7 @@ describe("the Git panel's repositories", () => {
   it("reads a real repository's branch and origin", () => {
     const root = cleanRepo();
     g(root, "remote", "add", "origin", "git@github.com:acme/r.git");
-    expect(repoInfo(root)).toEqual({ branch: "main", upstream: null, ahead: 0, behind: 0, github: "acme/r" });
+    expect(repoInfo(root)).toEqual({ branch: "main", upstream: null, ahead: 0, behind: 0, github: "acme/r", origin: true });
   });
 
   it("finds a workspace folder that is a repository, or the repositories right inside it", () => {
