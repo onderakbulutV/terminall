@@ -48,8 +48,10 @@ export function bubbleFor(m: Pick<AgentMessage, "type" | "from" | "body">, agent
   const warn = /refused|didn't get an answer|no usable answer|has closed/.test(text);
   const held = /^Auto mode left this for you/.test(text);     // the safety check stopped it: yours to answer
   const auto = /^Auto mode /.test(text);                     // what auto mode allowed, and when it changed
+  // each thing auto mode allowed is routine (you turned it on): shown only with every message
+  const allowed = /^Auto mode allowed:/.test(text);
   return { side: "system", who: "terminALL", tone: warn || held ? "warn" : auto ? "auto" : "", title: text, lines: [],
-    detail: !warn && !auto };
+    detail: !warn && (!auto || allowed) };
 }
 
 /** The divider that starts round `m.round` when the conversation's last round was `last`, or "" for none. */
@@ -75,6 +77,26 @@ export function talkItems(messages: AgentMessage[]): TalkItem[] {
     items.push({ kind: "message", key: m.key, message: m });
   }
   return items;
+}
+
+/** Where a step the agent sent stands: done, done in part or failed by its report; running while the agent goes on
+ *  and nothing came back yet; stopped when the agent stopped or moved on without one. */
+export type StepState = "done" | "partial" | "failed" | "running" | "stopped";
+
+/** The state of the step `messages[index]` (a brief) sent, by the report that answers it (the next one of its round
+ *  and sub-agent). `active`: the agent is still at work. */
+export function stepState(messages: readonly AgentMessage[], index: number, active: boolean): StepState {
+  const brief = messages[index];
+  const slot = (m: AgentMessage) => (typeof m.body?.slot === "string" ? m.body.slot : "");
+  for (let i = index + 1; i < messages.length; i++) {
+    const m = messages[i];
+    if (m.type === "report" && m.round === brief.round && slot(m) === slot(brief)) {
+      const status = typeof m.body?.status === "string" ? m.body.status : "";
+      return status === "done" ? "done" : status === "partial" ? "partial" : "failed";
+    }
+    if (m.type === "brief" && slot(m) === slot(brief)) return "stopped";       // the next step went out without an answer
+  }
+  return active ? "running" : "stopped";
 }
 
 /** How many of `added` count as new for the jump button: routine ones only while every message is shown. */

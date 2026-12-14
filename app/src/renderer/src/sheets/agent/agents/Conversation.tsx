@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AgentMission } from "@shared/agent";
-import { bubbleFor, newMessages, talkItems, unseenOf } from "../agentTalk";
+import { bubbleFor, newMessages, stepState, talkItems, unseenOf } from "../agentTalk";
 import { useAgents } from "../agentsStore";
 import { Icon } from "../ui";
 import { MessageBubble } from "./MessageBubble";
@@ -53,7 +53,8 @@ export function Conversation({ agent, labels }: { agent: AgentMission; labels: R
         <ol aria-label="Conversation" aria-live="polite" className="mx-auto flex w-full max-w-3xl flex-col gap-2">
           {items.map((i) => i.kind === "round"
             ? <li key={i.key} role="separator" className="my-1 flex items-center gap-2 text-body text-faint before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">{i.label}</li>
-            : <MessageBubble key={i.key} message={i.message} labels={labels} />)}
+            : <MessageBubble key={i.key} message={i.message} labels={labels}
+                step={i.message.type === "brief" ? stepState(agent.messages, agent.messages.indexOf(i.message), !agent.over && !agent.paused) : undefined} />)}
         </ol>
         {agent.thinking && (
           <p role="status" className="mt-2 flex items-center gap-2 text-body text-muted">
