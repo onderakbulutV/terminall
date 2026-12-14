@@ -14,6 +14,7 @@ import { StatusBar } from "./status/StatusBar";
 import { useLayout } from "./store/layout";
 import { usePalette } from "./store/palette";
 import { focusedTab, useTabs } from "./store/tabs";
+import { PaneRow } from "./panes/PaneRow";
 import { Panes } from "./panes/Panes";
 import { terminals } from "./terminal/sessions";
 import { VoiceLayer } from "./voice/VoiceLayer";
@@ -45,20 +46,19 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">
-      {/* the top line: the window buttons, the app's name and the sidebar button, then the tabs; its empty space
-          moves the window */}
-      <header data-window-bar className="drag flex h-10 shrink-0 items-stretch border-b border-border bg-bar">
-        <WindowCorner />
-        <TabStrip />
-        <SidePanelToggle />
-      </header>
-      <div className="flex min-h-0 flex-1">
-        <ActivityBar />
+      {/* the top line (the window buttons, the app's name and the sidebar button, then the tabs; its empty space
+          moves the window), then the activity bar, the sidebar, the middle and the side panel */}
+      <PaneRow left={<ActivityBar />} top={
+        <header data-window-bar className="drag flex h-10 shrink-0 items-stretch border-b border-border bg-bar">
+          <WindowCorner />
+          <TabStrip />
+          <SidePanelToggle />
+        </header>}>
         {sidebar && <Sidebar />}
         <div className="flex min-w-0 flex-1 flex-col">
           <Panes empty={<Empty />} />
         </div>
-      </div>
+      </PaneRow>
       <StatusBar />
       <Palette />
       <VoiceLayer />
