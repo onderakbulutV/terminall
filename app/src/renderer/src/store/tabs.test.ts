@@ -5,7 +5,7 @@ const state = () => useTabs.getState();
 const ids = () => state().tabs.map((t) => t.id);
 
 describe("tabs", () => {
-  beforeEach(() => useTabs.setState({ tabs: [{ id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" }], activeId: OVERVIEW_ID, sideId: null, sideOpen: false, sideFocused: false, opened: 0 }));
+  beforeEach(() => useTabs.setState({ tabs: [{ id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" }], activeId: OVERVIEW_ID, sideTabs: [], sideId: null, sideOpen: false, sideFocused: false, opened: 0 }));
 
   it("starts on the overview and shows a new terminal at once", () => {
     expect(activeTab(state())?.kind).toBe("overview");
@@ -109,8 +109,10 @@ describe("tabs", () => {
     expect(state()).toMatchObject({ activeId: "a", sideFocused: true });
     state().openToSide(OVERVIEW_ID);
     expect(state().sideId).toBe("b");
-    state().openToSide("a");                    // another tab takes the side: the one there goes back among the others
-    expect(state()).toMatchObject({ activeId: "b", sideId: "a" });
+    state().openToSide("a");                    // another tab goes beside the one there, which stays in the side panel
+    expect(state()).toMatchObject({ activeId: OVERVIEW_ID, sideTabs: ["b", "a"], sideId: "a" });
+    state().select("b");
+    expect(state()).toMatchObject({ sideId: "b", sideFocused: true });
   });
 
   it("goes through the middle's tabs only, and keeps the side panel's tab when the middle's closes", () => {
@@ -124,7 +126,9 @@ describe("tabs", () => {
     state().remove("b");
     expect(state()).toMatchObject({ activeId: OVERVIEW_ID, sideId: "a" });
     state().remove(OVERVIEW_ID);
-    expect(state()).toMatchObject({ activeId: "a", sideId: null });
+    expect(state()).toMatchObject({ activeId: null, sideId: "a" });   // the side panel keeps its tab
+    state().toMiddle("a");
+    expect(state()).toMatchObject({ activeId: "a", sideTabs: [], sideId: null, sideOpen: false });
   });
 
   it("hides the side panel keeping its tab, shows it again with it, and takes its tab to the middle", () => {
@@ -152,7 +156,7 @@ describe("tabs", () => {
     expect(state()).toMatchObject({ sideId: null, sideOpen: true });
   });
 
-  it("opens a diff or a pull request in the middle, in the one Git tab, and brings it back from the side panel", () => {
+  it("opens a diff or a pull request in the middle, in the one Git tab, which can't go to the side", () => {
     state().openGitPanel();
     expect(state().sideId).toBe(GIT_PANEL_TAB_ID);
     state().openGit({ kind: "file", repo: "r", path: "a.ts" }, "a.ts");
@@ -162,13 +166,13 @@ describe("tabs", () => {
     expect(state().tabs.filter((t) => t.id === GIT_TAB_ID)).toHaveLength(1);
     expect(activeTab(state())?.git).toEqual({ kind: "pull", repo: "r", number: 7 });
     state().select(OVERVIEW_ID);
-    state().openToSide(GIT_TAB_ID);
-    state().openGit({ kind: "file", repo: "r", path: "b.ts" }, "b.ts");
-    expect(state().activeId).toBe(GIT_TAB_ID);
-    expect(state().sideId).toBeNull();
+    state().openToSide(GIT_TAB_ID);                         // needs the middle's room
+    expect(state().sideTabs).toEqual([GIT_PANEL_TAB_ID]);
+    state().openToSide(OVERVIEW_ID);
+    expect(state().sideTabs).toEqual([GIT_PANEL_TAB_ID]);
   });
 
-  it("keeps source control out of the tab strip and the tab keys, and gives its place to a tab put in the side panel", () => {
+  it("keeps the side panel's tabs, source control among them, out of the middle's strip and keys", () => {
     state().add("a");
     state().openGitPanel();
     expect(stripTabsIds()).toEqual([OVERVIEW_ID, "a"]);
@@ -177,13 +181,15 @@ describe("tabs", () => {
     state().selectNext(1);
     expect(state().activeId).toBe(OVERVIEW_ID);
     state().openToSide("a");
-    expect(state().sideId).toBe("a");
-    expect(ids()).toEqual([OVERVIEW_ID, "a"]);
-    expect(stripTabsIds()).toEqual([OVERVIEW_ID]);           // the side panel's tab is in its own strip
+    expect(state()).toMatchObject({ sideTabs: [GIT_PANEL_TAB_ID, "a"], sideId: "a" });   // beside source control
+    expect(stripTabsIds()).toEqual([OVERVIEW_ID]);           // the side panel's tabs are in its own strip
     state().openGitPanel();
+    expect(state().sideId).toBe(GIT_PANEL_TAB_ID);
     state().toMiddle(GIT_PANEL_TAB_ID);
     expect(state().sideId).toBe(GIT_PANEL_TAB_ID);            // source control stays in the side panel
+    state().remove("a");
+    expect(state()).toMatchObject({ sideTabs: [GIT_PANEL_TAB_ID], sideOpen: true });
   });
 });
 
-const stripTabsIds = () => stripTabs(state().tabs, state().sideId).map((t) => t.id);
+const stripTabsIds = () => stripTabs(state().tabs, state().sideTabs).map((t) => t.id);

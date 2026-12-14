@@ -9,7 +9,6 @@ import { TerminalView } from "./TerminalView";
 import { STATUS_TONE } from "../dashboard/present";
 import { ChatBesideButton } from "../panes/ChatBesideButton";
 import { tabDragSource } from "../panes/tabDrag";
-import { ToMiddleButton } from "../panes/ToMiddleButton";
 
 /** A terminal tab: a line naming what runs in it, and the terminal, where you type. While it runs Claude Code or
  *  Codex, its session can be followed as a chat beside it. */
@@ -29,7 +28,6 @@ export function TerminalPane({ tab, active }: { tab: Tab; active: boolean }) {
         <span className="flex-1" />
         {row?.project && <span className="truncate text-body text-muted">{row.project}</span>}
         <ChatBesideButton tab={tab} cwd={row?.cwd || terminals.get(tab.id)?.cwd} session={row} />
-        <ToMiddleButton tabId={tab.id} />
         <IconOnlyButton label="Close the terminal (⌘W)" size="sm" onClick={() => void closeTab(tab)}>
           <CloseIcon className="size-4" />
         </IconOnlyButton>

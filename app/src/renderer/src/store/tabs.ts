@@ -29,7 +29,9 @@ interface TabsState {
   tabs: Tab[];
   /** The tab shown in the middle of the window. */
   activeId: string | null;
-  /** The side panel's tab, on the right of the middle (never the one in the middle), if any; it keeps it while hidden. */
+  /** The side panel's tabs, in the order of its own strip (never in the middle's); it keeps them while hidden. */
+  sideTabs: string[];
+  /** The side panel's tab shown, one of `sideTabs`, if any. */
   sideId: string | null;
   /** Whether the side panel is shown (empty, it says how to put a tab in it). */
   sideOpen: boolean;
@@ -61,13 +63,13 @@ interface TabsState {
   /** Shows the tab in place `n` (1 is the first), or with 9 the last one; nothing when there is no such tab. */
   selectAt(n: number): void;
   rename(id: string, title: string): void;
-  /** Shows a tab in the side panel (the tab there before goes back among the others); the overview stays in the
-   *  middle, and so does a tab alone. */
+  /** Puts a tab in the side panel, beside the ones there, and shows it; only a tab that fits its width goes there
+   *  (fitsSide), and not the middle's last tab. */
   openToSide(id: string): void;
   /** Shows or hides the side panel; hidden, it keeps its tab (still open among the others) for when it is shown again. */
   setSideOpen(open: boolean): void;
   toggleSide(): void;
-  /** Takes the side panel's tab to the middle, hiding the panel. */
+  /** Takes a side panel's tab to the middle (source control stays); the panel hides when it has none left. */
   toMiddle(id: string): void;
   /** Whether you are in the side panel or in the middle. */
   focusSide(focused: boolean): void;
@@ -83,22 +85,35 @@ export const followTabId = (sid: string) => `follow:${sid}`;
 export const GIT_TAB_ID = "git";
 export const GIT_PANEL_TAB_ID = "git:panel";
 
-/** Source control only ever shows in the side panel: it doesn't go to the middle, and another tab put in the side
- *  panel takes its place (it opens again from the activity bar). */
+/** Source control only ever shows in the side panel: it doesn't go to the middle. */
 export const isPanelOnly = (id: string): boolean => id === GIT_PANEL_TAB_ID;
 
-/** The middle's tabs, in the strip along the top: all but the side panel's, which is in the side panel's own strip. */
-export const stripTabs = (tabs: Tab[], sideId: string | null): Tab[] => tabs.filter((t) => t.id !== sideId && !isPanelOnly(t.id));
+/** Whether a tab reads well at the side panel's width: source control, terminals, chats and sessions followed as
+ *  chats. The overview, the views (Settings, the Library, Agents…), diffs and pull requests need the middle's room. */
+export const fitsSide = (tab: Pick<Tab, "id" | "kind">): boolean =>
+  isPanelOnly(tab.id) || tab.kind === "terminal" || tab.kind === "chat" || tab.kind === "follow";
 
-/** What showing tab `id` changes: the middle shows it, unless it is in the side panel, which then takes you. */
-const showing = (s: { sideId: string | null }, id: string) =>
-  (id === s.sideId ? { sideOpen: true, sideFocused: true } : { activeId: id, sideFocused: false });
+/** The middle's tabs, in the strip along the top: all but the side panel's, which are in its own strip. */
+export const stripTabs = (tabs: Tab[], sideTabs: string[]): Tab[] => tabs.filter((t) => !sideTabs.includes(t.id) && !isPanelOnly(t.id));
 
-/** The tab next to `index` once it is gone (the one after it, else the one before), skipping the side panel's. */
-function neighbour(tabs: Tab[], index: number, skip: string | null): string | null {
-  const left = tabs.slice(0, index).filter((t) => t.id !== skip && !isPanelOnly(t.id));
-  const right = tabs.slice(index + 1).filter((t) => t.id !== skip && !isPanelOnly(t.id));
+/** What showing tab `id` changes: the middle shows it, unless it is one of the side panel's, which then shows it. */
+const showing = (s: { sideTabs: string[] }, id: string) =>
+  (s.sideTabs.includes(id) ? { sideId: id, sideOpen: true, sideFocused: true } : { activeId: id, sideFocused: false });
+
+/** The middle's tab next to `index` once it is gone (the one after it, else the one before). */
+function neighbour(tabs: Tab[], index: number, sideTabs: string[]): string | null {
+  const middle = (t: Tab) => !sideTabs.includes(t.id) && !isPanelOnly(t.id);
+  const left = tabs.slice(0, index).filter(middle);
+  const right = tabs.slice(index + 1).filter(middle);
   return (right[0] ?? left.at(-1))?.id ?? null;
+}
+
+/** The side panel's tabs without `id`, and the one shown then (the one beside it, when it was the one shown). */
+function withoutSide(s: { sideTabs: string[]; sideId: string | null }, id: string): { sideTabs: string[]; sideId: string | null } {
+  const at = s.sideTabs.indexOf(id);
+  const sideTabs = s.sideTabs.filter((x) => x !== id);
+  const sideId = s.sideId === id ? (sideTabs[at] ?? sideTabs[at - 1] ?? null) : s.sideId;
+  return { sideTabs, sideId };
 }
 
 /** Adds `tab` at the end, or replaces the tab with its id. */
@@ -111,6 +126,7 @@ function upsert(tabs: Tab[], tab: Tab): Tab[] {
 export const useTabs = create<TabsState>()((set) => ({
   tabs: [OVERVIEW],
   activeId: OVERVIEW_ID,
+  sideTabs: [],
   sideId: null,
   sideOpen: false,
   sideFocused: false,
@@ -147,16 +163,14 @@ export const useTabs = create<TabsState>()((set) => ({
   openGit: (target, name) =>
     set((s) => {
       const tabs = upsert(s.tabs, { id: GIT_TAB_ID, kind: "git", name, title: "", git: target });
-      // it comes back to the middle if it was moved to the side panel
-      const side = s.sideId === GIT_TAB_ID ? { sideId: null, sideOpen: false } : {};
-      return { tabs, activeId: GIT_TAB_ID, sideFocused: false, ...side };
+      return { tabs, activeId: GIT_TAB_ID, sideFocused: false };
     }),
 
   openGitPanel: () =>
     set((s) => {
       const tabs = upsert(s.tabs, { id: GIT_PANEL_TAB_ID, kind: "git", name: "Source Control", title: "", git: { kind: "panel" } });
-      if (s.activeId === GIT_PANEL_TAB_ID) return { tabs };
-      return { tabs, sideId: GIT_PANEL_TAB_ID, sideOpen: true, sideFocused: true };
+      const sideTabs = s.sideTabs.includes(GIT_PANEL_TAB_ID) ? s.sideTabs : [GIT_PANEL_TAB_ID, ...s.sideTabs];
+      return { tabs, sideTabs, sideId: GIT_PANEL_TAB_ID, sideOpen: true, sideFocused: true };
     }),
 
   remove: (id) =>
@@ -164,23 +178,26 @@ export const useTabs = create<TabsState>()((set) => ({
       const index = s.tabs.findIndex((t) => t.id === id);
       if (index < 0) return s;
       const tabs = s.tabs.filter((t) => t.id !== id);
-      if (s.sideId === id) return { tabs, sideId: null, sideOpen: false, sideFocused: false };
+      if (s.sideTabs.includes(id)) {
+        const side = withoutSide(s, id);
+        return side.sideTabs.length ? { tabs, ...side } : { tabs, ...side, sideOpen: false, sideFocused: false };
+      }
       // the closed tab's neighbour is shown: the one after it, else the one before (the side panel keeps its own)
-      const activeId = s.activeId === id ? neighbour(s.tabs, index, s.sideId) : s.activeId;
-      return activeId ? { tabs, activeId } : { tabs, activeId: s.sideId, sideId: null, sideOpen: false, sideFocused: false };
+      const activeId = s.activeId === id ? neighbour(s.tabs, index, s.sideTabs) : s.activeId;
+      return { tabs, activeId };
     }),
 
   select: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? showing(s, id) : s)),
 
   selectAt: (n) =>
     set((s) => {
-      const shown = stripTabs(s.tabs, s.sideId);
+      const shown = stripTabs(s.tabs, s.sideTabs);
       const tab = n >= 9 ? shown.at(-1) : shown[n - 1];
       return tab ? showing(s, tab.id) : s;
     }),
   selectNext: (step) =>
     set((s) => {
-      const middle = s.tabs.filter((t) => t.id !== s.sideId && !isPanelOnly(t.id));
+      const middle = stripTabs(s.tabs, s.sideTabs);
       if (middle.length < 2) return s;
       const index = middle.findIndex((t) => t.id === s.activeId);
       return { activeId: middle[(index + step + middle.length) % middle.length].id, sideFocused: false };
@@ -191,23 +208,24 @@ export const useTabs = create<TabsState>()((set) => ({
   openToSide: (id) =>
     set((s) => {
       const index = s.tabs.findIndex((t) => t.id === id);
-      if (index < 0 || id === OVERVIEW_ID) return s;
-      if (id === s.sideId) return { sideOpen: true, sideFocused: true };
-      // source control isn't a tab: the tab put in the side panel takes its place, and it closes
-      const tabs = s.sideId && isPanelOnly(s.sideId) ? s.tabs.filter((t) => t.id !== s.sideId) : s.tabs;
-      if (tabs !== s.tabs) {
-        const activeId = id === s.activeId ? neighbour(tabs, tabs.findIndex((t) => t.id === id), null) : s.activeId;
-        return activeId ? { tabs, sideId: id, activeId, sideOpen: true, sideFocused: true } : { tabs, sideId: id, sideOpen: true, sideFocused: true };
-      }
-      if (id !== s.activeId) return { sideId: id, sideOpen: true, sideFocused: true };
-      const activeId = neighbour(s.tabs, index, null);         // the tab in the middle moves over: its neighbour takes its place
-      return activeId ? { sideId: id, activeId, sideOpen: true, sideFocused: true } : s;
+      const tab = s.tabs[index];
+      if (!tab || !fitsSide(tab)) return s;
+      if (s.sideTabs.includes(id)) return { sideId: id, sideOpen: true, sideFocused: true };
+      const sideTabs = [...s.sideTabs, id];
+      if (id !== s.activeId) return { sideTabs, sideId: id, sideOpen: true, sideFocused: true };
+      const activeId = neighbour(s.tabs, index, s.sideTabs);   // the tab in the middle moves over: its neighbour takes its place
+      return activeId ? { sideTabs, sideId: id, activeId, sideOpen: true, sideFocused: true } : s;
     }),
 
   setSideOpen: (open) => set((s) => (s.sideOpen === open ? s : { sideOpen: open, sideFocused: open && s.sideFocused })),
   toggleSide: () => set((s) => ({ sideOpen: !s.sideOpen, sideFocused: false })),
 
-  toMiddle: (id) => set((s) => (id === s.sideId && !isPanelOnly(id) ? { sideId: null, sideOpen: false, activeId: id, sideFocused: false } : s)),
+  toMiddle: (id) =>
+    set((s) => {
+      if (!s.sideTabs.includes(id) || isPanelOnly(id)) return s;
+      const side = withoutSide(s, id);
+      return { ...side, activeId: id, sideFocused: false, ...(side.sideTabs.length ? {} : { sideOpen: false }) };
+    }),
 
   focusSide: (focused) => set((s) => (s.sideOpen && s.sideFocused !== focused ? { sideFocused: focused } : s)),
 
