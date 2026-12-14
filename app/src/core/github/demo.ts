@@ -1,0 +1,53 @@
+// The demo's GitHub: made-up pull requests for the demo's repositories, kept in memory. It never starts gh.
+import type { PullDetail, PullRow } from "@shared/github";
+import type { GitHubClient } from "./gh";
+
+const minutesAgo = (now: number, minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+function rows(now: number): Record<string, PullDetail[]> {
+  const pr = (p: Partial<PullDetail> & Pick<PullRow, "number" | "title" | "head">): PullDetail => ({
+    author: "demo", base: "main", state: "open", draft: false, updated: minutesAgo(now, 30), merged: null, additions: 12,
+    deletions: 3, review: "", checks: "passing", body: "", url: "", mergeable: "yes", blocked: "", files: [], checkList: [], ...p,
+  });
+  return {
+    "acme/acme-api": [
+      pr({ number: 42, title: "Add rate limiting to the public API", head: "rate-limit", updated: minutesAgo(now, 8), additions: 64, deletions: 2,
+        review: "approved", body: "Limits each API key to 100 requests a minute.\n\n- a middleware that counts requests per key\n- a 429 answer with Retry-After\n- tests for the reset",
+        files: [{ path: "src/middleware/rate_limit.py", additions: 41, deletions: 0 }, { path: "tests/test_rate_limit.py", additions: 23, deletions: 2 }],
+        checkList: [{ name: "test", state: "passing" }, { name: "lint", state: "passing" }] }),
+      pr({ number: 41, title: "Export orders as CSV", head: "csv-export", author: "demo-bot", checks: "pending", review: "review required",
+        mergeable: "unknown", blocked: "Branch protection blocks it: a review or a check is still needed.",
+        files: [{ path: "src/export.py", additions: 12, deletions: 3 }], checkList: [{ name: "test", state: "pending" }] }),
+      pr({ number: 39, title: "Bump the database driver to 4.2", head: "db-4.2", state: "merged", merged: minutesAgo(now, 170),
+        updated: minutesAgo(now, 170), additions: 1, deletions: 1, files: [{ path: "requirements.txt", additions: 1, deletions: 1 }] }),
+    ],
+    "acme/docs-site": [
+      pr({ number: 17, title: "Rewrite the getting-started guide", head: "getting-started", checks: "failing", review: "changes requested",
+        blocked: "Some checks are failing.", files: [{ path: "docs/getting-started.md", additions: 9, deletions: 4 }],
+        checkList: [{ name: "build", state: "failing" }, { name: "links", state: "passing" }] }),
+    ],
+  };
+}
+
+const DIFF: Record<number, string> = {
+  42: "diff --git a/src/middleware/rate_limit.py b/src/middleware/rate_limit.py\nnew file mode 100644\n--- /dev/null\n+++ b/src/middleware/rate_limit.py\n@@ -0,0 +1,3 @@\n+LIMIT_PER_MINUTE = 100\n+\n+def allow(key, counts): return counts.get(key, 0) < LIMIT_PER_MINUTE\n",
+};
+
+/** A GitHub client with made-up pull requests, signed in as "demo". */
+export function demoGitHub(clock: () => number = Date.now): GitHubClient {
+  const all = () => rows(clock());
+  const find = (slug: string, number: number) => {
+    const pull = (all()[slug] ?? []).find((p) => p.number === number);
+    if (!pull) throw new Error("GitHub doesn't know that pull request.");
+    return pull;
+  };
+  return {
+    status: async () => ({ cli: true, account: "demo", problem: "" }),
+    pulls: async (slug, state) => (all()[slug] ?? []).filter((p) => p.state === state),
+    pull: async (slug, number) => find(slug, number),
+    diff: async (slug, number) => {
+      find(slug, number);
+      return DIFF[number] ?? "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-# Old title\n+# New title\n";
+    },
+  };
+}

@@ -39,5 +39,5 @@ export interface GitReposView {
   repos: GitRepoRow[];
 }
 
-/** What the Git tab in the side panel shows. */
-export type GitTarget = { kind: "file"; repo: string; path: string };
+/** What the Git tab in the side panel shows: a changed file's diff, or a pull request. */
+export type GitTarget = { kind: "file"; repo: string; path: string } | { kind: "pull"; repo: string; number: number };
