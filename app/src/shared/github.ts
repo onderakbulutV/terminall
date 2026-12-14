@@ -58,6 +58,10 @@ export interface PullsView {
   merged: PullRow[];
 }
 
+/** How a pull request is merged: a merge commit, its commits squashed into one, or rebased onto the base branch. */
+export type MergeMethod = "merge" | "squash" | "rebase";
+export const MERGE_METHODS: readonly MergeMethod[] = ["merge", "squash", "rebase"];
+
 export interface PullDiff {
   lines: DiffLine[];
   more: number;

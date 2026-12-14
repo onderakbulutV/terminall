@@ -1,10 +1,17 @@
+import { useState } from "react";
 import type { DiffLine } from "@shared/changes";
-import type { PullDetail } from "@shared/github";
+import { MERGE_METHODS, type MergeMethod, type PullDetail } from "@shared/github";
+import { Button } from "../components/Button";
+import { Select } from "../components/Select";
+import { askToConfirm } from "../dialogs/confirm";
+import { fail, succeed } from "../feedback/feedback";
 import { Change } from "../sheets/changes/DiffView";
 import { DIFF_CLASS } from "../sheets/changes/changesLogic";
 import { useQuery } from "../sheets/useQuery";
 import type { Tab } from "../store/tabs";
-import { CHECKS, pullLine } from "./pulls";
+import { CHECKS, MERGE_WORDS, mergeQuestion, pullLine } from "./pulls";
+import { useGitRound } from "./refresh";
+import { useReloadable } from "./useReload";
 
 /** How often a shown diff is read again, while the file may still be changing. */
 const FILE_EVERY_MS = 3000;
@@ -36,7 +43,7 @@ const STATE_CLASS: Record<PullDetail["state"], string> = {
 };
 
 function Pull({ repo, number }: { repo: string; number: number }) {
-  const loaded = useQuery("githubPull", { repo, number }, PULL_EVERY_MS);
+  const [loaded, reload] = useReloadable("githubPull", { repo, number }, PULL_EVERY_MS);
   if (loaded.state === "loading") return <p className="p-4 text-body text-muted">Loading the pull request…</p>;
   if (loaded.state === "error") return <p className="p-4 text-body text-muted">{loaded.error}</p>;
   const p = loaded.value;
@@ -54,9 +61,12 @@ function Pull({ repo, number }: { repo: string; number: number }) {
             {p.blocked || (p.mergeable === "yes" ? "Ready to merge." : p.mergeable === "no" ? "It can't be merged as it is." : "GitHub is still working out whether it can be merged.")}
           </p>
         )}
-        {p.url && (
-          <a href={p.url} target="_blank" rel="noreferrer" className="w-fit cursor-pointer text-accent hover:underline">Open on GitHub</a>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {p.state === "open" && <MergeControls repo={repo} pull={p} merged={reload} />}
+          {p.url && (
+            <a href={p.url} target="_blank" rel="noreferrer" className="w-fit cursor-pointer text-accent hover:underline">Open on GitHub</a>
+          )}
+        </div>
       </header>
       {p.checkList.length > 0 && (
         <section className="border-b border-border px-4 py-2.5">
@@ -110,4 +120,32 @@ function DiffLines({ lines }: { lines: DiffLine[] }) {
       <span className="pr-3">{line.text || " "}</span>
     </div>
   ));
+}
+
+/** How to merge an open pull request, and the button that does it after you confirm. */
+function MergeControls({ repo, pull, merged }: { repo: string; pull: PullDetail; merged(): void }) {
+  const [method, setMethod] = useState<MergeMethod>("merge");
+  const [busy, setBusy] = useState(false);
+  const blocked = pull.draft || pull.mergeable === "no";
+  const merge = async () => {
+    if (!(await askToConfirm(mergeQuestion(pull, method)))) return;
+    setBusy(true);
+    const reply = await window.terminall.queries.query("githubMerge", { repo, number: pull.number, method });
+    setBusy(false);
+    if (reply.ok) succeed(`Merged #${pull.number}`, pull.title);
+    else fail(reply.error, `Couldn't merge #${pull.number}`);
+    merged();
+    useGitRound.getState().bump();
+  };
+  return (
+    <span className="flex items-center gap-2">
+      <Select aria-label="How to merge" value={method} onChange={(e) => setMethod(e.target.value as MergeMethod)} className="w-44">
+        {MERGE_METHODS.map((m) => <option key={m} value={m}>{MERGE_WORDS[m].option}</option>)}
+      </Select>
+      <Button variant="primary" size="sm" disabled={busy || blocked} onClick={() => void merge()}
+        title={blocked ? (pull.draft ? "A draft can't be merged." : "It can't be merged as it is.") : undefined}>
+        {busy ? "Merging…" : "Merge"}
+      </Button>
+    </span>
+  );
 }

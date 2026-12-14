@@ -98,6 +98,7 @@ const handlers: Handlers = {
   githubPull: ({ repo, number }, ctx) => githubOf(ctx).pull(String(repo), Number(number)),
   githubPullDiff: ({ repo, number }, ctx) => githubOf(ctx).diff(String(repo), Number(number)),
   githubAllow: ({ repo, allowed }, ctx) => githubOf(ctx).allow(String(repo), allowed === true),
+  githubMerge: ({ repo, number, method }, ctx) => githubOf(ctx).merge(String(repo), Number(number), method),
   ...viewHandlers,
   ...agentHandlers,
 };

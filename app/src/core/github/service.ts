@@ -1,7 +1,7 @@
 // What the Git panel asks about GitHub, by a repository's id in the panel: whether you let it use GitHub, its pull
 // requests, one pull request and its diff. A repository you haven't let use GitHub asks GitHub nothing. Answers are
 // kept a little while, so opening and closing the panel doesn't ask again each time.
-import type { GitHubStatus, PullDetail, PullDiff, PullsView } from "@shared/github";
+import type { GitHubStatus, MergeMethod, PullDetail, PullDiff, PullsView } from "@shared/github";
 import { diffLines } from "../git/diffLines";
 import type { GitHubAccess } from "./access";
 import type { GitHubClient } from "./gh";
@@ -49,6 +49,17 @@ export class GitHubService {
 
   async diff(id: string, number: number): Promise<PullDiff> {
     return diffLines(await this.client.diff(this.slugAllowed(id), number), DIFF_LINES);
+  }
+
+  /** Merges an open pull request; the repository's lists are read again afterwards. */
+  async merge(id: string, number: number, method: MergeMethod): Promise<{ merged: boolean }> {
+    const slug = this.slugAllowed(id);
+    try {
+      await this.client.merge(slug, number, method);
+    } finally {
+      this.forget(id);
+    }
+    return { merged: true };
   }
 
   /** Lets the repository use GitHub, or stops it. */

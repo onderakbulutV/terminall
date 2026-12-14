@@ -33,9 +33,20 @@ const DIFF: Record<number, string> = {
   42: "diff --git a/src/middleware/rate_limit.py b/src/middleware/rate_limit.py\nnew file mode 100644\n--- /dev/null\n+++ b/src/middleware/rate_limit.py\n@@ -0,0 +1,3 @@\n+LIMIT_PER_MINUTE = 100\n+\n+def allow(key, counts): return counts.get(key, 0) < LIMIT_PER_MINUTE\n",
 };
 
-/** A GitHub client with made-up pull requests, signed in as "demo". */
+/** A GitHub client with made-up pull requests, signed in as "demo"; merging one only marks it merged here. */
 export function demoGitHub(clock: () => number = Date.now): GitHubClient {
-  const all = () => rows(clock());
+  const merged = new Map<string, number>();                // "owner/name#number" -> when it was merged here
+  const all = () => {
+    const now = clock();
+    const lists = rows(now);
+    for (const [slug, list] of Object.entries(lists)) {
+      for (const p of list) {
+        const at = merged.get(`${slug}#${p.number}`);
+        if (at !== undefined) Object.assign(p, { state: "merged", merged: new Date(at).toISOString(), updated: new Date(at).toISOString(), blocked: "" });
+      }
+    }
+    return lists;
+  };
   const find = (slug: string, number: number) => {
     const pull = (all()[slug] ?? []).find((p) => p.number === number);
     if (!pull) throw new Error("GitHub doesn't know that pull request.");
@@ -48,6 +59,12 @@ export function demoGitHub(clock: () => number = Date.now): GitHubClient {
     diff: async (slug, number) => {
       find(slug, number);
       return DIFF[number] ?? "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-# Old title\n+# New title\n";
+    },
+    merge: async (slug, number) => {
+      const pull = find(slug, number);
+      if (pull.state !== "open") throw new Error("That pull request isn't open.");
+      if (pull.blocked) throw new Error(`GitHub won't merge it. ${pull.blocked}`);
+      merged.set(`${slug}#${number}`, clock());
     },
   };
 }

@@ -4,7 +4,7 @@
 import type { AgentPlanText, AgentView } from "./agent";
 import type { ChangesArgs, ChangesView, ChangeView } from "./changes";
 import type { GitReposView } from "./git";
-import type { GitHubStatus, PullDetail, PullDiff, PullsView } from "./github";
+import type { GitHubStatus, MergeMethod, PullDetail, PullDiff, PullsView } from "./github";
 import type { OpenNow, RowInfo } from "./openNow";
 import type { AnswerOutcome, AnswerRequest, AskedQuestion, PreparedAnswer } from "./questions";
 import type { TagAssignment, TagChange, TagRoster } from "./tags";
@@ -100,6 +100,8 @@ export interface Queries {
   githubPulls: { args: { repo: string; fresh?: boolean }; result: PullsView };
   githubPull: { args: { repo: string; number: number }; result: PullDetail };
   githubPullDiff: { args: { repo: string; number: number }; result: PullDiff };
+  /** Merges an open pull request on GitHub (asked in the window first). */
+  githubMerge: { args: { repo: string; number: number; method: MergeMethod }; result: { merged: boolean } };
   /** Lets a repository use your GitHub sign-in, or stops it. */
   githubAllow: { args: { repo: string; allowed: boolean }; result: { allowed: boolean } };
   worktreeCreate: { args: WorktreeCreateArgs; result: WorktreeOutcome };

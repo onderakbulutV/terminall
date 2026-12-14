@@ -66,6 +66,15 @@ describe("GitHub through gh", () => {
     await expect(client.pulls("acme/api; rm -rf /", "open")).rejects.toThrow("isn't a GitHub repository");
   });
 
+  it("merges the way it is asked, and only one of the three ways", async () => {
+    const { run, calls } = fakeRun({ "pr merge": ok("") });
+    const client = ghClient("/opt/fake/gh", run, "/");
+    await client.merge("acme/api", 7, "squash");
+    expect(calls[0]).toEqual(["/opt/fake/gh", "pr", "merge", "7", "-R", "acme/api", "--squash"]);
+    await expect(client.merge("acme/api", 7, "admin" as never)).rejects.toThrow("isn't a way to merge");
+    expect(calls.length).toBe(1);
+  });
+
   it("says gh is missing or signed out", async () => {
     expect((await ghClient(null, fakeRun({}).run, "/").status()).cli).toBe(false);
     const signedOut = ghClient("/opt/fake/gh", fakeRun({ "api user": { code: 4, stdout: "", stderr: "run gh auth login" } }).run, "/");
@@ -106,6 +115,23 @@ describe("which repositories may use GitHub", () => {
     expect(access.problem).toMatch(/isn't valid JSON/);
     expect(() => access.set("/u/api", true)).toThrow();
     expect(readFileSync(path, "utf8")).toBe("{ not json");
+  });
+
+  it("merges in the demo only what GitHub would, and shows it merged", async () => {
+    const demo = demoGitHub(() => Date.parse("2026-12-14T12:00:00Z"));
+    await expect(demo.merge("acme/acme-api", 41, "merge")).rejects.toThrow("won't merge it");
+    await demo.merge("acme/acme-api", 42, "squash");
+    expect((await demo.pull("acme/acme-api", 42)).state).toBe("merged");
+    expect((await demo.pulls("acme/acme-api", "open")).map((p) => p.number)).toEqual([41]);
+    await expect(demo.merge("acme/acme-api", 42, "merge")).rejects.toThrow("isn't open");
+  });
+
+  it("merges only for a repository allowed to use GitHub", async () => {
+    const repos = new Map([["r1", { root: "/u/api", github: "acme/acme-api" }]]);
+    const service = new GitHubService((id) => repos.get(id) ?? null, new GitHubAccess(null), demoGitHub());
+    await expect(service.merge("r1", 42, "merge")).rejects.toThrow("may not use GitHub");
+    service.allow("r1", true);
+    expect(await service.merge("r1", 42, "merge")).toEqual({ merged: true });
   });
 
   it("shows the demo's made-up pull requests", async () => {
