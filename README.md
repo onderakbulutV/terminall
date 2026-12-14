@@ -23,7 +23,9 @@ terminALL is an open-source macOS app for working with your AI coding agents in 
 
 **Chat with Claude and Codex.** A chat runs Claude Code or Codex in a folder through their own SDKs, with your own sign-in. Answers stream in with Markdown; each command or file change shows as one line, with its details a click away, and a file change or a command waits for your **Allow** (Claude Code runs read-only commands, such as listing files, without asking). Chats are kept between runs: writing in an ended one picks it up again.
 
-**Orchestrate a feature with agents.** Give an agent a goal and the checks that mean it is done. Its supervisor works round by round, giving one task at a time to your sessions or to background runs and reading each answer before deciding the next step. The built-in **product manager** has Codex write and revise a plan, then has Claude Code build, test and commit the feature on its own branch. You approve each step, or turn on **Auto mode** and it approves its own steps within the projects, workers and rounds you gave it.
+**Commit, sync and merge without leaving the window.** **Source Control** opens in the side panel: the changed files of each repository (a click shows the diff in the middle), one message field, and one button that commits, syncs or publishes the branch, with pull, push and fetch in its menu. Switch or create a branch from the branch in the status bar. Connect GitHub in Settings › GitHub, through your own GitHub CLI sign-in, to see a repository's pull requests, open one and merge it.
+
+**Orchestrate a feature with agents.** Give an agent a goal and the checks that mean it is done. Its supervisor works round by round, giving one task at a time to your sessions or to background runs and reading each answer before deciding the next step. The built-in **product manager** has Codex write and revise a plan, then has Claude Code build, test and commit the feature on its own branch. You approve each step, or turn on **Auto mode**: it approves its own steps within the projects, workers and rounds you gave it, runs them in the background and allows what they ask unless it looks risky, and the Agents icon shows how many agents wait for you.
 
 ![An agent's conversation: its phases from plan to delivery, its rounds, and a step it couldn't send yet because the session was busy](docs/agents.png)
 
@@ -39,7 +41,7 @@ terminALL is an open-source macOS app for working with your AI coding agents in 
 
 terminALL runs on macOS on Apple silicon.
 
-1. Download `terminALL-2.0.1-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
+1. Download `terminALL-2.1.0-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
 2. Open it and drag **terminALL** to **Applications**.
 3. Open terminALL. It is signed with an Apple Developer ID and notarized by Apple, so macOS only asks once whether
    to open an app downloaded from the internet.
