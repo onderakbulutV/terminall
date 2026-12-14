@@ -4,7 +4,7 @@ import { ClaudeMark, CodexMark } from "../components/ProviderMark";
 import { useLayout } from "../store/layout";
 import { useWorkspaces } from "../store/workspaces";
 import type { SidebarGroup } from "./groups";
-import { Menu, MenuItem } from "./Menu";
+import { Menu, MenuItem } from "../components/Menu";
 import { SidebarRow } from "./SidebarRow";
 import { createAgentIn, openChatIn, openSessionIn } from "./workspaceActions";
 

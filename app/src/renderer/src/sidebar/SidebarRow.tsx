@@ -6,7 +6,7 @@ import { chatStatusIcon, chatStatusLabel } from "../chat/chatStatus";
 import { useDashboard } from "../store/dashboard";
 import { useTabs } from "../store/tabs";
 import { forgetChat, openChat, useChats } from "../store/chats";
-import { MenuItem } from "./Menu";
+import { MenuItem } from "../components/Menu";
 import type { SidebarItem } from "./groups";
 import { closeSessionItems, sessionMenuItems, useRowMenu } from "./SessionMenu";
 
