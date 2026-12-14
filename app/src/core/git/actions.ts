@@ -1,19 +1,14 @@
 // What the Git panel does to a repository when you ask: stage and unstage files, commit, switch to or create a
 // branch, fetch, pull and push. Git runs with an argument vector, never asks for a password (a missing sign-in fails
 // with a message instead), and stops at a time limit. The runner is injected: tests use real throwaway repositories.
-import type { BranchList } from "@shared/git";
+import { isBranchName, type BranchList } from "@shared/git";
 import { spawnGit, type Ran, type Runner } from "../worktrees/run";
 
 /** Seconds for work on the disk, and for work that talks to the remote. */
 const LOCAL = 20;
 const NETWORK = 120;
 
-/** A branch name git accepts (checked again by git itself). */
-const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock$)[A-Za-z0-9._\/-]{1,200}(?<![./])$/;
-
-export function isBranchName(name: string): boolean {
-  return BRANCH.test(name) && !name.startsWith("/");
-}
+export { isBranchName };
 
 /** Git's failure in plain words. */
 export function gitProblem(ran: Pick<Ran, "err" | "out">, doing: string): string {

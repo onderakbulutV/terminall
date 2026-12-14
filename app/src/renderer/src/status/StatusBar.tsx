@@ -1,11 +1,12 @@
 import { AgentMark } from "../components/ProviderMark";
 import { WarningIcon } from "../components/icons";
 import { AgentBarItem } from "../sheets/agent/AgentBarItem";
+import { BranchStatus } from "../git/BranchStatus";
 import { useDashboard } from "../store/dashboard";
 import { claudeUsage, codexUsage, type Bar, type ProviderUsage } from "./usageBars";
 
-/** The thin bar along the bottom: what is open on the left; each provider's usage, as a mark with small bars, on
- *  the right. */
+/** The thin bar along the bottom: the branch and what is open on the left; each provider's usage, as a mark with
+ *  small bars, on the right. */
 export function StatusBar() {
   const state = useDashboard((s) => s.state);
   const usage = state?.usage;
@@ -13,6 +14,7 @@ export function StatusBar() {
 
   return (
     <footer className="flex h-6 shrink-0 items-center gap-3 border-t border-border bg-bar px-3 text-[11px] text-muted">
+      <BranchStatus />
       {usage && (
         <span title="Open sessions, and how many are working">
           {usage.open} open{usage.working ? <span className="text-ok"> · {usage.working} working</span> : null}

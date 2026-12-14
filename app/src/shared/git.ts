@@ -16,6 +16,12 @@ export interface GitFileRow {
   unstaged: boolean;
 }
 
+/** A name git takes for a branch (git checks it again): letters, digits, -, _, . and /, not starting with - or /,
+ *  with no "..", "//" or "@{", and not ending in ".", "/" or ".lock". */
+export function isBranchName(name: string): boolean {
+  return /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock$)[A-Za-z0-9._/-]{1,200}(?<![./])$/.test(name) && !name.startsWith("/");
+}
+
 /** A repository's branches, for the branch picker. */
 export interface BranchList {
   current: string | null;
