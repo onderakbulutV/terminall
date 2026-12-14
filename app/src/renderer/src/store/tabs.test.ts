@@ -179,7 +179,11 @@ describe("tabs", () => {
     state().openToSide("a");
     expect(state().sideId).toBe("a");
     expect(ids()).toEqual([OVERVIEW_ID, "a"]);
+    expect(stripTabsIds()).toEqual([OVERVIEW_ID]);           // the side panel's tab is in its own strip
+    state().openGitPanel();
+    state().toMiddle(GIT_PANEL_TAB_ID);
+    expect(state().sideId).toBe(GIT_PANEL_TAB_ID);            // source control stays in the side panel
   });
 });
 
-const stripTabsIds = () => stripTabs(state().tabs).map((t) => t.id);
+const stripTabsIds = () => stripTabs(state().tabs, state().sideId).map((t) => t.id);

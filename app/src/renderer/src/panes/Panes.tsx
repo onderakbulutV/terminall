@@ -2,9 +2,10 @@ import { useState, type DragEvent, type ReactNode } from "react";
 import { SideIcon } from "../components/icons";
 import { ResizeHandle } from "../components/ResizeHandle";
 import { useLayout } from "../store/layout";
-import { activeTab, OVERVIEW_ID, sideTab, terminalTabs, useTabs } from "../store/tabs";
+import { activeTab, OVERVIEW_ID, sideTab, terminalTabs, useTabs, type Tab } from "../store/tabs";
 import { PlaceContext } from "./place";
 import { TAB_DRAG_TYPE, useTabDrag } from "./tabDrag";
+import { SideTabBar } from "./SideTabBar";
 import { TabView } from "./TabView";
 import { useShownWidths } from "./PaneRow";
 import { dragBounds, MIDDLE_MIN, SIDE } from "./widths";
@@ -29,7 +30,7 @@ export function Panes({ empty }: { empty: ReactNode }) {
         <>
           <SideDivider />
           <PlaceContext.Provider value="side">
-            <SidePanel key={side?.id ?? ""}>
+            <SidePanel key={side?.id ?? ""} tab={side}>
               {side ? <TabView tab={side} active /> : <EmptySide />}
             </SidePanel>
           </PlaceContext.Provider>
@@ -39,13 +40,17 @@ export function Panes({ empty }: { empty: ReactNode }) {
   );
 }
 
-function SidePanel({ children }: { children: ReactNode }) {
+/** The side panel: its own strip with its tab, then the tab's contents. */
+function SidePanel({ tab, children }: { tab: Tab | undefined; children: ReactNode }) {
   const width = useShownWidths().side;
   return (
     <section aria-label="Side panel" style={{ width }} onFocusCapture={() => useTabs.getState().focusSide(true)}
-      onPointerDownCapture={() => useTabs.getState().focusSide(true)} className="relative min-w-0 shrink-0">
-      {children}
-      <DropTarget area="side" />
+      onPointerDownCapture={() => useTabs.getState().focusSide(true)} className="relative flex min-w-0 shrink-0 flex-col">
+      {tab && <SideTabBar tab={tab} />}
+      <div className="relative min-h-0 flex-1">
+        {children}
+        <DropTarget area="side" />
+      </div>
     </section>
   );
 }

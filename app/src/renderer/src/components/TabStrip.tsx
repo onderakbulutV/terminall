@@ -1,18 +1,16 @@
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useState, type DragEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { STATUS_TONE } from "../dashboard/present";
 import { useDashboard } from "../store/dashboard";
 import { OVERVIEW_ID, stripTabs, type Tab, useTabs } from "../store/tabs";
 import { setTabDragImage, TAB_DRAG_TYPE, useTabDrag } from "../panes/tabDrag";
 import { dropIndex } from "../panes/tabOrder";
 import { Menu, MenuItem } from "./Menu";
 import { terminals } from "../terminal/sessions";
-import { BranchIcon, ChatIcon, CloseIcon, OverviewIcon, PlusIcon, SideIcon, StatusIcon, TerminalIcon, ToMiddleIcon, ViewIcon } from "./icons";
+import { CloseIcon, PlusIcon, SideIcon, ToMiddleIcon } from "./icons";
+import { tabLook } from "./tabLook";
 import { askToConfirm } from "../dialogs/confirm";
 import { closeQuestion } from "../terminal/closeQuestion";
 import { useChats } from "../store/chats";
-import { chatStatusIcon } from "../chat/chatStatus";
-import { chatTitle } from "../chat/chatTitle";
 
 /** Closes a tab (a terminal's ends its shell too, a chat's ends the chat, which stays in the sidebar); a terminal
  *  with a session still running in it, or a busy chat, asks first. A chat's terminal beside it stays open. */
@@ -27,12 +25,12 @@ export async function closeTab(tab: Tab): Promise<void> {
   }
 }
 
-/** The tabs along the top, in the order you put them (drag one to move it, or onto the right of the middle to open
- *  it to the side; right-click for the same), with New terminal at the end. */
+/** The middle's tabs along the top, in the order you put them (drag one to move it, or onto the right of the middle
+ *  to open it to the side; right-click for the same), with New terminal at the end. The side panel's tab is in the
+ *  side panel's own strip (SideTabBar). */
 export function TabStrip() {
-  const tabs = useTabs(useShallow((s) => stripTabs(s.tabs)));
+  const tabs = useTabs(useShallow((s) => stripTabs(s.tabs, s.sideId)));
   const activeId = useTabs((s) => s.activeId);
-  const sideId = useTabs((s) => s.sideId);
   const sideFocused = useTabs((s) => s.sideFocused);
   const select = useTabs((s) => s.select);
   const rows = useDashboard((s) => s.state?.sessions);
@@ -62,19 +60,10 @@ export function TabStrip() {
     <div className="flex min-w-0 flex-1 items-stretch">
       <div role="tablist" aria-label="Open tabs" className="flex min-w-0 items-stretch overflow-x-auto">
         {tabs.map((tab) => {
-          // a terminal running a Claude Code or Codex session is named after it, with its status
-          const session = tab.kind === "terminal" ? rows?.find((r) => r.live && r.terminal === tab.id) : undefined;
-          const tone = session ? STATUS_TONE[session.status] : null;
-          const chat = tab.kind === "chat" && tab.chat ? chats[tab.chat] : undefined;
-          const label = session?.name || (chat ? chatTitle(chat) : "") || tab.title || tab.name;
-          const icon: ReactNode = tone
-            ? <span className={tone.className}><StatusIcon status={session!.status} /></span>
-            : chat ? <span className={STATUS_TONE[chatStatusIcon(chat.status)].className}><StatusIcon status={chatStatusIcon(chat.status)} /></span>
-            : tab.kind === "terminal" ? <TerminalIcon /> : tab.kind === "overview" ? <OverviewIcon /> : tab.kind === "follow" ? <ChatIcon /> : tab.kind === "git" ? <BranchIcon /> : <ViewIcon />;
-          const side = tab.id === sideId;
-          // the tab you are in is marked; the side panel's tab, when you are in the middle, more quietly
-          const current = side ? sideFocused : tab.id === activeId && !sideFocused;
-          const shown = side || tab.id === activeId;
+          const { label, icon } = tabLook(tab, rows, chats);
+          // the tab you are in is marked; the one shown in the middle while you are in the side panel, more quietly
+          const current = tab.id === activeId && !sideFocused;
+          const shown = tab.id === activeId;
           const line = mark?.id === tab.id ? (mark.after ? "shadow-[inset_-2px_0_0_var(--color-accent)]" : "shadow-[inset_2px_0_0_var(--color-accent)]") : "";
           return (
             <div key={tab.id} draggable
@@ -90,11 +79,10 @@ export function TabStrip() {
               onContextMenu={(e) => { e.preventDefault(); setMenu({ tab, at: { x: e.clientX, y: e.clientY } }); }}
               className={`no-drag group flex max-w-56 min-w-0 items-center border-r border-border text-xs ${line} ${dragging === tab.id ? "opacity-40" : ""} ${
                 current ? "border-t-2 border-t-accent bg-bg text-bright" : shown ? "border-t-2 border-t-border-focus bg-bg/60 text-text" : "border-t-2 border-t-transparent text-muted hover:text-bright"}`}>
-              <button type="button" role="tab" aria-selected={shown} title={side ? `${label} (in the side panel)` : label} onClick={() => select(tab.id)}
+              <button type="button" role="tab" aria-selected={shown} title={label} onClick={() => select(tab.id)}
                 className="flex h-full min-w-0 cursor-pointer items-center gap-2 pr-1 pl-3">
                 <span className="shrink-0 text-muted">{icon}</span>
                 <span className="truncate">{label}</span>
-                {side && <SideIcon className="size-3.5 shrink-0 text-muted" title="In the side panel" />}
               </button>
               <button type="button" aria-label={`Close ${label}`} title="Close (⌘W)" onClick={() => void closeTab(tab)}
                 className={`mr-1.5 grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted hover:bg-row-hover hover:text-bright focus-visible:opacity-100 ${
