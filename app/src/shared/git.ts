@@ -46,6 +46,8 @@ export interface GitRepoRow {
   github: string | null;
   /** It has an origin to fetch from and push to. */
   origin: boolean;
+  /** When it last fetched from its remote (ms since 1970), or null when it never has. */
+  fetched: number | null;
   files: GitFileRow[];
   /** Changes not listed (a repository lists at most a few hundred). */
   more: number;

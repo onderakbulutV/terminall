@@ -6,7 +6,7 @@ import { gitToolWork, repoFor, toolLabel, type Ask } from "./gitTools";
 
 const repo = (p: Partial<GitRepoRow>): GitRepoRow => ({
   id: "r1", name: "api", root: "/u/api", path: "~/api", branch: "main", upstream: "origin/main", ahead: 1, behind: 0,
-  github: "acme/api", origin: true, files: [{ path: "src/a.ts", old: null, badge: "M", adds: "2", dels: "1", staged: false, unstaged: true }], more: 0, ...p,
+  github: "acme/api", origin: true, fetched: null, files: [{ path: "src/a.ts", old: null, badge: "M", adds: "2", dels: "1", staged: false, unstaged: true }], more: 0, ...p,
 });
 const pull: PullRow = { number: 7, title: "Add a thing", author: "octo", head: "thing", base: "main", state: "open", draft: false,
   updated: "2026-12-14T10:00:00Z", merged: null, additions: 5, deletions: 1, review: "approved", checks: "passing" };

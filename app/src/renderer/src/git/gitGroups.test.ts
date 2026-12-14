@@ -3,7 +3,7 @@ import type { GitRepoRow } from "@shared/git";
 import { aheadBehind, groupRepos, splitPath } from "./gitGroups";
 
 const repo = (name: string, root: string, files = 0): GitRepoRow => ({
-  id: name, name, root, path: root, branch: "main", upstream: null, ahead: 0, behind: 0, github: null, origin: true,
+  id: name, name, root, path: root, branch: "main", upstream: null, ahead: 0, behind: 0, github: null, origin: true, fetched: null,
   files: Array.from({ length: files }, (_, i) => ({ path: `f${i}`, old: null, badge: "M", adds: "1", dels: "0", staged: false, unstaged: true })), more: 0,
 });
 

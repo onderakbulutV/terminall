@@ -1,6 +1,7 @@
 // The source control view's decisions, without DOM: which repository it shows, how its changes split into staged and
 // not, what the commit button says and does, the branch picker's choices, and a new pull request's first title.
 import type { BranchList, GitFileRow, GitRepoRow } from "@shared/git";
+import { ago } from "./pulls";
 
 /** The repository shown: the one chosen before while it is listed, else the first with changes, else the first. */
 export function pickRepo(repos: GitRepoRow[], chosen: string | null): GitRepoRow | null {
@@ -37,13 +38,34 @@ export function titleFromBranch(branch: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
 }
 
-/** The sync buttons: what each says, with the commits waiting to come down or go up. */
-export function syncLabels(repo: Pick<GitRepoRow, "ahead" | "behind" | "upstream" | "branch" | "origin">):
-  { pull: string; push: string; canPull: boolean; canPush: boolean } {
-  return {
-    pull: repo.behind ? `Pull ${repo.behind}` : "Pull",
-    push: repo.upstream ? (repo.ahead ? `Push ${repo.ahead}` : "Push") : "Publish branch",
-    canPull: repo.origin && Boolean(repo.upstream),
-    canPush: repo.origin && Boolean(repo.branch),
-  };
+/** What talking to the remote does next. */
+export type SyncKind = "publish" | "pull" | "push" | "fetch";
+
+export interface SyncAction {
+  /** The one action the main button does now; null when there is none (no remote, or no branch). */
+  kind: SyncKind | null;
+  label: string;
+  /** The line under it: when it last fetched, or why there is nothing to do. */
+  note: string;
+}
+
+/** "Fetched 5m ago" from when the repository last fetched. */
+export function fetchedText(fetched: number | null, now: number): string {
+  if (fetched === null) return "Never fetched";
+  const when = ago(new Date(fetched).toISOString(), now);
+  return when === "now" ? "Fetched just now" : `Fetched ${when} ago`;
+}
+
+/** The main sync button, chosen by where the branch stands: publish a branch origin doesn't have, pull what is
+ *  waiting (first, when both sides moved on: a push would be refused), push what isn't on origin, else fetch. */
+export function syncAction(repo: Pick<GitRepoRow, "ahead" | "behind" | "upstream" | "branch" | "origin" | "fetched">, now: number): SyncAction {
+  if (!repo.origin) return { kind: null, label: "", note: "No remote: this repository isn't on a server." };
+  if (!repo.branch) return { kind: null, label: "", note: "HEAD is detached: switch to a branch to pull or push." };
+  if (!repo.upstream) return { kind: "publish", label: "Publish branch", note: `${repo.branch} isn't on origin yet` };
+  const fetched = fetchedText(repo.fetched, now);
+  if (repo.behind) {
+    return { kind: "pull", label: `Pull ↓${repo.behind}`, note: repo.ahead ? `Then push ↑${repo.ahead} · ${fetched}` : fetched };
+  }
+  if (repo.ahead) return { kind: "push", label: `Push ↑${repo.ahead}`, note: fetched };
+  return { kind: "fetch", label: "Fetch", note: fetched };
 }

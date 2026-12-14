@@ -94,7 +94,7 @@ export class GitPanel {
     const entries = this.read.status(root);
     return {
       id, name: basename(root), root, path: shortPath(root, this.sources.git.home),
-      branch: info.branch, upstream: info.upstream, ahead: info.ahead, behind: info.behind, github: info.github, origin: info.origin,
+      branch: info.branch, upstream: info.upstream, ahead: info.ahead, behind: info.behind, github: info.github, origin: info.origin, fetched: info.fetched,
       files: entries.slice(0, FILES_SHOWN).map((e) => ({
         path: e.path, old: e.old, badge: badgeFor(e.xy), adds: e.adds, dels: e.dels, ...stagedOf(e.xy),
       })),
