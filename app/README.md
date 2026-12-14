@@ -12,8 +12,25 @@ npm run dev          # the app with live reload
 npm run demo         # the same on made-up data (see Demo mode)
 npm test             # vitest
 npm run typecheck
-npm run dist         # an unsigned arm64 .dmg in app/dist (terminALL-<version>-arm64.dmg)
+npm run dist         # an arm64 .dmg in app/dist (terminALL-<version>-arm64.dmg)
 ```
+
+### Signing and notarizing
+
+`npm run dist` signs the app when the keychain holds a **Developer ID Application** certificate, with the hardened
+runtime and the entitlements in `build/entitlements.mac*.plist` (`build/sign.cjs` names the certificate by its
+hash). Without a certificate the app is built unsigned. To have Apple notarize it too, save the notary credentials
+in the keychain once and name that profile when you build:
+
+```sh
+xcrun notarytool store-credentials terminall-notary --apple-id <Apple ID> --team-id <Team ID>
+APPLE_KEYCHAIN_PROFILE=terminall-notary npm run dist
+```
+
+If the build stops while it waits for Apple (`The request timed out`), the submission goes on. Wait for it with
+`xcrun notarytool wait <id> --keychain-profile terminall-notary`, then staple the ticket to
+`dist/mac-arm64/terminALL.app` with `xcrun stapler staple` and build the disk image from that app with
+`npx electron-builder --mac --arm64 --prepackaged <copy of the app>`.
 
 ## Demo mode
 

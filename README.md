@@ -41,9 +41,8 @@ terminALL runs on macOS on Apple silicon.
 
 1. Download `terminALL-2.0.0-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
 2. Open it and drag **terminALL** to **Applications**.
-3. The app isn't signed with an Apple Developer ID yet, so macOS refuses to open it the first time. Open **System Settings › Privacy & Security**, scroll to the message about terminALL and click **Open Anyway**. You do this once.
-
-   Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/terminALL.app`
+3. Open terminALL. It is signed with an Apple Developer ID and notarized by Apple, so macOS only asks once whether
+   to open an app downloaded from the internet.
 
 For your own sessions, install and sign in to the agents you work with:
 
@@ -116,7 +115,7 @@ npm run dev        # the app with live reload
 npm run demo       # the same on made-up data
 npm test           # the tests
 npm run typecheck
-npm run dist       # an unsigned arm64 .dmg in app/dist
+npm run dist       # an arm64 .dmg in app/dist (see app/README.md for signing)
 ```
 
 [app/README.md](app/README.md) describes how the app is put together.
