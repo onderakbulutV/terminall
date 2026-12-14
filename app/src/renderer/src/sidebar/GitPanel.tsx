@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
 import { badgeOf } from "@shared/changes";
 import type { GitFileRow, GitRepoRow } from "@shared/git";
+import type { PullRow } from "@shared/github";
+import { fail } from "../feedback/feedback";
 import { BranchIcon, ChevronIcon } from "../components/icons";
 import { aheadBehind, branchText, groupRepos, isOpen, splitPath } from "../git/gitGroups";
+import { CHECKS, MERGED_SHOWN, pullLine } from "../git/pulls";
+import { useReloadable } from "../git/useReload";
 import { TONE_CLASS } from "../sheets/changes/changesLogic";
 import { useQuery } from "../sheets/useQuery";
 import { GIT_TAB_ID, useTabs } from "../store/tabs";
@@ -33,6 +37,7 @@ export function GitPanel() {
             No repositories yet. Add a workspace whose folder is a Git repository, or holds some.
           </p>
         )}
+        {repos.some((r) => r.github) && <GitHubLine />}
         {groups.map((group) => (
           <section key={group.key || "other"} className="mb-2">
             <h3 className="px-2 pt-1.5 pb-1 text-body font-semibold text-muted">{group.name}</h3>
@@ -69,6 +74,7 @@ function Repo({ repo, open, onToggle }: { repo: GitRepoRow; open: boolean; onTog
           {!repo.files.length && <p className="px-2 py-1 text-body text-faint">No uncommitted changes.</p>}
           {repo.files.map((file) => <File key={file.path} repo={repo} file={file} />)}
           {repo.more > 0 && <p className="px-2 py-1 text-body text-faint">{repo.more} more not listed</p>}
+          {repo.github && <Pulls repo={repo} />}
         </div>
       )}
     </div>
@@ -91,6 +97,74 @@ function File({ repo, file }: { repo: GitRepoRow; file: GitFileRow }) {
       </span>
       {file.adds && file.adds !== "-" && <span className="shrink-0 font-mono text-body text-ok2">+{file.adds}</span>}
       {file.dels && file.dels !== "-" && file.dels !== "0" && <span className="shrink-0 font-mono text-body text-err">−{file.dels}</span>}
+    </button>
+  );
+}
+
+/** How often a repository's pull requests are read again (GitHub is asked at most every 30 seconds). */
+const PULLS_EVERY_MS = 60_000;
+
+/** GitHub CLI's sign-in, above the repositories: who it is signed in as, or what to do. */
+function GitHubLine() {
+  const loaded = useQuery("githubStatus", {}, 60_000);
+  if (loaded.state !== "ready") return null;
+  const s = loaded.value;
+  return (
+    <p className="mx-2 mb-2 rounded-md bg-row-hover/60 px-2.5 py-1.5 text-body text-muted" title={s.problem || undefined}>
+      {s.account ? <>GitHub: signed in as <span className="text-text">{s.account}</span></> : s.problem}
+    </p>
+  );
+}
+
+/** A repository's pull requests: open ones, then the last few merged; or, until you allow it, how to. */
+function Pulls({ repo }: { repo: GitRepoRow }) {
+  const [loaded, reload] = useReloadable("githubPulls", { repo: repo.id }, PULLS_EVERY_MS);
+  const allow = async (allowed: boolean) => {
+    const reply = await window.terminall.queries.query("githubAllow", { repo: repo.id, allowed });
+    if (!reply.ok) fail(reply.error, "Couldn't change GitHub access");
+    reload();
+  };
+  if (loaded.state === "loading") return null;
+  if (loaded.state === "error") return <p className="px-2 pt-1.5 text-body text-err" title={loaded.error}>{loaded.error}</p>;
+  const view = loaded.value;
+  if (!view.allowed) {
+    return (
+      <button type="button" onClick={() => void allow(true)} title={`Let terminALL use your GitHub CLI sign-in for ${repo.github}`}
+        className="mt-1 w-full cursor-pointer rounded-md px-2 py-1 text-left text-body text-accent hover:bg-row-hover">
+        Show pull requests from GitHub…
+      </button>
+    );
+  }
+  const merged = view.merged.slice(0, MERGED_SHOWN);
+  return (
+    <div className="mt-1.5">
+      <h4 className="px-2 pb-0.5 text-body font-semibold text-muted">Pull requests</h4>
+      {!view.open.length && <p className="px-2 py-1 text-body text-faint">No open pull requests.</p>}
+      {view.open.map((p) => <Pull key={p.number} repo={repo} pull={p} />)}
+      {merged.length > 0 && <h4 className="px-2 pt-1.5 pb-0.5 text-body font-semibold text-muted">Merged</h4>}
+      {merged.map((p) => <Pull key={p.number} repo={repo} pull={p} />)}
+      <button type="button" onClick={() => void allow(false)}
+        className="mt-0.5 cursor-pointer rounded-md px-2 py-1 text-body text-faint hover:bg-row-hover hover:text-muted">
+        Stop using GitHub here
+      </button>
+    </div>
+  );
+}
+
+function Pull({ repo, pull }: { repo: GitRepoRow; pull: PullRow }) {
+  const shown = useTabs((s) => s.tabs.find((t) => t.id === GIT_TAB_ID)?.git);
+  const current = shown?.kind === "pull" && shown.repo === repo.id && shown.number === pull.number;
+  const open = () => useTabs.getState().openGit({ kind: "pull", repo: repo.id, number: pull.number }, `#${pull.number} · ${repo.name}`);
+  const checks = CHECKS[pull.checks];
+  return (
+    <button type="button" onClick={open} aria-current={current ? "page" : undefined}
+      title={`${pull.title}\n${pull.head} → ${pull.base}${pull.state === "open" ? `\n${checks.text}` : ""}`}
+      className={`flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-1 text-left ${current ? "bg-accent/15" : "hover:bg-row-hover"}`}>
+      <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${pull.state === "merged" ? "bg-accent" : pull.checks === "failing" ? "bg-err" : pull.checks === "pending" ? "bg-warn" : "bg-ok2"}`} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-body text-text">{pull.title}</span>
+        <span className="block truncate text-body text-faint">{pullLine(pull, Date.now())}</span>
+      </span>
     </button>
   );
 }

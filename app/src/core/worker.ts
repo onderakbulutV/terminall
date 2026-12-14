@@ -1,6 +1,12 @@
 // The dashboard's own thread: it reads the sessions every second and posts what the window shows, so reading
 // transcripts never holds up the terminals in the main process.
-import { GitPanel } from "./git/panel";
+import { GitPanel, REAL_READERS } from "./git/panel";
+import { GitHubAccess } from "./github/access";
+import { demoGitHub } from "./github/demo";
+import { ghClient } from "./github/gh";
+import { GitHubService } from "./github/service";
+import { CLI_DIRS, cliEnv, findCli, spawnCli } from "./agent/cli";
+import { basename as baseName } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
 import { startAgentWorker } from "./agent/agentWorker";
 import { agentAction } from "./agent/agentActions";
@@ -49,7 +55,12 @@ const recent = new RecentWork(git, () => settings.historyHours);
 const pending: PendingAnswers = new Map();
 const gitPanel = new GitPanel({
   git, folders: () => workspaceFolders, sessionFolders: () => dashboard.sessions.map((s) => s.cwd).filter(Boolean),
-});
+}, init.demo ? { ...REAL_READERS, info: (root) => ({ ...REAL_READERS.info(root), github: `acme/${baseName(root)}` }) } : REAL_READERS);
+// GitHub through the user's own gh sign-in (the demo's is made up); gh and the git it runs are found even when the
+// app was opened from the Finder, whose PATH is short
+const ghPath = [process.env.PATH ?? "", ...CLI_DIRS.map((d) => d.replace(/^~/, home)), "/usr/bin", "/bin"].filter(Boolean).join(":");
+const github = new GitHubService((id) => gitPanel.repo(id), new GitHubAccess(init.githubPath ?? null),
+  init.demo ? demoGitHub() : ghClient(findCli("gh", ghPath, home), spawnCli({ ...cliEnv(process.env), PATH: ghPath }), home));
 const views: ViewServices = {
   git, questions, recent, pending, changes: new ChangeLists(), screens: () => screens,
   get historyHours() { return settings.historyHours; },
@@ -98,7 +109,7 @@ parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "query") {
     void answer(message.kind, message.args as never,
       { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service,
-        closer: init.demo ? demoCloser : systemCloser, gitPanel })
+        closer: init.demo ? demoCloser : systemCloser, gitPanel, github })
       .then((reply) => {
         parentPort?.postMessage({ type: "answer", id: message.id, reply });
         if (changesState(message.kind)) post();           // the sessions table and the feed show it at once

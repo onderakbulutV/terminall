@@ -13,6 +13,7 @@ import { replies } from "./timeline/replies";
 import { followed } from "./timeline/follow";
 import { problemText } from "@shared/problems";
 import type { GitPanel } from "./git/panel";
+import type { GitHubService } from "./github/service";
 
 /** What a handler can read: the dashboard as of its last refresh, and the time. */
 export interface QueryContext {
@@ -32,6 +33,13 @@ export interface QueryContext {
   agent?: AgentService;
   /** The Git panel's repositories (absent where it isn't available). */
   gitPanel?: GitPanel;
+  /** GitHub for the Git panel's repositories (absent where it isn't available). */
+  github?: GitHubService;
+}
+
+function githubOf(ctx: QueryContext): GitHubService {
+  if (!ctx.github) throw new Error("GitHub isn't available here.");
+  return ctx.github;
 }
 
 function gitPanelOf(ctx: QueryContext): GitPanel {
@@ -85,6 +93,11 @@ const handlers: Handlers = {
   worktreeCreate: (args, ctx) => worktreeCreate(args, ctx.dashboard.sessions, { home: ctx.home ?? "" }),
   gitRepos: (_args, ctx) => gitPanelOf(ctx).view(),
   gitFile: ({ repo, path }, ctx) => gitPanelOf(ctx).file(String(repo), String(path)),
+  githubStatus: ({ fresh }, ctx) => githubOf(ctx).status(fresh === true),
+  githubPulls: ({ repo, fresh }, ctx) => githubOf(ctx).pulls(String(repo), fresh === true),
+  githubPull: ({ repo, number }, ctx) => githubOf(ctx).pull(String(repo), Number(number)),
+  githubPullDiff: ({ repo, number }, ctx) => githubOf(ctx).diff(String(repo), Number(number)),
+  githubAllow: ({ repo, allowed }, ctx) => githubOf(ctx).allow(String(repo), allowed === true),
   ...viewHandlers,
   ...agentHandlers,
 };

@@ -34,7 +34,7 @@ export interface PanelReaders {
   status: (root: string) => StatusEntry[];
 }
 
-const REAL: PanelReaders = { info: repoInfo, status: (root) => statusEntries(root, FILES_SHOWN + 1000) };
+export const REAL_READERS: PanelReaders = { info: repoInfo, status: (root) => statusEntries(root, FILES_SHOWN + 1000) };
 
 export const repoId = (root: string): string => createHash("sha1").update(root).digest("hex").slice(0, 12);
 
@@ -55,9 +55,14 @@ export function reposIn(folder: string): string[] {
 }
 
 export class GitPanel {
-  private readonly roots = new Map<string, string>();
+  private readonly roots = new Map<string, { root: string; github: string | null }>();
 
-  constructor(private readonly sources: PanelSources, private readonly read: PanelReaders = REAL) {}
+  constructor(private readonly sources: PanelSources, private readonly read: PanelReaders = REAL_READERS) {}
+
+  /** A listed repository's folder and its "owner/name" on GitHub, by its id; null when it isn't listed. */
+  repo(id: string): { root: string; github: string | null } | null {
+    return this.roots.get(String(id)) ?? null;
+  }
 
   /** The repositories, sorted by name, each with its branch and changes. */
   view(): GitReposView {
@@ -75,7 +80,7 @@ export class GitPanel {
 
   /** One changed file's diff (or its contents when it is new). */
   file(repo: string, path: string): ChangeView {
-    const root = this.roots.get(String(repo));
+    const root = this.roots.get(String(repo))?.root;
     if (!root) throw new Error("That repository isn't in the Git panel any more.");
     const entry = this.read.status(root).find((e) => e.path === path);
     if (!entry) throw new Error("That file has no changes any more.");
@@ -84,8 +89,8 @@ export class GitPanel {
 
   private row(root: string): GitRepoRow {
     const id = repoId(root);
-    this.roots.set(id, root);
     const info = this.read.info(root);
+    this.roots.set(id, { root, github: info.github });
     const entries = this.read.status(root);
     return {
       id, name: basename(root), root, path: shortPath(root, this.sources.git.home),

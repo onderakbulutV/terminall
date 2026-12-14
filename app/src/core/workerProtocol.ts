@@ -15,6 +15,8 @@ export interface DashboardInit {
   settings: CoreSettings;
   prices: PriceTable;
   tagsPath: string | null;
+  /** Which repositories may use GitHub (null: in memory only). */
+  githubPath?: string | null;
   demo?: DemoWorld | null;
   /** General Agent Chat: its settings, and where its cards and agent types are kept. */
   agent?: AgentInit;

@@ -4,6 +4,7 @@
 import type { AgentPlanText, AgentView } from "./agent";
 import type { ChangesArgs, ChangesView, ChangeView } from "./changes";
 import type { GitReposView } from "./git";
+import type { GitHubStatus, PullDetail, PullDiff, PullsView } from "./github";
 import type { OpenNow, RowInfo } from "./openNow";
 import type { AnswerOutcome, AnswerRequest, AskedQuestion, PreparedAnswer } from "./questions";
 import type { TagAssignment, TagChange, TagRoster } from "./tags";
@@ -93,6 +94,14 @@ export interface Queries {
   gitRepos: { args: Record<string, never>; result: GitReposView };
   /** One changed file of a repository in the Git panel (by the repository's id), as a diff. */
   gitFile: { args: { repo: string; path: string }; result: ChangeView };
+  /** GitHub CLI's sign-in (asked again after a minute, or at once when `fresh`). */
+  githubStatus: { args: { fresh?: boolean }; result: GitHubStatus };
+  /** A repository's open and recently merged pull requests; none until you let it use GitHub. */
+  githubPulls: { args: { repo: string; fresh?: boolean }; result: PullsView };
+  githubPull: { args: { repo: string; number: number }; result: PullDetail };
+  githubPullDiff: { args: { repo: string; number: number }; result: PullDiff };
+  /** Lets a repository use your GitHub sign-in, or stops it. */
+  githubAllow: { args: { repo: string; allowed: boolean }; result: { allowed: boolean } };
   worktreeCreate: { args: WorktreeCreateArgs; result: WorktreeOutcome };
   timeline: { args: TimelineArgs; result: Timeline };
   /** The git changes view: a list of changed files, then one of them by the id the list gave it. */
