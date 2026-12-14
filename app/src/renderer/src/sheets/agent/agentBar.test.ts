@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentSummary } from "@shared/agent";
 import { agentBar } from "./agentBar";
 
-const summary = (over: Partial<AgentSummary>): AgentSummary => ({ chains: [], ready: 0, runs: 0, asking: 0, ...over });
+const summary = (over: Partial<AgentSummary>): AgentSummary => ({ chains: [], ready: 0, runs: 0, asking: 0, waiting: 0, ...over });
 const words = (a: AgentSummary) => agentBar(a)?.parts.map((p) => p.text).join("") ?? null;
 const chain = (state: string) => ({ project: "acme-api", step: 2, steps: 3, state, agent: "Codex" });
 

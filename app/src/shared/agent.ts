@@ -305,6 +305,8 @@ export interface AgentSummary {
   ready: number;
   runs: number;
   asking: number;
+  /** How many agents wait for you (Agents' badge). */
+  waiting: number;
 }
 
 /** A message for the window to show for a few seconds (Python's notices). */

@@ -7,7 +7,7 @@
 import type { AgentDescribed, AgentMission, AgentPlanText } from "@shared/agent";
 import { isObject, type Json } from "../json";
 import type { AgentChat, Result } from "./chat";
-import { DELIVERED, IN_FLIGHT, type Card } from "./drafts";
+import { ASKING, AWAITING, BLOCKED, DELIVERED, FAILED as STEP_FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN, type Card } from "./drafts";
 import { APPROVAL, DONE, FAILED, fallbackBranch, MODES, NEEDS_YOU, newMission, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED,
   type Mission } from "./missions";
 import { ProviderError } from "./plan";
@@ -65,6 +65,20 @@ export class Agents implements StepHost {
 
   clock(): number {
     return this.now();
+  }
+
+  /** How many agents wait for you now: a step to approve or a question, or their step waits for you (to approve it,
+   *  choose its session, look at what went wrong, or answer its run), unless auto mode is about to take care of it.
+   *  The page's needsYou (agentState.ts) says the same of each one. */
+  waiting(): number {
+    return this.missions.filter((m) => {
+      if (m.paused || OVER.includes(m.state)) return false;
+      if (m.state === NEEDS_YOU || m.state === APPROVAL) return true;
+      const card = m.card ? this.chat.find(m.card) : undefined;
+      if (!card || !WAITS_FOR_YOU.includes(card.state)) return false;
+      const autoGoesOn = m.mode === ON_ITS_OWN && !this.auto.heldOf(m, card).length;
+      return !(autoGoesOn && (card.state === AWAITING || (card.state === ASKING && this.chat.runs.runs.has(card.id))));
+    }).length;
   }
 
   get missions(): Mission[] {
@@ -426,3 +440,6 @@ export function nameBranch(m: Mission, d: Pick<Decision, "action" | "branch">): 
 
 /** Characters of a decision's step, 0 when it sends none. */
 const stepSize = (d: Decision | null): number => (d?.task ? taskSize(d.task) : 0);
+
+/** A step's states in which it waits for you. */
+const WAITS_FOR_YOU = [AWAITING, NEEDS_INPUT, BLOCKED, STEP_FAILED, UNCERTAIN, ASKING];

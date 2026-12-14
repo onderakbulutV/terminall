@@ -542,3 +542,18 @@ describe("step files", () => {
     expect(existsSync(join(dir, "a-round-2.md"))).toBe(true);
   });
 });
+
+describe("the agents waiting for you", () => {
+  it("are those with a step to approve or a question, not those that work or go on by themselves", async () => {
+    const { agents, m } = await setup(new TestSupervisor([send(), decision("ask", {}, { question: "Which one?" })]), { mode: "ask" });
+    expect(agents.waiting()).toBe(0);                    // planning
+    await run(agents);
+    expect(m.state).toBe("waiting for you to approve the step");
+    expect(agents.waiting()).toBe(1);
+    m.paused = true;
+    expect(agents.waiting()).toBe(0);
+    m.paused = false;
+    agents.set(m, "needs you", "Which one?");
+    expect(agents.waiting()).toBe(1);
+  });
+});
