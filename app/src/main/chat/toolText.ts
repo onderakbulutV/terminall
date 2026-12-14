@@ -32,7 +32,10 @@ export function toolSummary(tool: string, input: unknown, cwd = ""): string {
     case "WebSearch": return str(i.query);
     case "Task": case "Agent": return str(i.description);
     case "TodoWrite": return "the to-do list";
-    default: return firstLine(JSON.stringify(i), 120);
+    default:
+      // terminALL's Git tools name a pull request, and how to merge it
+      if (tool.startsWith("mcp__terminall__")) return typeof i.number === "number" ? `#${i.number}${i.method ? ` with ${str(i.method)}` : ""}` : "";
+      return firstLine(JSON.stringify(i), 120);
   }
 }
 

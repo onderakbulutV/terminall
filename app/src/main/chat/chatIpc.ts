@@ -6,6 +6,8 @@ import { ChatChannel, type ChatAgent, type ChatStart } from "@shared/chat";
 import { FileChatArchive } from "./chatArchive";
 import { ChatService } from "./chatService";
 import { claudeEngine, type StartQuery } from "./claude/claudeEngine";
+import { gitToolOptions } from "./claude/gitServer";
+import type { Ask } from "./claude/gitTools";
 import { codexEngine, serverWire } from "./codex/codexEngine";
 
 /** The SDKs, loaded when the first chat of each agent starts. */
@@ -19,10 +21,12 @@ const codexExecutable = (): string => join(app.isPackaged ? `${app.getAppPath()}
   `codex-${process.platform}-${process.arch}`, "vendor", CODEX_TRIPLE, "bin", "codex");
 const CODEX_TRIPLE = `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
 
-/** `kept`: the file the chats are kept in between runs. */
-export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (channel: string, ...args: unknown[]) => void, kept: string): ChatService {
+/** `kept`: the file the chats are kept in between runs; `ask`: the dashboard's queries, for the chats' Git tools. */
+export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (channel: string, ...args: unknown[]) => void, kept: string,
+  ask?: Ask): ChatService {
+  const gitTools = async (cwd: string) => (ask ? gitToolOptions(await import("@anthropic-ai/claude-agent-sdk"), ask, cwd) : {});
   const service = new ChatService({
-    claude: claudeEngine(loadClaude, unpacked("@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude")),
+    claude: claudeEngine(loadClaude, unpacked("@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude"), gitTools),
     codex: codexEngine(serverWire(codexExecutable()), app.getVersion()),
   }, (state) => send(ChatChannel.state, state), 50, new FileChatArchive(kept));
   const own = (event: Electron.IpcMainInvokeEvent) => isOwnPage(event.senderFrame?.url ?? "");

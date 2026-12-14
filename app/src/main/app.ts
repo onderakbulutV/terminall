@@ -123,7 +123,8 @@ export function startApp(): void {
     ipcMain.handle(WindowChannel.isFullScreen, () => Boolean(window?.isFullScreen()));
     registerTerminalIpc(terminals, isOwnPage);
     registerTabLayoutIpc(tabLayout, isOwnPage);
-    chats = registerChatIpc(isOwnPage, send, join(configHome, "chats.json"));
+    chats = registerChatIpc(isOwnPage, send, join(configHome, "chats.json"),
+      (kind, args) => dashboard.query(kind, args) as never);
     registerLibraryIpc(library, isOwnPage);
     registerCommandBarIpc(commandBar, isOwnPage, () => {
       app.relaunch();

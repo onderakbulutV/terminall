@@ -1,5 +1,6 @@
 // Turns what Claude Code's SDK sends into a chat's steps. Only the main agent's messages are shown; its subagents'
 // work stays inside the tool call that started them.
+import { toolLabel } from "./gitTools";
 import { randomUUID } from "node:crypto";
 import type { Conversation } from "../conversation";
 import { clip, toolSummary } from "../toolText";
@@ -66,7 +67,7 @@ export class ClaudeReader {
         if (id) this.c.reply(id, str(b.text), false);
         else if (str(b.text).trim()) this.c.reply(randomUUID(), str(b.text), false);
       } else if (b.type === "tool_use") {
-        this.c.tool(str(b.id), str(b.name), toolSummary(str(b.name), b.input, this.c.root), "running");
+        this.c.tool(str(b.id), toolLabel(str(b.name)), toolSummary(str(b.name), b.input, this.c.root), "running");
       }
     }
     return blocks.length > 0;
