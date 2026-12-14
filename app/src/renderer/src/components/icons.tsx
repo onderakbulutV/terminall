@@ -5,6 +5,7 @@ import {
   IconLoader2, IconCornerDownRight, IconHelpCircleFilled, IconDots, IconFolder, IconFolderPlus, IconInfoCircle, IconLayoutDashboard,
   IconLayoutSidebar, IconList, IconMessageChatbot, IconMicrophone, IconPlayerTrackNext, IconPlus, IconPoint,
   IconSettings, IconTerminal2, IconFileText, IconX, IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconMessagePlus,
+  IconGitBranch, IconRefresh,
   type Icon as TablerIcon,
 } from "@tabler/icons-react";
 
@@ -18,6 +19,8 @@ function make(Base: TablerIcon, size = "size-3.5") {
 }
 
 export const CloseIcon = make(IconX, "size-3");
+export const BranchIcon = make(IconGitBranch);
+export const RefreshIcon = make(IconRefresh);
 export const PlusIcon = make(IconPlus);
 export const OverviewIcon = make(IconLayoutDashboard);
 export const TerminalIcon = make(IconTerminal2);

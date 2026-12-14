@@ -10,7 +10,8 @@ export function DiffView({ id }: { id: string }) {
   return <Change key={id} change={loaded.value} />;
 }
 
-function Change({ change: c }: { change: ChangeView }) {
+/** A file's diff (or its contents), with its name, path and counts above it. */
+export function Change({ change: c }: { change: ChangeView }) {
   const badge = badgeOf(c.badge);
   const counts = countsText(c.adds, c.dels);
   return (

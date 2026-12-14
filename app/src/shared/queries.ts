@@ -3,6 +3,7 @@
 // shared/ (the window can't import the core).
 import type { AgentPlanText, AgentView } from "./agent";
 import type { ChangesArgs, ChangesView, ChangeView } from "./changes";
+import type { GitReposView } from "./git";
 import type { OpenNow, RowInfo } from "./openNow";
 import type { AnswerOutcome, AnswerRequest, AskedQuestion, PreparedAnswer } from "./questions";
 import type { TagAssignment, TagChange, TagRoster } from "./tags";
@@ -88,6 +89,10 @@ export interface Queries {
   worktreeStart: { args: { sid: string }; result: WorktreeStart };
   /** Closes an open session: its agent's process ends, its conversation is kept. */
   closeSession: { args: { sid: string }; result: { closed: boolean; error: string } };
+  /** The Git panel: the repositories of your workspaces and sessions, with their branches and changes. */
+  gitRepos: { args: Record<string, never>; result: GitReposView };
+  /** One changed file of a repository in the Git panel (by the repository's id), as a diff. */
+  gitFile: { args: { repo: string; path: string }; result: ChangeView };
   worktreeCreate: { args: WorktreeCreateArgs; result: WorktreeOutcome };
   timeline: { args: TimelineArgs; result: Timeline };
   /** The git changes view: a list of changed files, then one of them by the id the list gave it. */
