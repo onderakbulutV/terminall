@@ -7,10 +7,11 @@
 // again after the await, as Python did.
 import type { Json } from "../json";
 import { isObject } from "../json";
-import { chainRevision, CardIds, check, DELIVERED, edit, IN_FLIGHT, isBackground, NEEDS_INPUT, newCard, one, unapprove,
+import { chainRevision, CardIds, check, DELIVERED, edit, IN_FLIGHT, isBackground, NEEDS_INPUT, one, unapprove,
   CHAIN_AUTO, CHAIN_STEPS, AWAITING, type Card, type Project } from "./drafts";
 import { BackgroundRuns } from "./chatRuns";
 import { advance, chainsOf, complete, executing, reconcile, type Paused } from "./chatChains";
+import { buildProviderCards, buildTemplateCards } from "./chatDraftCards";
 import { TurnReader } from "./chatTurns";
 import { realGit, type ChatWorld, type RunGit } from "./chatWorld";
 import { chatView, chatSummary } from "./chatView";
@@ -111,12 +112,12 @@ export class AgentChat {
    *  kept under it in `drafted`, set before `drafting` turns off, whatever ended it. */
   async draft(text: string, rid = ""): Promise<{ cards: number; questions: string[] } | { error: string }> {
     const request = tidyRequest(text);
-    if (!request) return this.ended(rid, { error: "Write a request first." });
+    if (!request) return this.recordDraftResult(rid, { error: "Write a request first." });
     if (cpLen(request) > MAX_REQUEST) {
-      return this.ended(rid, { error: `The request is ${thousands(cpLen(request))} characters; the limit is `
+      return this.recordDraftResult(rid, { error: `The request is ${thousands(cpLen(request))} characters; the limit is `
         + `${thousands(MAX_REQUEST)}. Shorten it, or split it into two requests.` });
     }
-    if (this.drafting) return this.ended(rid, { error: "Still drafting the previous request." });
+    if (this.drafting) return this.recordDraftResult(rid, { error: "Still drafting the previous request." });
     this.drafting = true;
     const entry: Json = { ts: this.clock(), text: request, questions: [], error: "" };
     this.requests.push(entry);
@@ -130,7 +131,7 @@ export class AgentChat {
       result = { error: entry.error as string };
       return result;
     } finally {
-      this.ended(rid, result);
+      this.recordDraftResult(rid, result);
       this.drafting = false;
       this.save();
     }
@@ -149,22 +150,14 @@ export class AgentChat {
     }
     const now = this.clock();
     const rules = this.rules();
-    const cards: Card[] = [];
-    for (const t of plan.tasks) {
-      const card = newCard(this.ids.next(), t.project, t.goal, t);
-      card.rules = rules;
-      card.agent = t.agent === "any" ? "" : t.agent;
-      link(card, cards, t.after);
-      route(card, known, now);
-      cards.push(card);
-    }
+    const cards = buildProviderCards(plan.tasks, known, { ids: this.ids, rules, now });
     this.cards = [...cards, ...this.cards];
     entry.questions = plan.questions;
     return { cards: cards.length, questions: plan.questions };
   }
 
   /** Keeps how the request `rid` ended, for the window to match with the request it sent. */
-  private ended<T extends object>(rid: string, result: T): T {
+  private recordDraftResult<T extends object>(rid: string, result: T): T {
     if (rid) {
       const error = "error" in result && typeof result.error === "string" ? result.error : "";
       this.drafted.set(rid, { ok: !error, error });
@@ -271,15 +264,7 @@ export class AgentChat {
     if (!project) return { error: "That project isn't open any more — choose another." };
     const now = this.clock();
     const rules = this.rules();
-    const cards: Card[] = [];
-    for (const s of Array.isArray(steps) ? steps.filter(isObject) : []) {
-      const card = newCard(this.ids.next(), project.name, typeof s.text === "string" ? s.text : "", { source });
-      card.rules = rules;
-      card.agent = s.agent === "claude" || s.agent === "codex" ? s.agent : "";
-      link(card, cards, s.after);
-      place(card, project, now);
-      cards.push(card);
-    }
+    const cards = buildTemplateCards(steps, project, source, { ids: this.ids, rules, now });
     this.cards = [...cards, ...this.cards];
     this.save();
     return { cards: cards.length };
@@ -450,14 +435,3 @@ export class AgentChat {
 
 /** On its way, or delivered: no longer changed by the user. */
 export const settled = (card: Card): boolean => IN_FLIGHT.includes(card.state) || card.state === DELIVERED;
-
-/** Makes `card` the step after the earlier card at `after` (a position in `cards`), when it names one. */
-function link(card: Card, cards: Card[], after: unknown): void {
-  if (!Number.isInteger(after) || (after as number) < 0 || (after as number) >= cards.length) return;
-  const prev = cards[after as number];
-  prev.chain = prev.chain || "chain-" + prev.id;
-  prev.step = prev.step || 1;
-  card.chain = prev.chain;
-  card.step = prev.step + 1;
-  card.after = prev.id;
-}
