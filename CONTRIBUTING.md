@@ -69,7 +69,7 @@ made-up demo data instead: `open -a terminALL --args --demo`, or `npm run demo` 
 
 ## Set up and test locally
 
-You need macOS on Apple silicon, [Node.js](https://nodejs.org/) 22.12 or later and the Xcode command line tools
+You need macOS on Apple silicon, [Node.js](https://nodejs.org/) 26 (the current LTS, named in `app/.nvmrc`) and the Xcode command line tools
 (`xcode-select --install`), which build the terminals' native module.
 
 Fork the repository, clone your fork, and in its `app` folder:

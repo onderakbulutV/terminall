@@ -106,7 +106,7 @@ The app answers on the command line and quits, without opening a window:
 
 ## Build from source
 
-You need Node.js 22.12 or later and the Xcode command line tools.
+You need Node.js 26 (the current LTS; `app/.nvmrc` names it) and the Xcode command line tools.
 
 ```sh
 git clone https://github.com/onderakbulutV/terminall.git
