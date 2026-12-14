@@ -1,3 +1,4 @@
+import { useShownWidths } from "../panes/PaneRow";
 import { useLayout } from "../store/layout";
 import { useTabs } from "../store/tabs";
 import { SideIcon, SidebarIcon } from "./icons";
@@ -27,15 +28,20 @@ export function SidePanelToggle() {
   );
 }
 
+/** The activity bar's width, and the sidebar's divider. */
+const ACTIVITY_BAR = 48;
+const DIVIDER = 1;
+
 /** The top-left corner: the window's own buttons (close, minimise, zoom; hidden in full screen), the app's name, then
- *  the sidebar button. With the sidebar open it is as wide as the activity bar and the sidebar together, so the tabs
- *  start where the middle does. */
+ *  the sidebar button. With the sidebar open it is as wide as the activity bar, the sidebar and its divider together,
+ *  so the tabs start where the middle does, however wide the sidebar is dragged. */
 export function WindowCorner() {
   const fullScreen = useLayout((s) => s.fullScreen);
-  const sidebar = useLayout((s) => s.sidebar);
+  const sidebar = useShownWidths().sidebar;
   return (
-    <div className={`flex shrink-0 items-center gap-1.5 border-r border-border ${fullScreen ? "pl-4" : "pl-[88px]"} ${
-      sidebar ? "w-[336px]" : "pr-2"}`}>
+    <div style={sidebar ? { width: ACTIVITY_BAR + sidebar + DIVIDER } : undefined}
+      className={`flex shrink-0 items-center gap-1.5 border-r border-border ${fullScreen ? "pl-4" : "pl-[88px]"} ${
+      sidebar ? "" : "pr-2"}`}>
       <span className="text-[13px] font-semibold tracking-tight text-bright select-none">terminALL</span>
       <SidebarToggle />
     </div>

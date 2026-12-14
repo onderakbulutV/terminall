@@ -1,13 +1,13 @@
-import { useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 import { SideIcon } from "../components/icons";
-import { SIDE_MIN, useLayout } from "../store/layout";
+import { ResizeHandle } from "../components/ResizeHandle";
+import { useLayout } from "../store/layout";
 import { activeTab, OVERVIEW_ID, sideTab, terminalTabs, useTabs } from "../store/tabs";
 import { PlaceContext } from "./place";
 import { TAB_DRAG_TYPE, useTabDrag } from "./tabDrag";
 import { TabView } from "./TabView";
-
-/** The room the middle keeps beside the side panel. */
-const MIDDLE_MIN = 360;
+import { useShownWidths } from "./PaneRow";
+import { dragBounds, MIDDLE_MIN, SIDE } from "./widths";
 
 /** The middle of the window and, while it is shown, the side panel on its right (its tab, or how to put one there)
  *  with a divider to drag. Every terminal keeps its view (and scrollback) while another tab is shown. */
@@ -16,9 +16,8 @@ export function Panes({ empty }: { empty: ReactNode }) {
   const shown = useTabs((s) => activeTab(s));
   const side = useTabs((s) => sideTab(s));
   const sideOpen = useTabs((s) => s.sideOpen);
-  const row = useRef<HTMLDivElement>(null);
   return (
-    <main ref={row} className="relative flex min-h-0 flex-1">
+    <main className="relative flex min-h-0 flex-1">
       <div className="relative min-w-0 flex-1" onFocusCapture={() => useTabs.getState().focusSide(false)}
         onPointerDownCapture={() => useTabs.getState().focusSide(false)}>
         {terminalTabs(tabs).filter((t) => t.id !== side?.id).map((tab) => <TabView key={tab.id} tab={tab} active={shown?.id === tab.id} />)}
@@ -28,7 +27,7 @@ export function Panes({ empty }: { empty: ReactNode }) {
       </div>
       {sideOpen && (
         <>
-          <Divider row={row} />
+          <SideDivider />
           <PlaceContext.Provider value="side">
             <SidePanel key={side?.id ?? ""}>
               {side ? <TabView tab={side} active /> : <EmptySide />}
@@ -41,7 +40,7 @@ export function Panes({ empty }: { empty: ReactNode }) {
 }
 
 function SidePanel({ children }: { children: ReactNode }) {
-  const width = useLayout((s) => s.sideWidth);
+  const width = useShownWidths().side;
   return (
     <section aria-label="Side panel" style={{ width }} onFocusCapture={() => useTabs.getState().focusSide(true)}
       onPointerDownCapture={() => useTabs.getState().focusSide(true)} className="relative min-w-0 shrink-0">
@@ -61,23 +60,12 @@ function EmptySide() {
   );
 }
 
-/** The line between the middle and the side panel: drag it to change the panel's width (kept between launches). */
-function Divider({ row }: { row: RefObject<HTMLDivElement | null> }) {
-  const drag = (e: PointerEvent<HTMLDivElement>) => {
-    const box = row.current;
-    if (!box) return;
-    e.preventDefault();
-    const right = box.getBoundingClientRect().right;
-    const most = Math.max(SIDE_MIN, box.clientWidth - MIDDLE_MIN);
-    const move = (m: globalThis.PointerEvent) => useLayout.getState().setSideWidth(Math.min(most, Math.max(SIDE_MIN, right - m.clientX)));
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.body.style.cursor = ""; };
-    document.body.style.cursor = "col-resize";
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
+/** The line between the middle and the side panel: it changes the panel's width (kept between launches). */
+function SideDivider() {
+  const shown = useShownWidths();
   return (
-    <div role="separator" aria-orientation="vertical" aria-label="Drag to resize the side panel" onPointerDown={drag}
-      className="relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-left-1 before:w-2 hover:bg-accent" />
+    <ResizeHandle label="Drag to resize the side panel" width={shown.side} bounds={dragBounds("side", shown.room, shown)}
+      initial={SIDE.initial} grows="ArrowLeft" onWidth={(width) => useLayout.getState().setSideWidth(width)} />
   );
 }
 

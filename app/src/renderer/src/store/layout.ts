@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { savedWidth, SIDE, SIDEBAR } from "../panes/widths";
 
 const KEY = "terminall.layout";
 
@@ -10,12 +11,11 @@ interface Saved {
   sidebar: boolean;
   activity: Activity;
   collapsed: string[];
-  /** The side panel's width in px. */
+  /** The sidebar's width in px, as its divider was last dragged. */
+  sidebarWidth: number;
+  /** The side panel's width in px, as its divider was last dragged. */
   sideWidth: number;
 }
-
-export const SIDE_MIN = 320;
-const SIDE_DEFAULT = 520;
 
 function load(): Saved {
   try {
@@ -24,10 +24,11 @@ function load(): Saved {
       sidebar: raw.sidebar !== false,
       activity: ACTIVITIES.includes(raw.activity as Activity) ? (raw.activity as Activity) : "workspaces",
       collapsed: Array.isArray(raw.collapsed) ? raw.collapsed.filter((x) => typeof x === "string") : [],
-      sideWidth: typeof raw.sideWidth === "number" && raw.sideWidth >= SIDE_MIN ? raw.sideWidth : SIDE_DEFAULT,
+      sidebarWidth: savedWidth(raw.sidebarWidth, SIDEBAR),
+      sideWidth: savedWidth(raw.sideWidth, SIDE),
     };
   } catch {
-    return { sidebar: true, activity: "workspaces", collapsed: [], sideWidth: SIDE_DEFAULT };
+    return { sidebar: true, activity: "workspaces", collapsed: [], sidebarWidth: SIDEBAR.initial, sideWidth: SIDE.initial };
   }
 }
 
@@ -39,22 +40,24 @@ interface LayoutStore extends Saved {
   showActivity(activity: Activity): void;
   /** Folds or unfolds a workspace in the sidebar ("" is the last group). */
   toggleGroup(id: string): void;
+  setSidebarWidth(width: number): void;
   setSideWidth(width: number): void;
 }
 
-/** The window's own layout (the sidebar open or closed and what it shows, the workspaces folded, the side panel's
- *  width), kept between launches. */
+/** The window's own layout (the sidebar open or closed and what it shows, the workspaces folded, the sidebar's and
+ *  the side panel's widths), kept between launches. */
 export const useLayout = create<LayoutStore>()((set, get) => {
   const keep = (change: Partial<Saved>) => {
     set(change);
-    const { sidebar, activity, collapsed, sideWidth } = get();
-    localStorage.setItem(KEY, JSON.stringify({ sidebar, activity, collapsed, sideWidth }));
+    const { sidebar, activity, collapsed, sidebarWidth, sideWidth } = get();
+    localStorage.setItem(KEY, JSON.stringify({ sidebar, activity, collapsed, sidebarWidth, sideWidth }));
   };
   return {
     ...load(),
     fullScreen: false,
     toggleSidebar: () => keep({ sidebar: !get().sidebar }),
     showActivity: (activity) => keep(get().sidebar && get().activity === activity ? { sidebar: false } : { sidebar: true, activity }),
+    setSidebarWidth: (width) => keep({ sidebarWidth: Math.round(width) }),
     setSideWidth: (width) => keep({ sideWidth: Math.round(width) }),
     toggleGroup: (id) => {
       const collapsed = get().collapsed;
