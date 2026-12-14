@@ -60,6 +60,9 @@
     },
     "temp": {
       "rimraf": "^6.1.5"
+    },
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
     }
   }
 }
