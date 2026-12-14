@@ -15,7 +15,7 @@ import { TurnReader } from "./chatTurns";
 import { realGit, type ChatWorld, type RunGit } from "./chatWorld";
 import { chatView, chatSummary } from "./chatView";
 import { thousands } from "./clockText";
-import { Dispatcher, type SessionWriter } from "./dispatch";
+import { Dispatcher, type Outcome, type SessionWriter } from "./dispatch";
 import { Inbox } from "./inbox";
 import { missionCodec, MissionIds, type Mission } from "./missions";
 import { ProviderError, validate, type Provider } from "./plan";
@@ -296,7 +296,12 @@ export class AgentChat {
 
   /** Approves for sending, against the chain's current revision. */
   approveCard(card: Card, opts: { retry?: boolean; shown?: [string, string] } = {}): boolean {
-    return this.dispatcher.approve(card, { ...opts, chainRev: card.chain ? this.revision(card.chain) : "" }).ok;
+    return this.approveWithChainRevision(card, opts).ok;
+  }
+
+  /** The dispatcher's approval of the card, against its chain's current revision ("" for a card on its own). */
+  private approveWithChainRevision(card: Card, opts: { retry?: boolean; shown?: [string, string] }): Outcome {
+    return this.dispatcher.approve(card, { ...opts, chainRev: card.chain ? this.revision(card.chain) : "" });
   }
 
   /** A change to what the chain's approval covers (a step's text, its session) takes it back from the steps not sent
@@ -370,7 +375,7 @@ export class AgentChat {
     if (!card) return { ok: false, why: "No such card.", card: null };
     const busy = this.paused();
     if (busy) return { ok: false, why: busy.reason, card: null };
-    const out = this.dispatcher.approve(card, { retry, shown, chainRev: card.chain ? this.revision(card.chain) : "" });
+    const out = this.approveWithChainRevision(card, { retry, shown });
     if (out.ok) this.save();
     return { ok: out.ok, why: out.why, card: out.ok ? card : null };
   }
