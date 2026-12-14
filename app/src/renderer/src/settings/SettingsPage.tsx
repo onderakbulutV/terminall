@@ -2,6 +2,7 @@ import type { SettingsView } from "@shared/settings";
 import { AgentPage } from "./AgentPage";
 import { AppearancePage } from "./AppearancePage";
 import { ColumnsPage } from "./ColumnsPage";
+import { GitHubPage } from "./GitHubPage";
 import { OverridesPage } from "./OverridesPage";
 import type { PageId } from "./pages";
 import { ShortcutsPage } from "./ShortcutsPage";
@@ -17,6 +18,7 @@ export function SettingsPage({ id, view, spot }: { id: PageId; view: SettingsVie
     case "notifications": return <OverridesPage view={view} section="notifications" />;
     case "alerts": return <OverridesPage view={view} section="alerts" />;
     case "agent": return <AgentPage view={view} />;
+    case "github": return <GitHubPage />;
     case "voice": return <VoicePage view={view} />;
     case "shortcuts": return <ShortcutsPage />;
   }

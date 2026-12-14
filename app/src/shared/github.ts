@@ -1,5 +1,5 @@
-// GitHub in the Git panel: the user's own GitHub CLI (gh) sign-in, the repositories they let terminALL use it for,
-// and those repositories' pull requests. terminALL stores no token.
+// GitHub in source control: the user's own GitHub CLI (gh) sign-in and the pull requests of their repositories on
+// GitHub. terminALL stores no token.
 import type { DiffLine } from "./changes";
 
 export interface GitHubStatus {
@@ -50,8 +50,6 @@ export interface PullDetail extends PullRow {
 }
 
 export interface PullsView {
-  /** Whether you let terminALL use GitHub for this repository. */
-  allowed: boolean;
   /** "owner/name", or null when its origin isn't on GitHub. */
   slug: string | null;
   open: PullRow[];

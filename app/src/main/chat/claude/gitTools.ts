@@ -1,7 +1,7 @@
 // What a Claude chat can do with Git and GitHub through terminALL, in the repository it works in: read the Git
 // status, list the pull requests, read one and its diff, and merge one. They go through the same queries as the Git
-// panel, so they keep its rules: GitHub is used only for a repository you allowed in the Git panel, and a merge is
-// asked in the chat first, every time (the reading tools aren't).
+// panel, through your GitHub CLI sign-in, and a merge is asked in the chat first, every time (the reading tools
+// aren't).
 import type { GitRepoRow } from "@shared/git";
 import { MERGE_METHODS, type MergeMethod, type PullDetail, type PullRow } from "@shared/github";
 import type { QueryArgs, QueryKind, QueryReply } from "@shared/queries";
@@ -68,7 +68,6 @@ export function gitToolWork(ask: Ask, cwd: string) {
     const repo = await repoFor(ask, cwd);
     if (!repo.github) throw new Error(`${repo.name} isn't on GitHub.`);
     const view = await result(ask, "githubPulls", { repo: repo.id, fresh: true });
-    if (!view.allowed) throw new Error(`The user hasn't let terminALL use GitHub for ${repo.name}. They can connect it in Source Control (Connect ${repo.github}).`);
     return { repo, view };
   };
   const number = (n: unknown): number => {

@@ -108,14 +108,12 @@ export interface Queries {
   githubCreatePull: { args: { repo: string } & Omit<NewPull, "head">; result: { number: number } };
   /** GitHub CLI's sign-in (asked again after a minute, or at once when `fresh`). */
   githubStatus: { args: { fresh?: boolean }; result: GitHubStatus };
-  /** A repository's open and recently merged pull requests; none until you let it use GitHub. */
+  /** A repository's open and recently merged pull requests. */
   githubPulls: { args: { repo: string; fresh?: boolean }; result: PullsView };
   githubPull: { args: { repo: string; number: number }; result: PullDetail };
   githubPullDiff: { args: { repo: string; number: number }; result: PullDiff };
   /** Merges an open pull request on GitHub (asked in the window first). */
   githubMerge: { args: { repo: string; number: number; method: MergeMethod }; result: { merged: boolean } };
-  /** Lets a repository use your GitHub sign-in, or stops it. */
-  githubAllow: { args: { repo: string; allowed: boolean }; result: { allowed: boolean } };
   worktreeCreate: { args: WorktreeCreateArgs; result: WorktreeOutcome };
   timeline: { args: TimelineArgs; result: Timeline };
   /** The git changes view: a list of changed files, then one of them by the id the list gave it. */

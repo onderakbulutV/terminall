@@ -1,9 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CliResult, RunCli } from "../agent/cli";
-import { tempDir } from "../testing/fixtures";
-import { GitHubAccess } from "./access";
 import { demoGitHub } from "./demo";
 import { checksSummary, ghClient, ghProblem, pullDetail, pullRow } from "./gh";
 import { GitHubService } from "./service";
@@ -82,56 +78,21 @@ describe("GitHub through gh", () => {
   });
 });
 
-describe("which repositories may use GitHub", () => {
-  it("keeps the list in its file, and asks GitHub nothing for a repository not on it", async () => {
-    const path = join(tempDir(), "github-access.json");
-    const access = new GitHubAccess(path);
-    const repos = new Map([["r1", { root: "/u/api", github: "acme/acme-api" }]]);
+describe("GitHub for source control", () => {
+  it("asks GitHub about a repository on it, and keeps the answer a little while", async () => {
+    const repos = new Map([["r1", { root: "/u/api", github: "acme/acme-api" }], ["r2", { root: "/u/local", github: null }]]);
     const { run, calls } = fakeRun({ "pr list": ok("[]") });
-    const service = new GitHubService((id) => repos.get(id) ?? null, access, ghClient("/opt/fake/gh", run, "/"));
-
-    expect(await service.pulls("r1")).toEqual({ allowed: false, slug: "acme/acme-api", open: [], merged: [] });
-    await expect(service.pull("r1", 1)).rejects.toThrow("may not use GitHub");
+    const service = new GitHubService((id) => repos.get(id) ?? null, ghClient("/opt/fake/gh", run, "/"));
+    expect(await service.pulls("r2")).toEqual({ slug: null, open: [], merged: [] });
+    await expect(service.pull("r2", 1)).rejects.toThrow("isn't on GitHub");
     expect(calls).toEqual([]);
-
-    service.allow("r1", true);
-    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ version: 1, repositories: ["/u/api"] });
-    expect(new GitHubAccess(path).allowed("/u/api")).toBe(true);
-    expect((await service.pulls("r1")).allowed).toBe(true);
+    expect(await service.pulls("r1")).toEqual({ slug: "acme/acme-api", open: [], merged: [] });
     expect(calls.length).toBe(2);
     await service.pulls("r1");
     expect(calls.length).toBe(2);                  // kept for a while
     await service.pulls("r1", true);
     expect(calls.length).toBe(4);                  // unless asked fresh
-
-    service.allow("r1", false);
-    expect(new GitHubAccess(path).allowed("/u/api")).toBe(false);
-  });
-
-  it("never writes over a list it couldn't read", () => {
-    const path = join(tempDir(), "github-access.json");
-    writeFileSync(path, "{ not json");
-    const access = new GitHubAccess(path);
-    expect(access.problem).toMatch(/isn't valid JSON/);
-    expect(() => access.set("/u/api", true)).toThrow();
-    expect(readFileSync(path, "utf8")).toBe("{ not json");
-  });
-
-  it("merges in the demo only what GitHub would, and shows it merged", async () => {
-    const demo = demoGitHub(() => Date.parse("2026-12-14T12:00:00Z"));
-    await expect(demo.merge("acme/acme-api", 41, "merge")).rejects.toThrow("won't merge it");
-    await demo.merge("acme/acme-api", 42, "squash");
-    expect((await demo.pull("acme/acme-api", 42)).state).toBe("merged");
-    expect((await demo.pulls("acme/acme-api", "open")).map((p) => p.number)).toEqual([41]);
-    await expect(demo.merge("acme/acme-api", 42, "merge")).rejects.toThrow("isn't open");
-  });
-
-  it("merges only for a repository allowed to use GitHub", async () => {
-    const repos = new Map([["r1", { root: "/u/api", github: "acme/acme-api" }]]);
-    const service = new GitHubService((id) => repos.get(id) ?? null, new GitHubAccess(null), demoGitHub());
-    await expect(service.merge("r1", 42, "merge")).rejects.toThrow("may not use GitHub");
-    service.allow("r1", true);
-    expect(await service.merge("r1", 42, "merge")).toEqual({ merged: true });
+    await expect(service.pulls("gone")).rejects.toThrow("isn't in the Git panel");
   });
 
   it("shows the demo's made-up pull requests", async () => {

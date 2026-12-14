@@ -2,7 +2,6 @@
 // transcripts never holds up the terminals in the main process.
 import { GitPanel, REAL_READERS } from "./git/panel";
 import { GitActions } from "./git/actions";
-import { GitHubAccess } from "./github/access";
 import { demoGitHub } from "./github/demo";
 import { ghClient } from "./github/gh";
 import { GitHubService } from "./github/service";
@@ -60,7 +59,7 @@ const gitPanel = new GitPanel({
 // GitHub through the user's own gh sign-in (the demo's is made up); gh and the git it runs are found even when the
 // app was opened from the Finder, whose PATH is short
 const ghPath = [process.env.PATH ?? "", ...CLI_DIRS.map((d) => d.replace(/^~/, home)), "/usr/bin", "/bin"].filter(Boolean).join(":");
-const github = new GitHubService((id) => gitPanel.repo(id), new GitHubAccess(init.githubPath ?? null),
+const github = new GitHubService((id) => gitPanel.repo(id),
   init.demo ? demoGitHub() : ghClient(findCli("gh", ghPath, home), spawnCli({ ...cliEnv(process.env), PATH: ghPath }), home));
 const gitActions = new GitActions();
 const views: ViewServices = {
