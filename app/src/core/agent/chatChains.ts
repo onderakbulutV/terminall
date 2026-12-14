@@ -2,10 +2,50 @@
 // delivery (reconcile), a finished step's answer is attached to the next (advance), and a chain whose last turn is
 // over is marked finished (complete). While a chain is under way, approvals pause (executing). Reads sessions'
 // records only; nothing here types.
-import type { AgentChat } from "./chat";
-import { AMBIGUOUS, CLOSED, DONE, INTERRUPTED, joined, SILENT, STOPPED_TURNS, UNSEEN } from "./chatTurns";
+import type { BackgroundRuns } from "./chatRuns";
+import { AMBIGUOUS, CLOSED, DONE, INTERRUPTED, joined, SILENT, STOPPED_TURNS, UNSEEN, type TurnReader } from "./chatTurns";
+import type { Dispatcher } from "./dispatch";
 import { attach, AWAITING, CHAIN_AUTO, check, DELIVERED, findPrompt, IN_FLIGHT, isBackground, NEEDS_INPUT, targetLabel, UNCERTAIN,
   WAITING, type Card } from "./drafts";
+
+/** What reconcile() uses of the chat. */
+interface Reconciling {
+  readonly cards: readonly Card[];
+  readonly dispatcher: Pick<Dispatcher, "turns">;
+  readonly clock: () => number;
+  save(): void;
+}
+
+/** What answerOf() uses of the chat: the sessions' turns, and where it notes how each stood. */
+interface Answering {
+  readonly turns: Pick<TurnReader, "turn">;
+  readonly lastTurn: Pick<Map<string, string>, "set">;
+}
+
+/** What advance() uses of the chat. */
+interface Advancing extends Answering {
+  readonly cards: readonly Card[];
+  readonly clock: () => number;
+  find(cardId: string): Card | undefined;
+  approveCard(card: Card): boolean;
+  save(): void;
+}
+
+/** What complete() uses of the chat. */
+interface Completing {
+  readonly cards: readonly Card[];
+  readonly turns: Pick<TurnReader, "turn">;
+  readonly lastTurn: Pick<Map<string, string>, "set">;
+  readonly clock: () => number;
+  save(): void;
+}
+
+/** What executing() uses of the chat. */
+interface Executing {
+  readonly cards: readonly Card[];
+  readonly runs: { readonly runs: Pick<BackgroundRuns["runs"], "has"> };
+  readonly lastTurn: Pick<Map<string, string>, "get">;
+}
 
 /** Why approvals are paused: the chain under way. */
 export interface Paused {
@@ -40,7 +80,7 @@ export function endsOf(cards: readonly Card[]): Card[] {
 
 /** Cards whose delivery was uncertain and whose prompt has now shown up in their session's record (once, after the
  *  point it was sent at) become delivered. */
-export function reconcile(chat: AgentChat): Card[] {
+export function reconcile(chat: Reconciling): Card[] {
   const done: Card[] = [];
   for (const card of chat.cards.filter((c) => c.state === UNCERTAIN && c.sentText && c.target)) {
     const { index, ambiguous } = findPrompt(card, chat.dispatcher.turns(card));
@@ -59,7 +99,7 @@ export function reconcile(chat: AgentChat): Card[] {
 
 /** Attaches each finished step's answer to the step after it. Returns the steps that became ready, with true for
  *  those approved to go at once (an automatic chain). */
-export function advance(chat: AgentChat): [Card, boolean][] {
+export function advance(chat: Advancing): [Card, boolean][] {
   const out: [Card, boolean][] = [];
   const waiting = chat.cards.filter((c) => c.after && !c.input && c.chainMode && c.state === WAITING);
   for (const card of waiting) {
@@ -87,7 +127,7 @@ export function advance(chat: AgentChat): [Card, boolean][] {
 }
 
 /** The session's whole answer to the step it was sent, once its turn is over, or why it isn't there yet. */
-function answerOf(chat: AgentChat, prev: Card): { answer: string | null; note: string } {
+function answerOf(chat: Answering, prev: Card): { answer: string | null; note: string } {
   if (isBackground(prev.target)) {                 // a background run's answer came with its end
     chat.lastTurn.set(prev.id, prev.runAnswer ? DONE : SILENT);
     if (prev.runAnswer) return { answer: prev.runAnswer, note: "" };
@@ -112,7 +152,7 @@ function answerOf(chat: AgentChat, prev: Card): { answer: string | null; note: s
 /** Once every step of a chain was delivered, marks each of its last steps finished when its turn is over in its
  *  session (the evidence advance() waits for). Kept on those steps, so a finished chain stays finished after a
  *  restart and once the session closes. A chain with steps no longer kept is never marked. */
-export function complete(chat: AgentChat): Card[] {
+export function complete(chat: Completing): Card[] {
   const last = [...chainsOf(chat.cards).values()]
     .filter((cards) => isWhole(cards) && cards.every((c) => c.state === DELIVERED))
     .flatMap((cards) => endsOf(cards).filter((c) => !c.finished && c.target));
@@ -133,7 +173,7 @@ export function complete(chat: AgentChat): Card[] {
  *  the middle of it. A chain is under way while one of its steps is being sent or runs in the background, and while
  *  the turn after a delivered step is still going, until its answer has been handed to the next step or its last
  *  turn is over. A chain waiting for you (an approval, a retry, a closed or interrupted session) is not. */
-export function executing(chat: AgentChat): Paused | null {
+export function executing(chat: Executing): Paused | null {
   for (const [chain, cards] of chainsOf(chat.cards)) {
     const ends = isWhole(cards) && cards.every((c) => c.state === DELIVERED);
     const busy = cards.find((c) => {
