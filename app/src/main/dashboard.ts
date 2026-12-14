@@ -1,11 +1,11 @@
-import { ipcMain } from "electron";
 import type { Worker } from "node:worker_threads";
-import { DashboardChannel, type DashboardOptions, type DashboardState } from "@shared/dashboard";
+import type { DashboardState } from "@shared/dashboard";
 import type { SessionNotice } from "@shared/notifications";
-import { QueryChannel, type QueryKind, type QueryReply } from "@shared/queries";
+import type { QueryKind, QueryReply } from "@shared/queries";
 import type { CoreSettings } from "../core/settings";
 import type { DashboardInit, FromDashboard, ToDashboard } from "../core/workerProtocol";
 import createDashboardWorker from "../core/worker?nodeWorker";
+import { registerOptionsIpc, registerQueryIpc } from "./dashboardIpc";
 
 const SCREEN_MS = 1000;
 
@@ -38,14 +38,9 @@ export class DashboardService {
         this.waiting.delete(message.id);
       }
     });
-    ipcMain.handle(QueryChannel, (event, kind: unknown, args: unknown) =>
-      isOwnPage(event.senderFrame?.url ?? "") && typeof kind === "string"
-        ? this.query(kind as QueryKind, args)
-        : { ok: false, error: "Queries are only for terminALL's own window." });
+    registerQueryIpc(isOwnPage, (kind, args) => this.query(kind, args));
     this.worker.on("error", (error) => console.error("The dashboard stopped:", error));
-    ipcMain.on(DashboardChannel.options, (event, options: DashboardOptions) => {
-      if (isOwnPage(event.senderFrame?.url ?? "")) this.send({ type: "options", options: validOptions(options) });
-    });
+    registerOptionsIpc(isOwnPage, (options) => this.send({ type: "options", options }));
   }
 
   /** Everything the dashboard's thread posts, for a service beside it (General Agent Chat). */
@@ -102,14 +97,4 @@ export class DashboardService {
   private send(message: ToDashboard): void {
     this.worker?.postMessage(message);
   }
-}
-
-/** The options as the dashboard takes them, whatever the window sent. */
-function validOptions(options: DashboardOptions): DashboardOptions {
-  return {
-    includeClosed: options?.includeClosed === true,
-    feedFor: typeof options?.feedFor === "string" ? options.feedFor : null,
-    filesAll: options?.filesAll !== false,
-    feedAll: options?.feedAll !== false,
-  };
 }
