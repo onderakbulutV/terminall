@@ -83,12 +83,12 @@ export const followTabId = (sid: string) => `follow:${sid}`;
 export const GIT_TAB_ID = "git";
 export const GIT_PANEL_TAB_ID = "git:panel";
 
-/** Source control lives in the side panel as a panel of its own, not a tab: it isn't in the strip of tabs, the keys
- *  that step through tabs pass it by, and another tab put in the side panel takes its place. */
+/** Source control only ever shows in the side panel: it doesn't go to the middle, and another tab put in the side
+ *  panel takes its place (it opens again from the activity bar). */
 export const isPanelOnly = (id: string): boolean => id === GIT_PANEL_TAB_ID;
 
-/** The tabs shown along the top. */
-export const stripTabs = (tabs: Tab[]): Tab[] => tabs.filter((t) => !isPanelOnly(t.id));
+/** The middle's tabs, in the strip along the top: all but the side panel's, which is in the side panel's own strip. */
+export const stripTabs = (tabs: Tab[], sideId: string | null): Tab[] => tabs.filter((t) => t.id !== sideId && !isPanelOnly(t.id));
 
 /** What showing tab `id` changes: the middle shows it, unless it is in the side panel, which then takes you. */
 const showing = (s: { sideId: string | null }, id: string) =>
@@ -174,7 +174,7 @@ export const useTabs = create<TabsState>()((set) => ({
 
   selectAt: (n) =>
     set((s) => {
-      const shown = stripTabs(s.tabs);
+      const shown = stripTabs(s.tabs, s.sideId);
       const tab = n >= 9 ? shown.at(-1) : shown[n - 1];
       return tab ? showing(s, tab.id) : s;
     }),
@@ -207,7 +207,7 @@ export const useTabs = create<TabsState>()((set) => ({
   setSideOpen: (open) => set((s) => (s.sideOpen === open ? s : { sideOpen: open, sideFocused: open && s.sideFocused })),
   toggleSide: () => set((s) => ({ sideOpen: !s.sideOpen, sideFocused: false })),
 
-  toMiddle: (id) => set((s) => (id === s.sideId ? { sideId: null, sideOpen: false, activeId: id, sideFocused: false } : s)),
+  toMiddle: (id) => set((s) => (id === s.sideId && !isPanelOnly(id) ? { sideId: null, sideOpen: false, activeId: id, sideFocused: false } : s)),
 
   focusSide: (focused) => set((s) => (s.sideOpen && s.sideFocused !== focused ? { sideFocused: focused } : s)),
 
