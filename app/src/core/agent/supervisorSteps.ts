@@ -4,10 +4,10 @@
 import type { AgentChat } from "./chat";
 import { AMBIGUOUS, CLOSED, DONE as TURN_DONE, INTERRUPTED, joined, SILENT, UNSEEN } from "./chatTurns";
 import { agentLabel, ASKING, attach, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, MAX_INPUT, MAX_ITEMS,
-  NEEDS_INPUT, newCard, one, RUNNING, targetLabel, UNCERTAIN, WAITING, type Card } from "./drafts";
+  BACKGROUND, NEEDS_INPUT, newCard, one, RUNNING, targetLabel, UNCERTAIN, WAITING, type Card } from "./drafts";
 import { APPROVAL, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, type Mission } from "./missions";
 import { BRIEF, envelope, NOTE, parseReport, REPORT, SUPERVISOR, TERMINALL, WORKER, YOU, type Task } from "./protocol";
-import { place } from "./routing";
+import { place, toBackground } from "./routing";
 import { cleanCommand, cpLen, cpSlice } from "./text";
 import { READ_ONLY_RULE } from "./types";
 
@@ -59,7 +59,8 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
 /** A delivered step: its answer is read as a report once the worker's turn is over. */
 function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
   const n = m.round, worker = workerOf(card);
-  if (card.slot && card.target && !Object.hasOwn(m.slots, card.slot)) {     // the slot keeps this session from now on
+  // the slot keeps this session from now on; a background run starts fresh each time, so there is nothing to keep
+  if (card.slot && card.target && !isBackground(card.target) && !Object.hasOwn(m.slots, card.slot)) {
     m.slots[card.slot] = { sid: card.target.sid, name: worker, root: card.root };
   }
   const { outcome, texts } = host.chat.turns.turn(card);
@@ -142,7 +143,8 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
   if (slot) {
     card.slot = slot.id;
     if (bound) card.only = [bound.sid];                       // the slot keeps its session
-    else card.avoid = Object.entries(m.slots).filter(([k]) => k !== slot.id).map(([, b]) => b.sid);   // and never takes another's
+    else card.avoid = Object.entries(m.slots).filter(([k, b]) => k !== slot.id && !b.sid.startsWith(BACKGROUND))
+      .map(([, b]) => b.sid);                                 // and never takes another's
     const added = slot.instructions ? [`Your part, as ${slot.label}: ${slot.instructions}`] : [];
     if (slot.readOnly) added.push(READ_ONLY_RULE);
     else if (m.branch) {
@@ -159,6 +161,8 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
   const project = chat.known().find((p) => p.root === root);
   if (project) {
     place(card, project, now);
+    // in auto mode a step goes to a background run, whose requests auto mode can answer (you can follow it there)
+    if (m.mode === ON_ITS_OWN && !bound) toBackground(card, project, now);
     if (bound && card.target === null) {
       card.setState(NEEDS_INPUT, `${slot!.label}'s session (${String(bound.name)}) isn't open any more. Open it again, or `
         + "reply to the agent to let another session take over.", now);

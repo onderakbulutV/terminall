@@ -557,3 +557,14 @@ describe("the agents waiting for you", () => {
     expect(agents.waiting()).toBe(1);
   });
 });
+
+describe("an agent in auto mode", () => {
+  it("sends its steps to a background run, also when one session is open in the project", async () => {
+    const { agents, m, chat } = await setup(new TestSupervisor([send()]), { mode: "auto" }, { runner: new Runs().runner });
+    const asked = await setup(new TestSupervisor([send()]), { mode: "ask" }, { runner: new Runs().runner });
+    await run(agents);
+    await run(asked.agents);
+    expect(chat.find(m.card)!.target!.sid).toBe("background:claude");
+    expect(asked.chat.find(asked.m.card)!.target!.sid).not.toBe("background:claude");   // asking first: the open session
+  });
+});
