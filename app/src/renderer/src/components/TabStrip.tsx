@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useDashboard } from "../store/dashboard";
-import { OVERVIEW_ID, stripTabs, type Tab, useTabs } from "../store/tabs";
+import { fitsSide, stripTabs, type Tab, useTabs } from "../store/tabs";
 import { setTabDragImage, TAB_DRAG_TYPE, useTabDrag } from "../panes/tabDrag";
 import { dropIndex } from "../panes/tabOrder";
 import { Menu, MenuItem } from "./Menu";
@@ -29,7 +29,7 @@ export async function closeTab(tab: Tab): Promise<void> {
  *  to open it to the side; right-click for the same), with New terminal at the end. The side panel's tab is in the
  *  side panel's own strip (SideTabBar). */
 export function TabStrip() {
-  const tabs = useTabs(useShallow((s) => stripTabs(s.tabs, s.sideId)));
+  const tabs = useTabs(useShallow((s) => stripTabs(s.tabs, s.sideTabs)));
   const activeId = useTabs((s) => s.activeId);
   const sideFocused = useTabs((s) => s.sideFocused);
   const select = useTabs((s) => s.select);
@@ -105,14 +105,14 @@ export function TabStrip() {
 /** A right click on a tab: open it to the side or bring it back to the middle, or close it. */
 function TabMenu({ tab, at, close }: { tab: Tab; at: { x: number; y: number }; close(): void }) {
   const tabs = useTabs.getState();
-  const side = tab.id === tabs.sideId;
+  const side = tabs.sideTabs.includes(tab.id);
   const run = (action: () => void) => () => { close(); action(); };
   return (
     <Menu at={at} onClose={close}>
       {side
         ? <MenuItem icon={<ToMiddleIcon className="size-4" />} onClick={run(() => tabs.toMiddle(tab.id))}>Show in the middle</MenuItem>
-        : <MenuItem icon={<SideIcon className="size-4" />} disabled={tab.id === OVERVIEW_ID || tabs.tabs.length < 2}
-            onClick={run(() => tabs.openToSide(tab.id))}>Open to the side</MenuItem>}
+        : <MenuItem icon={<SideIcon className="size-4" />} disabled={!fitsSide(tab) || tabs.tabs.length < 2}
+            onClick={run(() => tabs.openToSide(tab.id))}>{fitsSide(tab) ? "Open to the side" : "Open to the side (needs the middle's room)"}</MenuItem>}
       {tabs.sideOpen && (
         <MenuItem icon={<SideIcon className="size-4" />} onClick={run(() => tabs.setSideOpen(false))}>Hide the side panel</MenuItem>
       )}

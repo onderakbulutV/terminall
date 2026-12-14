@@ -4,7 +4,6 @@ import { Composer } from "../components/Composer";
 import { CloseIcon, SpinnerIcon, StatusIcon } from "../components/icons";
 import { AgentMark } from "../components/ProviderMark";
 import { closeTab } from "../components/TabStrip";
-import { ToMiddleButton } from "../panes/ToMiddleButton";
 import { modelLabel } from "../sheets/agent/requestRules";
 import { useQuery } from "../sheets/useQuery";
 import { useDashboard } from "../store/dashboard";
@@ -42,7 +41,6 @@ export function FollowTab({ tab }: { tab: Tab }) {
           <span className="font-normal">{status === "input?" ? "waiting for you" : status}</span>
         </span>
         <span className="flex-1" />
-        <ToMiddleButton tabId={tab.id} />
         <IconOnlyButton label="Close (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
       </header>
       <div {...scroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">

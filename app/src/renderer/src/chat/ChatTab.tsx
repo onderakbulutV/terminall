@@ -6,7 +6,6 @@ import { CloseIcon, SpinnerIcon, StatusIcon, TerminalIcon } from "../components/
 import { AgentMark } from "../components/ProviderMark";
 import { closeTab } from "../components/TabStrip";
 import { companionOf, isBeside, toggleTerminalBeside } from "../panes/beside";
-import { ToMiddleButton } from "../panes/ToMiddleButton";
 import { modelLabel } from "../sheets/agent/requestRules";
 import { AGENT_NAMES, continueChat, useChats } from "../store/chats";
 import { useTabs, type Tab } from "../store/tabs";
@@ -38,7 +37,6 @@ export function ChatTab({ tab }: { tab: Tab }) {
           aria-pressed={terminalShown} onClick={() => toggleTerminalBeside(tab.id, chat.cwd, chat.workspace)}>
           <TerminalIcon className="size-4" />
         </IconOnlyButton>
-        <ToMiddleButton tabId={tab.id} />
         <IconOnlyButton label="Close the chat (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
       </header>
       <Conversation chat={chat} />

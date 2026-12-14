@@ -2,8 +2,7 @@ import { useState, type DragEvent, type ReactNode } from "react";
 import { SideIcon } from "../components/icons";
 import { ResizeHandle } from "../components/ResizeHandle";
 import { useLayout } from "../store/layout";
-import { activeTab, OVERVIEW_ID, sideTab, terminalTabs, useTabs, type Tab } from "../store/tabs";
-import { PlaceContext } from "./place";
+import { activeTab, fitsSide, sideTab, terminalTabs, useTabs, type Tab } from "../store/tabs";
 import { TAB_DRAG_TYPE, useTabDrag } from "./tabDrag";
 import { SideTabBar } from "./SideTabBar";
 import { TabView } from "./TabView";
@@ -29,11 +28,9 @@ export function Panes({ empty }: { empty: ReactNode }) {
       {sideOpen && (
         <>
           <SideDivider />
-          <PlaceContext.Provider value="side">
             <SidePanel key={side?.id ?? ""} tab={side}>
               {side ? <TabView tab={side} active /> : <EmptySide />}
             </SidePanel>
-          </PlaceContext.Provider>
         </>
       )}
     </main>
@@ -46,7 +43,7 @@ function SidePanel({ tab, children }: { tab: Tab | undefined; children: ReactNod
   return (
     <section aria-label="Side panel" style={{ width }} onFocusCapture={() => useTabs.getState().focusSide(true)}
       onPointerDownCapture={() => useTabs.getState().focusSide(true)} className="relative flex min-w-0 shrink-0 flex-col">
-      {tab && <SideTabBar tab={tab} />}
+      {tab && <SideTabBar />}
       <div className="relative min-h-0 flex-1">
         {children}
         <DropTarget area="side" />
@@ -81,17 +78,19 @@ type Landing = "split" | "here" | null;
 const SPLIT_FROM = 0.6;
 
 /** While a tab is dragged, the area it would take is shaded as you move over it: the right of the middle opens it to
- *  the side (shaded as wide as the panel will be), the side panel takes it in place of its tab, and the side panel's
- *  own tab comes back anywhere in the middle. Nothing is drawn where it can't land. */
+ *  the side (shaded as wide as the panel will be), the side panel takes it beside its own tabs, and a side panel's tab
+ *  comes back anywhere in the middle. A tab that needs the middle's room (fitsSide) can't go to the side. Nothing is
+ *  drawn where it can't land. */
 function DropTarget({ area }: { area: "middle" | "side" }) {
   const dragging = useTabDrag((s) => s.dragging);
-  const sideId = useTabs((s) => s.sideId);
+  const fromSide = useTabs((s) => Boolean(dragging && s.sideTabs.includes(dragging)));
+  const fits = useTabs((s) => { const t = s.tabs.find((x) => x.id === dragging); return Boolean(t && fitsSide(t)); });
   const sideWidth = useLayout((s) => s.sideWidth);
   const [landing, setLanding] = useState<{ at: Landing; width: number }>({ at: null, width: 0 });
-  if (!dragging || dragging === OVERVIEW_ID || (area === "side" && dragging === sideId)) return null;
+  if (!dragging || (area === "side" && (fromSide || !fits)) || (area === "middle" && !fromSide && !fits)) return null;
 
   const pick = (e: DragEvent<HTMLDivElement>): Landing => {
-    if (area === "side" || dragging === sideId) return "here";
+    if (area === "side" || fromSide) return "here";
     const box = e.currentTarget.getBoundingClientRect();
     return e.clientX > box.left + box.width * SPLIT_FROM ? "split" : null;
   };
@@ -107,7 +106,7 @@ function DropTarget({ area }: { area: "middle" | "side" }) {
     e.preventDefault();
     const moved = e.dataTransfer.getData(TAB_DRAG_TYPE) || dragging;
     const tabs = useTabs.getState();
-    if (landing.at && dragging === sideId && area === "middle") tabs.toMiddle(moved);
+    if (landing.at && fromSide && area === "middle") tabs.toMiddle(moved);
     else if (landing.at) tabs.openToSide(moved);
     setLanding({ at: null, width: 0 });
     useTabDrag.getState().set(null);
