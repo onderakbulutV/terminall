@@ -25,10 +25,11 @@ export interface Launch {
   task?: Task;
 }
 
-/** Jobs a terminal can be opened for, each one fixed command: signing GitHub CLI in to GitHub in the browser, then
- *  letting Git use that sign-in to push and pull. */
+/** Jobs a terminal can be opened for, each one fixed command: signing GitHub CLI in to GitHub in the browser (then
+ *  letting Git use that sign-in to push and pull), and signing it out. */
 export const TASKS = {
   "github-sign-in": "gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git",
+  "github-sign-out": "gh auth logout --hostname github.com",
 } as const;
 export type Task = keyof typeof TASKS;
 

@@ -34,19 +34,16 @@ describe("a Claude chat's Git tools", () => {
       "api (~/api) on main, tracking origin/main (1 ahead).\nGitHub: acme/api.\n1 uncommitted changes:\n  M src/a.ts +2 −1");
   });
 
-  it("say so when the user hasn't let the repository use GitHub, and ask GitHub nothing else", async () => {
-    const { ask, asked } = fakeAsk({ gitRepos: { repos: [repo({})] }, githubPulls: { allowed: false, slug: "acme/api", open: [], merged: [] } });
-    const work = gitToolWork(ask, "/u/api");
-    await expect(work.github_pull_requests()).rejects.toThrow("hasn't let terminALL use GitHub for api");
-    await expect(work.github_merge({ number: 7 })).rejects.toThrow("hasn't let terminALL use GitHub");
-    expect(asked.map(([k]) => k)).not.toContain("githubMerge");
+  it("say so when the repository isn't on GitHub", async () => {
+    const { ask } = fakeAsk({ gitRepos: { repos: [repo({ github: null })] } });
+    await expect(gitToolWork(ask, "/u/api").github_pull_requests()).rejects.toThrow("isn't on GitHub");
   });
 
   it("list, read and merge pull requests through the Git panel's queries", async () => {
     const detail: PullDetail = { ...pull, body: "Why", url: "https://github.com/acme/api/pull/7", mergeable: "yes", blocked: "",
       files: [{ path: "a.ts", additions: 5, deletions: 1 }], checkList: [{ name: "test", state: "passing" }] };
     const { ask, asked } = fakeAsk({
-      gitRepos: { repos: [repo({})] }, githubPulls: { allowed: true, slug: "acme/api", open: [pull], merged: [] },
+      gitRepos: { repos: [repo({})] }, githubPulls: { slug: "acme/api", open: [pull], merged: [] },
       githubPull: detail, githubMerge: { merged: true },
     });
     const work = gitToolWork(ask, "/u/api");
