@@ -115,10 +115,12 @@ const handlers: Handlers = {
     await (staged === true ? act.stage(root, fileList(files)) : act.unstage(root, fileList(files)));
     return { done: true };
   },
-  gitCommit: async ({ repo, summary, description, all, push }, ctx) => {
+  gitCommit: async ({ repo, message, all, then }, ctx) => {
     const { root, act } = gitTarget(ctx, repo);
-    const hash = await act.commit(root, String(summary ?? ""), String(description ?? ""), all === true);
-    if (push === true) await act.push(root);
+    const hash = await act.commit(root, String(message ?? ""), all === true);
+    if (then === "push") await act.push(root);
+    else if (then === "sync") await act.sync(root);
+    if (then === "push" || then === "sync") ctx.github?.forget(String(repo));
     return { hash };
   },
   gitBranch: async ({ repo, branch, create }, ctx) => {
@@ -131,16 +133,18 @@ const handlers: Handlers = {
     if (action === "fetch") await act.fetch(root);
     else if (action === "pull") await act.pull(root);
     else if (action === "push") await act.push(root);
-    else throw new Error("Fetch, pull or push.");
+    else if (action === "sync") await act.sync(root);
+    else throw new Error("Fetch, pull, push or sync.");
     if (action !== "fetch") ctx.github?.forget(String(repo));
     return { done: true };
   },
-  githubCreatePull: async ({ repo, title, body, base, draft }, ctx) => {
+  githubCreatePull: async ({ repo, head, title, body, base, draft }, ctx) => {
     const { root, act } = gitTarget(ctx, repo);
     const branches = await act.branches(root);
-    if (!branches.current) throw new Error("Switch to a branch before opening a pull request.");
-    await act.push(root);                               // GitHub needs the branch and its newest commits
-    return githubOf(ctx).create(String(repo), { head: branches.current, base: String(base || branches.base), title: String(title ?? ""),
+    const from = String(head || branches.current || "");
+    if (!from) throw new Error("Choose the branch the pull request comes from.");
+    await act.pushBranch(root, from);                   // GitHub needs the branch and its newest commits
+    return githubOf(ctx).create(String(repo), { head: from, base: String(base || branches.base), title: String(title ?? ""),
       body: String(body ?? ""), draft: draft === true });
   },
   githubStatus: ({ fresh }, ctx) => githubOf(ctx).status(fresh === true),

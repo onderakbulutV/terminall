@@ -36,7 +36,7 @@ describe("what the Git panel does to a repository", () => {
     await actions.unstage(root, ["a.py"]);
     expect(status(root)).toEqual([" M a.py", "?? c.py"]);
     await actions.stage(root, ["a.py"]);
-    const hash = await actions.commit(root, "Change a", "Because.");
+    const hash = await actions.commit(root, "Change a\n\nBecause.\n");
     expect(hash).toMatch(/^[0-9a-f]{7,}$/);
     expect(g(root, "log", "-1", "--format=%B").trim()).toBe("Change a\n\nBecause.");
     expect(status(root)).toEqual(["?? c.py"]);
@@ -44,10 +44,10 @@ describe("what the Git panel does to a repository", () => {
 
   it("commits everything when asked, and refuses an empty message or nothing to commit", async () => {
     const root = cleanRepo();
-    await expect(actions.commit(root, "  ")).rejects.toThrow("Write a commit message");
+    await expect(actions.commit(root, " \n ")).rejects.toThrow("Write a commit message");
     await expect(actions.commit(root, "Nothing")).rejects.toThrow("nothing staged");
     writeFileSync(join(root, "new.py"), "x\n");
-    await actions.commit(root, "Add new", "", true);
+    await actions.commit(root, "Add new", true);
     expect(status(root)).toEqual([]);
   });
 
@@ -74,7 +74,7 @@ describe("what the Git panel does to a repository", () => {
     const { root, remote } = withRemote();
     await actions.create(root, "topic");
     writeFileSync(join(root, "t.py"), "t\n");
-    await actions.commit(root, "Topic", "", true);
+    await actions.commit(root, "Topic", true);
     await actions.push(root);
     expect(g(root, "rev-parse", "--abbrev-ref", "topic@{u}").trim()).toBe("origin/topic");
 
@@ -91,6 +91,27 @@ describe("what the Git panel does to a repository", () => {
     expect((await actions.branches(root)).remote).toEqual([]);
   });
 
+  it("syncs: pulls what origin has, then pushes what it doesn't; and pushes a branch that isn't checked out", async () => {
+    const { root, remote } = withRemote();
+    const other = join(realTempDir(), "other");
+    g(realTempDir(), "clone", "-q", remote, other);
+    writeFileSync(join(other, "b.py"), "b = 4\n");
+    g(other, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qam", "Theirs");
+    g(other, "push", "-q", "origin", "main");
+    writeFileSync(join(root, "c.py"), "c\n");
+    await actions.commit(root, "Ours", true);
+    await actions.fetch(root);
+    await expect(actions.sync(root)).rejects.toThrow("both moved on");    // diverged: never a merge it didn't ask for
+    g(root, "reset", "-q", "--hard", "origin/main");
+    writeFileSync(join(root, "d.py"), "d\n");
+    await actions.commit(root, "Ours again", true);
+    await actions.sync(root);
+    expect(g(remote, "log", "-1", "--format=%s", "main").trim()).toBe("Ours again");
+    g(root, "branch", "side");
+    await actions.pushBranch(root, "side");
+    expect(g(remote, "branch", "--list", "side").trim()).toBe("side");
+  });
+
   it("says a push was rejected in plain words", async () => {
     const { root, remote } = withRemote();
     const other = join(realTempDir(), "other");
@@ -99,7 +120,7 @@ describe("what the Git panel does to a repository", () => {
     g(other, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qam", "Theirs");
     g(other, "push", "-q", "origin", "main");
     writeFileSync(join(root, "a.py"), "a = 3\n");
-    await actions.commit(root, "Ours", "", true);
+    await actions.commit(root, "Ours", true);
     await expect(actions.push(root)).rejects.toThrow("Pull first");
   });
 

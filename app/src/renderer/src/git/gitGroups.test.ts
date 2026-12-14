@@ -19,8 +19,8 @@ describe("the Git panel's layout", () => {
   });
 
   it("says how far a branch is from its upstream", () => {
-    expect(aheadBehind({ ahead: 2, behind: 1 })).toBe("↑2 ↓1");
-    expect(aheadBehind({ ahead: 0, behind: 3 })).toBe("↓3");
+    expect(aheadBehind({ ahead: 2, behind: 1 })).toBe("1↓ 2↑");
+    expect(aheadBehind({ ahead: 0, behind: 3 })).toBe("3↓");
     expect(aheadBehind({ ahead: 0, behind: 0 })).toBe("");
   });
 

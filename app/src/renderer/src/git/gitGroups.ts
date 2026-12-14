@@ -17,9 +17,9 @@ export function groupRepos(repos: GitRepoRow[], workspaces: Workspace[]): GitGro
   return [...groups.values(), other].filter((g) => g.repos.length > 0);
 }
 
-/** How far the branch is from its upstream ("↑2 ↓1"), or "" when level or not tracking one. */
+/** How far the branch is from its upstream ("1↓ 2↑": behind, then ahead), or "" when level or not tracking one. */
 export function aheadBehind(repo: Pick<GitRepoRow, "ahead" | "behind">): string {
-  return [repo.ahead ? `↑${repo.ahead}` : "", repo.behind ? `↓${repo.behind}` : ""].filter(Boolean).join(" ");
+  return [repo.behind ? `${repo.behind}↓` : "", repo.ahead ? `${repo.ahead}↑` : ""].filter(Boolean).join(" ");
 }
 
 /** A changed file's name and the folder it is in ("src/app.ts" -> ["app.ts", "src"]). */
