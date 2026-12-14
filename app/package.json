@@ -50,5 +50,16 @@
   "allowScripts": {
     "node-pty@1.1.0": true,
     "electron-winstaller": false
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "@electron/asar": "^4.3.4",
+    "@electron/universal": "^3.0.6",
+    "app-builder-lib": {
+      "minimatch": "^11.0.8"
+    },
+    "temp": {
+      "rimraf": "^6.1.5"
+    }
   }
 }
