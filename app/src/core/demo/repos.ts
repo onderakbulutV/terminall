@@ -1,5 +1,6 @@
 // The demo's three projects as small git repositories with made-up commits dated relative to now. acme-api has
-// a remote (a bare repository beside the projects) that lacks its newest commit, so that one shows unpushed.
+// a remote (a bare repository beside the projects) that lacks its newest commit, so that one shows unpushed, and
+// work not committed yet, as docs-site has, for the Git panel.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,6 +32,17 @@ const COMMITS: readonly DemoCommit[] = [
     files: { "src/middleware/rate_limit.py": "LIMIT_PER_MINUTE = 100\n",
       "tests/test_rate_limit.py": "def test_limit_resets_per_key(client): ...\n" } },
 ];
+
+/** Changes made after the last commit, left uncommitted. */
+const UNCOMMITTED: Record<string, Record<string, string>> = {
+  "acme-api": {
+    "src/settings.py": "RATE_LIMIT = 120\nRATE_LIMIT_WINDOW_SECONDS = 60\n",
+    "src/middleware/rate_limit_keys.py": "def key_for(request):\n    return request.headers.get(\"X-Api-Key\") or request.client.host\n",
+  },
+  "docs-site": {
+    "docs/getting-started.md": "# Getting started\n\nInstall the CLI, then run `acme init` in your project.\n",
+  },
+};
 
 /** Git with none of the user's own settings, hooks or signing, as the demo's author. */
 function git(cwd: string, args: string[], ts: number): void {
@@ -66,6 +78,13 @@ export function writeRepos(projects: string, remotes: string, now: number): void
     const message = c.claude ? `${c.subject}\n\nCo-Authored-By: Claude <noreply@anthropic.com>` : c.subject;
     git(root, ["add", "-A"], ts);
     git(root, ["commit", "-q", "-m", message], ts);
-    if (c.pushed) git(root, ["push", "-q", "origin", "main"], ts);
+    if (c.pushed) git(root, ["push", "-q", "-u", "origin", "main"], ts);
+  }
+  for (const [repo, files] of Object.entries(UNCOMMITTED)) {
+    for (const [name, text] of Object.entries(files)) {
+      const path = join(projects, repo, name);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    }
   }
 }

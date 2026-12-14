@@ -1,5 +1,6 @@
 // The dashboard's own thread: it reads the sessions every second and posts what the window shows, so reading
 // transcripts never holds up the terminals in the main process.
+import { GitPanel } from "./git/panel";
 import { parentPort, workerData } from "node:worker_threads";
 import { startAgentWorker } from "./agent/agentWorker";
 import { agentAction } from "./agent/agentActions";
@@ -46,6 +47,9 @@ let options: DashboardOptions = { includeClosed: false, feedFor: null };
 const questions = new SessionQuestions();
 const recent = new RecentWork(git, () => settings.historyHours);
 const pending: PendingAnswers = new Map();
+const gitPanel = new GitPanel({
+  git, folders: () => workspaceFolders, sessionFolders: () => dashboard.sessions.map((s) => s.cwd).filter(Boolean),
+});
 const views: ViewServices = {
   git, questions, recent, pending, changes: new ChangeLists(), screens: () => screens,
   get historyHours() { return settings.historyHours; },
@@ -94,7 +98,7 @@ parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "query") {
     void answer(message.kind, message.args as never,
       { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service,
-        closer: init.demo ? demoCloser : systemCloser })
+        closer: init.demo ? demoCloser : systemCloser, gitPanel })
       .then((reply) => {
         parentPort?.postMessage({ type: "answer", id: message.id, reply });
         if (changesState(message.kind)) post();           // the sessions table and the feed show it at once

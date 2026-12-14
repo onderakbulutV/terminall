@@ -6,7 +6,7 @@ import { setTabDragImage, TAB_DRAG_TYPE, useTabDrag } from "../panes/tabDrag";
 import { dropIndex } from "../panes/tabOrder";
 import { Menu, MenuItem } from "../sidebar/Menu";
 import { terminals } from "../terminal/sessions";
-import { ChatIcon, CloseIcon, OverviewIcon, PlusIcon, SideIcon, StatusIcon, TerminalIcon, ToMiddleIcon, ViewIcon } from "./icons";
+import { BranchIcon, ChatIcon, CloseIcon, OverviewIcon, PlusIcon, SideIcon, StatusIcon, TerminalIcon, ToMiddleIcon, ViewIcon } from "./icons";
 import { askToConfirm } from "../dialogs/confirm";
 import { closeQuestion } from "../terminal/closeQuestion";
 import { useChats } from "../store/chats";
@@ -69,7 +69,7 @@ export function TabStrip() {
           const icon: ReactNode = tone
             ? <span className={tone.className}><StatusIcon status={session!.status} /></span>
             : chat ? <span className={STATUS_TONE[chatStatusIcon(chat.status)].className}><StatusIcon status={chatStatusIcon(chat.status)} /></span>
-            : tab.kind === "terminal" ? <TerminalIcon /> : tab.kind === "overview" ? <OverviewIcon /> : tab.kind === "follow" ? <ChatIcon /> : <ViewIcon />;
+            : tab.kind === "terminal" ? <TerminalIcon /> : tab.kind === "overview" ? <OverviewIcon /> : tab.kind === "follow" ? <ChatIcon /> : tab.kind === "git" ? <BranchIcon /> : <ViewIcon />;
           const side = tab.id === sideId;
           // the tab you are in is marked; the side panel's tab, when you are in the middle, more quietly
           const current = side ? sideFocused : tab.id === activeId && !sideFocused;

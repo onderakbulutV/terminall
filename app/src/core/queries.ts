@@ -12,6 +12,7 @@ import type { ShellProcess } from "./terminalLinks";
 import { replies } from "./timeline/replies";
 import { followed } from "./timeline/follow";
 import { problemText } from "@shared/problems";
+import type { GitPanel } from "./git/panel";
 
 /** What a handler can read: the dashboard as of its last refresh, and the time. */
 export interface QueryContext {
@@ -29,6 +30,13 @@ export interface QueryContext {
   closer?: SessionCloser;
   /** General Agent Chat and the agents (absent where they aren't running). */
   agent?: AgentService;
+  /** The Git panel's repositories (absent where it isn't available). */
+  gitPanel?: GitPanel;
+}
+
+function gitPanelOf(ctx: QueryContext): GitPanel {
+  if (!ctx.gitPanel) throw new Error("The Git panel isn't available here.");
+  return ctx.gitPanel;
 }
 
 /** The session tags, or an error the window shows. */
@@ -75,6 +83,8 @@ const handlers: Handlers = {
   },
   worktreeStart: ({ sid }, ctx) => worktreeStart(String(sid), ctx.dashboard.sessions, { home: ctx.home ?? "" }),
   worktreeCreate: (args, ctx) => worktreeCreate(args, ctx.dashboard.sessions, { home: ctx.home ?? "" }),
+  gitRepos: (_args, ctx) => gitPanelOf(ctx).view(),
+  gitFile: ({ repo, path }, ctx) => gitPanelOf(ctx).file(String(repo), String(path)),
   ...viewHandlers,
   ...agentHandlers,
 };

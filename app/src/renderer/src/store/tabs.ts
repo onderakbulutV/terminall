@@ -1,7 +1,8 @@
 import { create } from "zustand";
+import type { GitTarget } from "@shared/git";
 
 /** What a tab in the middle of the window shows. */
-export type TabKind = "terminal" | "overview" | "view" | "session" | "chat" | "follow";
+export type TabKind = "terminal" | "overview" | "view" | "session" | "chat" | "follow" | "git";
 
 export interface Tab {
   id: string;
@@ -16,6 +17,8 @@ export interface Tab {
   sid?: string;
   /** The Claude chat a chat tab shows (kind "chat"). */
   chat?: string;
+  /** What the Git tab shows (kind "git"). */
+  git?: GitTarget;
   /** The workspace a terminal or chat was opened from; it is listed under it in the sidebar. */
   workspace?: string;
 }
@@ -47,6 +50,8 @@ interface TabsState {
   openFollow(sid: string, name: string): void;
   /** Shows a Claude chat in its one tab, belonging to `workspace` when started from one. */
   openChat(chat: string, name: string, workspace?: string): void;
+  /** Shows `target` (a changed file) in the one Git tab, in the side panel unless that tab is in the middle. */
+  openGit(target: GitTarget, name: string): void;
   remove(id: string): void;
   select(id: string): void;
   selectNext(step: 1 | -1): void;
@@ -72,6 +77,7 @@ const viewId = (kind: string) => `view:${kind}`;
 export const sessionTabId = (sid: string) => `session:${sid}`;
 export const chatTabId = (chat: string) => `chat:${chat}`;
 export const followTabId = (sid: string) => `follow:${sid}`;
+export const GIT_TAB_ID = "git";
 
 /** What showing tab `id` changes: the middle shows it, unless it is in the side panel, which then takes you. */
 const showing = (s: { sideId: string | null }, id: string) =>
@@ -126,6 +132,12 @@ export const useTabs = create<TabsState>()((set) => ({
       tabs: upsert(s.tabs, { id: chatTabId(chat), kind: "chat", name, title: "", chat, ...(workspace ? { workspace } : {}) }),
       ...showing(s, chatTabId(chat)),
     })),
+
+  openGit: (target, name) =>
+    set((s) => {
+      const tabs = upsert(s.tabs, { id: GIT_TAB_ID, kind: "git", name, title: "", git: target });
+      return s.activeId === GIT_TAB_ID ? { tabs } : { tabs, sideId: GIT_TAB_ID, sideOpen: true };
+    }),
 
   remove: (id) =>
     set((s) => {

@@ -3,9 +3,9 @@ import { openSettings } from "../settings/openSettings";
 import { useDashboard } from "../store/dashboard";
 import { useLayout, type Activity } from "../store/layout";
 import { openLibrary } from "../sheets/openWorkViews";
-import { BookIcon, ChatIcon, FolderIcon, GearIcon, OverviewIcon, RobotIcon } from "./icons";
+import { BookIcon, BranchIcon, ChatIcon, FolderIcon, GearIcon, OverviewIcon, RobotIcon } from "./icons";
 
-/** The strip along the left edge: what the sidebar shows (workspaces, the overview, General Agent Chat, Agents;
+/** The strip along the left edge: what the sidebar shows (workspaces, the overview, General Agent Chat, Agents, Git;
  *  choosing the one shown hides the sidebar), the Library (a tab in the middle), and Settings alone at the bottom. */
 export function ActivityBar() {
   const activity = useLayout((s) => s.activity);
@@ -36,6 +36,7 @@ export function ActivityBar() {
       {item("overview", "Overview", <OverviewIcon className="size-5" />, attention)}
       {item("chat", "General Agent Chat", <ChatIcon className="size-5" />, cardsToApprove)}
       {item("agents", "Agents", <RobotIcon className="size-5" />)}
+      {item("git", "Git", <BranchIcon className="size-5" />)}
       <button type="button" onClick={() => openLibrary()} aria-label="Library" title="Library: saved prompts and chains (opens as a tab)"
         className="grid h-11 w-full cursor-pointer place-items-center border-l-2 border-transparent text-muted hover:text-bright">
         <BookIcon className="size-5" />
