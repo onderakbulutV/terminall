@@ -26,6 +26,12 @@ export const MAX_STEPS = 30;
 export const READ_ONLY_RULE = "Don't change any files, don't commit and don't run commands that change anything: answer in " +
   "words only.";
 
+/** Added to every step that may change files: the project's own rules (and the developer's, at the prompt's end)
+ *  decide how it commits, not an example in the step. */
+export const PROJECT_RULES_RULE = "Before you commit, read the project's rules file (CLAUDE.md or AGENTS.md at its root, "
+  + "if there is one) and follow it and the Rules at the end of this prompt; they decide how a commit message is "
+  + "written. Check each commit message against them before you report.";
+
 export const isWorker = (value: unknown): value is Worker => value === "claude" || value === "codex";
 
 /** A part of an agent that takes steps: one kind of worker, one session. */
