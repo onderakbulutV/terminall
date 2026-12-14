@@ -39,7 +39,7 @@ terminALL is an open-source macOS app for working with your AI coding agents in 
 
 terminALL runs on macOS on Apple silicon.
 
-1. Download `terminALL-2.0.0-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
+1. Download `terminALL-2.0.1-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
 2. Open it and drag **terminALL** to **Applications**.
 3. Open terminALL. It is signed with an Apple Developer ID and notarized by Apple, so macOS only asks once whether
    to open an app downloaded from the internet.
