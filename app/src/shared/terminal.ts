@@ -21,7 +21,16 @@ export interface Launch {
   agent?: Agent;
   /** The id of the agent's session to continue (with its history) instead of starting a new one. */
   resume?: string;
+  /** A job terminALL types instead of an agent (only the ones in TASKS). */
+  task?: Task;
 }
+
+/** Jobs a terminal can be opened for, each one fixed command: signing GitHub CLI in to GitHub in the browser, then
+ *  letting Git use that sign-in to push and pull. */
+export const TASKS = {
+  "github-sign-in": "gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git",
+} as const;
+export type Task = keyof typeof TASKS;
 
 /** What a session id to continue may look like: letters, digits and dashes only, as it is typed into the shell. */
 export const RESUME_ID = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/;

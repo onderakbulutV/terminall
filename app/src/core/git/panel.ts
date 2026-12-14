@@ -94,11 +94,19 @@ export class GitPanel {
     const entries = this.read.status(root);
     return {
       id, name: basename(root), root, path: shortPath(root, this.sources.git.home),
-      branch: info.branch, upstream: info.upstream, ahead: info.ahead, behind: info.behind, github: info.github,
-      files: entries.slice(0, FILES_SHOWN).map((e) => ({ path: e.path, old: e.old, badge: badgeFor(e.xy), adds: e.adds, dels: e.dels })),
+      branch: info.branch, upstream: info.upstream, ahead: info.ahead, behind: info.behind, github: info.github, origin: info.origin,
+      files: entries.slice(0, FILES_SHOWN).map((e) => ({
+        path: e.path, old: e.old, badge: badgeFor(e.xy), adds: e.adds, dels: e.dels, ...stagedOf(e.xy),
+      })),
       more: Math.max(0, entries.length - FILES_SHOWN),
     };
   }
+}
+
+/** Whether a change is staged, not staged, or both ("MM"), from its two status letters. */
+export function stagedOf(xy: string): { staged: boolean; unstaged: boolean } {
+  if (xy === "??") return { staged: false, unstaged: true };
+  return { staged: xy[0] !== " " && xy[0] !== "?", unstaged: xy[1] !== " " };
 }
 
 function changedFile(root: string, e: StatusEntry): ChangedFile {

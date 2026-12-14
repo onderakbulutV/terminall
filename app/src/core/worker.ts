@@ -1,6 +1,7 @@
 // The dashboard's own thread: it reads the sessions every second and posts what the window shows, so reading
 // transcripts never holds up the terminals in the main process.
 import { GitPanel, REAL_READERS } from "./git/panel";
+import { GitActions } from "./git/actions";
 import { GitHubAccess } from "./github/access";
 import { demoGitHub } from "./github/demo";
 import { ghClient } from "./github/gh";
@@ -61,6 +62,7 @@ const gitPanel = new GitPanel({
 const ghPath = [process.env.PATH ?? "", ...CLI_DIRS.map((d) => d.replace(/^~/, home)), "/usr/bin", "/bin"].filter(Boolean).join(":");
 const github = new GitHubService((id) => gitPanel.repo(id), new GitHubAccess(init.githubPath ?? null),
   init.demo ? demoGitHub() : ghClient(findCli("gh", ghPath, home), spawnCli({ ...cliEnv(process.env), PATH: ghPath }), home));
+const gitActions = new GitActions();
 const views: ViewServices = {
   git, questions, recent, pending, changes: new ChangeLists(), screens: () => screens,
   get historyHours() { return settings.historyHours; },
@@ -109,7 +111,7 @@ parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "query") {
     void answer(message.kind, message.args as never,
       { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service,
-        closer: init.demo ? demoCloser : systemCloser, gitPanel, github })
+        closer: init.demo ? demoCloser : systemCloser, gitPanel, github, gitActions })
       .then((reply) => {
         parentPort?.postMessage({ type: "answer", id: message.id, reply });
         if (changesState(message.kind)) post();           // the sessions table and the feed show it at once

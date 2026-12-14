@@ -13,6 +13,7 @@ import { replies } from "./timeline/replies";
 import { followed } from "./timeline/follow";
 import { problemText } from "@shared/problems";
 import type { GitPanel } from "./git/panel";
+import type { GitActions } from "./git/actions";
 import type { GitHubService } from "./github/service";
 
 /** What a handler can read: the dashboard as of its last refresh, and the time. */
@@ -35,7 +36,19 @@ export interface QueryContext {
   gitPanel?: GitPanel;
   /** GitHub for the Git panel's repositories (absent where it isn't available). */
   github?: GitHubService;
+  /** What the Git panel does to a repository (absent where it can't). */
+  gitActions?: GitActions;
 }
+
+/** A listed repository's folder, and what can be done to it. */
+function gitTarget(ctx: QueryContext, id: unknown): { root: string; act: GitActions; repo: { root: string; github: string | null } } {
+  if (!ctx.gitActions) throw new Error("Git can't be changed here.");
+  const repo = gitPanelOf(ctx).repo(String(id));
+  if (!repo) throw new Error("That repository isn't in the Git panel any more.");
+  return { root: repo.root, act: ctx.gitActions, repo };
+}
+
+const fileList = (files: unknown): string[] => (Array.isArray(files) ? files.filter((f): f is string => typeof f === "string") : []);
 
 function githubOf(ctx: QueryContext): GitHubService {
   if (!ctx.github) throw new Error("GitHub isn't available here.");
@@ -93,6 +106,43 @@ const handlers: Handlers = {
   worktreeCreate: (args, ctx) => worktreeCreate(args, ctx.dashboard.sessions, { home: ctx.home ?? "" }),
   gitRepos: (_args, ctx) => gitPanelOf(ctx).view(),
   gitFile: ({ repo, path }, ctx) => gitPanelOf(ctx).file(String(repo), String(path)),
+  gitBranches: ({ repo }, ctx) => {
+    const { root, act } = gitTarget(ctx, repo);
+    return act.branches(root);
+  },
+  gitStage: async ({ repo, files, staged }, ctx) => {
+    const { root, act } = gitTarget(ctx, repo);
+    await (staged === true ? act.stage(root, fileList(files)) : act.unstage(root, fileList(files)));
+    return { done: true };
+  },
+  gitCommit: async ({ repo, summary, description, all, push }, ctx) => {
+    const { root, act } = gitTarget(ctx, repo);
+    const hash = await act.commit(root, String(summary ?? ""), String(description ?? ""), all === true);
+    if (push === true) await act.push(root);
+    return { hash };
+  },
+  gitBranch: async ({ repo, branch, create }, ctx) => {
+    const { root, act } = gitTarget(ctx, repo);
+    await (create === true ? act.create(root, String(branch)) : act.switchTo(root, String(branch)));
+    return { done: true };
+  },
+  gitSync: async ({ repo, action }, ctx) => {
+    const { root, act } = gitTarget(ctx, repo);
+    if (action === "fetch") await act.fetch(root);
+    else if (action === "pull") await act.pull(root);
+    else if (action === "push") await act.push(root);
+    else throw new Error("Fetch, pull or push.");
+    if (action !== "fetch") ctx.github?.forget(String(repo));
+    return { done: true };
+  },
+  githubCreatePull: async ({ repo, title, body, base, draft }, ctx) => {
+    const { root, act } = gitTarget(ctx, repo);
+    const branches = await act.branches(root);
+    if (!branches.current) throw new Error("Switch to a branch before opening a pull request.");
+    await act.push(root);                               // GitHub needs the branch and its newest commits
+    return githubOf(ctx).create(String(repo), { head: branches.current, base: String(base || branches.base), title: String(title ?? ""),
+      body: String(body ?? ""), draft: draft === true });
+  },
   githubStatus: ({ fresh }, ctx) => githubOf(ctx).status(fresh === true),
   githubPulls: ({ repo, fresh }, ctx) => githubOf(ctx).pulls(String(repo), fresh === true),
   githubPull: ({ repo, number }, ctx) => githubOf(ctx).pull(String(repo), Number(number)),

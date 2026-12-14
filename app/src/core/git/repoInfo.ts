@@ -34,8 +34,8 @@ export function githubSlug(url: string): string | null {
 }
 
 /** The repository's branch and its origin on GitHub, if it has one. */
-export function repoInfo(root: string, git: Git = readGit): BranchInfo & { github: string | null } {
+export function repoInfo(root: string, git: Git = readGit): BranchInfo & { github: string | null; origin: boolean } {
   const status = git(root, ["status", "--porcelain=v2", "--branch", "--untracked-files=no"]);
   const origin = git(root, ["remote", "get-url", "origin"]);
-  return { ...parseBranch(status.ok ? status.out : ""), github: origin.ok ? githubSlug(origin.out) : null };
+  return { ...parseBranch(status.ok ? status.out : ""), github: origin.ok ? githubSlug(origin.out) : null, origin: origin.ok };
 }

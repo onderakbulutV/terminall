@@ -10,6 +10,9 @@ import { DIFF_CLASS } from "../sheets/changes/changesLogic";
 import { useQuery } from "../sheets/useQuery";
 import type { Tab } from "../store/tabs";
 import { CHECKS, MERGE_WORDS, mergeQuestion, pullLine } from "./pulls";
+import { NewPullForm } from "./NewPullForm";
+import { SourceControl } from "./SourceControl";
+import { PanelHeader } from "../sidebar/PanelHeader";
 import { useGitRound } from "./refresh";
 import { useReloadable } from "./useReload";
 
@@ -18,15 +21,23 @@ const FILE_EVERY_MS = 3000;
 /** How often a shown pull request is read again (its checks and review change on GitHub). */
 const PULL_EVERY_MS = 60_000;
 
-/** The Git tab: what the Git panel opened in the side panel, a changed file or a pull request. */
+/** A Git tab: source control itself, or what it opened (a changed file, a pull request, a new pull request). */
 export function GitTab({ tab }: { tab: Tab }) {
   const target = tab.git;
   if (!target) return null;
+  if (target.kind === "panel") {
+    return (
+      <div className="absolute inset-0 flex flex-col bg-bar">
+        <PanelHeader title="Source Control" />
+        <SourceControl />
+      </div>
+    );
+  }
   return (
     <div className="absolute inset-0 overflow-auto bg-bg">
-      {target.kind === "file"
-        ? <FileDiff key={`${target.repo}:${target.path}`} repo={target.repo} path={target.path} />
-        : <Pull key={`${target.repo}#${target.number}`} repo={target.repo} number={target.number} />}
+      {target.kind === "file" && <FileDiff key={`${target.repo}:${target.path}`} repo={target.repo} path={target.path} />}
+      {target.kind === "pull" && <Pull key={`${target.repo}#${target.number}`} repo={target.repo} number={target.number} />}
+      {target.kind === "newPull" && <NewPullForm key={target.repo} repo={target.repo} />}
     </div>
   );
 }
@@ -35,7 +46,7 @@ function FileDiff({ repo, path }: { repo: string; path: string }) {
   const loaded = useQuery("gitFile", { repo, path }, FILE_EVERY_MS);
   if (loaded.state === "loading") return <p className="p-4 text-body text-muted">Loading…</p>;
   if (loaded.state === "error") return <p className="p-4 text-body text-muted">{loaded.error}</p>;
-  return <Change change={loaded.value} />;
+  return <Change change={loaded.value} size="text-body" />;
 }
 
 const STATE_CLASS: Record<PullDetail["state"], string> = {
@@ -105,7 +116,7 @@ function PullDiff({ repo, number }: { repo: string; number: number }) {
   if (loaded.state === "loading") return <p className="px-4 py-3 text-muted">Loading the diff…</p>;
   if (loaded.state === "error") return <p className="px-4 py-3 text-muted">{loaded.error}</p>;
   return (
-    <div className="py-1 font-mono text-xs">
+    <div className="py-1 font-mono text-body">
       <DiffLines lines={loaded.value.lines} />
       {loaded.value.more > 0 && <p className="px-3 py-1 text-faint">… {loaded.value.more} more lines</p>}
     </div>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { activeTab, focusedTab, lettersFree, OVERVIEW_ID, sideTab, terminalTabs, useTabs } from "./tabs";
+import { activeTab, focusedTab, GIT_PANEL_TAB_ID, GIT_TAB_ID, lettersFree, OVERVIEW_ID, sideTab, terminalTabs, useTabs } from "./tabs";
 
 const state = () => useTabs.getState();
 const ids = () => state().tabs.map((t) => t.id);
@@ -150,5 +150,21 @@ describe("tabs", () => {
     expect(state()).toMatchObject({ activeId: "b", sideId: null, sideOpen: false });
     state().toggleSide();
     expect(state()).toMatchObject({ sideId: null, sideOpen: true });
+  });
+
+  it("opens a diff or a pull request in the middle, in the one Git tab, and brings it back from the side panel", () => {
+    state().openGitPanel();
+    expect(state().sideId).toBe(GIT_PANEL_TAB_ID);
+    state().openGit({ kind: "file", repo: "r", path: "a.ts" }, "a.ts");
+    expect(state().activeId).toBe(GIT_TAB_ID);
+    expect(state().sideId).toBe(GIT_PANEL_TAB_ID);
+    state().openGit({ kind: "pull", repo: "r", number: 7 }, "#7");
+    expect(state().tabs.filter((t) => t.id === GIT_TAB_ID)).toHaveLength(1);
+    expect(activeTab(state())?.git).toEqual({ kind: "pull", repo: "r", number: 7 });
+    state().select(OVERVIEW_ID);
+    state().openToSide(GIT_TAB_ID);
+    state().openGit({ kind: "file", repo: "r", path: "b.ts" }, "b.ts");
+    expect(state().activeId).toBe(GIT_TAB_ID);
+    expect(state().sideId).toBeNull();
   });
 });

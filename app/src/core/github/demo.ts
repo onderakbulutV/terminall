@@ -1,5 +1,5 @@
 // The demo's GitHub: made-up pull requests for the demo's repositories, kept in memory. It never starts gh.
-import type { PullDetail, PullRow } from "@shared/github";
+import type { NewPull, PullDetail, PullRow } from "@shared/github";
 import type { GitHubClient } from "./gh";
 
 const minutesAgo = (now: number, minutes: number) => new Date(now - minutes * 60_000).toISOString();
@@ -33,12 +33,26 @@ const DIFF: Record<number, string> = {
   42: "diff --git a/src/middleware/rate_limit.py b/src/middleware/rate_limit.py\nnew file mode 100644\n--- /dev/null\n+++ b/src/middleware/rate_limit.py\n@@ -0,0 +1,3 @@\n+LIMIT_PER_MINUTE = 100\n+\n+def allow(key, counts): return counts.get(key, 0) < LIMIT_PER_MINUTE\n",
 };
 
+type PullNew = NewPull & { number: number };
+
+/** A pull request opened in the demo, as GitHub would list it. */
+function openedRow(p: PullNew & { at: number }, now: number): PullDetail {
+  const at = new Date(Math.min(p.at, now)).toISOString();
+  return { number: p.number, title: p.title, author: "demo", head: p.head, base: p.base, state: "open", draft: p.draft, updated: at,
+    merged: null, additions: 0, deletions: 0, review: "", checks: "pending", body: p.body, url: "", mergeable: "unknown", blocked: "",
+    files: [], checkList: [{ name: "test", state: "pending" }] };
+}
+
 /** A GitHub client with made-up pull requests, signed in as "demo"; merging one only marks it merged here. */
 export function demoGitHub(clock: () => number = Date.now): GitHubClient {
   const merged = new Map<string, number>();                // "owner/name#number" -> when it was merged here
+  const opened = new Map<string, (PullNew & { at: number })[]>();   // pull requests opened here, by repository
   const all = () => {
     const now = clock();
     const lists = rows(now);
+    for (const [slug, list] of opened) {
+      lists[slug] = [...list.map((p) => openedRow(p, now)), ...(lists[slug] ?? [])];
+    }
     for (const [slug, list] of Object.entries(lists)) {
       for (const p of list) {
         const at = merged.get(`${slug}#${p.number}`);
@@ -59,6 +73,12 @@ export function demoGitHub(clock: () => number = Date.now): GitHubClient {
     diff: async (slug, number) => {
       find(slug, number);
       return DIFF[number] ?? "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-# Old title\n+# New title\n";
+    },
+    create: async (slug, pull) => {
+      const list = opened.get(slug) ?? [];
+      const number = 100 + list.length + 1;
+      opened.set(slug, [{ ...pull, number, at: clock() }, ...list]);
+      return number;
     },
     merge: async (slug, number) => {
       const pull = find(slug, number);

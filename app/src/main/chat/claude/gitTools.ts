@@ -68,7 +68,7 @@ export function gitToolWork(ask: Ask, cwd: string) {
     const repo = await repoFor(ask, cwd);
     if (!repo.github) throw new Error(`${repo.name} isn't on GitHub.`);
     const view = await result(ask, "githubPulls", { repo: repo.id, fresh: true });
-    if (!view.allowed) throw new Error(`The user hasn't let terminALL use GitHub for ${repo.name}. They can allow it in the Git panel (Show pull requests from GitHub).`);
+    if (!view.allowed) throw new Error(`The user hasn't let terminALL use GitHub for ${repo.name}. They can connect it in Source Control (Connect ${repo.github}).`);
     return { repo, view };
   };
   const number = (n: unknown): number => {

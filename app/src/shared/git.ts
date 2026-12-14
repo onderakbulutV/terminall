@@ -11,6 +11,20 @@ export interface GitFileRow {
   badge: string;
   adds: string | null;
   dels: string | null;
+  /** Some of it is staged for the next commit, and some of it isn't (a file can be both). */
+  staged: boolean;
+  unstaged: boolean;
+}
+
+/** A repository's branches, for the branch picker. */
+export interface BranchList {
+  current: string | null;
+  /** Local branches, the current one first. */
+  local: string[];
+  /** Branches on origin with no local branch of their name. */
+  remote: string[];
+  /** Where pull requests go by default. */
+  base: string;
 }
 
 /** A repository in the Git panel. */
@@ -30,6 +44,8 @@ export interface GitRepoRow {
   behind: number;
   /** "owner/name" when its origin is on GitHub. */
   github: string | null;
+  /** It has an origin to fetch from and push to. */
+  origin: boolean;
   files: GitFileRow[];
   /** Changes not listed (a repository lists at most a few hundred). */
   more: number;
@@ -39,5 +55,9 @@ export interface GitReposView {
   repos: GitRepoRow[];
 }
 
-/** What the Git tab in the side panel shows: a changed file's diff, or a pull request. */
-export type GitTarget = { kind: "file"; repo: string; path: string } | { kind: "pull"; repo: string; number: number };
+/** What a Git tab shows: the source control view, a changed file's diff, a pull request, or a new pull request. */
+export type GitTarget =
+  | { kind: "panel" }
+  | { kind: "file"; repo: string; path: string }
+  | { kind: "pull"; repo: string; number: number }
+  | { kind: "newPull"; repo: string };

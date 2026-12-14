@@ -50,8 +50,11 @@ interface TabsState {
   openFollow(sid: string, name: string): void;
   /** Shows a Claude chat in its one tab, belonging to `workspace` when started from one. */
   openChat(chat: string, name: string, workspace?: string): void;
-  /** Shows `target` (a changed file) in the one Git tab, in the side panel unless that tab is in the middle. */
+  /** Shows `target` (a changed file's diff, a pull request) in the one Git tab, in the middle of the window, where
+   *  there is room to read it; the next one opened takes its place. */
   openGit(target: GitTarget, name: string): void;
+  /** Shows source control as a tab, in the side panel. */
+  openGitPanel(): void;
   remove(id: string): void;
   select(id: string): void;
   selectNext(step: 1 | -1): void;
@@ -78,6 +81,7 @@ export const sessionTabId = (sid: string) => `session:${sid}`;
 export const chatTabId = (chat: string) => `chat:${chat}`;
 export const followTabId = (sid: string) => `follow:${sid}`;
 export const GIT_TAB_ID = "git";
+export const GIT_PANEL_TAB_ID = "git:panel";
 
 /** What showing tab `id` changes: the middle shows it, unless it is in the side panel, which then takes you. */
 const showing = (s: { sideId: string | null }, id: string) =>
@@ -136,7 +140,16 @@ export const useTabs = create<TabsState>()((set) => ({
   openGit: (target, name) =>
     set((s) => {
       const tabs = upsert(s.tabs, { id: GIT_TAB_ID, kind: "git", name, title: "", git: target });
-      return s.activeId === GIT_TAB_ID ? { tabs } : { tabs, sideId: GIT_TAB_ID, sideOpen: true };
+      // it comes back to the middle if it was moved to the side panel
+      const side = s.sideId === GIT_TAB_ID ? { sideId: null, sideOpen: false } : {};
+      return { tabs, activeId: GIT_TAB_ID, sideFocused: false, ...side };
+    }),
+
+  openGitPanel: () =>
+    set((s) => {
+      const tabs = upsert(s.tabs, { id: GIT_PANEL_TAB_ID, kind: "git", name: "Source Control", title: "", git: { kind: "panel" } });
+      if (s.activeId === GIT_PANEL_TAB_ID) return { tabs };
+      return { tabs, sideId: GIT_PANEL_TAB_ID, sideOpen: true, sideFocused: true };
     }),
 
   remove: (id) =>

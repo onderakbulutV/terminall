@@ -10,12 +10,12 @@ export function DiffView({ id }: { id: string }) {
   return <Change key={id} change={loaded.value} />;
 }
 
-/** A file's diff (or its contents), with its name, path and counts above it. */
-export function Change({ change: c }: { change: ChangeView }) {
+/** A file's diff (or its contents), with its name, path and counts above it; `size` is its type size. */
+export function Change({ change: c, size = "text-xs" }: { change: ChangeView; size?: string }) {
   const badge = badgeOf(c.badge);
   const counts = countsText(c.adds, c.dels);
   return (
-    <div className="font-mono text-xs">
+    <div className={`font-mono ${size}`}>
       <div className="border-b border-border px-3 py-2">
         <p className="font-semibold text-bright">{c.name}</p>
         <p className="text-faint">{c.path}</p>

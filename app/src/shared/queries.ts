@@ -3,8 +3,8 @@
 // shared/ (the window can't import the core).
 import type { AgentPlanText, AgentView } from "./agent";
 import type { ChangesArgs, ChangesView, ChangeView } from "./changes";
-import type { GitReposView } from "./git";
-import type { GitHubStatus, MergeMethod, PullDetail, PullDiff, PullsView } from "./github";
+import type { BranchList, GitReposView } from "./git";
+import type { GitHubStatus, MergeMethod, NewPull, PullDetail, PullDiff, PullsView } from "./github";
 import type { OpenNow, RowInfo } from "./openNow";
 import type { AnswerOutcome, AnswerRequest, AskedQuestion, PreparedAnswer } from "./questions";
 import type { TagAssignment, TagChange, TagRoster } from "./tags";
@@ -94,6 +94,18 @@ export interface Queries {
   gitRepos: { args: Record<string, never>; result: GitReposView };
   /** One changed file of a repository in the Git panel (by the repository's id), as a diff. */
   gitFile: { args: { repo: string; path: string }; result: ChangeView };
+  /** A repository's branches, for the branch picker. */
+  gitBranches: { args: { repo: string }; result: BranchList };
+  /** Stages or unstages some of a repository's changed files (paths as the panel listed them). */
+  gitStage: { args: { repo: string; files: string[]; staged: boolean }; result: { done: boolean } };
+  /** Commits what is staged (everything, when `all`); pushes too when `push`. */
+  gitCommit: { args: { repo: string; summary: string; description: string; all: boolean; push: boolean }; result: { hash: string } };
+  /** Switches to a branch, or creates one from the current commit (`create`). */
+  gitBranch: { args: { repo: string; branch: string; create: boolean }; result: { done: boolean } };
+  /** Fetches, pulls (fast-forward only) or pushes the current branch. */
+  gitSync: { args: { repo: string; action: "fetch" | "pull" | "push" }; result: { done: boolean } };
+  /** Opens a pull request for the current branch (pushed first when it has commits the remote lacks). */
+  githubCreatePull: { args: { repo: string } & Omit<NewPull, "head">; result: { number: number } };
   /** GitHub CLI's sign-in (asked again after a minute, or at once when `fresh`). */
   githubStatus: { args: { fresh?: boolean }; result: GitHubStatus };
   /** A repository's open and recently merged pull requests; none until you let it use GitHub. */

@@ -62,6 +62,15 @@ export interface PullsView {
 export type MergeMethod = "merge" | "squash" | "rebase";
 export const MERGE_METHODS: readonly MergeMethod[] = ["merge", "squash", "rebase"];
 
+/** A pull request to open: the branch it merges (already pushed) into `base`. */
+export interface NewPull {
+  head: string;
+  base: string;
+  title: string;
+  body: string;
+  draft: boolean;
+}
+
 export interface PullDiff {
   lines: DiffLine[];
   more: number;

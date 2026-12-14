@@ -116,6 +116,15 @@ describe("launching an agent", () => {
     expect(validLaunch(null)).toEqual({ cwd: undefined, agent: undefined });
   });
 
+  it("types one of terminALL's own jobs, and nothing the window makes up", () => {
+    const { service, ptys } = setup();
+    service.open("a", { cols: 80, rows: 24 }, validLaunch({ task: "github-sign-in" }));
+    expect(ptys[0].written).toEqual(["gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git\r"]);
+    expect(validLaunch({ task: "rm -rf /" })).toEqual({ cwd: undefined, agent: undefined });
+    expect(validLaunch({ task: "constructor" })).toEqual({ cwd: undefined, agent: undefined });
+    expect(validLaunch({ agent: "claude", task: "github-sign-in" })).toEqual({ cwd: undefined, agent: "claude" });
+  });
+
   it("continues a session by its id, typed only when the id is safe to type", () => {
     const { service, ptys } = setup();
     const id = "3f2a9c1e-7b4d-4e8a-9f00-1234567890ab";
