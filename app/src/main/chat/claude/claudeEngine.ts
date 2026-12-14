@@ -1,5 +1,6 @@
 // Claude Code through its SDK: one query per chat, fed your messages one after another, asking the window before
 // Claude uses a tool that needs it. The SDK is reached through `loadQuery`, so the tests run without it.
+import { toolLabel } from "./gitTools";
 import { randomUUID } from "node:crypto";
 import type { ChatEngine, EngineFactory, EngineHost } from "../engine";
 import { permissionDetail, toolSummary } from "../toolText";
@@ -94,7 +95,7 @@ class ClaudeEngine implements ChatEngine {
     const id = randomUUID();
     return new Promise((resolve) => {
       this.pending.set(id, resolve);
-      c.ask(id, tool, toolSummary(tool, input, c.root), permissionDetail(tool, input, c.root));
+      c.ask(id, toolLabel(tool), toolSummary(tool, input, c.root), permissionDetail(tool, input, c.root));
       this.host.changed(true);
       signal.addEventListener("abort", () => {
         if (this.pending.delete(id)) { c.answered(id, false); resolve({ behavior: "deny", message: DENIED }); this.host.changed(true); }
@@ -112,10 +113,13 @@ class ClaudeEngine implements ChatEngine {
   }
 }
 
-/** Starts Claude Code chats: in the folder, with every tool that needs it asked first through the window. */
-export function claudeEngine(loadQuery: () => Promise<StartQuery>, executable = ""): EngineFactory {
+/** Starts Claude Code chats: in the folder, with every tool that needs it asked first through the window. `extra`
+ *  adds options for the chat's folder (terminALL's own tools). */
+export function claudeEngine(loadQuery: () => Promise<StartQuery>, executable = "",
+  extra: (cwd: string) => Promise<Record<string, unknown>> = async () => ({})): EngineFactory {
   return async (start, host) => {
     const run = await loadQuery();
+    const more = await extra(start.cwd);
     const engine = new ClaudeEngine(host);
     engine.run(run, {
       cwd: start.cwd,
@@ -125,6 +129,7 @@ export function claudeEngine(loadQuery: () => Promise<StartQuery>, executable = 
       includePartialMessages: true,
       systemPrompt: { type: "preset", preset: "claude_code" },
       ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
+      ...more,
     });
     return engine;
   };
