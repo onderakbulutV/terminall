@@ -1,12 +1,13 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { AgentChat } from "./chat";
 import { tidyRequest } from "./chatRequest";
-import { approveAndSend, byProject, RULES, testChat } from "./chatTesting";
-import { AWAITING, BLOCKED, DELIVERED, FAILED, NEEDS_INPUT, SENDING, UNCERTAIN } from "./drafts";
-import { CLAUDE_SID, CODEX_SID, CODE, FakeSession, REQUEST } from "./fixtures";
-import { ProviderError, type Provider } from "./plan";
+import { approveAndSend, byProject, NO_GIT, RULES, settle, testChat } from "./chatTesting";
+import { AWAITING, BLOCKED, DELIVERED, FAILED, NEEDS_INPUT, SENDING, UNCERTAIN, type Card } from "./drafts";
+import { CLAUDE_SID, CODEX_SID, CODE, FakeSession, FakeWorld, FakeWriter, REQUEST } from "./fixtures";
+import { ProviderError, type Provider, type RawPlan } from "./plan";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "terminall-chat-"));
 const on = (calls: [string, string, string][], tty: string) => calls.filter((c) => c[1] === tty);
@@ -222,5 +223,216 @@ describe("the inbox", () => {
     const { chat } = testChat({ inboxPath: path });
     expect(chat.inbox.problems[0]).toContain("couldn't be read");
     expect(readFileSync(path + ".broken", "utf8")).toBe("{nope");
+  });
+});
+
+/** A provider that answers only when the test says so. */
+class WaitingProvider implements Provider {
+  readonly name = "waiting";
+  readonly label = "Waiting";
+  asked: string[][] = [];
+  private release: (plan: RawPlan) => void = () => {};
+  private refuse: (e: unknown) => void = () => {};
+
+  plan(_request: string, names: string[]): Promise<RawPlan> {
+    this.asked.push(names);
+    return new Promise((resolve, reject) => {
+      this.release = resolve;
+      this.refuse = reject;
+    });
+  }
+
+  answer(plan: RawPlan): void {
+    this.release(plan);
+  }
+
+  fail(e: unknown): void {
+    this.refuse(e);
+  }
+}
+
+const answering = (tasks: unknown[], questions: string[] = []): Provider =>
+  ({ name: "x", label: "x", plan: async () => ({ tasks, questions }) });
+
+const links = (cards: Card[]) => cards.map((c) => [c.id, c.chain, c.step, c.after]);
+
+describe("drafting while the provider is still answering", () => {
+  it("routes by the projects known when it asked, stamps the clock and rules of its answer, and goes in front of the cards there are then", async () => {
+    const world = new FakeWorld();
+    const provider = new WaitingProvider();
+    let rules = "Old rules.";
+    const chat = new AgentChat({ world, writer: new FakeWriter(world), clock: world.clock, sleep: async () => {},
+      confirmWait: 2, git: NO_GIT, settled: 0, provider: async () => provider, rules: () => rules });
+    const root = `${CODE}/terminall`;
+    expect(chat.launchChain([{ text: "An older card" }], root, "a template")).toEqual({ cards: 1 });
+    const draftingWhenSaved: boolean[] = [];
+    const save = chat.save.bind(chat);
+    const saves = vi.spyOn(chat, "save").mockImplementation(() => {
+      draftingWhenSaved.push(chat.drafting);
+      save();
+    });
+    const draftingWhenKept: boolean[] = [];
+    const keep = chat.drafted.set.bind(chat.drafted);
+    vi.spyOn(chat.drafted, "set").mockImplementation((rid, how) => {
+      draftingWhenKept.push(chat.drafting);
+      return keep(rid, how);
+    });
+
+    const pending = chat.draft("Improve search in mobile-app, then start new-app", "r1");
+    expect([chat.drafting, chat.requests.length, chat.drafted.has("r1"), saves.mock.calls.length]).toEqual([true, 1, false, 0]);
+    await settle();
+    expect(provider.asked).toEqual([["mobile-app", "terminall"]]);
+
+    // while it waits: mobile-app goes away, new-app opens, the clock and the rules change, and the cards change
+    world.gone.add(`${CODE}/mobile-app`);
+    world.repos.push(`${CODE}/new-app`);
+    world.sessions.push(new FakeSession("s-new", "new-app", "claude", 90, "ttys009", `${CODE}/new-app`));
+    world.now += 500;
+    rules = "New rules.";
+    expect(chat.remove("card-1")).toEqual({ ok: true, removed: 1 });
+    expect(chat.launchChain([{ text: "A card launched meanwhile" }], root, "a template")).toEqual({ cards: 1 });
+    expect(saves.mock.calls.length).toBe(2);
+    expect(chat.drafted.has("r1")).toBe(false);
+
+    provider.answer({ tasks: [{ project: "mobile-app", goal: "Improve search", agent: "codex" },
+      { project: "new-app", goal: "Start new-app", after: 0 }], questions: ["Which screen first?"] });
+    expect(await pending).toEqual({ cards: 2, questions: ["Which screen first?"] });
+
+    const [search, start, meanwhile] = chat.cards;
+    expect(chat.cards.map((c) => c.id)).toEqual(["card-3", "card-4", "card-2"]);
+    expect(links(chat.cards)).toEqual([["card-3", "chain-card-3", 1, ""], ["card-4", "chain-card-3", 2, "card-3"],
+      ["card-2", "", 0, ""]]);
+    expect([search.root, search.target!.sid, search.state]).toEqual([`${CODE}/mobile-app`, CODEX_SID, AWAITING]);
+    expect([start.root, start.target, start.state, start.note]).toEqual(["", null, NEEDS_INPUT,
+      "No open project is called “new-app” — choose one."]);
+    expect(start.projects.map((p) => p.name)).toEqual(["mobile-app", "terminall"]);
+    expect([search.rules, start.rules, meanwhile.rules]).toEqual(["New rules.", "New rules.", "New rules."]);
+    expect([search.log.at(-1)![0], start.log.at(-1)![0]]).toEqual([world.now, world.now]);
+    expect(chat.requests[0]).toMatchObject({ text: "Improve search in mobile-app, then start new-app",
+      questions: ["Which screen first?"], error: "" });
+    expect(saves.mock.calls.length).toBe(3);                              // one save, once drafting ended
+    expect(draftingWhenSaved).toEqual([true, true, false]);
+    expect(draftingWhenKept).toEqual([true]);                             // how it ended is kept before drafting turns off
+    expect([chat.drafting, chat.drafted.get("r1")]).toEqual([false, { ok: true, error: "" }]);
+  });
+
+  it("refuses a second request while the first is drafted, keeping how it ended under its own id", async () => {
+    const provider = new WaitingProvider();
+    const { chat } = testChat({ provider });
+    const saves = vi.spyOn(chat, "save");
+    const pending = chat.draft("Fix terminall", "first");
+    expect(await chat.draft("Fix mobile-app", "second")).toEqual({ error: "Still drafting the previous request." });
+    expect([chat.drafting, chat.requests.length, saves.mock.calls.length]).toEqual([true, 1, 0]);
+    expect([chat.drafted.get("second"), chat.drafted.has("first")]).toEqual([
+      { ok: false, error: "Still drafting the previous request." }, false]);
+    await settle();
+    provider.answer({ tasks: [{ project: "terminall", goal: "Fix terminall" }], questions: [] });
+    expect(await pending).toEqual({ cards: 1, questions: [] });
+    expect([chat.drafting, saves.mock.calls.length, chat.drafted.get("first"), chat.cards[0].id]).toEqual([
+      false, 1, { ok: true, error: "" }, "card-1"]);
+  });
+
+  it.each([
+    ["a provider's error", new ProviderError("The model is busy."), "The model is busy."],
+    ["anything else", new RangeError("secret detail"), "Drafting failed unexpectedly (RangeError). Your request is still "
+      + "in the field: try again, or check the drafting settings in Settings › Agent."],
+  ])("settles %s while it waits: kept on its request, no card added, one save", async (_what, error, said) => {
+    const provider = new WaitingProvider();
+    const { chat } = testChat({ provider });
+    const saves = vi.spyOn(chat, "save");
+    const draftingWhenKept: boolean[] = [];
+    const keep = chat.drafted.set.bind(chat.drafted);
+    vi.spyOn(chat.drafted, "set").mockImplementation((rid, how) => {
+      draftingWhenKept.push(chat.drafting);
+      return keep(rid, how);
+    });
+    const pending = chat.draft("Fix terminall", "r3");
+    await settle();
+    provider.fail(error);
+    expect(await pending).toEqual({ error: said });
+    expect([chat.cards.length, chat.requests[0].error, chat.drafted.get("r3"), draftingWhenKept, chat.drafting,
+      saves.mock.calls.length]).toEqual([0, said, { ok: false, error: said }, [true], false, 1]);
+    expect(chat.ids.next()).toBe("card-1");
+  });
+
+  it("adds nothing from an answer without a usable task, and still saves once", async () => {
+    const provider = new WaitingProvider();
+    const { chat } = testChat({ provider });
+    const saves = vi.spyOn(chat, "save");
+    const pending = chat.draft("Fix terminall", "r2");
+    await settle();
+    provider.answer({ tasks: [{ project: "terminall" }], questions: "not a list" });
+    expect(await pending).toEqual({ cards: 0, questions: [] });
+    expect([chat.cards.length, saves.mock.calls.length, chat.drafted.get("r2")]).toEqual([0, 1, { ok: true, error: "" }]);
+  });
+});
+
+describe("links between drafted steps", () => {
+  it("from a provider: 'after' is a position among the kept tasks; shared ones form one chain, anything else is no step", async () => {
+    const { chat } = testChat({ provider: answering([
+      { project: "terminall", goal: "A", agent: "claude" },
+      { project: "mobile-app", goal: "B", after: 0, agent: "codex" },
+      { project: "terminall", goal: "C", after: 0, agent: "bot" },     // the same earlier step as B
+      { project: "terminall", goal: "D", after: 3 },                   // itself
+      { project: "terminall", goal: "E", after: 9 },                   // past the end
+      { project: "terminall", goal: "F", after: -1 },
+      { project: "terminall", goal: "G", after: "1" },
+      { project: "terminall", goal: "H", after: 1.5 },
+      { project: "terminall", goal: "" },                              // dropped
+      { project: "terminall", goal: "I", after: 8 },                   // the dropped one
+      { project: "terminall", goal: "J", after: 2 },                   // after C
+    ]) });
+    await chat.draft("Fix it");
+    expect(chat.cards.map((c) => c.goal)).toEqual(["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]);
+    expect(chat.cards.slice(0, 4).map((c) => c.agent)).toEqual(["claude", "codex", "", ""]);
+    expect(links(chat.cards)).toEqual([
+      ["card-1", "chain-card-1", 1, ""], ["card-2", "chain-card-1", 2, "card-1"], ["card-3", "chain-card-1", 2, "card-1"],
+      ["card-4", "", 0, ""], ["card-5", "", 0, ""], ["card-6", "", 0, ""], ["card-7", "", 0, ""], ["card-8", "", 0, ""],
+      ["card-9", "", 0, ""], ["card-10", "chain-card-1", 3, "card-3"],
+    ]);
+  });
+
+  it("from a template: 'after' is a position among the steps that are objects, saved as the earlier card's id", () => {
+    const inboxPath = join(tmp(), "agent-inbox.json");
+    const { chat } = testChat({ inboxPath, rules: RULES });
+    const saves = vi.spyOn(chat, "save");
+    const root = `${CODE}/terminall`;
+    expect(chat.launchChain([{ text: "A", agent: "codex" }], "/nowhere", "t")).toEqual({
+      error: "That project isn't open any more — choose another." });
+    expect(saves).not.toHaveBeenCalled();
+    expect(chat.launchChain([
+      { text: "A", agent: "claude" },
+      { text: "B", after: 0, agent: "codex" },
+      { text: "C", after: 0 },                                         // the same earlier step as B
+      { text: "D", after: 3 },                                         // itself
+      { text: "E", after: -1 },
+      { text: "F", after: "0" },
+      { text: "G", after: 0.5 },
+      "not a step",
+      { text: "H", after: 6 },                                         // G: the string isn't counted
+      { text: 7, after: 1 },
+    ], root, "a template")).toEqual({ cards: 9 });
+    expect(saves).toHaveBeenCalledTimes(1);
+    expect(chat.cards.map((c) => [c.goal, c.agent, c.source, c.rules, c.root])).toEqual(
+      ["A", "B", "C", "D", "E", "F", "G", "H", ""].map((g, i) => [g, ["claude", "codex"][i] ?? "", "a template", RULES, root]));
+    expect(links(chat.cards)).toEqual([
+      ["card-1", "chain-card-1", 1, ""], ["card-2", "chain-card-1", 2, "card-1"], ["card-3", "chain-card-1", 2, "card-1"],
+      ["card-4", "", 0, ""], ["card-5", "", 0, ""], ["card-6", "", 0, ""], ["card-7", "chain-card-7", 1, ""],
+      ["card-8", "chain-card-7", 2, "card-7"], ["card-9", "chain-card-1", 3, "card-2"],
+    ]);
+    const saved = JSON.parse(readFileSync(inboxPath, "utf8")) as { cards: { id: string; after: string }[] };
+    expect(saved.cards.map((c) => [c.id, c.after])).toEqual(chat.cards.map((c) => [c.id, c.after]));
+    expect(saved.cards[1].after).toBe("card-1");
+  });
+
+  it("from a template: placed in the project chosen by its folder, where a provider's card would ask which one", async () => {
+    const { chat, world } = testChat({ provider: answering([{ project: "terminall", goal: "Drafted" }]) });
+    world.repos.push(`${CODE}/other/terminall`);
+    world.sessions.push(new FakeSession("s-2", "other-terminall", "claude", 77, "ttys005", `${CODE}/other/terminall`));
+    expect(chat.launchChain([{ text: "Launched", agent: "any" }], `${CODE}/other/terminall`, "t")).toEqual({ cards: 1 });
+    await chat.draft("Fix terminall");
+    const [drafted, launched] = chat.cards;
+    expect([launched.root, launched.target!.sid, launched.agent, launched.state]).toEqual([`${CODE}/other/terminall`, "s-2", "", AWAITING]);
+    expect([drafted.root, drafted.target, drafted.note]).toEqual(["", null, "Several projects are called “terminall” — choose one."]);
   });
 });

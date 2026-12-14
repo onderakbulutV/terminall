@@ -1,11 +1,11 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AgentChat } from "./chat";
 import { answers, approveAndSend, byProject, CHAIN_REQUEST, RULES, testChat, type TestChat } from "./chatTesting";
 import { attach, AWAITING, CHAIN_AUTO, CHAIN_STEPS, DELIVERED, MAX_INPUT, SENDING, UNCERTAIN, WAITING, type Card } from "./drafts";
-import { CODE, FakeSession, REQUEST } from "./fixtures";
+import { CODE, CODEX_SID, FakeSession, REQUEST } from "./fixtures";
 
 async function chain(options = {}): Promise<TestChat & { first: Card; second: Card }> {
   const t = testChat({ rules: RULES, ...options });
@@ -229,5 +229,74 @@ describe("chains and approvals", () => {
     world.claude.live = false;
     const again = testChat({ inboxPath, world });
     expect(ongoing(again.chat).status).toBe("completed");
+  });
+});
+
+describe("approving and saving", () => {
+  it("saves once for a direct approval that is taken, and not for one that is refused", async () => {
+    const { chat } = testChat();
+    await chat.draft(REQUEST);
+    const t = byProject(chat).terminall;
+    const saves = vi.spyOn(chat, "save");
+    expect(chat.approve("card-99")).toEqual({ ok: false, why: "No such card.", card: null });
+    expect(chat.approve(t.id)).toEqual({ ok: true, why: "", card: t });
+    expect([t.state, t.approved]).toEqual([SENDING, t.binding()]);
+    expect(chat.approve(t.id)).toEqual({ ok: false, why: "This card is already on its way.", card: null });
+    expect(saves).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves once for all the cards approved together, and not at all when none is", async () => {
+    const { chat } = testChat();
+    await chat.draft(REQUEST);
+    const saves = vi.spyOn(chat, "save");
+    expect(chat.approveReady().map((c) => c.id)).toEqual(chat.cards.map((c) => c.id));
+    expect(saves).toHaveBeenCalledTimes(1);
+    expect(chat.approveReady()).toEqual([]);
+    expect(saves).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves once when a chain is approved, its first step approved with it, and once when a step is handed on", async () => {
+    const { chat, world, first, second } = await chain();
+    const saves = vi.spyOn(chat, "save");
+    expect(chat.approveChain(first.chain, CHAIN_AUTO, null)).toEqual({ ok: true, why: "", send: [first] });
+    expect([first.state, second.state, saves.mock.calls.length]).toEqual([SENDING, WAITING, 1]);
+    await chat.send(first);
+    const sent = saves.mock.calls.length;
+    answers(world, world.codex, "A report.");
+    expect(chat.advance()).toEqual([[second, true]]);
+    expect([second.state, saves.mock.calls.length]).toEqual([SENDING, sent + 1]);
+  });
+
+  it("refuses a card whose prompt or session changed since it was shown, alone or together", async () => {
+    const { chat } = testChat();
+    await chat.draft(REQUEST);
+    const { terminall: t, "mobile-app": p } = byProject(chat);
+    const saves = vi.spyOn(chat, "save");
+    const changed = "The card changed since it was shown — check it, then approve again.";
+    expect(chat.approve(t.id, false, ["an older prompt", t.target!.sid])).toEqual({ ok: false, why: changed, card: null });
+    expect(chat.approve(t.id, false, [t.prompt(), p.target!.sid])).toEqual({ ok: false, why: changed, card: null });
+    expect(chat.approveReady(new Map([[t.id, [t.prompt(), "another session"]]]))).toEqual([]);
+    expect(chat.approveReady(new Map([[p.id, ["an older prompt", p.target!.sid]]]))).toEqual([]);
+    expect([t.state, p.state, t.approved, p.approved, saves.mock.calls.length]).toEqual([AWAITING, AWAITING, "", "", 0]);
+    expect(chat.approveReady(new Map([[t.id, [t.prompt(), t.target!.sid]], [p.id, [p.prompt(), CODEX_SID + "-old"]]])))
+      .toEqual([t]);
+    expect([p.state, saves.mock.calls.length]).toEqual([AWAITING, 1]);
+  });
+
+  it("approving all stops at the first chain step it approves: the cards before it go, those after it wait", async () => {
+    const { chat } = testChat();
+    await chat.draft(REQUEST);
+    await chat.draft(CHAIN_REQUEST);
+    await chat.draft(REQUEST);
+    const first = chat.cards.find((c) => c.chain && c.step === 1)!;
+    chat.approveChain(first.chain, CHAIN_STEPS, null);
+    const saves = vi.spyOn(chat, "save");
+    const [newer1, newer2, , , older1, older2] = chat.cards;
+    expect(chat.cards.map((c) => c.id)).toEqual(["card-5", "card-6", "card-3", "card-4", "card-1", "card-2"]);
+    expect(chat.approveReady()).toEqual([newer1, newer2, first]);
+    expect([older1.state, older2.state, saves.mock.calls.length]).toEqual([AWAITING, AWAITING, 1]);
+    expect(chat.paused()).toMatchObject({ chain: first.chain, step: 1 });
+    expect(chat.approveReady()).toEqual([]);
+    expect(saves).toHaveBeenCalledTimes(1);
   });
 });
