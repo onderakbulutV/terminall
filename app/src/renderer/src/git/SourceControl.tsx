@@ -6,7 +6,7 @@ import { BranchIcon, CheckIcon, ChevronIcon, DotsIcon } from "../components/icon
 import { Select } from "../components/Select";
 import { succeed } from "../feedback/feedback";
 import { TONE_CLASS } from "../sheets/changes/changesLogic";
-import { Menu, MenuItem } from "../sidebar/Menu";
+import { MenuButton, MenuItem } from "../components/Menu";
 import { GIT_TAB_ID, useTabs } from "../store/tabs";
 import { useWorkspaces } from "../store/workspaces";
 import { gitAct } from "./act";
@@ -74,11 +74,10 @@ async function runSync(repo: GitRepoRow, action: SyncWord): Promise<void> {
 function RepoBar({ repos, repo }: { repos: GitRepoRow[]; repo: GitRepoRow }) {
   const workspaces = useWorkspaces((s) => s.workspaces);
   const groups = useMemo(() => groupRepos(repos, workspaces), [repos, workspaces]);
-  const [menu, setMenu] = useState(false);
   const changes = (r: GitRepoRow) => r.files.length + r.more;
   const picker = () => useBranchPicker.getState().open({ id: repo.id, name: repo.name });
   const remote = repo.origin && Boolean(repo.branch);
-  const act = (action: SyncWord) => { setMenu(false); void runSync(repo, action); };
+  const act = (action: SyncWord) => void runSync(repo, action);
   const distance = aheadBehind(repo);
   return (
     <div className="flex flex-col gap-1.5 px-3 pb-3">
@@ -92,18 +91,15 @@ function RepoBar({ repos, repo }: { repos: GitRepoRow[]; repo: GitRepoRow }) {
             ))}
           </Select>
         ) : <span className="min-w-0 flex-1 truncate text-title font-semibold text-bright" title={repo.path}>{repo.name}</span>}
-        <span className="relative">
-          <IconOnlyButton label="More actions" size="sm" onClick={() => setMenu((m) => !m)}><DotsIcon className="size-4" /></IconOnlyButton>
-          {menu && (
-            <Menu onClose={() => setMenu(false)}>
-              <MenuItem disabled={!remote || !repo.upstream} onClick={() => act("pull")}>Pull{repo.behind ? ` ${repo.behind}↓` : ""}</MenuItem>
-              <MenuItem disabled={!remote} onClick={() => act("push")}>{repo.upstream ? `Push${repo.ahead ? ` ${repo.ahead}↑` : ""}` : "Publish Branch"}</MenuItem>
-              <MenuItem disabled={!remote || !repo.upstream} onClick={() => act("sync")}>Sync</MenuItem>
-              <MenuItem disabled={!repo.origin} onClick={() => act("fetch")}>Fetch</MenuItem>
-              <MenuItem onClick={() => { setMenu(false); picker(); }}>Switch or create branch…</MenuItem>
-            </Menu>
-          )}
-        </span>
+        <MenuButton button={({ toggle, props }) => (
+          <IconOnlyButton label="More actions" size="sm" {...props} onClick={toggle}><DotsIcon className="size-4" /></IconOnlyButton>
+        )}>
+          <MenuItem disabled={!remote || !repo.upstream} onClick={() => act("pull")}>Pull{repo.behind ? ` ${repo.behind}↓` : ""}</MenuItem>
+          <MenuItem disabled={!remote} onClick={() => act("push")}>{repo.upstream ? `Push${repo.ahead ? ` ${repo.ahead}↑` : ""}` : "Publish Branch"}</MenuItem>
+          <MenuItem disabled={!remote || !repo.upstream} onClick={() => act("sync")}>Sync</MenuItem>
+          <MenuItem disabled={!repo.origin} onClick={() => act("fetch")}>Fetch</MenuItem>
+          <MenuItem onClick={picker}>Switch or create branch…</MenuItem>
+        </MenuButton>
       </div>
       <button type="button" onClick={picker}
         title={`${repo.upstream ? `Tracks ${repo.upstream}. ` : ""}${repo.origin ? fetchedText(repo.fetched, Date.now()) + ". " : ""}Click to switch branch.`}
@@ -121,14 +117,12 @@ function RepoBar({ repos, repo }: { repos: GitRepoRow[]; repo: GitRepoRow }) {
 function CommitArea({ repo }: { repo: GitRepoRow }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
-  const [menu, setMenu] = useState(false);
   const { staged } = splitChanges(repo.files);
   const primary = primaryAction(repo, staged.length, repo.files.length + repo.more, message);
   const canSend = repo.origin && Boolean(repo.branch);
 
   const commit = async (then: "none" | "push" | "sync") => {
     if (primary.kind !== "commit" || !primary.enabled) return;
-    setMenu(false);
     setBusy(then === "none" ? "Committing…" : then === "push" ? "Committing and pushing…" : "Committing and syncing…");
     const done = await gitAct("gitCommit", { repo: repo.id, message, all: primary.all, then },
       then === "none" ? "Couldn't commit" : then === "push" ? "Couldn't commit and push" : "Couldn't commit and sync");
@@ -150,7 +144,7 @@ function CommitArea({ repo }: { repo: GitRepoRow }) {
         placeholder={messagePlaceholder(repo.branch)}
         onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void commit("none"); } }}
         className="resize-y rounded-lg border border-border bg-bg px-2.5 py-1.5 text-body text-bright outline-none placeholder:text-faint focus:border-accent" />
-      <div className="relative flex">
+      <div className="flex">
         <Button variant="primary" size="sm" title={primary.title} disabled={busy !== "" || (primary.kind === "commit" && !primary.enabled)}
           onClick={() => void press()}
           className={`min-w-0 flex-1 ${primary.kind === "commit" ? "rounded-r-none" : ""}`}>
@@ -158,19 +152,16 @@ function CommitArea({ repo }: { repo: GitRepoRow }) {
           <span className="truncate">{busy || primary.label}</span>
         </Button>
         {primary.kind === "commit" && (
-          <>
-            <Button variant="primary" size="sm" aria-label="More ways to commit" disabled={busy !== "" || !primary.enabled}
-              onClick={() => setMenu((m) => !m)} className="rounded-l-none border-l border-bg/30 px-2">
+          <MenuButton button={({ toggle, props }) => (
+            <Button variant="primary" size="sm" aria-label="More ways to commit" {...props} disabled={busy !== "" || !primary.enabled}
+              onClick={toggle} className="h-full rounded-l-none border-l border-bg/30 px-2">
               <ChevronIcon open className="size-3.5" />
             </Button>
-            {menu && (
-              <Menu onClose={() => setMenu(false)}>
-                <MenuItem onClick={() => void commit("none")}>Commit</MenuItem>
-                <MenuItem disabled={!canSend} onClick={() => void commit("push")}>Commit &amp; Push</MenuItem>
-                <MenuItem disabled={!canSend || !repo.upstream} onClick={() => void commit("sync")}>Commit &amp; Sync</MenuItem>
-              </Menu>
-            )}
-          </>
+          )}>
+            <MenuItem onClick={() => void commit("none")}>Commit</MenuItem>
+            <MenuItem disabled={!canSend} onClick={() => void commit("push")}>Commit &amp; Push</MenuItem>
+            <MenuItem disabled={!canSend || !repo.upstream} onClick={() => void commit("sync")}>Commit &amp; Sync</MenuItem>
+          </MenuButton>
         )}
       </div>
     </div>

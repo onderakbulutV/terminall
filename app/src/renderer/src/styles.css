@@ -83,6 +83,9 @@ body,
 }
 /* a composer's text has no ring of its own: its whole box shows the focus (Composer.tsx) */
 .composer textarea:focus-visible { outline: none; }
+/* a drop-down shows the focus inside its own border (components/Select.tsx): a ring outside it is cut off where it
+   sits at the top of a scrolling panel */
+select:focus-visible { outline: none; }
 
 /* the card under the pointer while a tab is dragged (tabDrag.ts): off screen, the browser only takes its picture */
 .tab-drag-card {

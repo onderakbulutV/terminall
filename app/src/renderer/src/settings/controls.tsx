@@ -73,9 +73,8 @@ export function Segmented<T extends string>({ items, value, onChange, label }:
   );
 }
 
-export function Select({ className = "", ...rest }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...rest} className={`cursor-pointer border border-border bg-bar px-2.5 text-bright outline-none focus:border-accent disabled:cursor-default ${CONTROL} ${className}`} />;
-}
+/** Settings' drop-downs are the window's drop-down (components/Select). */
+export { Select } from "../components/Select";
 
 export const inputClass = `border border-border bg-bar px-2.5 text-bright outline-none placeholder:text-faint focus:border-accent disabled:opacity-50 ${CONTROL}`;
 
