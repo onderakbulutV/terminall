@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentForm } from "@shared/agent";
-import { branchFor, describeSettlement, draftPayload, draftSummary, fieldFor, formProblem, freshDraft, mergeDescribed, nameFrom,
+import { describeSettlement, draftPayload, draftSummary, fieldFor, formProblem, freshDraft, mergeDescribed, nameFrom,
   projectIn, startPrivacy, withKind, type AgentDraft } from "./agentDraft";
 import type { AgentKind } from "./agentKinds";
 
@@ -16,8 +16,6 @@ describe("a new agent's draft", () => {
     expect(nameFrom("I want the mobile app to retry a 429 once. Done when…")).toBe("Mobile app retry 429");
     expect(nameFrom("In mobile-app, retry a request that got a 429 once, after its Retry-After time.")).toBe("Retry request 429 Retry-After");
     expect(nameFrom("")).toBe("");
-    expect(branchFor("Mobile app retry 429")).toBe("feature/mobile-app-retry-429");
-    expect(branchFor("!!")).toBe("feature/feature");
     const projects = [{ name: "mobile-app", root: "/r/m" }, { name: "api", root: "/r/a" }, { name: "acme-api", root: "/r/aa" }];
     expect(projectIn("In mobile-app, add retries", projects)).toBe("/r/m");
     expect(projectIn("acme-api only", projects)).toBe("/r/aa");
@@ -73,7 +71,7 @@ describe("a new agent's draft", () => {
     expect([moved.kind, moved.criteria, moved.instructions, moved.rounds]).toEqual(["product-manager", ["Mine"], "You plan", "12"]);
     const projects = [{ root: "/r/m", name: "mobile-app", label: "mobile-app — ~/r/m" }];
     expect(draftSummary({ ...moved, text: "In mobile-app, retry a 429 once.", project: "/r/m" }, PM, projects))
-      .toBe("“Retry 429” · in mobile-app · Planner · up to 12 steps · on feature/retry-429");
+      .toBe("“Retry 429” · in mobile-app · Planner · up to 12 steps · on its own branch");
     expect(draftSummary(moved, PM, projects)).toBe("");
     expect(startPrivacy("", "fake", true).warn).toBe(true);
     expect(startPrivacy("Claude Code", "anthropic", false).text).toMatch(/\(sent to the Anthropic API\)\. Auto mode:/);

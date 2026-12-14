@@ -1,3 +1,4 @@
+import { agentBranchName } from "@shared/git";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +12,7 @@ import { ProviderError } from "./plan";
 import { AGENT_DRAFT_SCHEMA, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REPORT_INSTRUCTION, REPORT_OPEN, UNKNOWN } from "./protocol";
 import { approval } from "./runs";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
-import { Agents } from "./supervisor";
+import { Agents, nameBranch } from "./supervisor";
 import { AUTO_ALLOWED, AUTO_HELD, NO_SUPERVISOR, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
 import { PRODUCT_MANAGER } from "./types";
@@ -407,7 +408,7 @@ describe("an agent with sub-agents", () => {
     const created = await agents.create({ kind: PRODUCT_MANAGER, name: "Retry", goal: "Retry a request on 429",
       criteria: "Tests pass", projects: [TERMINALL], mode: "ask" });
     const m = agents.find((created as { id: string }).id)!;
-    expect(m.branch).toBe("feature/retry");
+    expect(m.branch).toBe("");                                             // named by the supervisor, in English
     const step = async (session: FakeSession, answer: string) => {
       await run(agents);
       const card = t.chat.find(m.card)!;
@@ -426,7 +427,8 @@ describe("an agent with sub-agents", () => {
     expect(revise.input).toContain("Catch 429");                         // its own plan, to revise
     const build = await step(t.world.claude, report("done", "Built"));
     expect(build.input).toBe("");                                          // never the plan itself
-    expect(build.constraints.some((c) => c.includes("feature/retry"))).toBe(true);
+    expect(m.branch).toBe("feature/retry-a-request-on-429");
+    expect(build.constraints.some((c) => c.includes("feature/retry-a-request-on-429"))).toBe(true);
     await run(agents);
     expect(agents.view()[0].phase).toBe(2);
     expect(agents.planText(m.id)).toMatchObject({ round: 2 });
@@ -440,5 +442,28 @@ describe("the supervisor's instructions", () => {
     await run(agents);
     expect(m.supervisor).toBe("Test supervisor");
     expect(agents.view()[0].supervisor).toBe("Test supervisor");
+  });
+});
+
+describe("an agent's branch", () => {
+  it("is named once, in English, by the supervisor, else after the agent's id when it sends a step", () => {
+    const m = { branch: "", id: "agent-7", type: () => ({ oneBranch: true }) } as unknown as Parameters<typeof nameBranch>[0];
+    nameBranch(m, { action: "ask", branch: "" });
+    expect(m.branch).toBe("");
+    nameBranch(m, { action: "send", branch: "feature/retry-on-rate-limit" });
+    expect(m.branch).toBe("feature/retry-on-rate-limit");
+    nameBranch(m, { action: "send", branch: "feature/something-else" });
+    expect(m.branch).toBe("feature/retry-on-rate-limit");                // named once
+    const other = { branch: "", id: "agent-8", type: () => ({ oneBranch: true }) } as unknown as Parameters<typeof nameBranch>[0];
+    nameBranch(other, { action: "send", branch: "" });
+    expect(other.branch).toBe("feature/agent-agent-8");
+  });
+
+  it("takes only an English name with a prefix and a few words", () => {
+    expect(agentBranchName("feature/csv-export-for-orders")).toBe("feature/csv-export-for-orders");
+    expect(agentBranchName("fix/retry-on-rate-limit")).toBe("fix/retry-on-rate-limit");
+    for (const bad of ["feature/ı-ş-ğ", "feature/one", "Feature/Two-Words", "main", "feature/a b", "chore/two-words", 7]) {
+      expect(agentBranchName(bad)).toBe("");
+    }
   });
 });

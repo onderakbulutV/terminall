@@ -12,7 +12,7 @@ import type { MissionCodec } from "./inbox";
 import { isEnvelope, type Envelope } from "./protocol";
 import { rstrip, splitLines, strip } from "./runs/lines";
 import { cpSlice, fold } from "./text";
-import { AgentType, builtin, CUSTOM, fromJson as typeFromJson, isInt, line, slug, toJson as typeToJson } from "./types";
+import { AgentType, builtin, CUSTOM, fromJson as typeFromJson, isInt, line, toJson as typeToJson } from "./types";
 
 // What an agent is doing
 export const PLANNING = "planning the next step";      // the supervisor is (or is about to be) asked what to do next
@@ -139,6 +139,7 @@ export class Mission implements MissionFields {
       }));
     }
     if (this.branch) d.branch = this.branch;
+    else if (t.oneBranch) d.branch = BRANCH_TO_NAME;                // the supervisor names it in its next decision
     if (this.planCut) {
       d.plan_cut = `The plan's first ${this.planCut} characters didn't fit: the plan you get starts after ` +
         "them. Ask the planner for a shorter plan if what is missing matters; until a plan fits, " +
@@ -197,8 +198,11 @@ function lines(value: unknown): string[] {
   return items.map((x) => line(x, MAX_TEXT)).filter(Boolean).slice(0, MAX_LIST);
 }
 
-/** The branch an agent's steps work on, named after the agent. */
-const branchFor = (name: string): string => `feature/${slug(name) || "feature"}`;
+/** What an agent's definition says while the supervisor hasn't named its branch yet. */
+export const BRANCH_TO_NAME = "to name";
+
+/** The branch an agent's work goes on when its supervisor didn't name one it may use: English, after its id. */
+export const fallbackBranch = (id: string): string => `feature/agent-${(id.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-") || "work"}`;
 
 export type NewMission = { mission: Mission; problem: "" } | { mission: null; problem: string };
 
@@ -241,7 +245,7 @@ export function newMission(data: unknown, known: ReadonlyMap<string, string>, no
   });
   const own = typeof data.instructions === "string" ? strip(splitLines(data.instructions).map(rstrip).join("\n")) : "";
   m.instructions = cpSlice(own, 0, MAX_INSTRUCTIONS) || kind.instructions;
-  if (kind.oneBranch) m.branch = branchFor(name);   // every step that may change files works on one branch, named here
+  // every step that may change files works on one branch: the supervisor names it, in English, in its first decision
   return { mission: m, problem: "" };
 }
 

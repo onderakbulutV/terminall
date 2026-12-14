@@ -28,9 +28,17 @@ export class ScriptedSupervisor implements Supervisor {
     const payload = obj(JSON.parse(text));
     const agent = obj(payload.agent);
     const messages = arr(payload.messages).map((x) => obj(x) as unknown as Message);
-    if (arr(agent.slots).length) return withSubAgents(agent, messages, str(payload.plan));
-    return withoutSubAgents(agent, messages);
+    const decision = arr(agent.slots).length ? withSubAgents(agent, messages, str(payload.plan)) : withoutSubAgents(agent, messages);
+    // the branch, when the agent's isn't named yet: its goal's English words, as a developer would name it
+    return { ...obj(decision), branch: agent.branch === "to name" ? branchFromGoal(str(agent.goal)) : "" };
   }
+}
+
+/** A branch for the scripted supervisor (the AI names it from what the work does): "feature/" and the goal's first
+ *  words in ASCII letters and digits, else "". */
+function branchFromGoal(goal: string): string {
+  const words = (goal.toLowerCase().match(/[a-z0-9]+/g) ?? []).slice(0, 6);
+  return words.length >= 2 ? `feature/${words.join("-")}` : "";
 }
 
 const BLANK = { project: "", agent: "any", slot: "", goal: "", changes: [], constraints: [], acceptance: [] };
