@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bubbleFor, newMessages, roundBreak, talkItems, unseenOf } from "./agentTalk";
+import type { AgentMessage } from "@shared/agent";
+import { bubbleFor, newMessages, roundBreak, stepState, talkItems, unseenOf } from "./agentTalk";
 import { makeMessage } from "./agentTesting";
 
 const note = (text: string) => bubbleFor(makeMessage({ type: "note", from: "terminall", body: { text } }), "R");
@@ -36,8 +37,8 @@ describe("an agent's conversation", () => {
     expect(bubbleFor(makeMessage({ type: "report", body: { status: "unknown", problem: "No block." } }), "R").detail).toBe(false);
   });
 
-  it("always shows what auto mode allowed and when it was switched, and warns about what it left for you", () => {
-    expect([note("Auto mode allowed: run npm test.").detail, note("Auto mode allowed: run npm test.").tone]).toEqual([false, "auto"]);
+  it("keeps what auto mode allowed for every message, always shows when it was switched, and warns about what it left for you", () => {
+    expect([note("Auto mode allowed: run npm test.").detail, note("Auto mode allowed: run npm test.").tone]).toEqual([true, "auto"]);
     expect(note("Auto mode on: the agent approves its steps itself.").detail).toBe(false);
     expect(note("Plan the next step.").detail).toBe(true);
     const held = note("Auto mode left this for you: run git push — it pushes to a remote.");
@@ -59,5 +60,18 @@ describe("an agent's conversation", () => {
     const question = makeMessage({ key: "2", type: "decision", body: { action: "ask", question: "?" } });
     expect(unseenOf([routine, question], false)).toBe(1);
     expect(unseenOf([routine, question], true)).toBe(2);
+  });
+
+  it("says where each step stands by the report that answers it", () => {
+    const at = (type: AgentMessage["type"], round: number, body: Record<string, unknown> = {}) => makeMessage({ type, round, body });
+    const messages = [at("brief", 1, { slot: "plan" }), at("report", 1, { slot: "plan", status: "done" }),
+      at("brief", 2, { slot: "build" }), at("report", 2, { slot: "build", status: "partial" }),
+      at("brief", 3, { slot: "build" })];
+    expect(stepState(messages, 0, true)).toBe("done");
+    expect(stepState(messages, 2, true)).toBe("partial");
+    expect(stepState(messages, 4, true)).toBe("running");
+    expect(stepState(messages, 4, false)).toBe("stopped");
+    expect(stepState([at("brief", 1, { slot: "a" }), at("brief", 2, { slot: "a" })], 0, true)).toBe("stopped");
+    expect(stepState([at("brief", 1), at("report", 1, { status: "blocked" })], 0, true)).toBe("failed");
   });
 });

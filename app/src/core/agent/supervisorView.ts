@@ -1,12 +1,13 @@
 // What the window shows of the agents (Python's Agents.view()), in the shapes of shared/agent.ts. Reads only.
 import type { AgentCriterion, AgentMessage, AgentMission } from "@shared/agent";
+import { isObject } from "../json";
 import type { AgentChat } from "./chat";
 import { dayTime, hms } from "./clockText";
 import { DELIVERED, IN_FLIGHT, type Card } from "./drafts";
 import { ACTIVE, DONE, OVER, PLANNING, STEP, type Mission } from "./missions";
-import { BRIEF, DECISION, REPORT, type Envelope } from "./protocol";
+import { BRIEF, DECISION, NOTE, REPORT, type Envelope } from "./protocol";
 import type { AutoMode } from "./supervisorAuto";
-import { PHASES } from "./supervisorSystem";
+import { AUTO_ALLOWED, PHASES } from "./supervisorSystem";
 
 /** What the view reads of the agents besides the chat. */
 export interface MissionViewSource {
@@ -69,6 +70,20 @@ function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined)
     plan: m.plan ? { round: m.planRound, chars: [...m.plan].length, cut: m.planCut } : null,
     phases: t.planKeeper() ? [...PHASES] : [],
     phase: t.planKeeper() ? phase(m) : -1,
-    messages: m.messages.slice(-60).map(messageJson),
+    messages: shownMessages(m.messages).map(messageJson),
   };
+}
+
+/** Messages the page gets: the last 60 not counting what auto mode allowed, with those notes among them. Many of
+ *  them (one per command it allows) would otherwise push the conversation itself out of what the page shows. */
+export function shownMessages(messages: readonly Envelope[], last = 60): Envelope[] {
+  const routine = (e: Envelope) => e.type === NOTE && isObject(e.body) && typeof e.body.text === "string"
+    && e.body.text.startsWith(AUTO_ALLOWED);
+  let kept = 0;
+  let from = messages.length;
+  while (from > 0 && kept < last) {
+    from -= 1;
+    if (!routine(messages[from])) kept += 1;
+  }
+  return messages.slice(from);
 }

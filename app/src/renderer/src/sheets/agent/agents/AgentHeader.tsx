@@ -1,8 +1,9 @@
 import type { AgentMission } from "@shared/agent";
 import { Button, IconOnlyButton } from "../../../components/Button";
-import { CheckIcon, DotsIcon } from "../../../components/icons";
+import { DotsIcon } from "../../../components/icons";
 import { askToConfirm } from "../../../dialogs/confirm";
 import { MenuButton, MenuItem } from "../../../components/Menu";
+import { StepMark } from "./StepMark";
 import { call, failed } from "../agentApi";
 import { statusLabel } from "../agentState";
 import { useAgentContext } from "../AgentContext";
@@ -48,7 +49,7 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
               className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-body leading-none font-medium text-accent">Auto</span>
           )}
         </div>
-        {a.phases.length > 0 && <Phases phases={a.phases} at={a.phase} />}
+        {a.phases.length > 0 && <Phases phases={a.phases} at={a.phase} working={!a.over && !a.paused} waiting={a.state === "needs you"} />}
       </div>
       <Button variant="ghost" aria-pressed={inspector} onClick={() => useAgents.getState().set({ inspector: !inspector })}
         title="Its goal, its checks, who works for it and what it costs">Details</Button>
@@ -66,18 +67,21 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
   );
 }
 
-/** Where the agent is: its phases in a row, those done ticked, the current one in the accent. */
-function Phases({ phases, at }: { phases: string[]; at: number }) {
+/** Where the agent is: its phases in a row, each with its circle (green when done, turning for the current one
+ *  while the agent works, an empty ring for those ahead), joined by a line. */
+function Phases({ phases, at, working, waiting }: { phases: string[]; at: number; working: boolean; waiting: boolean }) {
   return (
-    <ol aria-label="Progress" className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-body">
-      {phases.map((p, i) => (
-        <li key={i} aria-current={i === at ? "step" : undefined} className="flex items-center gap-1.5">
-          {i > 0 && <span aria-hidden className="text-faint">›</span>}
-          <span className={`flex items-center gap-1 ${i < at ? "text-muted" : i === at ? "font-medium text-accent" : "text-faint"}`}>
-            {i < at && <CheckIcon className="size-3.5" />}{p}
-          </span>
-        </li>
-      ))}
+    <ol aria-label="Progress" className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-body">
+      {phases.map((p, i) => {
+        const state = i < at || (i === at && at === phases.length - 1) ? "done" : i === at ? (working ? "running" : "stopped") : "next";
+        return (
+          <li key={i} aria-current={i === at ? "step" : undefined} className="flex items-center gap-2">
+            {i > 0 && <span aria-hidden className={`h-px w-4 ${i <= at ? "bg-ok/60" : "bg-border"}`} />}
+            <StepMark state={state} waiting={waiting && i === at} />
+            <span className={i === at ? "font-medium text-bright" : i < at ? "text-muted" : "text-faint"}>{p}</span>
+          </li>
+        );
+      })}
     </ol>
   );
 }
