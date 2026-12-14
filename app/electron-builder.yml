@@ -23,12 +23,16 @@ mac:
   icon: build/icon.icns
   extendInfo:
     NSMicrophoneUsageDescription: "terminALL listens while you dictate a prompt, and only then."
+    NSAppleEventsUsageDescription: "Claude Code or Codex asks to control another app for a task you gave it."
     NSSpeechRecognitionUsageDescription: "terminALL turns what you dictate into text on this Mac; nothing is sent to a server."
   target:
     - target: dmg
       arch: arm64
   category: public.app-category.developer-tools
-  # unsigned until the Developer ID certificate is set up (signing and notarization come later)
-  identity: null
+  # Signed with the Developer ID Application certificate in the keychain when there is one, with the hardened
+  # runtime and build/entitlements.mac*.plist; without one, the app is built unsigned. Notarized when
+  # APPLE_KEYCHAIN_PROFILE names a profile saved with `xcrun notarytool store-credentials`.
+  hardenedRuntime: true
+  sign: build/sign.cjs
 dmg:
   artifactName: terminALL-${version}-arm64.dmg
