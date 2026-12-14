@@ -43,7 +43,8 @@ export const MAX_FIELD = 1200;   // characters kept of a report's summary, and o
 export const MAX_ITEMS = 12;     // items kept of each list in a report
 export const MAX_TAIL = 2000;    // characters of an answer kept when it has no readable report
 export const MAX_TEXT = 600;     // characters of a decision's text fields
-export const MAX_TASK = 4500;    // characters of a task's goal and lists together: with what terminALL adds, one prompt
+export const STEP_TARGET = 1500;        // characters of a step's goal and lists together that the supervisor aims for
+export const DEFAULT_STEP_LIMIT = 4000; // the most a step may have unless Settings › Agents says otherwise
 
 export interface Envelope {
   protocol: string;
@@ -227,11 +228,7 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
     project, agent: agent === "any" ? "" : agent, slot, goal: line(task.goal, MAX_TEXT),
     changes: lines(task.changes, MAX_TEXT), constraints: lines(task.constraints, MAX_TEXT), acceptance: lines(task.acceptance, MAX_TEXT),
   };
-  const size = taskSize(out);
-  if (size > MAX_TASK) {                         // refused, never cut: a cut step would lose its tests
-    return { ok: null, why: `The supervisor wrote a step of ${size} characters, more than the ${MAX_TASK} a step can hold.` };
-  }
-  return { ok: out, why: "" };
+  return { ok: out, why: "" };          // its size is checked by the caller against the step limit (never cut)
 }
 
 /** A supervisor's answer, checked like any untrusted text. A task may only go to one of the agent's own projects
@@ -265,7 +262,7 @@ export function validateDecision(data: unknown, projects: string[], agents: stri
   return { ok: out, why: "" };
 }
 
-/** Characters of a task's goal and lists together, as MAX_TASK counts them. */
+/** Characters of a task's goal and lists together, as the step limit counts them. */
 export function taskSize(task: Pick<Task, "goal" | "changes" | "constraints" | "acceptance">): number {
   return cpLen(task.goal) + [...task.changes, ...task.constraints, ...task.acceptance].reduce((n, x) => n + cpLen(x), 0);
 }
@@ -280,9 +277,10 @@ worker) and every message so far, as envelopes in the "${PROTOCOL}" format. Each
 decision:
 - send: give the next task to a worker. Choose project (exactly one of the agent's projects) and agent
   ("claude", "codex", or "any" when it doesn't matter, and only from the agent's workers). Write goal,
-  changes, constraints and acceptance for that one step, small enough for one turn of a coding session,
-  and at most ${MAX_TASK} characters together. The worker doesn't see the earlier messages: put every fact
-  it needs from earlier reports in the task, in your own words.
+  changes, constraints and acceptance for that one step, small enough for one turn of a coding session.
+  Keep it short: about ${STEP_TARGET} characters together, never more than the step limit given below. The
+  worker doesn't see the earlier messages: put every fact it needs from earlier reports in the task, in your
+  own words, briefly. A step that needs more is two steps.
   A task that only investigates or plans should say, in its constraints, not to change any files.
 - done: every success criterion is met, shown by the reports. Put a summary for the developer.
 - ask: you need the developer to decide or do something. Put the question.

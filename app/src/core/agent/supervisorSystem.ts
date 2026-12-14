@@ -2,7 +2,7 @@
 // type's sub-agents work, the draft language and the developer's standing instructions.
 import type { Json } from "../json";
 import { languageLine } from "./prompts";
-import { SUPERVISOR_SYSTEM } from "./protocol";
+import { DEFAULT_STEP_LIMIT, SUPERVISOR_SYSTEM } from "./protocol";
 import { builtin, CUSTOM, type AgentType } from "./types";
 
 export const MAX_REPLY = 2000;
@@ -22,16 +22,18 @@ export interface Supervisor {
   readonly label: string;
   readonly language: string;           // the draft language (Settings › Agent)
   readonly instructions: string;       // the developer's standing instructions
+  /** The most characters a step may have (Settings › Agents); DEFAULT_STEP_LIMIT when not given. */
+  readonly stepLimit?: number;
   ask(system: string, text: string, schema: Json): Promise<Json>;
 }
 
 /** The supervisor's instructions: how agents work in terminALL, the agent's own instructions (its "You are …"), how
  *  its type's sub-agents work (always, whatever the instructions say), the draft language, and the developer's
  *  standing instructions. */
-export function systemFor(supervisor: Pick<Supervisor, "language" | "instructions">, agentType: AgentType | null = null,
+export function systemFor(supervisor: Pick<Supervisor, "language" | "instructions" | "stepLimit">, agentType: AgentType | null = null,
   instructions = ""): string {
   const t = agentType ?? builtin(CUSTOM)!;
-  let text = SUPERVISOR_SYSTEM;
+  let text = SUPERVISOR_SYSTEM + `\nThe step limit: ${stepLimitOf(supervisor)} characters of a task's goal and lists together.`;
   const ownPrompt = (instructions || "").trim() || t.instructions;
   if (ownPrompt) text += "\n\nThis agent's instructions, written by the developer:\n" + ownPrompt;
   if (t.mechanics()) text += "\n\n" + t.mechanics();
@@ -43,3 +45,6 @@ export function systemFor(supervisor: Pick<Supervisor, "language" | "instruction
   }
   return text;
 }
+
+/** The most characters a step of this supervisor's may have. */
+export const stepLimitOf = (supervisor: Pick<Supervisor, "stepLimit">): number => supervisor.stepLimit || DEFAULT_STEP_LIMIT;

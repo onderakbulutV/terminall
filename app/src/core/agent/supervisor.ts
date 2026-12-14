@@ -14,11 +14,12 @@ import { ProviderError } from "./plan";
 import { languageLine } from "./prompts";
 import { AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, BRIEF, DECISION, DECISION_SCHEMA, envelope, FAIL, MAX_DESCRIPTION,
   NOTE, SEND, SUPERVISOR, supervisorInput, TERMINALL, validateAgentDraft, validateDecision, WORKER, YOU,
-  type Decision } from "./protocol";
+  type Decision, DEFAULT_STEP_LIMIT, STEP_TARGET, taskSize, type Task } from "./protocol";
 import { realPaths, type PathEnv } from "./safetyPaths";
 import { AutoMode } from "./supervisorAuto";
 import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepHost } from "./supervisorSteps";
-import { AUTO_OFF, AUTO_ON, MAX_REPLY, NO_SUPERVISOR, systemFor, type Supervisor } from "./supervisorSystem";
+import { pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
+import { AUTO_OFF, AUTO_ON, MAX_REPLY, NO_SUPERVISOR, stepLimitOf, systemFor, type Supervisor } from "./supervisorSystem";
 import { missionsView } from "./supervisorView";
 import { pyDumps, squeeze } from "./text";
 import { AgentTypes } from "./typesStore";
@@ -36,6 +37,8 @@ export interface AgentsOptions {
   types?: AgentTypes;
   /** How auto mode's safety check resolves a run's files (the real file system by default). */
   paths?: PathEnv;
+  /** Where a step longer than the step limit is written whole (none: such a step is refused). */
+  stepFiles?: StepFiles;
 }
 
 /** A supervisor call to start: the agent, and the token that tells an answer for an earlier call apart. */
@@ -306,14 +309,23 @@ export class Agents implements StepHost {
     const slots = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, sl.worker]));
     const ask = { definition: m.definition(), messages: [...m.messages] as unknown as Json[], plan: m.plan,
       prompt: m.instructions, projects: m.projectNames(), agents: [...m.agents], criteria: [...m.criteria] };
-    let decision: Decision | null = null, problem = "", label = "";
+    let decision: Decision | null = null, problem = "", label = "", limit = DEFAULT_STEP_LIMIT;
     try {
       const supervisor = await this.options.supervisor();
       if (!supervisor) throw new ProviderError(NO_SUPERVISOR);
       label = supervisor.label;
-      const data = await supervisor.ask(systemFor(supervisor, kind, ask.prompt),
-        supervisorInput(ask.definition, ask.messages, 40000, ask.plan), DECISION_SCHEMA);
-      const checked = validateDecision(data, ask.projects, ask.agents, ask.criteria, slots);
+      limit = stepLimitOf(supervisor);
+      const system = systemFor(supervisor, kind, ask.prompt);
+      const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
+        supervisorInput(ask.definition, messages, 40000, ask.plan), DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots);
+      let checked = await decide(ask.messages);
+      const size = stepSize(checked.ok);
+      if (size > limit) {                      // asked once to shorten it, in a note only that call sees
+        const shorten = envelope(NOTE, TERMINALL, SUPERVISOR, m.round, { text: `Your step has ${size} characters, more `
+          + `than the step limit of ${limit}. Write it again, shorter: about ${STEP_TARGET} characters, the facts the `
+          + "worker needs and nothing more, or split it and send the first part." }, this.clock());
+        checked = await decide([...ask.messages, shorten as unknown as Json]);
+      }
       decision = checked.ok;
       problem = checked.why;
     } catch (e) {
@@ -329,6 +341,15 @@ export class Agents implements StepHost {
       problem = wrongSlot;
       decision = null;
     }
+    if (decision?.task && taskSize(decision.task) > limit) {
+      const moved = this.moveToFile(m, decision.task, limit);
+      if (moved) decision = { ...decision, task: moved };
+      else {
+        problem = `The supervisor wrote a step of ${taskSize(decision.task)} characters, more than the step limit of ${limit}, `
+          + "also when asked to shorten it.";
+        decision = null;
+      }
+    }
     if (!decision) {
       this.note(m, `Your last answer was refused: ${problem}`);
       this.set(m, NEEDS_YOU, `${problem} Reply to try again (you can add guidance), or stop the agent.`);
@@ -339,6 +360,22 @@ export class Agents implements StepHost {
     }
     this.chat.save();
     return m.state;
+  }
+
+  /** Writes a step longer than the step limit to a file and returns the short step that points to it, with a note in
+   *  the conversation; null when there is nowhere to write it. */
+  private moveToFile(m: Mission, task: Task, limit: number): Task | null {
+    const files = this.options.stepFiles;
+    if (!files) return null;
+    try {
+      const round = m.round + 1;
+      const path = files.write(stepFileName(m.id, round), stepFileText(m.name, round, task));
+      this.note(m, `Step ${round} had ${taskSize(task)} characters, more than the step limit of ${limit}: the session gets `
+        + `a short prompt, and the whole step is in ${path}.`);
+      return pointerTask(task, path);
+    } catch {
+      return null;
+    }
   }
 
   /** Carries out a valid decision. */
@@ -386,3 +423,6 @@ export function nameBranch(m: Mission, d: Pick<Decision, "action" | "branch">): 
   if (d.branch) m.branch = d.branch;
   else if (d.action === SEND) m.branch = fallbackBranch(m.id);
 }
+
+/** Characters of a decision's step, 0 when it sends none. */
+const stepSize = (d: Decision | null): number => (d?.task ? taskSize(d.task) : 0);

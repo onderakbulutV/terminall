@@ -1,6 +1,6 @@
 // What Settings shows: the saved settings with their defaults, and the choices and limits of each page.
 import type { SettingsView } from "@shared/settings";
-import { AGENT_MODELS, AGENT_PROVIDERS, DEFAULT_RULES, DRAFT_LANGUAGES, MAX_INSTRUCTIONS, MAX_RULES } from "../../core/config/agentSettings";
+import { AGENT_MODELS, AGENT_PROVIDERS, DEFAULT_RULES, DRAFT_LANGUAGES, MAX_INSTRUCTIONS, MAX_RULES, STEP_LIMITS } from "../../core/config/agentSettings";
 import { DATA_FONTS, defaultAppearance, FONT_SIZES, THEMES } from "../../core/config/appearance";
 import { describeOptions, listSounds } from "../../core/config/overrides";
 import { voiceOptions } from "../../core/voice/options";
@@ -25,7 +25,7 @@ export function settingsView(store: SettingsStore, home: string, soundsDir = SOU
     voice: voiceOptions(),
     agent: {
       providers: [...AGENT_PROVIDERS], models: [...AGENT_MODELS], languages: [...DRAFT_LANGUAGES],
-      defaultRules: DEFAULT_RULES, maxRules: MAX_RULES, maxInstructions: MAX_INSTRUCTIONS,
+      defaultRules: DEFAULT_RULES, maxRules: MAX_RULES, maxInstructions: MAX_INSTRUCTIONS, stepLimits: [...STEP_LIMITS],
     },
     problems: store.problems,
   };
