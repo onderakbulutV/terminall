@@ -82,14 +82,23 @@ function changedPaths(kind: string, detail: string): string[] {
   return first ? [first] : [];
 }
 
+/** The other worktrees of the project's repository (a run may work in one, made for its branch); never "/" or the
+ *  home folder itself. */
+function otherWorktrees(base: string, env: PathEnv): string[] {
+  return (env.worktrees?.(base) ?? []).filter((w) => w !== base && w !== "/" && w !== env.realpath(env.home));
+}
+
 /** Whether `full` is `base` or inside it (both real, absolute paths). */
 const inside = (full: string, base: string): boolean => base === "/" || full === base || full.startsWith(base + "/");
 
 function files(paths: string[], root: string, env: PathEnv): string {
   const base = root ? env.realpath(root) : "";
+  let others: string[] | null = null;      // the repository's other worktrees count as the project: asked only if needed
   for (const path of paths) {
     const full = env.realpath(join(base || env.home, expandUser(path, env.home)));
-    if (base && !inside(full, base)) return "it changes a file outside the project";
+    if (base && !inside(full, base) && !(others ??= otherWorktrees(base, env)).some((w) => inside(full, w))) {
+      return "it changes a file outside the project";
+    }
     if ((full + "/").includes("/.git/")) return "it changes git's own files";
     if (SECRET_FILE.test(full)) return "it changes a file that may hold secrets";
   }

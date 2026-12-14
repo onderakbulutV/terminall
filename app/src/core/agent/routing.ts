@@ -107,6 +107,17 @@ export function defaultTarget(card: Card, p: Project): Target | null {
   return null;
 }
 
+/** Sends the card to a background run of its project when it has one (an agent in auto mode: auto mode answers what
+ *  a background run asks, not what a session's window asks). Returns whether it did. */
+export function toBackground(card: Card, p: Project, now: number): boolean {
+  const run = backgroundFor(card, p)[0];
+  if (!run) return false;
+  card.target = run;
+  card.state = NEEDS_INPUT;
+  check(card, now);
+  return true;
+}
+
 /** Puts the card in a project, with its session when routing can choose one, else what to choose. */
 export function place(card: Card, p: Project, now: number): void {
   card.project = p.name;

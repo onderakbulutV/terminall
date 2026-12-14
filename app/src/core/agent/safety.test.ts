@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { check } from "./safety";
-import { expandUser, realpath } from "./safetyPaths";
+import { expandUser, gitWorktrees, realpath } from "./safetyPaths";
 import { pythonRegex } from "./safetyRegex";
 
 const ROOT = "/Users/me/work/app";
@@ -112,5 +112,38 @@ describe("auto mode's safety check", () => {
     expect(pythonRegex(String.raw`(?i)drop`).test("DROP")).toBe(true);
     expect(pythonRegex(String.raw`[]a]`).test("]")).toBe(true);
     expect(() => pythonRegex(String.raw`\d`)).toThrow();
+  });
+});
+
+describe("the project's other worktrees", () => {
+  const asked: string[] = [];
+  const env = { ...PATHS, worktrees: (root: string) => {
+    asked.push(root);
+    return [ROOT, "/private/tmp/app-feature", "/", "/Users/me"];
+  } };
+  const edit = (path: string) => check("Edit", "change a file", `${path}\n\n- a\n+ b`, ROOT, env);
+
+  it("count as the project: a run may change files in one, but not git's own files or secrets there", () => {
+    expect(edit("/private/tmp/app-feature/src/app.ts")).toBe("");
+    expect(edit("/private/tmp/app-feature/.env")).toBe("it changes a file that may hold secrets");
+    expect(edit("/private/tmp/other/x.ts")).toBe("it changes a file outside the project");
+    expect(edit("/Users/me/notes.txt")).toBe("it changes a file outside the project");      // never the home folder
+    expect(edit("/etc/hosts")).toBe("it changes a file outside the project");               // nor "/"
+  });
+
+  it("are asked for only when a file is outside the project folder", () => {
+    asked.length = 0;
+    expect(edit(`${ROOT}/src/app.ts`)).toBe("");
+    expect(asked).toEqual([]);
+  });
+
+  it("are read from git once for a few seconds", () => {
+    let calls = 0, now = 0;
+    const list = gitWorktrees(() => { calls += 1; return ["/a"]; }, () => now, 5000);
+    list("/a");
+    list("/a");
+    now = 6000;
+    list("/a");
+    expect(calls).toBe(2);
   });
 });

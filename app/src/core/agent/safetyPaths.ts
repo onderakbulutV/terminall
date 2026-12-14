@@ -1,6 +1,7 @@
 // Paths as Python's os.path reads them, for the safety check: join, expanduser and realpath. Node's own versions
 // differ where it matters here: path.join folds "a/link/.." away before the link is followed, and fs.realpath
 // fails on a file that doesn't exist yet (a file a run is about to create).
+import { execFileSync } from "node:child_process";
 import { lstatSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 
@@ -8,6 +9,8 @@ import { homedir } from "node:os";
 export interface PathEnv {
   home: string;
   realpath: (path: string) => string;
+  /** The folders of every worktree of the repository `root` is in (real paths), or [] when it is in none. */
+  worktrees?: (root: string) => string[];
 }
 
 /** Reads symbolic links, injected so tests can stand in for the file system. */
@@ -118,4 +121,27 @@ function normalize(path: string): string {
 }
 
 /** The real path environment: this user's home and the file system's links. */
-export const realPaths = (home = homedir()): PathEnv => ({ home, realpath: (path) => realpath(path) });
+export const realPaths = (home = homedir()): PathEnv => ({ home, realpath: (path) => realpath(path), worktrees: gitWorktrees() });
+
+/** Asks git for a repository's worktrees, kept for a few seconds: a run asks one request after another. */
+export function gitWorktrees(list = listWorktrees, now: () => number = Date.now, keepMs = 5000): (root: string) => string[] {
+  const kept = new Map<string, [at: number, folders: string[]]>();
+  return (root) => {
+    const hit = kept.get(root);
+    if (hit && now() - hit[0] < keepMs) return hit[1];
+    const folders = list(root).map((f) => realpath(f));
+    kept.set(root, [now(), folders]);
+    return folders;
+  };
+}
+
+/** The worktree folders `git worktree list --porcelain` names for `root` ([] when it isn't in a repository). */
+function listWorktrees(root: string): string[] {
+  try {
+    const out = execFileSync("git", ["-C", root, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 3000,
+      stdio: ["ignore", "pipe", "ignore"] });
+    return out.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length));
+  } catch {
+    return [];
+  }
+}
