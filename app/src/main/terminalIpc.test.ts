@@ -40,7 +40,7 @@ vi.mock("electron", () => ({
   },
 }));
 
-const { registerTerminalIpc } = await import("./ipc");
+const { registerTerminalIpc } = await import("./terminalIpc");
 
 const OWN = "app://own/index.html";
 const isOwnPage = (url: string) => url === OWN;
