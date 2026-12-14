@@ -9,7 +9,7 @@ import { APPROVAL, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, type Mission } from ".
 import { BRIEF, envelope, NOTE, parseReport, REPORT, SUPERVISOR, TERMINALL, WORKER, YOU, type Task } from "./protocol";
 import { place, toBackground } from "./routing";
 import { cleanCommand, cpLen, cpSlice } from "./text";
-import { READ_ONLY_RULE } from "./types";
+import { PROJECT_RULES_RULE, READ_ONLY_RULE } from "./types";
 
 /** What the steps need from the agents: the chat, the time, and how an agent's state changes (and is told). */
 export interface StepHost {
@@ -140,18 +140,22 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
   card.round = m.round;
   const slot = m.type().sub(task.slot);
   const bound = slot && Object.hasOwn(m.slots, slot.id) ? m.slots[slot.id] : null;
+  const added: string[] = [];
   if (slot) {
     card.slot = slot.id;
     if (bound) card.only = [bound.sid];                       // the slot keeps its session
     else card.avoid = Object.entries(m.slots).filter(([k, b]) => k !== slot.id && !b.sid.startsWith(BACKGROUND))
       .map(([, b]) => b.sid);                                 // and never takes another's
-    const added = slot.instructions ? [`Your part, as ${slot.label}: ${slot.instructions}`] : [];
+    if (slot.instructions) added.push(`Your part, as ${slot.label}: ${slot.instructions}`);
     if (slot.readOnly) added.push(READ_ONLY_RULE);
     else if (m.branch) {
       added.push(`Work on the branch ${m.branch}: switch to it, creating it from the current branch if it doesn't exist `
         + "yet, and create no other branch.");
     }
-    card.constraints = [...card.constraints.slice(0, MAX_ITEMS - added.length), ...added.map(one)];
+  }
+  if (!slot?.readOnly && !card.constraints.includes(READ_ONLY_RULE)) added.push(PROJECT_RULES_RULE);   // it may commit
+  card.constraints = [...card.constraints.slice(0, MAX_ITEMS - added.length), ...added.map(one)];
+  if (slot) {
     if (slot.keepsPlan && m.plan) {            // its own plan, to revise: a background run starts fresh. No other
       attach(card, m.plan, `your plan from round ${m.planRound}`);   // sub-agent gets it: the supervisor writes
       card.inputCut = m.planCut;               // their part of it in its own words

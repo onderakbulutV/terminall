@@ -282,6 +282,8 @@ decision:
   worker doesn't see the earlier messages: put every fact it needs from earlier reports in the task, in your
   own words, briefly. A step that needs more is two steps.
   A task that only investigates or plans should say, in its constraints, not to change any files.
+  Don't write the worker's commit messages or their format: terminALL tells it to follow the project's rules
+  file and the developer's rules.
 - done: every success criterion is met, shown by the reports. Put a summary for the developer.
 - ask: you need the developer to decide or do something. Put the question.
 - fail: the goal can't be reached within the constraints. Put why in the summary.

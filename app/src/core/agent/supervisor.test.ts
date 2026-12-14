@@ -16,7 +16,7 @@ import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles 
 import { Agents, nameBranch } from "./supervisor";
 import { AUTO_ALLOWED, AUTO_HELD, NO_SUPERVISOR, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
-import { PRODUCT_MANAGER } from "./types";
+import { PRODUCT_MANAGER, PROJECT_RULES_RULE } from "./types";
 
 const TERMINALL = `${CODE}/terminall`;
 const MOBILE_APP = `${CODE}/mobile-app`;
@@ -430,6 +430,8 @@ describe("an agent with sub-agents", () => {
     expect(build.input).toBe("");                                          // never the plan itself
     expect(m.branch).toBe("feature/retry-a-request-on-429");
     expect(build.constraints.some((c) => c.includes("feature/retry-a-request-on-429"))).toBe(true);
+    expect(build.constraints).toContain(PROJECT_RULES_RULE);              // it may commit: the project's rules decide how
+    expect(plan.constraints).not.toContain(PROJECT_RULES_RULE);           // the planner changes nothing
     await run(agents);
     expect(agents.view()[0].phase).toBe(2);
     expect(agents.planText(m.id)).toMatchObject({ round: 2 });
