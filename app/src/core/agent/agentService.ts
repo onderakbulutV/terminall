@@ -83,7 +83,7 @@ export class AgentService {
 
   // ---- what the window shows
   summary(): AgentSummary | null {
-    return this.enabled ? this.chat.summary() : null;
+    return this.enabled ? { ...this.chat.summary(), waiting: this.agents.waiting() } : null;
   }
 
   /** The chat and its task cards, and the agents. Reads no key. */

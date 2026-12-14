@@ -15,6 +15,7 @@ export function ActivityBar() {
   const show = useLayout((s) => s.showActivity);
   const attention = useDashboard((s) => s.state?.attention ?? 0);
   const cardsToApprove = useDashboard((s) => (s.state?.agent ? s.state.agent.ready + s.state.agent.asking : 0));
+  const agentsWaiting = useDashboard((s) => s.state?.agent?.waiting ?? 0);
   const gitShown = useTabs((s) => s.sideOpen && s.sideId === GIT_PANEL_TAB_ID);
 
   const item = (id: Activity, label: string, icon: ReactNode, badge = 0) => {
@@ -38,7 +39,7 @@ export function ActivityBar() {
       {item("workspaces", "Workspaces", <FolderIcon className="size-5" />)}
       {item("overview", "Overview", <OverviewIcon className="size-5" />, attention)}
       {item("chat", "General Agent Chat", <ChatIcon className="size-5" />, cardsToApprove)}
-      {item("agents", "Agents", <RobotIcon className="size-5" />)}
+      {item("agents", agentsWaiting ? `Agents (${agentsWaiting} waiting for you)` : "Agents", <RobotIcon className="size-5" />, agentsWaiting)}
       <button type="button" onClick={() => (gitShown ? useTabs.getState().setSideOpen(false) : useTabs.getState().openGitPanel())}
         aria-pressed={gitShown} aria-label="Source Control" title="Source Control (in the side panel)"
         className={`grid h-11 w-full cursor-pointer place-items-center border-l-2 ${gitShown ? "border-accent text-bright" : "border-transparent text-muted hover:text-bright"}`}>

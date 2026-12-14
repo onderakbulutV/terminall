@@ -37,7 +37,7 @@ export function chatView(chat: AgentChat): ChatViewPart {
 
 /** For the window's header: the chains still under way (each at its first step not delivered yet), how many cards
  *  wait for an approval, and the background runs. */
-export function chatSummary(chat: AgentChat): AgentSummary {
+export function chatSummary(chat: AgentChat): Omit<AgentSummary, "waiting"> {
   const chains: AgentSummary["chains"] = [];
   for (const cards of chat.chains().values()) {
     const current = cards.find((c) => c.state !== DELIVERED);
