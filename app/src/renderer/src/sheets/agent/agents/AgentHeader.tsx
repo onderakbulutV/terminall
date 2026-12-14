@@ -1,9 +1,8 @@
-import { useState } from "react";
 import type { AgentMission } from "@shared/agent";
 import { Button, IconOnlyButton } from "../../../components/Button";
 import { CheckIcon, DotsIcon } from "../../../components/icons";
 import { askToConfirm } from "../../../dialogs/confirm";
-import { Menu, MenuItem } from "../../../sidebar/Menu";
+import { MenuButton, MenuItem } from "../../../components/Menu";
 import { call, failed } from "../agentApi";
 import { statusLabel } from "../agentState";
 import { useAgentContext } from "../AgentContext";
@@ -17,9 +16,7 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
   const { reload } = useAgentContext();
   const showAll = useAgents((s) => Boolean(s.showAll[a.id]));
   const inspector = useAgents((s) => s.inspector);
-  const [menu, setMenu] = useState(false);
   const status = statusLabel(a);
-  const close = () => setMenu(false);
 
   const say = (r: unknown, ok: string) => (failed(r) ? warn(r.error) : succeed(ok));
   const pause = async () => {
@@ -55,21 +52,16 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
       </div>
       <Button variant="ghost" aria-pressed={inspector} onClick={() => useAgents.getState().set({ inspector: !inspector })}
         title="Its goal, its checks, who works for it and what it costs">Details</Button>
-      <div className="relative">
-        <IconOnlyButton label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          <DotsIcon className="size-4" />
-        </IconOnlyButton>
-        {menu && (
-          <Menu onClose={close}>
-            {!a.over && <MenuItem onClick={() => { close(); void pause(); }}>{a.paused ? "Resume" : "Pause"}</MenuItem>}
-            <MenuItem onClick={() => { close(); useAgents.getState().toggle("showAll", a.id); }}>
-              {showAll ? "Show the main messages only" : "Show every message"}
-            </MenuItem>
-            {!a.over && <MenuItem danger onClick={() => { close(); void stop(); }}>Stop…</MenuItem>}
-            {a.removable && (a.over || a.state === "needs you") && <MenuItem danger onClick={() => { close(); void remove(); }}>Remove…</MenuItem>}
-          </Menu>
-        )}
-      </div>
+      <MenuButton button={({ toggle, props }) => (
+        <IconOnlyButton label="More" {...props} onClick={toggle}><DotsIcon className="size-4" /></IconOnlyButton>
+      )}>
+        {!a.over && <MenuItem onClick={() => void pause()}>{a.paused ? "Resume" : "Pause"}</MenuItem>}
+        <MenuItem onClick={() => useAgents.getState().toggle("showAll", a.id)}>
+          {showAll ? "Show the main messages only" : "Show every message"}
+        </MenuItem>
+        {!a.over && <MenuItem danger onClick={() => void stop()}>Stop…</MenuItem>}
+        {a.removable && (a.over || a.state === "needs you") && <MenuItem danger onClick={() => void remove()}>Remove…</MenuItem>}
+      </MenuButton>
     </header>
   );
 }

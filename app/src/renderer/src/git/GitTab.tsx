@@ -12,7 +12,6 @@ import type { Tab } from "../store/tabs";
 import { CHECKS, MERGE_WORDS, mergeQuestion, pullLine } from "./pulls";
 import { NewPullForm } from "./NewPullForm";
 import { SourceControl } from "./SourceControl";
-import { PanelHeader } from "../sidebar/PanelHeader";
 import { useGitRound } from "./refresh";
 import { useReloadable } from "./useReload";
 
@@ -27,8 +26,7 @@ export function GitTab({ tab }: { tab: Tab }) {
   if (!target) return null;
   if (target.kind === "panel") {
     return (
-      <div className="absolute inset-0 flex flex-col bg-bar">
-        <PanelHeader title="Source Control" />
+      <div className="absolute inset-0 flex flex-col bg-bar pt-3">
         <SourceControl />
       </div>
     );

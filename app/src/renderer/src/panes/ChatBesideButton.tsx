@@ -4,7 +4,7 @@ import type { SessionRow } from "@shared/dashboard";
 import { IconOnlyButton } from "../components/Button";
 import { ChatIcon, NewChatIcon } from "../components/icons";
 import { AgentMark } from "../components/ProviderMark";
-import { Menu, MenuItem } from "../sidebar/Menu";
+import { Menu, MenuItem } from "../components/Menu";
 import { AGENT_NAMES } from "../store/chats";
 import { useTabs, type Tab } from "../store/tabs";
 import { chatBesideTerminal, companionOf, followBesideTerminal, isBeside } from "./beside";

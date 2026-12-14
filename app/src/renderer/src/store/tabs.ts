@@ -83,14 +83,21 @@ export const followTabId = (sid: string) => `follow:${sid}`;
 export const GIT_TAB_ID = "git";
 export const GIT_PANEL_TAB_ID = "git:panel";
 
+/** Source control only ever shows in the side panel: it doesn't go to the middle, and another tab put in the side
+ *  panel takes its place (it opens again from the activity bar). */
+export const isPanelOnly = (id: string): boolean => id === GIT_PANEL_TAB_ID;
+
+/** The middle's tabs, in the strip along the top: all but the side panel's, which is in the side panel's own strip. */
+export const stripTabs = (tabs: Tab[], sideId: string | null): Tab[] => tabs.filter((t) => t.id !== sideId && !isPanelOnly(t.id));
+
 /** What showing tab `id` changes: the middle shows it, unless it is in the side panel, which then takes you. */
 const showing = (s: { sideId: string | null }, id: string) =>
   (id === s.sideId ? { sideOpen: true, sideFocused: true } : { activeId: id, sideFocused: false });
 
 /** The tab next to `index` once it is gone (the one after it, else the one before), skipping the side panel's. */
 function neighbour(tabs: Tab[], index: number, skip: string | null): string | null {
-  const left = tabs.slice(0, index).filter((t) => t.id !== skip);
-  const right = tabs.slice(index + 1).filter((t) => t.id !== skip);
+  const left = tabs.slice(0, index).filter((t) => t.id !== skip && !isPanelOnly(t.id));
+  const right = tabs.slice(index + 1).filter((t) => t.id !== skip && !isPanelOnly(t.id));
   return (right[0] ?? left.at(-1))?.id ?? null;
 }
 
@@ -167,12 +174,13 @@ export const useTabs = create<TabsState>()((set) => ({
 
   selectAt: (n) =>
     set((s) => {
-      const tab = n >= 9 ? s.tabs.at(-1) : s.tabs[n - 1];
+      const shown = stripTabs(s.tabs, s.sideId);
+      const tab = n >= 9 ? shown.at(-1) : shown[n - 1];
       return tab ? showing(s, tab.id) : s;
     }),
   selectNext: (step) =>
     set((s) => {
-      const middle = s.tabs.filter((t) => t.id !== s.sideId);
+      const middle = s.tabs.filter((t) => t.id !== s.sideId && !isPanelOnly(t.id));
       if (middle.length < 2) return s;
       const index = middle.findIndex((t) => t.id === s.activeId);
       return { activeId: middle[(index + step + middle.length) % middle.length].id, sideFocused: false };
@@ -185,6 +193,12 @@ export const useTabs = create<TabsState>()((set) => ({
       const index = s.tabs.findIndex((t) => t.id === id);
       if (index < 0 || id === OVERVIEW_ID) return s;
       if (id === s.sideId) return { sideOpen: true, sideFocused: true };
+      // source control isn't a tab: the tab put in the side panel takes its place, and it closes
+      const tabs = s.sideId && isPanelOnly(s.sideId) ? s.tabs.filter((t) => t.id !== s.sideId) : s.tabs;
+      if (tabs !== s.tabs) {
+        const activeId = id === s.activeId ? neighbour(tabs, tabs.findIndex((t) => t.id === id), null) : s.activeId;
+        return activeId ? { tabs, sideId: id, activeId, sideOpen: true, sideFocused: true } : { tabs, sideId: id, sideOpen: true, sideFocused: true };
+      }
       if (id !== s.activeId) return { sideId: id, sideOpen: true, sideFocused: true };
       const activeId = neighbour(s.tabs, index, null);         // the tab in the middle moves over: its neighbour takes its place
       return activeId ? { sideId: id, activeId, sideOpen: true, sideFocused: true } : s;
@@ -193,7 +207,7 @@ export const useTabs = create<TabsState>()((set) => ({
   setSideOpen: (open) => set((s) => (s.sideOpen === open ? s : { sideOpen: open, sideFocused: open && s.sideFocused })),
   toggleSide: () => set((s) => ({ sideOpen: !s.sideOpen, sideFocused: false })),
 
-  toMiddle: (id) => set((s) => (id === s.sideId ? { sideId: null, sideOpen: false, activeId: id, sideFocused: false } : s)),
+  toMiddle: (id) => set((s) => (id === s.sideId && !isPanelOnly(id) ? { sideId: null, sideOpen: false, activeId: id, sideFocused: false } : s)),
 
   focusSide: (focused) => set((s) => (s.sideOpen && s.sideFocused !== focused ? { sideFocused: focused } : s)),
 

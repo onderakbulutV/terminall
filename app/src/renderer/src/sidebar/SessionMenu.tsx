@@ -4,7 +4,7 @@ import { folderName } from "@shared/workspaces";
 import { AddFolderIcon, CloseIcon, TerminalIcon } from "../components/icons";
 import { useWorkspaces } from "../store/workspaces";
 import { resumeIdOf } from "./continueHere";
-import { Menu, MenuItem } from "./Menu";
+import { Menu, MenuItem } from "../components/Menu";
 import { closeSessionHere, continueInApp } from "./sessionActions";
 
 /** What a right click on a session running outside the app offers: continue it in a tab here, and (when no workspace

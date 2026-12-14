@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { activeTab, focusedTab, GIT_PANEL_TAB_ID, GIT_TAB_ID, lettersFree, OVERVIEW_ID, sideTab, terminalTabs, useTabs } from "./tabs";
+import { activeTab, focusedTab, GIT_PANEL_TAB_ID, GIT_TAB_ID, lettersFree, OVERVIEW_ID, sideTab, stripTabs, terminalTabs, useTabs } from "./tabs";
 
 const state = () => useTabs.getState();
 const ids = () => state().tabs.map((t) => t.id);
@@ -167,4 +167,23 @@ describe("tabs", () => {
     expect(state().activeId).toBe(GIT_TAB_ID);
     expect(state().sideId).toBeNull();
   });
+
+  it("keeps source control out of the tab strip and the tab keys, and gives its place to a tab put in the side panel", () => {
+    state().add("a");
+    state().openGitPanel();
+    expect(stripTabsIds()).toEqual([OVERVIEW_ID, "a"]);
+    state().selectAt(9);
+    expect(state().activeId).toBe("a");
+    state().selectNext(1);
+    expect(state().activeId).toBe(OVERVIEW_ID);
+    state().openToSide("a");
+    expect(state().sideId).toBe("a");
+    expect(ids()).toEqual([OVERVIEW_ID, "a"]);
+    expect(stripTabsIds()).toEqual([OVERVIEW_ID]);           // the side panel's tab is in its own strip
+    state().openGitPanel();
+    state().toMiddle(GIT_PANEL_TAB_ID);
+    expect(state().sideId).toBe(GIT_PANEL_TAB_ID);            // source control stays in the side panel
+  });
 });
+
+const stripTabsIds = () => stripTabs(state().tabs, state().sideId).map((t) => t.id);
