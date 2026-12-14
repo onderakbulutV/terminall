@@ -1,4 +1,7 @@
-// What the Git panel shows about one repository: its branch, how far it is from its upstream, and where its origin is.
+// What the Git panel shows about one repository: its branch, how far it is from its upstream, where its origin is,
+// and when it last fetched.
+import { statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import { readGit, type Git } from "./run";
 
 export interface BranchInfo {
@@ -33,9 +36,22 @@ export function githubSlug(url: string): string | null {
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
-/** The repository's branch and its origin on GitHub, if it has one. */
-export function repoInfo(root: string, git: Git = readGit): BranchInfo & { github: string | null; origin: boolean } {
+/** When the repository last fetched (git writes FETCH_HEAD on every fetch and pull), in ms; null when it never has. */
+export function lastFetch(root: string, git: Git = readGit): number | null {
+  const where = git(root, ["rev-parse", "--git-path", "FETCH_HEAD"]);
+  if (!where.ok || !where.out.trim()) return null;
+  const path = where.out.trim();
+  try {
+    return statSync(isAbsolute(path) ? path : join(root, path)).mtimeMs;
+  } catch {
+    return null;
+  }
+}
+
+/** The repository's branch, its origin (on GitHub or not) and when it last fetched. */
+export function repoInfo(root: string, git: Git = readGit): BranchInfo & { github: string | null; origin: boolean; fetched: number | null } {
   const status = git(root, ["status", "--porcelain=v2", "--branch", "--untracked-files=no"]);
   const origin = git(root, ["remote", "get-url", "origin"]);
-  return { ...parseBranch(status.ok ? status.out : ""), github: origin.ok ? githubSlug(origin.out) : null, origin: origin.ok };
+  return { ...parseBranch(status.ok ? status.out : ""), github: origin.ok ? githubSlug(origin.out) : null, origin: origin.ok,
+    fetched: origin.ok ? lastFetch(root, git) : null };
 }

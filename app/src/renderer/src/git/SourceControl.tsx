@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { badgeOf } from "@shared/changes";
 import type { GitFileRow, GitRepoRow } from "@shared/git";
-import { Button } from "../components/Button";
-import { BranchIcon } from "../components/icons";
+import { Button, IconOnlyButton } from "../components/Button";
+import { BranchIcon, DotsIcon } from "../components/icons";
 import { Select } from "../components/Select";
 import { succeed } from "../feedback/feedback";
 import { TONE_CLASS } from "../sheets/changes/changesLogic";
+import { Menu, MenuItem } from "../sidebar/Menu";
 import { useQuery } from "../sheets/useQuery";
 import { GIT_TAB_ID, useTabs } from "../store/tabs";
 import { useWorkspaces } from "../store/workspaces";
@@ -16,7 +17,7 @@ import { PullList } from "./PullList";
 import { useGitRound } from "./refresh";
 import { SectionHeader } from "./SectionHeader";
 import { useGitSelection } from "./selection";
-import { branchChoices, commitPlan, NEW_BRANCH, pickRepo, splitChanges, syncLabels } from "./sourceControlLogic";
+import { branchChoices, commitPlan, NEW_BRANCH, pickRepo, splitChanges, syncAction, type SyncKind } from "./sourceControlLogic";
 import { useReloadable } from "./useReload";
 
 /** How often the repositories are read again. */
@@ -71,13 +72,23 @@ function RepoPicker({ repos, repo }: { repos: GitRepoRow[]; repo: GitRepoRow }) 
   );
 }
 
-/** The branch picker (switch, or create a new branch from here) and the fetch, pull and push buttons. */
+/** What a sync action is called while it runs, after it succeeds, and when it fails. */
+const SYNC_WORDS: Record<SyncKind, { running: string; done: string; failed: string; git: "fetch" | "pull" | "push" }> = {
+  publish: { running: "Publishing…", done: "Published the branch", failed: "Couldn't publish the branch", git: "push" },
+  push: { running: "Pushing…", done: "Pushed", failed: "Couldn't push", git: "push" },
+  pull: { running: "Pulling…", done: "Pulled", failed: "Couldn't pull", git: "pull" },
+  fetch: { running: "Fetching…", done: "", failed: "Couldn't fetch", git: "fetch" },
+};
+
+/** The branch picker (switch, or create a new branch from here), then the one sync action the branch needs now
+ *  (publish, pull, push or fetch) with when it last fetched, and every sync action in its menu. */
 function BranchRow({ repo }: { repo: GitRepoRow }) {
   const loaded = useQuery("gitBranches", { repo: repo.id });
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState("");
-  const sync = syncLabels(repo);
+  const [menu, setMenu] = useState(false);
+  const sync = syncAction(repo, Date.now());
   const distance = aheadBehind(repo);
 
   const run = async (label: string, work: () => Promise<unknown>) => {
@@ -92,11 +103,13 @@ function BranchRow({ repo }: { repo: GitRepoRow }) {
   const create = () => void run("create", async () => {
     if (await gitAct("gitBranch", { repo: repo.id, branch: name.trim(), create: true }, "Couldn't create the branch")) { setNaming(false); setName(""); }
   });
-  const syncAct = (action: "fetch" | "pull" | "push", done: string) => void run(action, async () => {
-    if (await gitAct("gitSync", { repo: repo.id, action }, `Couldn't ${action === "push" && !repo.upstream ? "publish the branch" : action}`)) {
-      if (action !== "fetch") succeed(done);
-    }
-  });
+  const syncAct = (kind: SyncKind) => {
+    setMenu(false);
+    const words = SYNC_WORDS[kind];
+    void run(kind, async () => {
+      if (await gitAct("gitSync", { repo: repo.id, action: words.git }, words.failed) && words.done) succeed(words.done);
+    });
+  };
 
   return (
     <div className="flex flex-col gap-2 border-b border-border px-3 pb-3">
@@ -128,17 +141,30 @@ function BranchRow({ repo }: { repo: GitRepoRow }) {
             ) : repo.branch && <option value={repo.branch}>{repo.branch}</option>}
             <option value={NEW_BRANCH}>New branch…</option>
           </Select>
-          {distance && <span className="shrink-0 text-body text-muted" title="Ahead of and behind its upstream, as of the last fetch">{distance}</span>}
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy !== "" || !sync.canPull} onClick={() => syncAct("pull", "Pulled")}>{busy === "pull" ? "Pulling…" : sync.pull}</Button>
-        <Button size="sm" disabled={busy !== "" || !sync.canPush} onClick={() => syncAct("push", repo.upstream ? "Pushed" : "Published the branch")}
-          title={repo.origin ? undefined : "This repository has no remote (origin) to push to"}>
-          {busy === "push" ? "Pushing…" : sync.push}
-        </Button>
-        <Button size="sm" variant="ghost" disabled={busy !== "" || !repo.origin} onClick={() => syncAct("fetch", "")}>{busy === "fetch" ? "Fetching…" : "Fetch"}</Button>
-      </div>
+      {sync.kind ? (
+        <div className="flex items-center gap-2">
+          <Button size="sm" className="min-w-0 flex-1" disabled={busy !== ""} onClick={() => sync.kind && syncAct(sync.kind)}>
+            <span className="truncate">{busy && busy in SYNC_WORDS ? SYNC_WORDS[busy as SyncKind].running : sync.label}</span>
+          </Button>
+          <span className="relative">
+            <IconOnlyButton label="More: fetch, pull or push" size="sm" disabled={busy !== ""} onClick={() => setMenu((m) => !m)}>
+              <DotsIcon className="size-4" />
+            </IconOnlyButton>
+            {menu && (
+              <Menu onClose={() => setMenu(false)}>
+                <MenuItem onClick={() => syncAct("fetch")}>Fetch</MenuItem>
+                <MenuItem disabled={!repo.upstream} onClick={() => syncAct("pull")}>Pull{repo.behind ? ` ↓${repo.behind}` : ""}</MenuItem>
+                {repo.upstream
+                  ? <MenuItem onClick={() => syncAct("push")}>Push{repo.ahead ? ` ↑${repo.ahead}` : ""}</MenuItem>
+                  : <MenuItem onClick={() => syncAct("publish")}>Publish branch</MenuItem>}
+              </Menu>
+            )}
+          </span>
+        </div>
+      ) : null}
+      <p className="text-body text-faint" title={repo.upstream ? `Tracks ${repo.upstream}${distance ? ` (${distance})` : ""}` : undefined}>{sync.note}</p>
     </div>
   );
 }

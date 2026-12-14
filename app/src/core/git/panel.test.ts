@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GitPanel, repoId, reposIn } from "./panel";
-import { githubSlug, parseBranch, repoInfo } from "./repoInfo";
+import { githubSlug, lastFetch, parseBranch, repoInfo } from "./repoInfo";
 import { GitRoots } from "./root";
 import { cleanRepo, dirtyRepo, g, realTempDir } from "./testRepo";
 
@@ -28,7 +28,19 @@ describe("the Git panel's repositories", () => {
   it("reads a real repository's branch and origin", () => {
     const root = cleanRepo();
     g(root, "remote", "add", "origin", "git@github.com:acme/r.git");
-    expect(repoInfo(root)).toEqual({ branch: "main", upstream: null, ahead: 0, behind: 0, github: "acme/r", origin: true });
+    expect(repoInfo(root)).toEqual({ branch: "main", upstream: null, ahead: 0, behind: 0, github: "acme/r", origin: true, fetched: null });
+  });
+
+  it("knows when a repository last fetched", () => {
+    const root = cleanRepo();
+    const remote = join(dirname(root), "remote.git");
+    g(dirname(root), "init", "-q", "--bare", "-b", "main", remote);
+    g(root, "remote", "add", "origin", remote);
+    g(root, "push", "-q", "origin", "main");
+    expect(lastFetch(root)).toBeNull();
+    const before = Date.now() - 2000;
+    g(root, "fetch", "-q", "origin");
+    expect(lastFetch(root)).toBeGreaterThan(before);
   });
 
   it("finds a workspace folder that is a repository, or the repositories right inside it", () => {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { GitFileRow, GitRepoRow } from "@shared/git";
-import { branchChoices, commitPlan, pickRepo, splitChanges, syncLabels, titleFromBranch } from "./sourceControlLogic";
+import { branchChoices, commitPlan, pickRepo, splitChanges, syncAction, titleFromBranch } from "./sourceControlLogic";
 
 const file = (path: string, staged: boolean, unstaged: boolean): GitFileRow => ({ path, old: null, badge: "M", adds: "1", dels: "0", staged, unstaged });
 const repo = (id: string, files: GitFileRow[] = []): GitRepoRow => ({
-  id, name: id, root: `/u/${id}`, path: `~/${id}`, branch: "main", upstream: "origin/main", ahead: 0, behind: 0, github: null, origin: true, files, more: 0,
+  id, name: id, root: `/u/${id}`, path: `~/${id}`, branch: "main", upstream: "origin/main", ahead: 0, behind: 0, github: null, origin: true, fetched: null, files, more: 0,
 });
 
 describe("the source control view", () => {
@@ -41,12 +41,18 @@ describe("the source control view", () => {
     expect(titleFromBranch("x/")).toBe("");
   });
 
-  it("says what pull and push do, and publishes a branch with no upstream", () => {
-    expect(syncLabels({ ahead: 2, behind: 1, upstream: "origin/main", branch: "main", origin: true }))
-      .toEqual({ pull: "Pull 1", push: "Push 2", canPull: true, canPush: true });
-    expect(syncLabels({ ahead: 0, behind: 0, upstream: null, branch: "topic", origin: true }))
-      .toEqual({ pull: "Pull", push: "Publish branch", canPull: false, canPush: true });
-    expect(syncLabels({ ahead: 1, behind: 0, upstream: null, branch: "main", origin: false }))
-      .toMatchObject({ canPull: false, canPush: false });
+  it("picks the one sync action the branch needs, and says when it last fetched", () => {
+    const now = Date.parse("2026-12-14T12:00:00Z");
+    const at = (minutes: number) => now - minutes * 60_000;
+    const branch = { branch: "main", upstream: "origin/main", origin: true, ahead: 0, behind: 0, fetched: at(5) };
+    expect(syncAction(branch, now)).toEqual({ kind: "fetch", label: "Fetch", note: "Fetched 5m ago" });
+    expect(syncAction({ ...branch, ahead: 2 }, now)).toEqual({ kind: "push", label: "Push ↑2", note: "Fetched 5m ago" });
+    expect(syncAction({ ...branch, behind: 3 }, now)).toEqual({ kind: "pull", label: "Pull ↓3", note: "Fetched 5m ago" });
+    expect(syncAction({ ...branch, behind: 3, ahead: 1 }, now)).toEqual({ kind: "pull", label: "Pull ↓3", note: "Then push ↑1 · Fetched 5m ago" });
+    expect(syncAction({ ...branch, upstream: null, branch: "topic" }, now)).toEqual({ kind: "publish", label: "Publish branch", note: "topic isn't on origin yet" });
+    expect(syncAction({ ...branch, fetched: null }, now).note).toBe("Never fetched");
+    expect(syncAction({ ...branch, fetched: now }, now).note).toBe("Fetched just now");
+    expect(syncAction({ ...branch, origin: false }, now).kind).toBeNull();
+    expect(syncAction({ ...branch, branch: null }, now).kind).toBeNull();
   });
 });
