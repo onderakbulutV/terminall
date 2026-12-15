@@ -57,7 +57,7 @@ function EmptySide() {
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-8 text-center">
       <SideIcon className="size-8 text-faint" />
-      <p className="max-w-64 text-body text-muted">Drag a tab here, right-click a tab and choose Open to the side, or show the terminal in the middle as a chat with the chat button above.</p>
+      <p className="max-w-64 text-body text-muted">Drag a tab here, right-click a tab and choose Open to the side, or start a chat with the buttons above.</p>
     </div>
   );
 }
