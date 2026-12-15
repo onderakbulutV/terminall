@@ -1,4 +1,4 @@
-import { fileSessions } from "../files/fileSessions";
+import { fileSessions, useFileStates } from "../files/fileSessions";
 import { useState, type DragEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useDashboard } from "../store/dashboard";
@@ -88,11 +88,7 @@ export function TabStrip() {
                 <span className="shrink-0 text-muted">{icon}</span>
                 <span className="truncate">{label}</span>
               </button>
-              <button type="button" aria-label={`Close ${label}`} title="Close (⌘W)" onClick={() => void closeTab(tab)}
-                className={`mr-1.5 grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted hover:bg-row-hover hover:text-bright focus-visible:opacity-100 ${
-                  shown ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
-                <CloseIcon />
-              </button>
+              <TabClose tab={tab} label={label} shown={shown} title="Close (⌘W)" />
             </div>
           );
         })}
@@ -122,5 +118,22 @@ function TabMenu({ tab, at, close }: { tab: Tab; at: { x: number; y: number }; c
       )}
       <MenuItem icon={<CloseIcon className="size-4" />} onClick={run(() => void closeTab(tab))}>Close tab</MenuItem>
     </Menu>
+  );
+}
+
+// A file with unsaved changes shows a dot in place of its close button until the tab is hovered, as editors do.
+export function TabClose({ tab, label, shown, title }: { tab: Tab; label: string; shown: boolean; title: string }) {
+  const dirty = useFileStates((s) => s.files[tab.id]?.dirty ?? false);
+  return (
+    <button type="button" aria-label={dirty ? `Close ${label}, which has unsaved changes` : `Close ${label}`} title={title} onClick={() => void closeTab(tab)}
+      className={`mr-1.5 grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted hover:bg-row-hover hover:text-bright focus-visible:opacity-100 ${
+        shown || dirty ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
+      {dirty ? (
+        <>
+          <span className="size-2 rounded-full bg-text group-hover:hidden" />
+          <CloseIcon className="hidden group-hover:block" />
+        </>
+      ) : <CloseIcon />}
+    </button>
   );
 }

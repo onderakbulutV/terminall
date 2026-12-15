@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { FileContent } from "@shared/files";
 import { Button, IconOnlyButton } from "../components/Button";
-import { CloseIcon, MinusIcon, PlusIcon, ViewIcon } from "../components/icons";
+import { CloseIcon, MinusIcon, PlusIcon } from "../components/icons";
 import { Markdown } from "../components/Markdown";
 import { closeTab } from "../components/TabStrip";
 import { tabDragSource } from "../panes/tabDrag";
 import type { Tab } from "../store/tabs";
 import { delimiterFor, parseCsv } from "./csv";
 import { PdfView, ZOOMS } from "./PdfView";
-import { fileName, previewOf } from "./fileKinds";
+import { fileName, folderTrail, previewOf } from "./fileKinds";
 import { fileSessions, useFileStates, type FileSession } from "./fileSessions";
 
 const sizeText = (n: number) => (n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
@@ -53,10 +53,7 @@ export function FileTab({ tab, active }: { tab: Tab; active: boolean }) {
   return (
     <div hidden={!active} className="absolute inset-0 flex flex-col bg-bg">
       <header {...tabDragSource(tab.id, tab.name)} className="flex h-10 shrink-0 cursor-grab items-center gap-2.5 border-b border-border pr-2 pl-4 active:cursor-grabbing">
-        <ViewIcon className="size-4 shrink-0 text-muted" />
-        <span className="shrink-0 text-title text-bright">{fileName(ref.path)}</span>
-        {state?.dirty && <span aria-label="Unsaved changes" title="Unsaved changes" className="size-2 shrink-0 rounded-full bg-accent" />}
-        <span className="min-w-0 truncate text-body text-muted" title={`${ref.root}/${ref.path}`}>{ref.path}</span>
+        <span className="min-w-0 truncate text-body text-muted" title={`${ref.root}/${ref.path}`}>{folderTrail(ref.root, ref.path)}</span>
         <span className="flex-1" />
         {content?.kind === "pdf" && (
           <span className="flex shrink-0 items-center gap-1 text-body text-muted">

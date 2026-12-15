@@ -1,6 +1,6 @@
 import { useShallow } from "zustand/react/shallow";
-import { closeTab } from "../components/TabStrip";
-import { CloseIcon, SideIcon, ToMiddleIcon } from "../components/icons";
+import { TabClose } from "../components/TabStrip";
+import { SideIcon, ToMiddleIcon } from "../components/icons";
 import { tabLook } from "../components/tabLook";
 import { useChats } from "../store/chats";
 import { useDashboard } from "../store/dashboard";
@@ -43,11 +43,7 @@ export function SideTabBar() {
                 <span className="shrink-0 text-muted">{icon}</span>
                 <span className="truncate">{label}</span>
               </button>
-              <button type="button" aria-label={`Close ${label}`} title="Close" onClick={() => void closeTab(tab)}
-                className={`mr-1.5 grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted hover:bg-row-hover hover:text-bright focus-visible:opacity-100 ${
-                  on ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
-                <CloseIcon />
-              </button>
+              <TabClose tab={tab} label={label} shown={on} title="Close" />
             </div>
           );
         })}

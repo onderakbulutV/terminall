@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { delimiterFor, parseCsv } from "./csv";
-import { fileName, fileTabId, languageOf, previewOf } from "./fileKinds";
+import { fileName, fileTabId, folderTrail, languageOf, previewOf } from "./fileKinds";
 
 describe("file kinds", () => {
   it("picks the language and the preview from the file's extension", () => {
@@ -15,6 +15,8 @@ describe("file kinds", () => {
   it("names a file's tab after it", () => {
     expect(fileTabId({ workspace: "w", root: "/code/api", path: "src/app.py" })).toBe("file:w:/code/api:src/app.py");
     expect(fileName("src/app.py")).toBe("app.py");
+    expect(folderTrail("/code/acme-api", "src/middleware/rate_limit.py")).toBe("acme-api › src › middleware");
+    expect(folderTrail("/code/acme-api/", "README.md")).toBe("acme-api");
   });
 });
 
