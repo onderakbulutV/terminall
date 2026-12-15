@@ -29,14 +29,18 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@babel/core": "7.29.19",
+    "@rolldown/plugin-babel": "0.3.2",
     "@tabler/icons-react": "3.58.0",
     "@tailwindcss/vite": "4.3.5",
+    "@types/babel__core": "7.20.5",
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
+    "babel-plugin-react-compiler": "1.0.0",
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
