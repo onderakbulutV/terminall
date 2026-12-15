@@ -82,10 +82,11 @@ export function recentEdits(sessions: Session[], options: EditOptions = {}): Rec
     }
   }
   const live = sessions.filter((s) => s.live && s.cwd).sort((a, b) => b.cwd.length - a.cwd.length);
+  const ownerOfPath = owners(live);                 // indexed once: a checkout can change thousands of files
   for (const [path, mtime] of disk) {
     const prev = rows.get(path);
     if (prev && prev.ts >= mtime - 5) continue;     // the tool edit explains it
-    const owner = ownerOf(path, live);
+    const owner = ownerOfPath(path);
     if (owner) rows.set(path, { ts: mtime, path, tool: prev && mtime - prev.ts < 5 ? prev.tool : "disk", session: owner });
   }
   return [...rows.values()].sort((a, b) => b.ts - a.ts).slice(0, limit);
@@ -94,18 +95,34 @@ export function recentEdits(sessions: Session[], options: EditOptions = {}): Rec
 /** The live session that touched the file's folder most specifically (the latest wins a tie), else the one
  *  whose folder holds it. `live` comes longest folder first. */
 export function ownerOf(path: string, live: Session[]): Session | null {
-  let best: Session | null = null;
-  let bestLen = -1, bestTs = 0;
+  return owners(live)(path);
+}
+
+/** ownerOf for many files: the folders the sessions touched are indexed once, and each file looks up its own
+ *  folders, nearest first, instead of every file being compared with every folder. */
+export function owners(live: Session[]): (path: string) => Session | null {
+  const touched = new Map<string, { s: Session; ts: number }>();
   for (const s of live) {
     for (const tr of s.transcripts) {
       for (const [dir, ts] of tr.dirs) {
-        if (path.startsWith(dir + "/") && (dir.length > bestLen || (dir.length === bestLen && ts > bestTs))) {
-          [best, bestLen, bestTs] = [s, dir.length, ts];
-        }
+        const known = touched.get(dir);
+        if (!known || ts > known.ts) touched.set(dir, { s, ts });
       }
     }
   }
-  return best ?? live.find((s) => path.startsWith(s.cwd.replace(/\/+$/, "") + "/")) ?? null;
+  const homes = new Map<string, Session>();
+  for (const s of live) {
+    const cwd = s.cwd.replace(/\/+$/, "");
+    if (!homes.has(cwd)) homes.set(cwd, s);
+  }
+  const nearest = <T>(path: string, index: Map<string, T>): T | undefined => {
+    for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/", i - 1)) {
+      const hit = index.get(path.slice(0, i));
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  return (path) => nearest(path, touched)?.s ?? nearest(path, homes) ?? null;
 }
 
 function isDir(path: string): boolean {

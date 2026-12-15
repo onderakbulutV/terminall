@@ -27,24 +27,56 @@ export interface RecentCommitsOptions {
   limit?: number;
 }
 
+type OwnCommit = Omit<RepoCommit, "repo" | "root" | "owner">;
+
+/** Each repository's commits as last read, with its branches, remotes and tags then: read again only when those
+ *  moved (one `git for-each-ref` instead of `log`, `remote` and `rev-list`), and at least every KEEP_MS. */
+export class CommitCache {
+  private readonly repos = new Map<string, { refs: string; at: number; commits: OwnCommit[] }>();
+
+  constructor(private readonly clock: () => number = Date.now) {}
+
+  read(root: string, read: () => OwnCommit[]): OwnCommit[] {
+    const refs = runGit(root, "for-each-ref", "--format=%(objectname) %(refname)");
+    const kept = this.repos.get(root);
+    if (kept && kept.refs === refs && this.clock() - kept.at < KEEP_MS) return kept.commits;
+    const commits = read();
+    this.repos.set(root, { refs, at: this.clock(), commits });
+    return commits;
+  }
+
+  /** Forgets the repositories no longer asked about. */
+  keepOnly(roots: Set<string>): void {
+    for (const root of [...this.repos.keys()]) if (!roots.has(root)) this.repos.delete(root);
+  }
+}
+
+const KEEP_MS = 5 * 60 * 1000;     // also how soon a commit older than `days` leaves the list
+
 /** Recent commits on every branch, remote and tag of each repository (root -> owning session's name), newest first. */
-export function recentCommits(repos: Map<string, string>, options: RecentCommitsOptions = {}): RepoCommit[] {
+export function recentCommits(repos: Map<string, string>, options: RecentCommitsOptions = {}, cache: CommitCache | null = null): RepoCommit[] {
   const { days = 7, perRepo = 15, limit = 60 } = options;
   const out: RepoCommit[] = [];
-  for (const [root, owner] of [...repos].slice(0, MAX_REPOS)) {
-    const log = runGit(root, "log", "--branches", "--remotes", "--tags", "--date-order", `-n${perRepo}`,
-      `--since=${days} days ago`, "--format=%H%x1f%ct%x1f%an%x1f%D%x1f%s%x1f%b%x1e");
-    if (!log.trim()) continue;
-    const unpushed = unpushedHashes(root);
-    for (const f of records(log, 6)) {
-      const [hash, ct, author, refs, subject, body] = f;
-      const tags = refs.split(",").map((r) => r.trim()).filter((r) => r.startsWith("tag: ")).map((r) => r.slice(5));
-      out.push({ hash, ts: Number(ct) || 0, author, tags, subject, claude: madeWithClaude(body),
-        unpushed: unpushed.has(hash), repo: basename(root), root, owner });
-    }
+  const roots = [...repos].slice(0, MAX_REPOS);
+  for (const [root, owner] of roots) {
+    const read = () => repoCommits(root, days, perRepo);
+    for (const c of cache ? cache.read(root, read) : read()) out.push({ ...c, repo: basename(root), root, owner });
   }
+  cache?.keepOnly(new Set(roots.map(([root]) => root)));
   out.sort((a, b) => b.ts - a.ts);
   return out.slice(0, limit);
+}
+
+/** One repository's recent commits, newest first. */
+function repoCommits(root: string, days: number, perRepo: number): OwnCommit[] {
+  const log = runGit(root, "log", "--branches", "--remotes", "--tags", "--date-order", `-n${perRepo}`,
+    `--since=${days} days ago`, "--format=%H%x1f%ct%x1f%an%x1f%D%x1f%s%x1f%b%x1e");
+  if (!log.trim()) return [];
+  const unpushed = unpushedHashes(root);
+  return records(log, 6).map(([hash, ct, author, refs, subject, body]) => {
+    const tags = refs.split(",").map((r) => r.trim()).filter((r) => r.startsWith("tag: ")).map((r) => r.slice(5));
+    return { hash, ts: Number(ct) || 0, author, tags, subject, claude: madeWithClaude(body), unpushed: unpushed.has(hash) };
+  });
 }
 
 /** Commits on local branches made between two times (seconds), oldest first. */

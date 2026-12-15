@@ -1,7 +1,7 @@
 // What the sessions did besides their transcripts, found on a slower rescan than the sessions' (git and the disk
 // are slow): files changed on disk in the live sessions' folders, and recent commits in their repositories.
 import type { Session } from "../claude/session";
-import { recentCommits, type RepoCommit } from "../git/commits";
+import { CommitCache, recentCommits, type RepoCommit } from "../git/commits";
 import type { GitRoots } from "../git/root";
 import { scanMtimes } from "../git/scanMtimes";
 import { recentEdits, repoCandidates, type RecentEdit } from "../git/sessionRepos";
@@ -17,7 +17,11 @@ export interface RecentWorkReads {
   commits(repos: Map<string, string>): RepoCommit[];
 }
 
-const REAL: RecentWorkReads = { scan: scanMtimes, commits: (repos) => recentCommits(repos) };
+/** This Mac's disk and git; each repository's commits are read again only when its refs moved. */
+function realReads(): RecentWorkReads {
+  const cache = new CommitCache();
+  return { scan: scanMtimes, commits: (repos) => recentCommits(repos, {}, cache) };
+}
 
 export class RecentWork {
   /** Files changed on disk: path -> modification time. */
@@ -28,7 +32,7 @@ export class RecentWork {
 
   /** `historyHours`: how far back the disk scan looks (read at each scan, so a settings change applies). */
   constructor(private readonly git: GitRoots, private readonly historyHours: () => number,
-    private readonly reads: RecentWorkReads = REAL) {}
+    private readonly reads: RecentWorkReads = realReads()) {}
 
   /** Rescans what is due: the disk every DISK_RESCAN seconds, the commits every GIT_RESCAN. */
   refresh(sessions: Session[], now: number): void {

@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GitRoots } from "./root";
-import { ownerOf, recentEdits, repoCandidates } from "./sessionRepos";
+import { ownerOf, owners, recentEdits, repoCandidates } from "./sessionRepos";
 import { cleanRepo, g, realTempDir } from "./testRepo";
 import { fakeSession } from "./testSessions";
 
@@ -82,5 +82,26 @@ describe("ownerOf", () => {
     expect(ownerOf("/w/top.py", live)?.sid).toBe("a");
     expect(ownerOf("/w2/f.py", live)?.sid).toBe("c");
     expect(ownerOf("/nowhere/f.py", live)).toBeNull();
+  });
+
+  it("finds the same owner as comparing every file with every folder", () => {
+    const brute = (path: string, live: ReturnType<typeof fakeSession>[]) => {
+      let best: (typeof live)[number] | null = null, bestLen = -1, bestTs = 0;
+      for (const s of live) for (const tr of s.transcripts) for (const [dir, ts] of tr.dirs) {
+        if (path.startsWith(dir + "/") && (dir.length > bestLen || (dir.length === bestLen && ts > bestTs))) [best, bestLen, bestTs] = [s, dir.length, ts];
+      }
+      return best ?? live.find((s) => path.startsWith(s.cwd.replace(/\/+$/, "") + "/")) ?? null;
+    };
+    let seed = 7;
+    const pick = <T>(xs: T[]) => xs[(seed = (seed * 1103515245 + 12345) % 2147483648) % xs.length];
+    const folders = ["/w", "/w/a", "/w/a/b", "/w/a/b/c", "/w/d", "/x", "/x/y", "/w/a/"];
+    const live = Array.from({ length: 6 }, (_, i) => fakeSession({ sid: `s${i}`, cwd: pick(folders),
+      dirs: Array.from({ length: 5 }, () => [pick(folders), now - pick([1, 2, 3, 4])] as [string, number]) }))
+      .sort((a, b) => b.cwd.length - a.cwd.length);
+    const find = owners(live);
+    for (let i = 0; i < 300; i++) {
+      const path = `${pick(folders).replace(/\/$/, "")}/${pick(["f.py", "g/h.ts", "c/d/e.md"])}`;
+      expect(find(path)?.sid ?? null).toBe(brute(path, live)?.sid ?? null);
+    }
   });
 });
