@@ -1,13 +1,14 @@
 import { STATUS_TONE } from "../dashboard/present";
 import { IconOnlyButton } from "../components/Button";
 import { Composer } from "../components/Composer";
-import { CloseIcon, SpinnerIcon, StatusIcon } from "../components/icons";
+import { CloseIcon, StatusIcon } from "../components/icons";
 import { AgentMark } from "../components/ProviderMark";
 import { closeTab } from "../components/TabStrip";
 import { modelLabel } from "../sheets/agent/requestRules";
 import { useQuery } from "../sheets/useQuery";
 import { useDashboard } from "../store/dashboard";
-import type { Tab } from "../store/tabs";
+import { useTabs, type Tab } from "../store/tabs";
+import { hasTerminalTab, statusBesideName } from "../status/workingMark";
 import { terminalField, useTerminalDrafts } from "../terminal/sessionInput";
 import { terminals } from "../terminal/sessions";
 import { tabDragSource } from "../panes/tabDrag";
@@ -30,15 +31,18 @@ export function FollowTab({ tab }: { tab: Tab }) {
   const name = row?.name || tab.name;
   const status = row?.status ?? "closed";
   const terminal = row?.live && row.terminal && terminals.get(row.terminal) ? row.terminal : null;
+  const tabOpen = useTabs((s) => hasTerminalTab(row?.terminal, s.tabs.map((t) => t.id)));
   return (
     <div className="absolute inset-0 flex flex-col bg-bg">
       <header {...tabDragSource(tab.id, name)} className="flex h-10 shrink-0 cursor-grab items-center gap-2.5 border-b border-border pr-2 pl-4 active:cursor-grabbing">
         {row && <AgentMark agent={row.agent} className="size-4 shrink-0" />}
         <span className="min-w-0 truncate text-title text-bright" title={row?.cwd || name}>{name}</span>
-        <span className={`flex shrink-0 items-center gap-1.5 text-body ${STATUS_TONE[status].className}`}>
-          <StatusIcon status={status} className={status === "working" || status === "input?" ? "size-4" : "size-3"} />
-          <span className="font-normal">{status === "input?" ? "waiting for you" : status}</span>
-        </span>
+        {statusBesideName(status, tabOpen) && (
+          <span className={`flex shrink-0 items-center gap-1.5 text-body ${STATUS_TONE[status].className}`}>
+            <StatusIcon status={status} className={status === "working" || status === "input?" ? "size-4" : "size-3"} />
+            <span className="font-normal">{status === "input?" ? "waiting for you" : status}</span>
+          </span>
+        )}
         <span className="flex-1" />
         <IconOnlyButton label="Close (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
       </header>
@@ -66,7 +70,7 @@ function NowLine({ now, doing }: { now: "working" | "waiting"; doing: string }) 
     </li>
   ) : (
     <li className="flex min-w-0 items-center gap-2 text-body text-muted">
-      <SpinnerIcon className="size-4 shrink-0 text-accent" />
+      <span aria-hidden className="flex size-4 shrink-0 items-center justify-center"><span className="size-1.5 rounded-full bg-accent" /></span>
       <span className="min-w-0 truncate" title={doing}>{sentence(doing || "working…")}</span>
     </li>
   );
