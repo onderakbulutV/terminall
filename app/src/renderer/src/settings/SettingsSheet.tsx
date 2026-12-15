@@ -24,7 +24,7 @@ export function SettingsSheet({ args }: SheetProps) {
   return (
     <div className="flex h-full">
       <nav aria-label="Settings pages" className="flex w-64 shrink-0 flex-col border-r border-border bg-bar">
-        <label className="mx-3 mt-3 mb-2 flex h-8 items-center gap-2 rounded-lg border border-border bg-bg px-2.5 text-muted focus-within:border-accent">
+        <label className="ring-on-box mx-3 mt-3 mb-2 flex h-8 items-center gap-2 rounded-lg border border-border bg-bg px-2.5 text-muted focus-within:border-accent">
           <SearchIcon className="size-4 shrink-0" />
           <input type="search" placeholder="Search" spellCheck={false} aria-label="Find a setting" value={filter}
             onChange={(e) => setFilter(e.target.value)}

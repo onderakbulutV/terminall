@@ -1,7 +1,9 @@
-import { useSheet } from "../store/sheet";
 import type { PageId } from "./pages";
+import { useSettingsDialog } from "./settingsOpen";
 
-/** Opens Settings as a tab, at `page`; `spot`: the session Settings › Tags brings into view. */
+/** Opens Settings at `page`; `spot`: the session Settings › Tags brings into view. A second call while open closes it. */
 export function openSettings(page?: PageId, spot?: string): void {
-  useSheet.getState().open("settings", { page, spot });
+  const now = useSettingsDialog.getState();
+  if (now.open && !page && !spot) return useSettingsDialog.setState({ open: false });
+  useSettingsDialog.setState({ open: true, page, spot });
 }
