@@ -10,7 +10,7 @@ const workspaces: Workspace[] = [{ id: "w-0", name: "first", folders: ["/first"]
 describe("the side panel's chat button", () => {
   it("follows the session in the middle's terminal, and nothing for a plain terminal or another tab", () => {
     expect(sideChatFor(terminal, { sid: "s-1", name: "api" })).toEqual({ kind: "follow", terminal: "t-1", sid: "s-1", name: "api" });
-    expect(sideChatFor(terminal, undefined)).toEqual({ kind: "none", why: "No Claude Code or Codex session runs in this terminal" });
+    expect(sideChatFor(terminal, undefined)).toEqual({ kind: "none", why: "Current session chat: no Claude Code or Codex session in this terminal" });
     expect(sideChatFor(overview, undefined).kind).toBe("none");
     expect(sideChatFor(undefined, undefined).kind).toBe("none");
   });

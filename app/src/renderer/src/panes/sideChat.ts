@@ -10,9 +10,9 @@ export type SideChat =
 
 /** The chat for `tab`, the middle's tab, when `session` runs in it. */
 export function sideChatFor(tab: Tab | undefined, session: { sid: string; name: string } | undefined): SideChat {
-  if (!tab || tab.kind !== "terminal") return { kind: "none", why: "Show a terminal in the middle to see its session as a chat here" };
+  if (!tab || tab.kind !== "terminal") return { kind: "none", why: "Current session chat: open a terminal running Claude Code or Codex" };
   if (session) return { kind: "follow", terminal: tab.id, sid: session.sid, name: session.name };
-  return { kind: "none", why: "No Claude Code or Codex session runs in this terminal" };
+  return { kind: "none", why: "Current session chat: no Claude Code or Codex session in this terminal" };
 }
 
 /** Where a new chat of its own starts: the folder of the middle's tab (`tabFolder`: a terminal's or a chat's), else
