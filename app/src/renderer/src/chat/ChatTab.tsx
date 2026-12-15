@@ -10,7 +10,7 @@ import { modelLabel } from "../sheets/agent/requestRules";
 import { AGENT_NAMES, continueChat, useChats } from "../store/chats";
 import { useTabs, type Tab } from "../store/tabs";
 import { chatField, useChatDrafts } from "./chatInput";
-import { ChatItemView, useStickToBottom } from "./ChatItems";
+import { ChatItemView, StickyScroll } from "./ChatItems";
 import { chatStatusIcon, chatStatusLabel } from "./chatStatus";
 import { tabDragSource } from "../panes/tabDrag";
 import { chatTitle } from "./chatTitle";
@@ -46,9 +46,8 @@ export function ChatTab({ tab }: { tab: Tab }) {
 }
 
 function Conversation({ chat }: { chat: ChatState }) {
-  const scroll = useStickToBottom(chat.items);
   return (
-    <div {...scroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+    <StickyScroll newest={chat.items} className="px-4 py-4">
       <ol aria-label="Conversation" className="mx-auto flex w-full max-w-3xl flex-col gap-3">
         {chat.items.map((item) => <ChatItemView key={item.id} chatId={chat.id} item={item} />)}
         {chat.status === "working" && (
@@ -58,7 +57,7 @@ function Conversation({ chat }: { chat: ChatState }) {
           <li className="py-10 text-center text-headline font-semibold text-bright">{`What should ${AGENT_NAMES[chat.agent]} do here?`}</li>
         )}
       </ol>
-    </div>
+    </StickyScroll>
   );
 }
 

@@ -11,7 +11,7 @@ import type { Tab } from "../store/tabs";
 import { terminalField, useTerminalDrafts } from "../terminal/sessionInput";
 import { terminals } from "../terminal/sessions";
 import { tabDragSource } from "../panes/tabDrag";
-import { ChatItemView, useStickToBottom } from "./ChatItems";
+import { ChatItemView, StickyScroll } from "./ChatItems";
 
 /** How often the conversation is read again from the session's transcript. */
 const EVERY_MS = 1000;
@@ -27,7 +27,6 @@ export function FollowTab({ tab }: { tab: Tab }) {
   const loaded = useQuery("follow", { sid }, EVERY_MS);
   const followed = loaded.state === "ready" ? loaded.value : null;
   const items = followed?.items ?? [];
-  const scroll = useStickToBottom(items);
   const name = row?.name || tab.name;
   const status = row?.status ?? "closed";
   const terminal = row?.live && row.terminal && terminals.get(row.terminal) ? row.terminal : null;
@@ -43,7 +42,7 @@ export function FollowTab({ tab }: { tab: Tab }) {
         <span className="flex-1" />
         <IconOnlyButton label="Close (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
       </header>
-      <div {...scroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <StickyScroll newest={items} className="px-4 py-4">
         <ol aria-label={`${name}, followed`} className="mx-auto flex w-full max-w-3xl flex-col gap-3">
           {items.map((item) => <ChatItemView key={item.id} item={item} />)}
           {followed && followed.now !== "idle" && <NowLine now={followed.now} doing={followed.doing} />}
@@ -52,7 +51,7 @@ export function FollowTab({ tab }: { tab: Tab }) {
             <li className="py-10 text-center text-body text-muted">Nothing yet. What you do in its terminal shows here.</li>
           )}
         </ol>
-      </div>
+      </StickyScroll>
       {terminal && row && <FollowInput terminal={terminal} agent={row.agent === "codex" ? "Codex" : "Claude Code"} model={row.model} />}
     </div>
   );

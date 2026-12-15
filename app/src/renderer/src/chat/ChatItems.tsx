@@ -1,23 +1,47 @@
-import { useEffect, useRef, useState, type UIEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type UIEvent } from "react";
 import type { ChatItem } from "@shared/chat";
 import type { FollowItem } from "@shared/queries";
 import { Button } from "../components/Button";
-import { CheckIcon, CloseIcon, SpinnerIcon, WarningIcon } from "../components/icons";
+import { CheckIcon, CloseIcon, DownIcon, SpinnerIcon, WarningIcon } from "../components/icons";
 import { Markdown } from "../components/Markdown";
+import { nearEnd } from "./scrollEnd";
 
-/** Keeps a conversation scrolled to its newest step while you are at the bottom (scroll up to read, and it stays). */
-export function useStickToBottom(newest: unknown) {
+// Follows the newest message while you are at the end, also as an answer grows; scrolled up, a button brings you back.
+export function StickyScroll({ newest, className, children }: { newest: unknown; className: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
-  useEffect(() => {
+  const [away, setAway] = useState(false);
+  const toEnd = () => {
     const el = ref.current;
-    if (el && stuck.current) el.scrollTop = el.scrollHeight;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+  useEffect(() => {
+    if (stuck.current) toEnd();
   }, [newest]);
+  useEffect(() => {
+    const inner = ref.current?.firstElementChild;
+    if (!inner) return;
+    const observer = new ResizeObserver(() => { if (stuck.current) toEnd(); });
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, []);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    stuck.current = nearEnd(el.scrollHeight, el.scrollTop, el.clientHeight);
+    setAway(!stuck.current);
   };
-  return { ref, onScroll };
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div ref={ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto ${className}`}>{children}</div>
+      {away && (
+        <button type="button" aria-label="Go to the latest message" title="Go to the latest message"
+          onClick={() => { stuck.current = true; setAway(false); toEnd(); }}
+          className="absolute bottom-4 left-1/2 grid size-9 -translate-x-1/2 cursor-pointer place-items-center rounded-full border border-border-focus bg-bar text-muted shadow-lg shadow-black/30 hover:text-bright">
+          <DownIcon className="size-4" />
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** One step of a conversation: your message, the agent's answer (Markdown), a tool it used, what it asks to be
