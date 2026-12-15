@@ -9,6 +9,7 @@ import { TerminalView } from "./TerminalView";
 import { STATUS_TONE } from "../dashboard/present";
 import { ChatBesideButton } from "../panes/ChatBesideButton";
 import { tabDragSource } from "../panes/tabDrag";
+import { statusBesideName } from "../status/workingMark";
 
 /** A terminal tab: a line naming what runs in it, and the terminal, where you type. While it runs Claude Code or
  *  Codex, its session can be followed as a chat beside it. */
@@ -19,7 +20,7 @@ export function TerminalPane({ tab, active }: { tab: Tab; active: boolean }) {
       <header {...tabDragSource(tab.id, row?.name || tab.title || tab.name)} className="flex h-10 shrink-0 cursor-grab items-center gap-2.5 border-b border-border pr-2 pl-4 active:cursor-grabbing">
         {row ? <AgentMark agent={row.agent} className="size-4 shrink-0" /> : <TerminalIcon className="size-4 shrink-0 text-muted" />}
         <span className="min-w-0 truncate text-title text-bright">{row?.name || tab.title || tab.name}</span>
-        {row && (
+        {row && statusBesideName(row.status, true) && (
           <span className={`flex shrink-0 items-center gap-1.5 text-body ${STATUS_TONE[row.status].className}`}>
             <StatusIcon status={row.status} className={row.status === "working" || row.status === "input?" ? "size-4" : "size-3"} />
             <span className="font-normal">{row.status === "input?" ? "waiting for you" : row.status}</span>
