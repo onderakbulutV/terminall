@@ -38,7 +38,9 @@ export function OverviewPanel() {
 function Section({ title, rows, isShown }: { title: string; rows: SessionRow[]; isShown(r: SessionRow): boolean }) {
   return (
     <section className="mb-2">
-      <p className="px-1.5 pt-1.5 pb-1 text-body font-semibold text-muted">{title}</p>
+      <p className="flex items-baseline gap-1.5 px-1.5 pt-1.5 pb-1 text-body font-semibold text-muted">
+        {title}<span className="font-normal text-faint tabular-nums" aria-label={`${rows.length} ${rows.length === 1 ? "session" : "sessions"}`}>{rows.length}</span>
+      </p>
       {rows.map((r) => <OverviewRow key={r.sid} row={r} shown={isShown(r)} />)}
     </section>
   );
