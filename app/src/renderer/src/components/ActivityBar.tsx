@@ -4,7 +4,7 @@ import { useDashboard } from "../store/dashboard";
 import { useLayout, type Activity } from "../store/layout";
 import { GIT_PANEL_TAB_ID, useTabs } from "../store/tabs";
 import { openLibrary } from "../sheets/openWorkViews";
-import { BookIcon, BranchIcon, ChatIcon, FolderIcon, GearIcon, OverviewIcon, RobotIcon } from "./icons";
+import { BookIcon, BranchIcon, ChatIcon, FilesIcon, FolderIcon, GearIcon, OverviewIcon, RobotIcon } from "./icons";
 
 /** The strip along the left edge: what the sidebar shows (workspaces, the overview, General Agent Chat, Agents;
  *  choosing the one shown hides the sidebar), source control (in the side panel on the right), the Library (a tab in
@@ -36,6 +36,7 @@ export function ActivityBar() {
 
   return (
     <nav aria-label="Views" className="flex w-12 shrink-0 flex-col border-r border-border bg-bar">
+      {item("files", "Files", <FilesIcon className="size-5" />)}
       {item("workspaces", "Workspaces", <FolderIcon className="size-5" />)}
       {item("overview", "Overview", <OverviewIcon className="size-5" />, attention)}
       {item("chat", "General Agent Chat", <ChatIcon className="size-5" />, cardsToApprove)}

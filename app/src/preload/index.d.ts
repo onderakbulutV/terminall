@@ -1,3 +1,4 @@
+import type { FilesApi } from "@shared/files";
 import type { AgentApi } from "@shared/agent";
 import type { AgentSetupApi } from "@shared/agentSetup";
 import type { CommandBarApi } from "@shared/commandBar";
@@ -35,6 +36,7 @@ declare global {
       windowState: WindowApi;
       chat: ChatApi;
       tabLayout: TabLayoutApi;
+      files: FilesApi;
     };
   }
 }

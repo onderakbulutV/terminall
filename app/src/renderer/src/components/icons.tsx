@@ -2,7 +2,7 @@
 // Components ask for an icon by what it means here; the size comes from the className (Tailwind size-*).
 import {
   IconAlertTriangle, IconRobot, IconArrowBackUp, IconPlayerPlayFilled, IconPlayerStopFilled, IconSearch, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
-  IconLoader2, IconCornerDownRight, IconHelpCircleFilled, IconDots, IconFolder, IconFolderPlus, IconInfoCircle, IconLayoutDashboard,
+  IconLoader2, IconCornerDownRight, IconHelpCircleFilled, IconDots, IconFolder, IconFolderPlus, IconFiles, IconFile, IconInfoCircle, IconLayoutDashboard,
   IconLayoutSidebar, IconList, IconMessageChatbot, IconMicrophone, IconPlayerTrackNext, IconPlus, IconPoint,
   IconSettings, IconTerminal2, IconFileText, IconX, IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconMessagePlus,
   IconGitBranch, IconRefresh,
@@ -30,6 +30,8 @@ export const SideIcon = make(IconLayoutSidebarRight);
 export const ToMiddleIcon = make(IconLayoutSidebarRightCollapse);
 export const NewChatIcon = make(IconMessagePlus);
 export const FolderIcon = make(IconFolder);
+export const FilesIcon = make(IconFiles);
+export const FileIcon = make(IconFile);
 export const AddFolderIcon = make(IconFolderPlus, "size-4");
 export const GearIcon = make(IconSettings);
 export const ChatIcon = make(IconMessageChatbot);

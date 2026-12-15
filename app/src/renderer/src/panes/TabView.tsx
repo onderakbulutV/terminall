@@ -1,3 +1,4 @@
+import { FileTab } from "../files/FileTab";
 import { ChatTab } from "../chat/ChatTab";
 import { FollowTab } from "../chat/FollowTab";
 import { GitTab } from "../git/GitTab";
@@ -17,5 +18,6 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
     case "chat": return active ? <ChatTab tab={tab} /> : null;
     case "follow": return active ? <FollowTab tab={tab} /> : null;
     case "git": return active ? <GitTab tab={tab} /> : null;
+    case "file": return active ? <FileTab tab={tab} active /> : null;
   }
 }

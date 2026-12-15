@@ -249,6 +249,7 @@ describe("starting the app", () => {
       "app.on window-all-closed",
       "app.on before-quit",
       "ipcMain.handle window:is-full-screen",
+      "ipcMain.on files:unsaved",
       `ipcMain.handle ${TerminalChannel.open}`,
       `ipcMain.handle ${TerminalChannel.chooseFolder}`,
       `ipcMain.on ${TerminalChannel.write}`,
