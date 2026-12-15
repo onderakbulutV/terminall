@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
-import { Button } from "../components/Button";
 
 const MAX_PAGES = 300;
-const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+export const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 async function openPdf(base64: string): Promise<PDFDocumentLoadingTask> {
   const pdfjs = await import("pdfjs-dist");
@@ -12,17 +11,17 @@ async function openPdf(base64: string): Promise<PDFDocumentLoadingTask> {
   return pdfjs.getDocument({ data: bytes });
 }
 
-export function PdfView({ data }: { data: string }) {
+export function PdfView({ data, zoom, onPages }: { data: string; zoom: number; onPages(count: number): void }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState("");
-  const [zoom, setZoom] = useState(2);
   const [width, setWidth] = useState(0);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
     const loading = openPdf(data);
-    loading.then((task) => task.promise).then((d) => { if (current) setDoc(d); }, () => { if (current) setError("This PDF couldn't be read."); });
+    loading.then((task) => task.promise).then((d) => { if (current) { setDoc(d); onPages(d.numPages); } },
+      () => { if (current) setError("This PDF couldn't be read."); });
     return () => {
       current = false;
       void loading.then((task) => task.destroy()).catch(() => {});
@@ -43,13 +42,8 @@ export function PdfView({ data }: { data: string }) {
   const pageWidth = Math.max(200, Math.min(width - 48, 900) * ZOOMS[zoom]);
   return (
     <div className="flex size-full flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-1.5 text-body text-muted">
-        <span className="flex-1">{doc ? `${doc.numPages} ${doc.numPages === 1 ? "page" : "pages"}` : "Reading the PDF…"}</span>
-        <Button variant="ghost" size="sm" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)} aria-label="Zoom out">−</Button>
-        <span className="w-12 text-center">{Math.round(ZOOMS[zoom] * 100)}%</span>
-        <Button variant="ghost" size="sm" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)} aria-label="Zoom in">+</Button>
-      </div>
       <div ref={box} className="min-h-0 flex-1 overflow-auto bg-bar py-6">
+        {!doc && <p className="px-6 text-body text-muted">Reading the PDF…</p>}
         {doc && width > 0 && Array.from({ length: pages }, (_, i) => <Page key={i} doc={doc} number={i + 1} width={pageWidth} />)}
         {doc && doc.numPages > MAX_PAGES && <p className="text-center text-body text-muted">The first {MAX_PAGES} pages are shown.</p>}
       </div>
