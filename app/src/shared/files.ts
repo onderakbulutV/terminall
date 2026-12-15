@@ -14,6 +14,7 @@ export type FileList = { ok: true; entries: FileEntry[]; more: number } | { ok: 
 export type FileContent =
   | { kind: "text"; text: string; version: string; eol: "\n" | "\r\n"; size: number }
   | { kind: "image"; dataUrl: string; size: number }
+  | { kind: "pdf"; data: string; size: number }
   | { kind: "other"; size: number; why: string }
   | { kind: "error"; error: string };
 

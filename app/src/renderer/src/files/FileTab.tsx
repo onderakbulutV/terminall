@@ -7,6 +7,7 @@ import { closeTab } from "../components/TabStrip";
 import { tabDragSource } from "../panes/tabDrag";
 import type { Tab } from "../store/tabs";
 import { delimiterFor, parseCsv } from "./csv";
+import { PdfView } from "./PdfView";
 import { fileName, previewOf } from "./fileKinds";
 import { fileSessions, useFileStates, type FileSession } from "./fileSessions";
 
@@ -86,6 +87,7 @@ export function FileTab({ tab, active }: { tab: Tab; active: boolean }) {
             <img src={content.dataUrl} alt={fileName(ref.path)} className="max-h-full max-w-full object-contain" />
           </div>
         )}
+        {content?.kind === "pdf" && <div className="absolute inset-0"><PdfView data={content.data} /></div>}
         {session && showPreview && <Preview kind={preview!} path={ref.path} text={previewText} />}
         {session && !showPreview && <div ref={box} className="absolute inset-0" />}
       </div>
