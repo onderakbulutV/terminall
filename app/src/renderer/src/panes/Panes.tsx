@@ -2,7 +2,7 @@ import { useState, type DragEvent, type ReactNode } from "react";
 import { SideIcon } from "../components/icons";
 import { ResizeHandle } from "../components/ResizeHandle";
 import { useLayout } from "../store/layout";
-import { activeTab, fitsSide, sideTab, terminalTabs, useTabs, type Tab } from "../store/tabs";
+import { activeTab, fitsSide, sideTab, terminalTabs, useTabs } from "../store/tabs";
 import { TAB_DRAG_TYPE, useTabDrag } from "./tabDrag";
 import { SideTabBar } from "./SideTabBar";
 import { TabView } from "./TabView";
@@ -28,7 +28,7 @@ export function Panes({ empty }: { empty: ReactNode }) {
       {sideOpen && (
         <>
           <SideDivider />
-            <SidePanel key={side?.id ?? ""} tab={side}>
+            <SidePanel key={side?.id ?? ""}>
               {side ? <TabView tab={side} active /> : <EmptySide />}
             </SidePanel>
         </>
@@ -37,13 +37,13 @@ export function Panes({ empty }: { empty: ReactNode }) {
   );
 }
 
-/** The side panel: its own strip with its tab, then the tab's contents. */
-function SidePanel({ tab, children }: { tab: Tab | undefined; children: ReactNode }) {
+/** The side panel: its own strip (its tabs, the chat button for the terminal in the middle), then the tab's contents. */
+function SidePanel({ children }: { children: ReactNode }) {
   const width = useShownWidths().side;
   return (
     <section aria-label="Side panel" style={{ width }} onFocusCapture={() => useTabs.getState().focusSide(true)}
       onPointerDownCapture={() => useTabs.getState().focusSide(true)} className="relative flex min-w-0 shrink-0 flex-col">
-      {tab && <SideTabBar />}
+      <SideTabBar />                                {/* also when empty: its chat button opens a chat here */}
       <div className="relative min-h-0 flex-1">
         {children}
         <DropTarget area="side" />
@@ -57,7 +57,7 @@ function EmptySide() {
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-8 text-center">
       <SideIcon className="size-8 text-faint" />
-      <p className="max-w-64 text-body text-muted">Drag a tab here, or right-click a tab and choose Open to the side.</p>
+      <p className="max-w-64 text-body text-muted">Drag a tab here, right-click a tab and choose Open to the side, or show the terminal in the middle as a chat with the chat button above.</p>
     </div>
   );
 }
