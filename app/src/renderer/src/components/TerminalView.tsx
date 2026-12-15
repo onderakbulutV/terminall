@@ -22,5 +22,10 @@ export function TerminalView({ id, active }: { id: string; active: boolean }) {
     session?.focus();
   }, [id, active]);
 
-  return <div ref={box} className="terminal-box absolute inset-0 px-4 py-3" />;
+  // Padding stays on the outer box: the fit addon counts its box's padding as room and would cut off line ends.
+  return (
+    <div className="absolute inset-0 px-4 py-3">
+      <div ref={box} className="terminal-box size-full" />
+    </div>
+  );
 }
