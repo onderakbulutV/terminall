@@ -10,8 +10,9 @@ import { resumeIdOf } from "../sidebar/continueHere";
 export interface TabsNow {
   tabs: Tab[];
   activeId: string | null;
-  sideId: string | null;
   sideOpen: boolean;
+  sideView: "chat" | "session" | "git";
+  sideChat: string | null;
 }
 
 /** What the window knows of each terminal: the session in it now, how it was opened, and whether a session was seen
@@ -29,8 +30,8 @@ export function savedTabs(now: TabsNow, facts: TerminalFacts): SavedTabs {
     if (saved) kept.push({ id: tab.id, tab: saved });
   }
   const place = (id: string | null) => { const i = kept.findIndex((k) => k.id === id); return i < 0 ? null : i; };
-  const side = place(now.sideId);
-  return { tabs: kept.map((k) => k.tab), active: place(now.activeId), side, sideOpen: now.sideOpen && side !== null };
+  return { tabs: kept.map((k) => k.tab), active: place(now.activeId), side: null, sideOpen: now.sideOpen, sideView: now.sideView,
+    ...(now.sideChat ? { sideChat: now.sideChat } : {}) };
 }
 
 function savedTab(tab: Tab, facts: TerminalFacts): SavedTab | null {

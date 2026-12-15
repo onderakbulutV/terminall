@@ -44,7 +44,8 @@ export async function keepTabs(): Promise<void> {
   later();
 }
 
-/** Opens the kept tabs again, in their order, with the one shown and the side panel as they were. */
+/** Opens the kept tabs again, in their order, with the one shown and the side panel as they were (a tab an older
+ *  version kept in the side panel opens in the middle like the others). */
 async function reopen(saved: SavedTabs): Promise<void> {
   const chats = new Map((await window.terminall.chat.list()).map((c) => [c.id, c]));
   const tabs = useTabs.getState();
@@ -64,9 +65,10 @@ async function reopen(saved: SavedTabs): Promise<void> {
   if (!saved.tabs.some((t) => t.kind === "overview")) tabs.remove(OVERVIEW_ID);
   ids.filter((id): id is string => id !== null).forEach((id, i) => tabs.move(id, i));
   const at = (i: number | null) => (i === null ? null : ids[i]);
-  const side = at(saved.side);
   const active = at(saved.active);
-  if (side) tabs.openToSide(side);
   if (active) tabs.select(active);
-  if (!saved.sideOpen) tabs.setSideOpen(false);
+  if (saved.sideChat && chats.has(saved.sideChat)) tabs.setSideChat(saved.sideChat);
+  if (saved.sideView) tabs.showSideView(saved.sideView);
+  tabs.setSideOpen(saved.sideOpen);
+  tabs.focusSide(false);
 }

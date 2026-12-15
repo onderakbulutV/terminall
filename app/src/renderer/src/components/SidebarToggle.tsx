@@ -1,7 +1,6 @@
 import { useShownWidths } from "../panes/PaneRow";
 import { useLayout } from "../store/layout";
-import { useTabs } from "../store/tabs";
-import { SideIcon, SidebarIcon } from "./icons";
+import { SidebarIcon } from "./icons";
 
 /** Shows or hides the sidebar (⌘B). */
 export function SidebarToggle() {
@@ -12,18 +11,6 @@ export function SidebarToggle() {
       title={`${sidebar ? "Hide" : "Show"} the sidebar (⌘B)`}
       className="no-drag grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted hover:bg-row-hover hover:text-bright">
       <SidebarIcon className="size-4" />
-    </button>
-  );
-}
-
-/** Shows or hides the side panel on the right (⌥⌘B); hidden, it keeps its tab. The sidebar button's mirror. */
-export function SidePanelToggle() {
-  const open = useTabs((s) => s.sideOpen);
-  return (
-    <button type="button" onClick={() => useTabs.getState().toggleSide()} aria-pressed={open}
-      aria-label={open ? "Hide the side panel" : "Show the side panel"} title={`${open ? "Hide" : "Show"} the side panel (⌥⌘B)`}
-      className="no-drag mx-2 grid size-7 shrink-0 cursor-pointer place-items-center self-center rounded-md text-muted hover:bg-row-hover hover:text-bright">
-      <SideIcon className="size-4" />
     </button>
   );
 }
