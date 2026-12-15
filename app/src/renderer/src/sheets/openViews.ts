@@ -1,5 +1,4 @@
 // Opening the views over the dashboard for the selected session (from the palette, the shortcuts and the panels).
-import { attentionNotice } from "../dashboard/attention";
 import { useDashboard } from "../store/dashboard";
 import { useSheet } from "../store/sheet";
 import { comparePair, NOTHING_TO_COMPARE } from "./compare/compareLogic";
@@ -56,12 +55,6 @@ export function toggleFeed(): void {
   inform("Live feed: " + (all ? "all" : "selected session only"));
 }
 
-/** Shows only the rows waiting for an answer or possibly stuck, or every row again. */
-export function toggleAttention(): void {
-  const on = !useDashboard.getState().attention;
-  useDashboard.getState().showAttention(on);
-  inform(attentionNotice(on));
-}
 
 /** Two sessions side by side: the selected one and another, their replies or their git changes. */
 export function openCompare(): void {

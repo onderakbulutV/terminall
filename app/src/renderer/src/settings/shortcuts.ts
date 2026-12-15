@@ -27,7 +27,6 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ["d", "Git changes of the selected session"],
     ["l", "Timeline of the selected session"],
     ["c", "Compare two sessions"],
-    ["n", "Needs attention: only the sessions waiting for you or possibly stuck"],
     ["t", "Recently edited files: all or the selected session's"],
     ["f", "Live feed: all or the selected session's"],
     ["s", "Library"],

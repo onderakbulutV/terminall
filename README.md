@@ -15,7 +15,7 @@ terminALL is an open-source macOS app for working with your AI coding agents in 
 
 ## What you can do with it
 
-**See which session needs you.** Every Claude Code and Codex session on your Mac is a row with its status, what it is doing, its model, context and cost. The sidebar groups them by workspace (a folder you work in), **Needs attention** (`n`) keeps only the ones waiting for an answer or possibly stuck, and a macOS notification tells you when one starts waiting. `y`, `d` and `l` show a session's replies, its git changes and a timeline of what it did, and `q` answers a question asked by a session in one of terminALL's terminals. A session running elsewhere, in Terminal.app or an editor, can be read, and continued in terminALL with a right-click.
+**See which session needs you.** Every Claude Code and Codex session on your Mac is a row with its status, what it is doing, its model, context and cost. The sidebar groups them by workspace (a folder you work in) and lists the ones waiting for you first in its Overview, the overview's sessions table folds to its header when you want the room for the panels under it, and a macOS notification tells you when one starts waiting. `y`, `d` and `l` show a session's replies, its git changes and a timeline of what it did, and `q` answers a question asked by a session in one of terminALL's terminals. A session running elsewhere, in Terminal.app or an editor, can be read, and continued in terminALL with a right-click.
 
 **Work in terminals inside the app.** Open a terminal, a Claude Code session or a Codex session from a workspace's **+** menu. Drag tabs to reorder them, or onto the right of the window to open one in a side panel beside the tab in the middle (⌥⌘B shows or hides the panel). When terminALL closes and opens again, its tabs come back as they were, each session continued with its conversation.
 
@@ -61,7 +61,7 @@ The demo shows made-up sessions, projects and commits. It doesn't read your own 
 open -a terminALL --args --demo
 ```
 
-Things to try: `n` for Needs attention, `y` for a session's replies, `d` for its git changes; **Agents** in the activity bar, then **+** to start an agent on one of the demo projects (its steps are scripted and run without any AI).
+Things to try: `y` for a session's replies, `d` for its git changes; **Agents** in the activity bar, then **+** to start an agent on one of the demo projects (its steps are scripted and run without any AI).
 
 ## Good to know
 
@@ -82,7 +82,7 @@ terminALL is an independent project. It is not affiliated with, endorsed by or s
 | ⌘⇧] / ⌘⇧[ | Next or previous tab |
 | ⌘B, ⌥⌘B | Show or hide the sidebar, the side panel |
 | ⌘0, ⌘, | The overview, Settings |
-| `n`, `q` | Needs attention, answer the selected session |
+| `q` | Answer the selected session |
 | `y`, `d`, `l`, `c` | Replies, git changes, timeline, compare two sessions |
 | `s`, `p`, `g` | Library, project presets, General Agent Chat |
 | ⌃⇧V | Dictate (press to start and again to stop, or hold it while you talk) |
