@@ -13,7 +13,7 @@
 // usage limits are kept in `limits` instead.
 import { dirname } from "node:path";
 import { clip, oneLine, parseTs, shortPath } from "@shared/format";
-import { completeLines, type ReadTail } from "../files";
+import { eachNewLine, READ_CHUNK, type ReadTail } from "../files";
 import { arr, isObject, num, obj, parseLine, str, type Json } from "../json";
 import { DETAIL_CHARS } from "../claude/records";
 import { Transcript, type MessageRecord, type ToolEvent, type TranscriptOptions } from "../claude/transcript";
@@ -53,19 +53,17 @@ export class CodexTranscript extends Transcript {
 
   /** Reads what was appended since the last update. */
   override update(read: ReadTail, isAgent = false): void {
-    let tail = read(this.path, this.offset);
+    let tail = read(this.path, this.offset, READ_CHUNK);
     if (!tail) return;
     if (tail.size < this.offset) {                 // the file shrank: it was rewritten, so start again
       Object.assign(this, new CodexTranscript(this.path, this.settings));
-      tail = read(this.path, 0);
+      tail = read(this.path, 0, READ_CHUNK);
       if (!tail) return;
     }
-    const { lines, bytes } = completeLines(tail.chunk);
-    this.offset += bytes;
-    for (const line of lines) {
+    this.offset = eachNewLine(read, this.path, this.offset, tail, (line) => {
       this.linesSeen += 1;
       this.readRolloutLine(line, isAgent);
-    }
+    });
     if (this.settings.trim !== false) this.keepRecent();
     if (!this.hasUsageRecords) this.msgs = this.counted;
   }
