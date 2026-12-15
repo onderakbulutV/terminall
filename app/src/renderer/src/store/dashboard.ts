@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { DashboardOptions, DashboardState } from "@shared/dashboard";
+import { keepSame } from "@shared/keepSame";
 
 interface DashboardStore {
   state: DashboardState | null;
@@ -32,7 +33,11 @@ export const useDashboard = create<DashboardStore>()((set, get) => {
     state: null,
     options: { includeClosed: false, feedFor: null },
     attention: false,
-    receive: (state) => set({ state }),
+    // what didn't change keeps its object, so only the parts that changed are drawn again
+    receive: (state) => {
+      const kept = keepSame(get().state, state);
+      if (kept !== get().state) set({ state: kept });
+    },
     showClosed: (show) => change({ includeClosed: show }),
     focus: (sid) => change({ feedFor: sid === get().options.feedFor ? null : sid }),
     select: (sid) => {

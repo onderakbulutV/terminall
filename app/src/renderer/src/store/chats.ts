@@ -1,3 +1,4 @@
+import { keepSame } from "@shared/keepSame";
 import { create } from "zustand";
 import type { ChatAgent, ChatState } from "@shared/chat";
 import { AGENT_NAMES, chatTitle } from "../chat/chatTitle";
@@ -18,7 +19,12 @@ interface ChatsStore {
 export const useChats = create<ChatsStore>()((set) => ({
   chats: {},
   // a new chat goes first; one already listed keeps its place, so rows don't jump while agents stream
-  receive: (state) => set((s) => ({ chats: state.id in s.chats ? { ...s.chats, [state.id]: state } : { [state.id]: state, ...s.chats } })),
+  // its unchanged messages keep their objects, so a streaming answer redraws only itself
+  receive: (incoming) => set((s) => {
+    const state = keepSame(s.chats[incoming.id], incoming);
+    if (state === s.chats[incoming.id]) return s;
+    return { chats: incoming.id in s.chats ? { ...s.chats, [incoming.id]: state } : { [incoming.id]: state, ...s.chats } };
+  }),
   drop: (id) => set((s) => {
     const { [id]: _, ...chats } = s.chats;
     return { chats };
