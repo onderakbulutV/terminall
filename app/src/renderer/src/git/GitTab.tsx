@@ -14,6 +14,7 @@ import { NewPullForm } from "./NewPullForm";
 import { SourceControl } from "./SourceControl";
 import { useGitRound } from "./refresh";
 import { useReloadable } from "./useReload";
+import { ReviewBar } from "../review/ReviewBar";
 
 /** How often a shown diff is read again, while the file may still be changing. */
 const FILE_EVERY_MS = 3000;
@@ -44,7 +45,12 @@ function FileDiff({ repo, path }: { repo: string; path: string }) {
   const loaded = useQuery("gitFile", { repo, path }, FILE_EVERY_MS);
   if (loaded.state === "loading") return <p className="p-4 text-body text-muted">Loading…</p>;
   if (loaded.state === "error") return <p className="p-4 text-body text-muted">{loaded.error}</p>;
-  return <Change change={loaded.value} size="text-body" />;
+  return (
+    <>
+      <ReviewBar repo={repo} />
+      <Change change={loaded.value} size="text-body" review={{ repo, path }} />
+    </>
+  );
 }
 
 const STATE_CLASS: Record<PullDetail["state"], string> = {

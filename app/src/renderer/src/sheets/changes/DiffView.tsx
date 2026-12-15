@@ -1,4 +1,6 @@
+import { Fragment } from "react";
 import { badgeOf, type ChangeView } from "@shared/changes";
+import { CommentButton, LineNotes, MovedNotes, type ReviewTarget } from "../../review/LineNotes";
 import { useQuery } from "../useQuery";
 import { countsText, DIFF_CLASS, TONE_CLASS } from "./changesLogic";
 
@@ -11,7 +13,7 @@ export function DiffView({ id }: { id: string }) {
 }
 
 /** A file's diff (or its contents), with its name, path and counts above it; `size` is its type size. */
-export function Change({ change: c, size = "text-xs" }: { change: ChangeView; size?: string }) {
+export function Change({ change: c, size = "text-xs", review }: { change: ChangeView; size?: string; review?: ReviewTarget }) {
   const badge = badgeOf(c.badge);
   const counts = countsText(c.adds, c.dels);
   return (
@@ -27,14 +29,19 @@ export function Change({ change: c, size = "text-xs" }: { change: ChangeView; si
         </p>
         {c.old && <p className="text-blue">old name: {c.old}</p>}
       </div>
+      {review && <MovedNotes target={review} lines={c.lines} />}
       {c.note && <p className="px-3 py-1 text-muted">{c.note}</p>}
       <div className="py-1">
         {c.lines.map((line, i) => (
-          <div key={i} className={`flex whitespace-pre ${DIFF_CLASS[line.kind] ?? "text-text"}`}>
-            <span className="w-12 shrink-0 pr-2 text-right text-faint select-none">{line.old ?? ""}</span>
-            <span className="w-12 shrink-0 pr-2 text-right text-faint select-none">{line.new ?? ""}</span>
-            <span className="pr-3">{line.text || " "}</span>
-          </div>
+          <Fragment key={i}>
+            <div className={`group flex whitespace-pre ${DIFF_CLASS[line.kind] ?? "text-text"}`}>
+              {review && <CommentButton target={review} line={line} />}
+              <span className="w-12 shrink-0 pr-2 text-right text-faint select-none">{line.old ?? ""}</span>
+              <span className="w-12 shrink-0 pr-2 text-right text-faint select-none">{line.new ?? ""}</span>
+              <span className="pr-3">{line.text || " "}</span>
+            </div>
+            {review && <LineNotes target={review} line={line} />}
+          </Fragment>
         ))}
       </div>
       {c.more > 0 && <p className="px-3 py-1 text-faint">… {c.more} more lines</p>}
