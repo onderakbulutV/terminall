@@ -39,11 +39,15 @@ const ID = /^[A-Za-z0-9-]{1,64}$/;
 /** Keeps the open terminals by id: opens, writes, resizes and closes them, and reports their output. */
 export class TerminalService {
   private readonly terminals = new Map<string, Pty>();
+  /** Output not handed on yet, by terminal: gathered for `batchMs` (a build or a long `cat` writes thousands of
+   *  small pieces), then handed on as one. */
+  private readonly pending = new Map<string, { data: string[]; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(
     private readonly spawn: SpawnPty,
     private readonly events: TerminalEvents,
     private readonly mirror: TerminalMirror = NO_MIRROR,
+    private readonly batchMs = 0,
   ) {}
 
   /** Opens a shell; with an agent, it starts it there (as if typed, so its tab stays a shell after it quits). */
@@ -54,10 +58,17 @@ export class TerminalService {
     this.terminals.set(id, pty);
     this.mirror.open(id, validSize(size));
     pty.onData((data) => {
-      this.mirror.write(id, data);
-      this.events.data(id, data);
+      if (this.batchMs <= 0) {
+        this.mirror.write(id, data);
+        this.events.data(id, data);
+        return;
+      }
+      const waiting = this.pending.get(id);
+      if (waiting) waiting.data.push(data);
+      else this.pending.set(id, { data: [data], timer: setTimeout(() => this.flush(id), this.batchMs) });
     });
     pty.onExit(({ exitCode }) => {
+      this.flush(id);                          // the last output goes before the end
       if (this.terminals.get(id) === pty) {
         this.terminals.delete(id);
         this.mirror.close(id);
@@ -82,7 +93,20 @@ export class TerminalService {
     this.mirror.resize(id, { cols, rows });
   }
 
+  /** Hands on a terminal's gathered output. */
+  private flush(id: string): void {
+    const waiting = this.pending.get(id);
+    if (!waiting) return;
+    clearTimeout(waiting.timer);
+    this.pending.delete(id);
+    const data = waiting.data.join("");
+    this.mirror.write(id, data);
+    this.events.data(id, data);
+  }
+
   close(id: string): void {
+    const waiting = this.pending.get(id);
+    if (waiting) { clearTimeout(waiting.timer); this.pending.delete(id); }
     const pty = this.terminals.get(id);
     this.terminals.delete(id);
     this.mirror.close(id);

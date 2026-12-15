@@ -95,7 +95,7 @@ export function startApp(): void {
     data: (id, data) => send(TerminalChannel.data, id, data),
     exit: (id, exitCode) => send(TerminalChannel.exit, id, exitCode),
     changed: () => dashboard.setShells(terminals.shells()),
-  }, screens);
+  }, screens, 5);                                  // a terminal's output is gathered for 5 ms and sent as one
 
   let chats: ChatService | null = null;
   const tabLayout = new TabLayoutStore(join(configHome, "tabs.json"));
