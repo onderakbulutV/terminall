@@ -2,12 +2,11 @@ import type { ReactNode } from "react";
 import { openSettings } from "../settings/openSettings";
 import { useDashboard } from "../store/dashboard";
 import { useLayout, type Activity } from "../store/layout";
-import { GIT_PANEL_TAB_ID, useTabs } from "../store/tabs";
 import { openLibrary } from "../sheets/openWorkViews";
-import { BookIcon, BranchIcon, ChatIcon, FilesIcon, FolderIcon, GearIcon, OverviewIcon, RobotIcon } from "./icons";
+import { BookIcon, ChatIcon, FilesIcon, FolderIcon, GearIcon, OverviewIcon, RobotIcon } from "./icons";
 
 /** The strip along the left edge: what the sidebar shows (workspaces, the overview, General Agent Chat, Agents;
- *  choosing the one shown hides the sidebar), source control (in the side panel on the right), the Library (a tab in
+ *  choosing the one shown hides the sidebar), the Library (a tab in
  *  the middle), and Settings alone at the bottom. */
 export function ActivityBar() {
   const activity = useLayout((s) => s.activity);
@@ -16,7 +15,6 @@ export function ActivityBar() {
   const attention = useDashboard((s) => s.state?.attention ?? 0);
   const cardsToApprove = useDashboard((s) => (s.state?.agent ? s.state.agent.ready + s.state.agent.asking : 0));
   const agentsWaiting = useDashboard((s) => s.state?.agent?.waiting ?? 0);
-  const gitShown = useTabs((s) => s.sideOpen && s.sideId === GIT_PANEL_TAB_ID);
 
   const item = (id: Activity, label: string, icon: ReactNode, badge = 0) => {
     const on = sidebar && activity === id;
@@ -41,11 +39,6 @@ export function ActivityBar() {
       {item("overview", "Overview", <OverviewIcon className="size-5" />, attention)}
       {item("chat", "General Agent Chat", <ChatIcon className="size-5" />, cardsToApprove)}
       {item("agents", agentsWaiting ? `Agents (${agentsWaiting} waiting for you)` : "Agents", <RobotIcon className="size-5" />, agentsWaiting)}
-      <button type="button" onClick={() => (gitShown ? useTabs.getState().setSideOpen(false) : useTabs.getState().openGitPanel())}
-        aria-pressed={gitShown} aria-label="Source Control" title="Source Control (in the side panel)"
-        className={`grid h-11 w-full cursor-pointer place-items-center border-l-2 ${gitShown ? "border-accent text-bright" : "border-transparent text-muted hover:text-bright"}`}>
-        <BranchIcon className="size-5" />
-      </button>
       <button type="button" onClick={() => openLibrary()} aria-label="Library" title="Library: saved prompts and chains (opens as a tab)"
         className="grid h-11 w-full cursor-pointer place-items-center border-l-2 border-transparent text-muted hover:text-bright">
         <BookIcon className="size-5" />

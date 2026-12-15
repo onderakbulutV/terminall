@@ -68,5 +68,6 @@ export async function forgetChat(chat: ChatState): Promise<void> {
   if (busy && !(await askToConfirm({ title: "Remove this chat?", body: `${AGENT_NAMES[chat.agent]} stops what it is doing.`, confirm: "Remove", danger: true }))) return;
   await window.terminall.chat.forget(chat.id);
   useTabs.getState().remove(chatTabId(chat.id));
+  if (useTabs.getState().sideChat === chat.id) useTabs.getState().setSideChat(null);   // the side panel's own chat
   useChats.getState().drop(chat.id);
 }

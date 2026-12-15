@@ -3,7 +3,8 @@ import type { AppCommand } from "@shared/commands";
 import { ActivityBar } from "./components/ActivityBar";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 import { SettingsDialog } from "./settings/SettingsDialog";
-import { SidePanelToggle, WindowCorner } from "./components/SidebarToggle";
+import { WindowCorner } from "./components/SidebarToggle";
+import { SideHeader } from "./panes/SideViews";
 import { closeTab, TabStrip } from "./components/TabStrip";
 import { Toasts } from "./components/Toasts";
 import { useDashboardKeys } from "./dashboard/useDashboardKeys";
@@ -48,13 +49,14 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">
-      {/* the top line (the window buttons, the app's name and the sidebar button, then the tabs; its empty space
-          moves the window), then the activity bar, the sidebar, the middle and the side panel */}
+      {/* the top line (the window buttons, the app's name and the sidebar button, the tabs, then the side panel's
+          icons above it; its empty space moves the window), then the activity bar, the sidebar, the middle and the
+          side panel */}
       <PaneRow left={<ActivityBar />} top={
         <header data-window-bar className="drag flex h-10 shrink-0 items-stretch border-b border-border bg-bar">
           <WindowCorner />
           <TabStrip />
-          <SidePanelToggle />
+          <SideHeader />
         </header>}>
         {sidebar && <Sidebar />}
         <div className="flex min-w-0 flex-1 flex-col">

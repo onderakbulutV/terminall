@@ -22,6 +22,10 @@ describe("the tabs kept for the next start", () => {
     });
     expect(cleanTabLayout({ tabs: [{ kind: "overview" }], active: 7, side: 0, sideOpen: true })).toEqual({ tabs: [{ kind: "overview" }], active: null, side: 0, sideOpen: true });
     expect(cleanTabLayout("nope")).toBeNull();
+    expect(cleanTabLayout({ tabs: [], active: null, side: null, sideOpen: true, sideView: "git", sideChat: "c1" }))
+      .toEqual({ tabs: [], active: null, side: null, sideOpen: true, sideView: "git", sideChat: "c1" });   // the side panel's view
+    expect(cleanTabLayout({ tabs: [], active: null, side: null, sideOpen: true, sideView: "nope" }))
+      .toEqual({ tabs: [], active: null, side: null, sideOpen: false });
   });
 
   it("ignores what the window saves while it closes, until the next page loads the layout", () => {

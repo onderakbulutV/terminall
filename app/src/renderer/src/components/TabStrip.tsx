@@ -2,21 +2,19 @@ import { fileSessions, useFileStates } from "../files/fileSessions";
 import { useState, type DragEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useDashboard } from "../store/dashboard";
-import { fitsSide, stripTabs, type Tab, useTabs } from "../store/tabs";
+import { type Tab, useTabs } from "../store/tabs";
 import { setTabDragImage, TAB_DRAG_TYPE, useTabDrag } from "../panes/tabDrag";
 import { dropIndex } from "../panes/tabOrder";
 import { Menu, MenuItem } from "./Menu";
 import { terminals } from "../terminal/sessions";
-import { ChatIcon, CloseIcon, PlusIcon, SideIcon, TerminalIcon, ToMiddleIcon } from "./icons";
-import { chatBesideTerminal, followBesideTerminal, toggleTerminalBeside } from "../panes/beside";
-import { AgentMark } from "./ProviderMark";
+import { ChatIcon, CloseIcon, PlusIcon } from "./icons";
 import { tabLook } from "./tabLook";
 import { askToChoose, askToConfirm } from "../dialogs/confirm";
 import { closeQuestion } from "../terminal/closeQuestion";
-import { AGENT_NAMES, useChats } from "../store/chats";
+import { useChats } from "../store/chats";
 
 /** Closes a tab (a terminal's ends its shell too, a chat's ends the chat, which stays in the sidebar); a terminal
- *  with a session still running in it, or a busy chat, asks first. A chat's terminal beside it stays open. */
+ *  with a session still running in it, or a busy chat, asks first. */
 export async function closeTab(tab: Tab): Promise<void> {
   const chat = tab.kind === "chat" && tab.chat ? useChats.getState().chats[tab.chat] : undefined;
   const question = closeQuestion(tab, useDashboard.getState().state?.sessions ?? [], chat?.status);
@@ -39,11 +37,10 @@ export async function closeTab(tab: Tab): Promise<void> {
   }
 }
 
-/** The middle's tabs along the top, in the order you put them (drag one to move it, or onto the right of the middle
- *  to open it to the side; right-click for the same), with New terminal at the end. The side panel's tab is in the
- *  side panel's own strip (SideTabBar). */
+/** The middle's tabs along the top, in the order you put them (drag one to move it), with New terminal at the end.
+ *  The side panel has no tabs: its views are its icons in the title bar (panes/SideViews). */
 export function TabStrip() {
-  const tabs = useTabs(useShallow((s) => stripTabs(s.tabs, s.sideTabs)));
+  const tabs = useTabs((s) => s.tabs);
   const activeId = useTabs((s) => s.activeId);
   const sideFocused = useTabs((s) => s.sideFocused);
   const select = useTabs((s) => s.select);
@@ -113,36 +110,17 @@ export function TabStrip() {
   );
 }
 
-/** A right click on a tab: open it to the side or bring it back to the middle, or close it. */
+/** A right click on a tab: for a terminal with a Claude Code or Codex session, its chat in the side panel; and
+ *  closing it. */
 function TabMenu({ tab, at, close }: { tab: Tab; at: { x: number; y: number }; close(): void }) {
-  const tabs = useTabs.getState();
-  const side = tabs.sideTabs.includes(tab.id);
   const session = tab.kind === "terminal" ? useDashboard.getState().state?.sessions.find((r) => r.live && r.terminal === tab.id) : undefined;
-  const cwd = tab.kind === "terminal" ? terminals.get(tab.id)?.cwd : undefined;
-  const chat = tab.kind === "chat" && tab.chat ? useChats.getState().chats[tab.chat] : undefined;
   const run = (action: () => void) => () => { close(); action(); };
   return (
     <Menu at={at} onClose={close}>
-      {side
-        ? <MenuItem icon={<ToMiddleIcon className="size-4" />} onClick={run(() => tabs.toMiddle(tab.id))}>Show in the middle</MenuItem>
-        : <MenuItem icon={<SideIcon className="size-4" />} disabled={!fitsSide(tab) || tabs.tabs.length < 2}
-            onClick={run(() => tabs.openToSide(tab.id))}>{fitsSide(tab) ? "Open to the side" : "Open to the side (needs the middle's room)"}</MenuItem>}
-      {tabs.sideOpen && (
-        <MenuItem icon={<SideIcon className="size-4" />} onClick={run(() => tabs.setSideOpen(false))}>Hide the side panel</MenuItem>
-      )}
       {session && (
-        <MenuItem icon={<ChatIcon className="size-4" />} onClick={run(() => followBesideTerminal(tab.id, session.sid, session.name))}>
-          Follow as a chat beside it
-        </MenuItem>
-      )}
-      {tab.kind === "terminal" && !session && cwd && (["claude", "codex"] as const).map((a) => (
-        <MenuItem key={a} icon={<AgentMark agent={a} className="size-4" />} onClick={run(() => void chatBesideTerminal(tab.id, a, cwd, tab.workspace))}>
-          {`New ${AGENT_NAMES[a]} chat beside it`}
-        </MenuItem>
-      ))}
-      {chat && (
-        <MenuItem icon={<TerminalIcon className="size-4" />} onClick={run(() => toggleTerminalBeside(tab.id, chat.cwd, chat.workspace))}>
-          Show a terminal beside it
+        <MenuItem icon={<ChatIcon className="size-4" />}
+          onClick={run(() => { useTabs.getState().select(tab.id); useTabs.getState().showSideView("session"); })}>
+          Show current session chat
         </MenuItem>
       )}
       <MenuItem icon={<CloseIcon className="size-4" />} onClick={run(() => void closeTab(tab))}>Close tab</MenuItem>
