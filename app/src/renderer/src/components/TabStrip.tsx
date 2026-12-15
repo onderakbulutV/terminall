@@ -7,11 +7,13 @@ import { setTabDragImage, TAB_DRAG_TYPE, useTabDrag } from "../panes/tabDrag";
 import { dropIndex } from "../panes/tabOrder";
 import { Menu, MenuItem } from "./Menu";
 import { terminals } from "../terminal/sessions";
-import { CloseIcon, PlusIcon, SideIcon, ToMiddleIcon } from "./icons";
+import { ChatIcon, CloseIcon, PlusIcon, SideIcon, TerminalIcon, ToMiddleIcon } from "./icons";
+import { chatBesideTerminal, followBesideTerminal, toggleTerminalBeside } from "../panes/beside";
+import { AgentMark } from "./ProviderMark";
 import { tabLook } from "./tabLook";
 import { askToChoose, askToConfirm } from "../dialogs/confirm";
 import { closeQuestion } from "../terminal/closeQuestion";
-import { useChats } from "../store/chats";
+import { AGENT_NAMES, useChats } from "../store/chats";
 
 /** Closes a tab (a terminal's ends its shell too, a chat's ends the chat, which stays in the sidebar); a terminal
  *  with a session still running in it, or a busy chat, asks first. A chat's terminal beside it stays open. */
@@ -46,6 +48,7 @@ export function TabStrip() {
   const sideFocused = useTabs((s) => s.sideFocused);
   const select = useTabs((s) => s.select);
   const rows = useDashboard((s) => s.state?.sessions);
+  const tabIds = useTabs(useShallow((s) => s.tabs.map((t) => t.id)));
   const chats = useChats((s) => s.chats);
   const dragging = useTabDrag((s) => s.dragging);
   const [mark, setMark] = useState<{ id: string; after: boolean } | null>(null);
@@ -72,7 +75,7 @@ export function TabStrip() {
     <div className="flex min-w-0 flex-1 items-stretch">
       <div role="tablist" aria-label="Open tabs" className="flex min-w-0 items-stretch overflow-x-auto">
         {tabs.map((tab) => {
-          const { label, icon } = tabLook(tab, rows, chats);
+          const { label, icon, hint } = tabLook(tab, rows, chats, tabIds);
           // the tab you are in is marked; the one shown in the middle while you are in the side panel, more quietly
           const current = tab.id === activeId && !sideFocused;
           const shown = tab.id === activeId;
@@ -91,7 +94,7 @@ export function TabStrip() {
               onContextMenu={(e) => { e.preventDefault(); setMenu({ tab, at: { x: e.clientX, y: e.clientY } }); }}
               className={`no-drag group flex max-w-56 min-w-0 items-center border-r border-border text-xs ${line} ${dragging === tab.id ? "opacity-40" : ""} ${
                 current ? "border-t-2 border-t-accent bg-bg text-bright" : shown ? "border-t-2 border-t-border-focus bg-bg/60 text-text" : "border-t-2 border-t-transparent text-muted hover:text-bright"}`}>
-              <button type="button" role="tab" aria-selected={shown} title={label} onClick={() => select(tab.id)}
+              <button type="button" role="tab" aria-selected={shown} title={hint} onClick={() => select(tab.id)}
                 className="flex h-full min-w-0 cursor-pointer items-center gap-2 pr-1 pl-3">
                 <span className="shrink-0 text-muted">{icon}</span>
                 <span className="truncate">{label}</span>
@@ -114,6 +117,9 @@ export function TabStrip() {
 function TabMenu({ tab, at, close }: { tab: Tab; at: { x: number; y: number }; close(): void }) {
   const tabs = useTabs.getState();
   const side = tabs.sideTabs.includes(tab.id);
+  const session = tab.kind === "terminal" ? useDashboard.getState().state?.sessions.find((r) => r.live && r.terminal === tab.id) : undefined;
+  const cwd = tab.kind === "terminal" ? terminals.get(tab.id)?.cwd : undefined;
+  const chat = tab.kind === "chat" && tab.chat ? useChats.getState().chats[tab.chat] : undefined;
   const run = (action: () => void) => () => { close(); action(); };
   return (
     <Menu at={at} onClose={close}>
@@ -123,6 +129,21 @@ function TabMenu({ tab, at, close }: { tab: Tab; at: { x: number; y: number }; c
             onClick={run(() => tabs.openToSide(tab.id))}>{fitsSide(tab) ? "Open to the side" : "Open to the side (needs the middle's room)"}</MenuItem>}
       {tabs.sideOpen && (
         <MenuItem icon={<SideIcon className="size-4" />} onClick={run(() => tabs.setSideOpen(false))}>Hide the side panel</MenuItem>
+      )}
+      {session && (
+        <MenuItem icon={<ChatIcon className="size-4" />} onClick={run(() => followBesideTerminal(tab.id, session.sid, session.name))}>
+          Follow as a chat beside it
+        </MenuItem>
+      )}
+      {tab.kind === "terminal" && !session && cwd && (["claude", "codex"] as const).map((a) => (
+        <MenuItem key={a} icon={<AgentMark agent={a} className="size-4" />} onClick={run(() => void chatBesideTerminal(tab.id, a, cwd, tab.workspace))}>
+          {`New ${AGENT_NAMES[a]} chat beside it`}
+        </MenuItem>
+      ))}
+      {chat && (
+        <MenuItem icon={<TerminalIcon className="size-4" />} onClick={run(() => toggleTerminalBeside(tab.id, chat.cwd, chat.workspace))}>
+          Show a terminal beside it
+        </MenuItem>
       )}
       <MenuItem icon={<CloseIcon className="size-4" />} onClick={run(() => void closeTab(tab))}>Close tab</MenuItem>
     </Menu>

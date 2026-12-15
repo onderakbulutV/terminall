@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { FileContent } from "@shared/files";
 import { Button, IconOnlyButton } from "../components/Button";
-import { CloseIcon, MinusIcon, PlusIcon } from "../components/icons";
+import { EditIcon, EyeIcon, MinusIcon, PlusIcon } from "../components/icons";
 import { Markdown } from "../components/Markdown";
-import { closeTab } from "../components/TabStrip";
 import type { Tab } from "../store/tabs";
 import { delimiterFor, parseCsv } from "./csv";
 import { PdfView, ZOOMS } from "./PdfView";
-import { fileName, folderTrail, previewOf } from "./fileKinds";
+import { fileName, previewOf } from "./fileKinds";
 import { fileSessions, useFileStates, type FileSession } from "./fileSessions";
 
 const sizeText = (n: number) => (n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
@@ -51,32 +50,6 @@ export function FileTab({ tab, active }: { tab: Tab; active: boolean }) {
 
   return (
     <div hidden={!active} className="absolute inset-0 flex flex-col bg-bg">
-      <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
-        <span className="min-w-0 truncate text-body text-muted" title={`${ref.root}/${ref.path}`}>{folderTrail(ref.root, ref.path)}</span>
-        <span className="flex-1" />
-        {content?.kind === "pdf" && (
-          <span className="flex shrink-0 items-center gap-1 text-body text-muted">
-            {pages > 0 && <span className="mr-2">{pages === 1 ? "1 page" : `${pages} pages`}</span>}
-            <IconOnlyButton label="Zoom out" size="sm" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}><MinusIcon className="size-4" /></IconOnlyButton>
-            <span className="w-11 text-center tabular-nums">{Math.round(ZOOMS[zoom] * 100)}%</span>
-            <IconOnlyButton label="Zoom in" size="sm" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)}><PlusIcon className="size-4" /></IconOnlyButton>
-          </span>
-        )}
-        {session && preview && (
-          <Button variant="ghost" size="sm" aria-pressed={showPreview}
-            onClick={() => { setPreviewText(session.text); useFileStates.getState().patch(tab.id, { preview: !showPreview }); }}>
-            {showPreview ? "Edit" : "Preview"}
-          </Button>
-        )}
-        {session && (
-          <Button variant="secondary" size="sm" disabled={!state?.dirty || state?.saving} onClick={() => void session.save(false)} title="Save (⌘S)">
-            {state?.saving ? "Saving…" : "Save"}
-          </Button>
-        )}
-        <IconOnlyButton label="Close the file (⌘W)" size="sm" onClick={() => void closeTab(tab)}>
-          <CloseIcon className="size-4" />
-        </IconOnlyButton>
-      </header>
       {state?.stale && session && (
         <div className="flex shrink-0 items-center gap-3 border-b border-warn/40 bg-warn/10 px-4 py-2 text-body">
           <span className="min-w-0 flex-1 text-text">This file changed on disk while you were editing it.</span>
@@ -94,6 +67,21 @@ export function FileTab({ tab, active }: { tab: Tab; active: boolean }) {
           </div>
         )}
         {content?.kind === "pdf" && <div className="absolute inset-0"><PdfView data={content.data} zoom={zoom} onPages={setPages} /></div>}
+        {content?.kind === "pdf" && (
+          <div className="absolute right-7 bottom-4 z-10 flex items-center gap-1 rounded-lg border border-border bg-bar/95 px-1 text-body text-muted shadow-lg shadow-black/30">
+            {pages > 0 && <span className="px-2">{pages === 1 ? "1 page" : `${pages} pages`}</span>}
+            <IconOnlyButton label="Zoom out" size="sm" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}><MinusIcon className="size-4" /></IconOnlyButton>
+            <span className="w-11 text-center tabular-nums">{Math.round(ZOOMS[zoom] * 100)}%</span>
+            <IconOnlyButton label="Zoom in" size="sm" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)}><PlusIcon className="size-4" /></IconOnlyButton>
+          </div>
+        )}
+        {session && preview && (
+          <IconOnlyButton label={showPreview ? "Edit" : "Preview"} size="sm" aria-pressed={showPreview}
+            onClick={() => { setPreviewText(session.text); useFileStates.getState().patch(tab.id, { preview: !showPreview }); }}
+            className="absolute top-2 right-5 z-10 bg-bg/85">
+            {showPreview ? <EditIcon className="size-4" /> : <EyeIcon className="size-4" />}
+          </IconOnlyButton>
+        )}
         {session && showPreview && <Preview kind={preview!} path={ref.path} text={previewText} />}
         {session && !showPreview && <div ref={box} className="absolute inset-0" />}
       </div>

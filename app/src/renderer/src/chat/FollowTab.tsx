@@ -1,14 +1,9 @@
-import { STATUS_TONE } from "../dashboard/present";
-import { IconOnlyButton } from "../components/Button";
 import { Composer } from "../components/Composer";
-import { CloseIcon, StatusIcon } from "../components/icons";
-import { AgentMark } from "../components/ProviderMark";
-import { closeTab } from "../components/TabStrip";
+import { StatusIcon } from "../components/icons";
 import { modelLabel } from "../sheets/agent/requestRules";
 import { useQuery } from "../sheets/useQuery";
 import { useDashboard } from "../store/dashboard";
-import { useTabs, type Tab } from "../store/tabs";
-import { hasTerminalTab, statusBesideName } from "../status/workingMark";
+import type { Tab } from "../store/tabs";
 import { terminalField, useTerminalDrafts } from "../terminal/sessionInput";
 import { terminals } from "../terminal/sessions";
 import { ChatItemView, StickyScroll } from "./ChatItems";
@@ -28,23 +23,9 @@ export function FollowTab({ tab }: { tab: Tab }) {
   const followed = loaded.state === "ready" ? loaded.value : null;
   const items = followed?.items ?? [];
   const name = row?.name || tab.name;
-  const status = row?.status ?? "closed";
   const terminal = row?.live && row.terminal && terminals.get(row.terminal) ? row.terminal : null;
-  const tabOpen = useTabs((s) => hasTerminalTab(row?.terminal, s.tabs.map((t) => t.id)));
   return (
     <div className="absolute inset-0 flex flex-col bg-bg">
-      <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-4">
-        {row && <AgentMark agent={row.agent} className="size-4 shrink-0" />}
-        <span className="min-w-0 truncate text-title text-bright" title={row?.cwd || name}>{name}</span>
-        {statusBesideName(status, tabOpen) && (
-          <span className={`flex shrink-0 items-center gap-1.5 text-body ${STATUS_TONE[status].className}`}>
-            <StatusIcon status={status} className={status === "working" || status === "input?" ? "size-4" : "size-3"} />
-            <span className="font-normal">{status === "input?" ? "waiting for you" : status}</span>
-          </span>
-        )}
-        <span className="flex-1" />
-        <IconOnlyButton label="Close (⌘W)" size="sm" onClick={() => void closeTab(tab)}><CloseIcon className="size-4" /></IconOnlyButton>
-      </header>
       <StickyScroll newest={items} className="px-4 py-4">
         <ol aria-label={`${name}, followed`} className="mx-auto flex w-full max-w-3xl flex-col gap-3">
           {items.map((item) => <ChatItemView key={item.id} item={item} />)}

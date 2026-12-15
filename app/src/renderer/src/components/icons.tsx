@@ -2,7 +2,7 @@
 // Components ask for an icon by what it means here; the size comes from the className (Tailwind size-*).
 import {
   IconAlertTriangle, IconRobot, IconArrowBackUp, IconPlayerPlayFilled, IconPlayerStopFilled, IconSearch, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
-  IconLoader2, IconCornerDownRight, IconHelpCircleFilled, IconDots, IconFolder, IconFolderPlus, IconMinus, IconFiles, IconFile, IconInfoCircle, IconLayoutDashboard,
+  IconLoader2, IconCornerDownRight, IconHelpCircleFilled, IconDots, IconFolder, IconFolderPlus, IconEye, IconPencil, IconMinus, IconFiles, IconFile, IconInfoCircle, IconLayoutDashboard,
   IconLayoutSidebar, IconList, IconMessageChatbot, IconMicrophone, IconPlayerTrackNext, IconPlus, IconPoint,
   IconSettings, IconTerminal2, IconFileText, IconX, IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconMessagePlus,
   IconGitBranch, IconRefresh,
@@ -22,6 +22,8 @@ export const CloseIcon = make(IconX, "size-3");
 export const BranchIcon = make(IconGitBranch);
 export const RefreshIcon = make(IconRefresh);
 export const PlusIcon = make(IconPlus);
+export const EyeIcon = make(IconEye);
+export const EditIcon = make(IconPencil);
 export const MinusIcon = make(IconMinus);
 export const OverviewIcon = make(IconLayoutDashboard);
 export const TerminalIcon = make(IconTerminal2);
