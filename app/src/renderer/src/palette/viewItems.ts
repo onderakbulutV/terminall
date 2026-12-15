@@ -1,13 +1,13 @@
 // The palette's actions for the timeline, git changes and answer views (the Python window's labels and keys).
-import { attentionLabel } from "../dashboard/attention";
-import { openAnswer, openChanges, openCompare, openTimeline, toggleAttention, toggleFeed, toggleFiles } from "../sheets/openViews";
+import { openAnswer, openChanges, openCompare, openTimeline, toggleFeed, toggleFiles } from "../sheets/openViews";
+import { useLayout } from "../store/layout";
 import type { PaletteItem } from "./items";
 
-/** `attention`: the Needs attention filter is on. */
-export function viewItems(attention: boolean): PaletteItem[] {
+/** `sessionsOpen`: the overview's sessions table is open. */
+export function viewItems(sessionsOpen: boolean): PaletteItem[] {
   return [
-    { kind: "Action", label: attentionLabel(attention), sub: "waiting for an answer or possibly stuck", shortcut: "n",
-      run: toggleAttention },
+    { kind: "Action", label: sessionsOpen ? "Fold the sessions table" : "Open the sessions table",
+      sub: "in the overview: folded, the panels below it get the room", run: () => useLayout.getState().toggleSessions() },
     { kind: "Action", label: "Timeline of the selected row", sub: "prompts, replies, tool activity and errors", shortcut: "l",
       run: () => openTimeline() },
     { kind: "Action", label: "Timeline of every session", sub: "search the whole history window", run: () => openTimeline(true) },
