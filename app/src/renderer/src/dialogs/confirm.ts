@@ -7,27 +7,34 @@ export interface ConfirmRequest {
   confirm: string;
   /** Going ahead stops or removes something: the button says so in red. */
   danger?: boolean;
+  /** A third choice, on the left ("Don't Save"). */
+  other?: string;
 }
 
+export type Choice = "confirm" | "other" | "cancel";
+
 interface ConfirmStore {
-  request: (ConfirmRequest & { answer(yes: boolean): void }) | null;
+  request: (ConfirmRequest & { answer(choice: Choice): void }) | null;
 }
 
 /** The question shown in the window's confirmation dialog, if one is. */
 export const useConfirm = create<ConfirmStore>()(() => ({ request: null }));
 
-/** Shows a confirmation dialog; resolves true when the user goes ahead. A newer question answers the older "no". */
-export function askToConfirm(request: ConfirmRequest): Promise<boolean> {
-  useConfirm.getState().request?.answer(false);
+/** Shows the confirmation dialog; resolves with the choice made. A newer question cancels the older one. */
+export function askToChoose(request: ConfirmRequest): Promise<Choice> {
+  useConfirm.getState().request?.answer("cancel");
   return new Promise((resolve) => {
     useConfirm.setState({
       request: {
         ...request,
-        answer: (yes) => {
+        answer: (choice) => {
           useConfirm.setState({ request: null });
-          resolve(yes);
+          resolve(choice);
         },
       },
     });
   });
 }
+
+/** Shows a confirmation dialog; resolves true when the user goes ahead. */
+export const askToConfirm = async (request: ConfirmRequest): Promise<boolean> => (await askToChoose(request)) === "confirm";

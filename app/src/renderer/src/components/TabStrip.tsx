@@ -9,7 +9,7 @@ import { Menu, MenuItem } from "./Menu";
 import { terminals } from "../terminal/sessions";
 import { CloseIcon, PlusIcon, SideIcon, ToMiddleIcon } from "./icons";
 import { tabLook } from "./tabLook";
-import { askToConfirm } from "../dialogs/confirm";
+import { askToChoose, askToConfirm } from "../dialogs/confirm";
 import { closeQuestion } from "../terminal/closeQuestion";
 import { useChats } from "../store/chats";
 
@@ -19,8 +19,16 @@ export async function closeTab(tab: Tab): Promise<void> {
   const chat = tab.kind === "chat" && tab.chat ? useChats.getState().chats[tab.chat] : undefined;
   const question = closeQuestion(tab, useDashboard.getState().state?.sessions ?? [], chat?.status);
   if (question && !(await askToConfirm(question))) return;
-  if (tab.kind === "file" && fileSessions.get(tab.id)?.dirty && !(await askToConfirm({ title: `Close ${tab.name} without saving?`,
-    body: "Your changes to it will be lost.", confirm: "Close without saving", danger: true }))) return;
+  const file = tab.kind === "file" ? fileSessions.get(tab.id) : undefined;
+  if (file?.dirty) {
+    const choice = await askToChoose({ title: `Do you want to save the changes you made to ${tab.name}?`,
+      body: "Your changes will be lost if you don't save them.", confirm: "Save", other: "Don't Save" });
+    if (choice === "cancel") return;
+    if (choice === "confirm") {
+      await file.save(false);
+      if (file.dirty) return;
+    }
+  }
   fileSessions.close(tab.id);
   if (tab.kind === "terminal") terminals.close(tab.id);
   else {
