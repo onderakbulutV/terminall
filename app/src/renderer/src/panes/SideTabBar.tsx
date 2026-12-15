@@ -15,6 +15,7 @@ export function SideTabBar() {
   const shown = useTabs((s) => s.sideId);
   const focused = useTabs((s) => s.sideFocused);
   const rows = useDashboard((s) => s.state?.sessions);
+  const tabIds = useTabs(useShallow((s) => s.tabs.map((t) => t.id)));
   const chats = useChats((s) => s.chats);
   const dragging = useTabDrag((s) => s.dragging);
   const action = "grid size-7 shrink-0 cursor-pointer place-items-center rounded text-muted hover:bg-row-hover hover:text-bright";
@@ -24,7 +25,7 @@ export function SideTabBar() {
     <div className="flex h-9 shrink-0 items-stretch border-b border-border bg-bar">
       <div role="tablist" aria-label="Side panel tabs" className="flex min-w-0 items-stretch overflow-x-auto">
         {tabs.map((tab) => {
-          const { label, icon } = tabLook(tab, rows, chats);
+          const { label, icon, hint } = tabLook(tab, rows, chats, tabIds);
           const on = tab.id === shown;
           const movable = !isPanelOnly(tab.id);
           return (
@@ -38,7 +39,7 @@ export function SideTabBar() {
               onDragEnd={() => useTabDrag.getState().set(null)}
               className={`group flex max-w-56 min-w-0 items-center border-r border-border border-t-2 text-xs ${dragging === tab.id ? "opacity-40" : ""} ${
                 on ? `${focused ? "border-t-accent text-bright" : "border-t-border-focus text-text"} bg-bg` : "border-t-transparent text-muted hover:text-bright"}`}>
-              <button type="button" role="tab" aria-selected={on} title={label} onClick={() => useTabs.getState().select(tab.id)}
+              <button type="button" role="tab" aria-selected={on} title={hint} onClick={() => useTabs.getState().select(tab.id)}
                 className="flex h-full min-w-0 cursor-pointer items-center gap-2 pr-1 pl-3">
                 <span className="shrink-0 text-muted">{icon}</span>
                 <span className="truncate">{label}</span>
