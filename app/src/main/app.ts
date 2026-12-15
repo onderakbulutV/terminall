@@ -3,7 +3,8 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { app, BrowserWindow, ipcMain, Menu } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, type MessageBoxSyncOptions } from "electron";
+import { FilesChannel } from "@shared/files";
 import { spawn } from "node-pty";
 import { CommandChannel } from "@shared/commands";
 import { DashboardChannel } from "@shared/dashboard";
@@ -107,8 +108,25 @@ export function startApp(): void {
     chats?.closeAll();
   }
 
+  let unsavedFiles = 0;
+  let closeConfirmed = false;
+  // asked before anything closes: a cancelled quit must leave the terminals running
+  const mayCloseUnsaved = (): boolean => {
+    if (!unsavedFiles || closeConfirmed) return true;
+    const ask: MessageBoxSyncOptions = { type: "warning",
+      message: unsavedFiles === 1 ? "A file has unsaved changes." : `${unsavedFiles} files have unsaved changes.`,
+      detail: "Close terminALL and lose them?", buttons: ["Cancel", "Close without saving"], defaultId: 0, cancelId: 0 };
+    const choice = window ? dialog.showMessageBoxSync(window, ask) : dialog.showMessageBoxSync(ask);
+    closeConfirmed = choice === 1;
+    return closeConfirmed;
+  };
+
   function openWindow(): void {
     window = createMainWindow(windowBackground(settings.current));
+    closeConfirmed = false;
+    window.on("close", (event) => {
+      if (!mayCloseUnsaved()) event.preventDefault();
+    });
     // the page's terminals end with it (a reload or a closed window leaves no shell behind)
     window.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
       if (isMainFrame && !isSameDocument) teardownPageSessions();
@@ -126,6 +144,9 @@ export function startApp(): void {
    *  Library and the command bar. */
   function registerPageServices(): void {
     ipcMain.handle(WindowChannel.isFullScreen, () => Boolean(window?.isFullScreen()));
+    ipcMain.on(FilesChannel.unsaved, (event, count: unknown) => {
+      if (isOwnPage(event.senderFrame?.url ?? "")) unsavedFiles = Number.isInteger(count) && (count as number) > 0 ? (count as number) : 0;
+    });
     registerTerminalIpc(terminals, isOwnPage);
     registerTabLayoutIpc(tabLayout, isOwnPage);
     chats = registerChatIpc(isOwnPage, send, join(configHome, "chats.json"),
@@ -173,6 +194,7 @@ export function startApp(): void {
   let agentIpc: AgentIpc | null = null;
   let runsStopped = false;
   app.on("before-quit", (event) => {
+    if (!mayCloseUnsaved()) return event.preventDefault();
     if (agentIpc && !runsStopped) {               // background runs end first: nobody would see what they ask
       event.preventDefault();
       runsStopped = true;

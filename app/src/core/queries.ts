@@ -8,6 +8,8 @@ import { openNow, row } from "./queries/openNow";
 import { viewHandlers, type ViewServices } from "./queries/views";
 import { worktreeCreate, worktreeStart } from "./queries/worktree";
 import { createIn, removeCheck, removeIn, startIn } from "./worktrees/inWorkspace";
+import { listFolder, readFile, saveFile } from "./explorer/workspaceFiles";
+import type { FileRef } from "@shared/files";
 import type { Workspace } from "@shared/workspaces";
 import type { WorkspaceWorktreeArgs } from "@shared/worktree";
 import { closeSession, type SessionCloser } from "./queries/closeSession";
@@ -111,6 +113,10 @@ const handlers: Handlers = {
   worktreeStartIn: ({ workspace, folder }, ctx) => startIn(ctx.workspaces?.() ?? [], String(workspace), String(folder), { home: ctx.home ?? "" }),
   worktreeCreateIn: (args, ctx) => createIn(ctx.workspaces?.() ?? [], cleanArgs(args), { home: ctx.home ?? "" }),
   worktreeRemoveCheck: ({ workspace, path }, ctx) => removeCheck(ctx.workspaces?.() ?? [], String(workspace), String(path), { home: ctx.home ?? "" }),
+  filesList: (ref, ctx) => listFolder(ctx.workspaces?.() ?? [], cleanRef(ref)),
+  fileRead: (ref, ctx) => readFile(ctx.workspaces?.() ?? [], cleanRef(ref)),
+  fileSave: (args, ctx) => saveFile(ctx.workspaces?.() ?? [], cleanRef(args), String(args.text ?? ""), args.eol === "\r\n" ? "\r\n" : "\n",
+    String(args.version ?? ""), args.force === true),
   worktreeRemove: ({ workspace, path }, ctx) => removeIn(ctx.workspaces?.() ?? [], String(workspace), String(path), { home: ctx.home ?? "" }),
   gitRepos: (_args, ctx) => gitPanelOf(ctx).view(),
   gitFile: ({ repo, path }, ctx) => gitPanelOf(ctx).file(String(repo), String(path)),
@@ -180,3 +186,5 @@ const cleanArgs = (a: WorkspaceWorktreeArgs): WorkspaceWorktreeArgs => {
   return { workspace: text(a.workspace), folder: text(a.folder), source: text(a.source), base: text(a.base), branch: text(a.branch),
     destination: text(a.destination), kind: text(a.kind), copyEnv: a.copyEnv === true };
 };
+
+const cleanRef = (r: FileRef): FileRef => ({ workspace: String(r.workspace ?? ""), root: String(r.root ?? ""), path: String(r.path ?? "") });

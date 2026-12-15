@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import type { GitTarget } from "@shared/git";
+import type { FileRef } from "@shared/files";
 
 /** What a tab in the middle of the window shows. */
-export type TabKind = "terminal" | "overview" | "view" | "session" | "chat" | "follow" | "git";
+export type TabKind = "terminal" | "overview" | "view" | "session" | "chat" | "follow" | "git" | "file";
 
 export interface Tab {
   id: string;
@@ -19,6 +20,7 @@ export interface Tab {
   chat?: string;
   /** What the Git tab shows (kind "git"). */
   git?: GitTarget;
+  file?: FileRef;
   /** The workspace a terminal or chat was opened from; it is listed under it in the sidebar. */
   workspace?: string;
 }
@@ -55,6 +57,7 @@ interface TabsState {
   /** Shows `target` (a changed file's diff, a pull request) in the one Git tab, in the middle of the window, where
    *  there is room to read it; the next one opened takes its place. */
   openGit(target: GitTarget, name: string): void;
+  openFile(id: string, file: FileRef, name: string): void;
   /** Shows source control as a tab, in the side panel. */
   openGitPanel(): void;
   remove(id: string): void;
@@ -165,6 +168,9 @@ export const useTabs = create<TabsState>()((set) => ({
       const tabs = upsert(s.tabs, { id: GIT_TAB_ID, kind: "git", name, title: "", git: target });
       return { tabs, activeId: GIT_TAB_ID, sideFocused: false };
     }),
+
+  openFile: (id, file, name) =>
+    set((s) => ({ tabs: upsert(s.tabs, { id, kind: "file", name, title: "", file }), ...showing(s, id) })),
 
   openGitPanel: () =>
     set((s) => {

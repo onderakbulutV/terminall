@@ -1,3 +1,4 @@
+import { watchUnsaved } from "./files/fileSessions";
 import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
 import { createRoot } from "react-dom/client";
@@ -21,6 +22,7 @@ watchWorkspaces();
 watchFullScreen();
 watchUnexpected();
 watchChats();
+watchUnsaved();
 void keepTabs();
 void useSettings.getState().load();
 createRoot(document.getElementById("root")!).render(<App />);

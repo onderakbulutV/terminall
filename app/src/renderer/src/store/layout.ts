@@ -4,8 +4,8 @@ import { savedWidth, SIDE, SIDEBAR } from "../panes/widths";
 const KEY = "terminall.layout";
 
 /** What the sidebar shows, chosen in the activity bar. */
-export type Activity = "workspaces" | "overview" | "chat" | "agents";
-const ACTIVITIES: Activity[] = ["workspaces", "overview", "chat", "agents"];
+export type Activity = "workspaces" | "files" | "overview" | "chat" | "agents";
+const ACTIVITIES: Activity[] = ["workspaces", "files", "overview", "chat", "agents"];
 
 interface Saved {
   sidebar: boolean;

@@ -1,3 +1,4 @@
+import { fileSessions } from "../files/fileSessions";
 import { useState, type DragEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useDashboard } from "../store/dashboard";
@@ -18,6 +19,9 @@ export async function closeTab(tab: Tab): Promise<void> {
   const chat = tab.kind === "chat" && tab.chat ? useChats.getState().chats[tab.chat] : undefined;
   const question = closeQuestion(tab, useDashboard.getState().state?.sessions ?? [], chat?.status);
   if (question && !(await askToConfirm(question))) return;
+  if (tab.kind === "file" && fileSessions.get(tab.id)?.dirty && !(await askToConfirm({ title: `Close ${tab.name} without saving?`,
+    body: "Your changes to it will be lost.", confirm: "Close without saving", danger: true }))) return;
+  fileSessions.close(tab.id);
   if (tab.kind === "terminal") terminals.close(tab.id);
   else {
     if (tab.chat) void window.terminall.chat.close(tab.chat);

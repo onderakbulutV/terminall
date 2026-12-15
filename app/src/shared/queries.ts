@@ -1,6 +1,7 @@
 // Questions the window asks the dashboard when it needs them (a view opens), rather than every second. Each
 // query names its arguments and its answer here, so both sides agree on the shapes. The answers' types live in
 // shared/ (the window can't import the core).
+import type { FileContent, FileList, FileRef, FileSaved } from "./files";
 import type { AgentPlanText, AgentView } from "./agent";
 import type { ChangesArgs, ChangesView, ChangeView } from "./changes";
 import type { BranchList, GitReposView } from "./git";
@@ -121,6 +122,9 @@ export interface Queries {
   worktreeCreateIn: { args: WorkspaceWorktreeArgs; result: WorkspaceWorktreeOutcome };
   worktreeRemoveCheck: { args: { workspace: string; path: string }; result: WorktreeRemoveCheck };
   worktreeRemove: { args: { workspace: string; path: string }; result: WorktreeRemoveOutcome };
+  filesList: { args: FileRef; result: FileList };
+  fileRead: { args: FileRef; result: FileContent };
+  fileSave: { args: FileRef & { text: string; eol: "\n" | "\r\n"; version: string; force: boolean }; result: FileSaved };
   timeline: { args: TimelineArgs; result: Timeline };
   /** The git changes view: a list of changed files, then one of them by the id the list gave it. */
   changes: { args: ChangesArgs; result: ChangesView };
