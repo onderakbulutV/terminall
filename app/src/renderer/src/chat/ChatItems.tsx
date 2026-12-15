@@ -4,12 +4,13 @@ import type { FollowItem } from "@shared/queries";
 import { Button } from "../components/Button";
 import { CheckIcon, CloseIcon, DownIcon, SpinnerIcon, WarningIcon } from "../components/icons";
 import { Markdown } from "../components/Markdown";
-import { nearEnd } from "./scrollEnd";
+import { followsAfterScroll } from "./scrollEnd";
 
 // Follows the newest message while you are at the end, also as an answer grows; scrolled up, a button brings you back.
 export function StickyScroll({ newest, className, children }: { newest: unknown; className: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
+  const lastTop = useRef(0);
   const [away, setAway] = useState(false);
   const toEnd = () => {
     const el = ref.current;
@@ -27,12 +28,13 @@ export function StickyScroll({ newest, className, children }: { newest: unknown;
   }, []);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    stuck.current = nearEnd(el.scrollHeight, el.scrollTop, el.clientHeight);
+    stuck.current = followsAfterScroll(stuck.current, lastTop.current, el.scrollTop, el.scrollHeight, el.clientHeight);
+    lastTop.current = el.scrollTop;
     setAway(!stuck.current);
   };
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto ${className}`}>{children}</div>
+      <div ref={ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto [overflow-anchor:none] ${className}`}>{children}</div>
       {away && (
         <button type="button" aria-label="Go to the latest message" title="Go to the latest message"
           onClick={() => { stuck.current = true; setAway(false); toEnd(); }}
