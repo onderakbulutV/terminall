@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { FileContent } from "@shared/files";
 import { Button, IconOnlyButton } from "../components/Button";
-import { CloseIcon, ViewIcon } from "../components/icons";
+import { CloseIcon, MinusIcon, PlusIcon, ViewIcon } from "../components/icons";
 import { Markdown } from "../components/Markdown";
 import { closeTab } from "../components/TabStrip";
 import { tabDragSource } from "../panes/tabDrag";
 import type { Tab } from "../store/tabs";
 import { delimiterFor, parseCsv } from "./csv";
-import { PdfView } from "./PdfView";
+import { PdfView, ZOOMS } from "./PdfView";
 import { fileName, previewOf } from "./fileKinds";
 import { fileSessions, useFileStates, type FileSession } from "./fileSessions";
 
@@ -21,6 +21,8 @@ export function FileTab({ tab, active }: { tab: Tab; active: boolean }) {
   const [previewText, setPreviewText] = useState(() => session?.text ?? "");
   const state = useFileStates((s) => s.files[tab.id]);
   const box = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(2);
+  const [pages, setPages] = useState(0);
   const preview = previewOf(ref.path);
   const showPreview = !!preview && !!state?.preview;
 
@@ -56,6 +58,14 @@ export function FileTab({ tab, active }: { tab: Tab; active: boolean }) {
         {state?.dirty && <span aria-label="Unsaved changes" title="Unsaved changes" className="size-2 shrink-0 rounded-full bg-accent" />}
         <span className="min-w-0 truncate text-body text-muted" title={`${ref.root}/${ref.path}`}>{ref.path}</span>
         <span className="flex-1" />
+        {content?.kind === "pdf" && (
+          <span className="flex shrink-0 items-center gap-1 text-body text-muted">
+            {pages > 0 && <span className="mr-2">{pages === 1 ? "1 page" : `${pages} pages`}</span>}
+            <IconOnlyButton label="Zoom out" size="sm" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}><MinusIcon className="size-4" /></IconOnlyButton>
+            <span className="w-11 text-center tabular-nums">{Math.round(ZOOMS[zoom] * 100)}%</span>
+            <IconOnlyButton label="Zoom in" size="sm" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)}><PlusIcon className="size-4" /></IconOnlyButton>
+          </span>
+        )}
         {session && preview && (
           <Button variant="ghost" size="sm" aria-pressed={showPreview}
             onClick={() => { setPreviewText(session.text); useFileStates.getState().patch(tab.id, { preview: !showPreview }); }}>
@@ -87,7 +97,7 @@ export function FileTab({ tab, active }: { tab: Tab; active: boolean }) {
             <img src={content.dataUrl} alt={fileName(ref.path)} className="max-h-full max-w-full object-contain" />
           </div>
         )}
-        {content?.kind === "pdf" && <div className="absolute inset-0"><PdfView data={content.data} /></div>}
+        {content?.kind === "pdf" && <div className="absolute inset-0"><PdfView data={content.data} zoom={zoom} onPages={setPages} /></div>}
         {session && showPreview && <Preview kind={preview!} path={ref.path} text={previewText} />}
         {session && !showPreview && <div ref={box} className="absolute inset-0" />}
       </div>
