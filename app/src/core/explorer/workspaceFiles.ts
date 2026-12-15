@@ -8,6 +8,7 @@ import { canonical } from "../worktrees/paths";
 export const MAX_ENTRIES = 2000;
 export const MAX_TEXT = 2 * 1024 * 1024;
 export const MAX_IMAGE = 10 * 1024 * 1024;
+export const MAX_PDF = 25 * 1024 * 1024;
 
 type Resolved = { ok: true; abs: string } | { ok: false; error: string };
 
@@ -62,6 +63,10 @@ export function readFile(workspaces: Workspace[], ref: FileRef): FileContent {
     if (image) {
       if (stat.size > MAX_IMAGE) return { kind: "other", size: stat.size, why: "This image is too large to show here." };
       return { kind: "image", size: stat.size, dataUrl: `data:${image};base64,${readFileSync(at.abs).toString("base64")}` };
+    }
+    if (extensionOf(at.abs) === "pdf") {
+      if (stat.size > MAX_PDF) return { kind: "other", size: stat.size, why: "This PDF is too large to show here." };
+      return { kind: "pdf", size: stat.size, data: readFileSync(at.abs).toString("base64") };
     }
     if (stat.size > MAX_TEXT) return { kind: "other", size: stat.size, why: "This file is too large to open here." };
     const bytes = readFileSync(at.abs);

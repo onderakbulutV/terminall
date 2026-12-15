@@ -131,7 +131,7 @@ npm run dist       # an arm64 .dmg in app/dist (see app/README.md for signing)
 
 ## Third-party software
 
-terminALL includes the [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript), used under [Anthropic's Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms), and [Codex](https://github.com/openai/codex), under the Apache License 2.0. Its other dependencies are under MIT-style licences.
+terminALL includes the [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript), used under [Anthropic's Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms), [Codex](https://github.com/openai/codex), under the Apache License 2.0, and [PDF.js](https://github.com/mozilla/pdf.js), under the Apache License 2.0, to show PDF files. Its other dependencies are under MIT-style licences.
 
 ## License
 

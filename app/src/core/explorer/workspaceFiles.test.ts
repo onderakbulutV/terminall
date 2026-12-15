@@ -47,6 +47,8 @@ describe("reading a file", () => {
     expect(readFile(ws, ref("win.txt"))).toMatchObject({ kind: "text", text: "one\ntwo\n", eol: "\r\n" });
     expect(readFile(ws, ref("src/app.py"))).toMatchObject({ kind: "text", text: "a = 1\n", eol: "\n" });
     expect(readFile(ws, ref("dot.png"))).toMatchObject({ kind: "image", dataUrl: "data:image/png;base64,iVBORw==" });
+    writeFileSync(join(root, "spec.pdf"), "%PDF-1.4\n");
+    expect(readFile(ws, ref("spec.pdf"))).toEqual({ kind: "pdf", size: 9, data: Buffer.from("%PDF-1.4\n").toString("base64") });
   });
 
   it("doesn't open a binary file or one that isn't UTF-8 for editing", () => {
