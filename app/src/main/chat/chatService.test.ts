@@ -156,4 +156,20 @@ describe("chats", () => {
     expect(again.list()).toEqual([]);
     expect(kept.size).toBe(0);
   });
+
+  it("keeps a chat when something happens in it, not for each piece of an answer streaming in", async () => {
+    const puts: string[] = [];
+    const archive: ChatArchive = { all: () => [], put: (c) => void puts.push(c.status), remove: () => undefined, flush: () => undefined };
+    const claude = fakeClaude();
+    const service = new ChatService({ claude: claudeEngine(async () => claude.start), codex: codexEngine(fakeCodexServer().open) },
+      () => undefined, 5, archive);
+    const r = await service.start({ agent: "claude", cwd: tmpdir() });
+    if (!("id" in r)) throw new Error(r.error);
+    service.send(r.id, "hello");
+    await new Promise((done) => setTimeout(done, 40));
+    expect(puts.length).toBeGreaterThan(0);
+    expect(puts.at(-1)).toBe("idle");                        // the finished turn is kept
+    service.closeAll();
+    expect(puts.at(-1)).toBe("ended");
+  });
 });
