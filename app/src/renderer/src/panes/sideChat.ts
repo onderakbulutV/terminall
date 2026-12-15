@@ -1,17 +1,25 @@
-// What the side panel's chat button does for the tab in the middle (DOM-free, tested in node): a terminal with a
-// Claude Code or Codex session in it follows that session as a chat; a plain terminal offers a new chat in its
-// folder; anything else has nothing to chat with.
+// What the side panel's two chat buttons do (DOM-free, tested in node). The chat button follows the Claude Code or
+// Codex session running in the middle's terminal as a chat; the new-chat button starts a chat of its own, in the
+// folder of what the middle shows (else its workspace's first folder, else the home folder).
+import type { Workspace } from "@shared/workspaces";
 import type { Tab } from "../store/tabs";
 
 export type SideChat =
   | { kind: "follow"; terminal: string; sid: string; name: string }
-  | { kind: "new"; terminal: string; cwd: string; workspace?: string }
   | { kind: "none"; why: string };
 
-/** The chat for `tab`, the middle's tab: `session` runs in it (when one does), `cwd` is the folder it opened in. */
-export function sideChatFor(tab: Tab | undefined, session: { sid: string; name: string } | undefined, cwd: string | undefined): SideChat {
-  if (!tab || tab.kind !== "terminal") return { kind: "none", why: "Show a terminal in the middle to see it as a chat here" };
+/** The chat for `tab`, the middle's tab, when `session` runs in it. */
+export function sideChatFor(tab: Tab | undefined, session: { sid: string; name: string } | undefined): SideChat {
+  if (!tab || tab.kind !== "terminal") return { kind: "none", why: "Show a terminal in the middle to see its session as a chat here" };
   if (session) return { kind: "follow", terminal: tab.id, sid: session.sid, name: session.name };
-  if (cwd) return { kind: "new", terminal: tab.id, cwd, workspace: tab.workspace };
-  return { kind: "none", why: "This terminal has no folder to start a chat in" };
+  return { kind: "none", why: "No Claude Code or Codex session runs in this terminal" };
+}
+
+/** Where a new chat of its own starts: the folder of the middle's tab (`tabFolder`: a terminal's or a chat's), else
+ *  its workspace's first folder, else the first workspace's, else the home folder; and the workspace it belongs to. */
+export function newChatPlace(tab: Tab | undefined, tabFolder: string | undefined, workspaces: Workspace[], home: string):
+  { cwd: string; workspace?: string } {
+  const own = tab?.workspace ? workspaces.find((w) => w.id === tab.workspace) : undefined;
+  const workspace = own ?? (tabFolder ? undefined : workspaces[0]);
+  return { cwd: tabFolder || workspace?.folders[0] || home, workspace: (own ?? workspace)?.id };
 }

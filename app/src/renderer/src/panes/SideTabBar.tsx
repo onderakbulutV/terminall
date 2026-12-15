@@ -5,11 +5,11 @@ import { tabLook } from "../components/tabLook";
 import { useChats } from "../store/chats";
 import { useDashboard } from "../store/dashboard";
 import { isPanelOnly, useTabs, type Tab } from "../store/tabs";
-import { SideChatButton } from "./SideChatButton";
+import { SideChatButton, SideNewChatButton } from "./SideChatButton";
 import { setTabDragImage, TAB_DRAG_TYPE, useTabDrag } from "./tabDrag";
 
-/** The side panel's own strip: its tabs (choose one to show it, close it, or drag it to the middle), then the chat
- *  of the terminal in the middle and Show in the middle for the one shown (the title bar's button hides the panel). Source control stays in the side panel, so it can't go to the
+/** The side panel's own strip: its tabs (choose one to show it, close it, or drag it to the middle), then a new chat
+ *  of its own, the chat of the terminal in the middle and Show in the middle for the one shown (the title bar's button hides the panel). Source control stays in the side panel, so it can't go to the
  *  middle. */
 export function SideTabBar() {
   const tabs = useTabs(useShallow((s) => s.sideTabs.map((id) => s.tabs.find((t) => t.id === id)).filter((t): t is Tab => Boolean(t))));
@@ -52,6 +52,7 @@ export function SideTabBar() {
       </div>
       <span className="flex-1" />
       <div className="flex items-center gap-0.5 pr-1.5">
+        <SideNewChatButton className={action} />
         <SideChatButton className={action} />
         {current && !isPanelOnly(current.id) && (
           <button type="button" aria-label="Show in the middle" title="Show in the middle" onClick={() => useTabs.getState().toMiddle(current.id)} className={action}>
