@@ -7,6 +7,9 @@ import { agentHandlers } from "./queries/agent";
 import { openNow, row } from "./queries/openNow";
 import { viewHandlers, type ViewServices } from "./queries/views";
 import { worktreeCreate, worktreeStart } from "./queries/worktree";
+import { createIn, removeCheck, removeIn, startIn } from "./worktrees/inWorkspace";
+import type { Workspace } from "@shared/workspaces";
+import type { WorkspaceWorktreeArgs } from "@shared/worktree";
 import { closeSession, type SessionCloser } from "./queries/closeSession";
 import type { ShellProcess } from "./terminalLinks";
 import { replies } from "./timeline/replies";
@@ -36,6 +39,7 @@ export interface QueryContext {
   gitPanel?: GitPanel;
   /** GitHub for the Git panel's repositories (absent where it isn't available). */
   github?: GitHubService;
+  workspaces?: () => Workspace[];
   /** What the Git panel does to a repository (absent where it can't). */
   gitActions?: GitActions;
 }
@@ -104,6 +108,10 @@ const handlers: Handlers = {
   },
   worktreeStart: ({ sid }, ctx) => worktreeStart(String(sid), ctx.dashboard.sessions, { home: ctx.home ?? "" }),
   worktreeCreate: (args, ctx) => worktreeCreate(args, ctx.dashboard.sessions, { home: ctx.home ?? "" }),
+  worktreeStartIn: ({ workspace, folder }, ctx) => startIn(ctx.workspaces?.() ?? [], String(workspace), String(folder), { home: ctx.home ?? "" }),
+  worktreeCreateIn: (args, ctx) => createIn(ctx.workspaces?.() ?? [], cleanArgs(args), { home: ctx.home ?? "" }),
+  worktreeRemoveCheck: ({ workspace, path }, ctx) => removeCheck(ctx.workspaces?.() ?? [], String(workspace), String(path), { home: ctx.home ?? "" }),
+  worktreeRemove: ({ workspace, path }, ctx) => removeIn(ctx.workspaces?.() ?? [], String(workspace), String(path), { home: ctx.home ?? "" }),
   gitRepos: (_args, ctx) => gitPanelOf(ctx).view(),
   gitFile: ({ repo, path }, ctx) => gitPanelOf(ctx).file(String(repo), String(path)),
   gitBranches: ({ repo }, ctx) => {
@@ -166,3 +174,9 @@ export async function answer<K extends QueryKind>(kind: K, args: QueryArgs<K>, c
     return { ok: false, error: problemText(error) };
   }
 }
+
+const cleanArgs = (a: WorkspaceWorktreeArgs): WorkspaceWorktreeArgs => {
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  return { workspace: text(a.workspace), folder: text(a.folder), source: text(a.source), base: text(a.base), branch: text(a.branch),
+    destination: text(a.destination), kind: text(a.kind), copyEnv: a.copyEnv === true };
+};

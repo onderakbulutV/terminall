@@ -54,6 +54,31 @@ export interface WorktreeLaunch {
 
 export type WorktreeOutcome = { error: string } | { result: WorktreeResult; launch: WorktreeLaunch | null };
 
+export type WorkspaceWorktreeStart =
+  | { ok: true; preview: WorktreePreview; envFiles: string[] }
+  | { ok: false; error: string };
+
+export interface WorkspaceWorktreeArgs {
+  workspace: string;
+  folder: string;
+  source: string;
+  base: string;
+  branch: string;
+  destination: string;
+  kind: string;
+  copyEnv: boolean;
+}
+
+export type WorkspaceWorktreeOutcome =
+  | { error: string }
+  | { result: WorktreeResult; launch: WorktreeLaunch | null; branch: string; source: string; copied: string[] };
+
+export type WorktreeRemoveCheck =
+  | { ok: true; branch: string; changes: number; unpushed: number; merged: boolean; own: number }
+  | { ok: false; error: string };
+
+export type WorktreeRemoveOutcome = { ok: true; branchDeleted: boolean } | { ok: false; error: string };
+
 /** A sibling of the source checkout named after it and the branch: ~/code/app -> ~/code/app-<branch>. */
 export function suggestDestination(source: string, branch: string): string {
   const slug = branch.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "") || "worktree";

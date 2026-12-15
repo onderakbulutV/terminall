@@ -252,12 +252,12 @@ describe("telling the thread", () => {
   it("posts shells, workspace folders, settings and anything else as they are", () => {
     const { service, worker } = setup();
     service.setShells([{ id: "t1", pid: 10 }]);
-    service.setWorkspaceFolders(["/code/a"]);
+    service.setWorkspaces([{ id: "w", name: "W", folders: ["/code/a"] }]);
     service.setSettings({ x: 1 } as never);
     service.post({ type: "shutdown" });
     expect(worker.posted).toEqual([
       { type: "shells", shells: [{ id: "t1", pid: 10 }] },
-      { type: "workspaceFolders", folders: ["/code/a"] },
+      { type: "workspaces", workspaces: [{ id: "w", name: "W", folders: ["/code/a"] }] },
       { type: "settings", settings: { x: 1 } },
       { type: "shutdown" },
     ]);

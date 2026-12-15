@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { folderName, type Workspace } from "@shared/workspaces";
+import { folderName, type Workspace, type WorktreeRecord } from "@shared/workspaces";
 import { warn } from "../feedback/feedback";
 
 interface WorkspacesStore {
@@ -14,6 +14,8 @@ interface WorkspacesStore {
   /** Asks for a folder and adds it to the workspace. */
   addFolder(id: string): Promise<void>;
   remove(id: string): Promise<void>;
+  addWorktree(id: string, record: WorktreeRecord): Promise<void>;
+  dropWorktree(id: string, path: string): Promise<void>;
 }
 
 const api = () => window.terminall.workspaces;
@@ -42,6 +44,10 @@ export const useWorkspaces = create<WorkspacesStore>()((set, get) => {
       await save(get().workspaces.map((w) => (w.id === id ? { ...w, folders: [...new Set([...w.folders, folder])] } : w)));
     },
     remove: (id) => save(get().workspaces.filter((w) => w.id !== id)),
+    addWorktree: (id, record) => save(get().workspaces.map((w) => (w.id === id
+      ? { ...w, worktrees: [...(w.worktrees ?? []).filter((t) => t.path !== record.path), record] } : w))),
+    dropWorktree: (id, path) => save(get().workspaces.map((w) => (w.id === id
+      ? { ...w, worktrees: (w.worktrees ?? []).filter((t) => t.path !== path) } : w))),
   };
 });
 

@@ -6,7 +6,16 @@ export interface Workspace {
   name: string;
   /** Absolute folders; a session in any of them (or below) belongs here. */
   folders: string[];
+  worktrees?: WorktreeRecord[];
 }
+
+export interface WorktreeRecord {
+  path: string;
+  branch: string;
+  source: string;
+}
+
+export const placesOf = (w: Workspace): string[] => [...w.folders, ...(w.worktrees ?? []).map((t) => t.path)];
 
 export const WorkspaceChannel = {
   load: "workspaces:load",
@@ -32,7 +41,7 @@ export function workspaceOf(path: string, workspaces: Workspace[]): Workspace | 
   let best: Workspace | null = null;
   let depth = -1;
   for (const w of workspaces) {
-    for (const folder of w.folders) {
+    for (const folder of placesOf(w)) {
       if (path && isInside(path, folder) && folder.length > depth) {
         best = w;
         depth = folder.length;
@@ -44,3 +53,9 @@ export function workspaceOf(path: string, workspaces: Workspace[]): Workspace | 
 
 /** The last part of a folder's path, as a workspace's default name. */
 export const folderName = (path: string): string => path.replace(/\/+$/, "").split("/").pop() || path;
+
+export function checkoutOf(path: string, w: Workspace): string | null {
+  let best: string | null = null;
+  for (const place of placesOf(w)) if (path && isInside(path, place) && place.length > (best?.length ?? -1)) best = place;
+  return best;
+}

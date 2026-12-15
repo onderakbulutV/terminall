@@ -3,7 +3,7 @@
 // belong to no workspace. DOM-free, so it is tested in node.
 import type { ChatAgent, ChatStatus } from "@shared/chat";
 import type { SessionRow } from "@shared/dashboard";
-import { workspaceOf, type Workspace } from "@shared/workspaces";
+import { checkoutOf, workspaceOf, type Workspace, type WorktreeRecord } from "@shared/workspaces";
 import { chatTabId, sessionTabId } from "../store/tabs";
 
 export type SidebarItem =
@@ -20,6 +20,13 @@ export interface SidebarGroup {
   /** The workspace; null for Other (what belongs to none). */
   workspace: Workspace | null;
   items: SidebarItem[];
+  checkouts: Checkout[];
+}
+
+export interface Checkout {
+  path: string;
+  worktree: WorktreeRecord | null;
+  items: SidebarItem[];
 }
 
 export interface ChatInfo {
@@ -28,6 +35,7 @@ export interface ChatInfo {
   name: string;
   workspace?: string;
   status: ChatStatus;
+  cwd?: string;
 }
 
 export interface TerminalInfo {
@@ -35,6 +43,7 @@ export interface TerminalInfo {
   name: string;
   /** The workspace it was opened from, if any. */
   workspace?: string;
+  cwd?: string;
 }
 
 /** The app's terminals by the workspace they were opened from (each shown as the session it runs, if it runs one),
@@ -56,12 +65,25 @@ export function sidebarGroups(workspaces: Workspace[], rows: SessionRow[], termi
     (w ? placed.get(w.id)! : other).push({ kind: "elsewhere", key: `s:${r.sid}`, tabId: sessionTabId(r.sid), row: r });
   }
   const chat = (c: ChatInfo): SidebarItem => ({ kind: "chat", key: `c:${c.id}`, tabId: chatTabId(c.id), chat: c.id, name: c.name, status: c.status, agent: c.agent });
-  const groups: SidebarGroup[] = workspaces.map((w) => ({
-    workspace: w,
-    items: [...chats.filter((c) => c.workspace === w.id).map(chat), ...terminals.filter((t) => t.workspace === w.id).map(item), ...placed.get(w.id)!],
-  }));
+  const cwds = new Map<string, string>([...chats.map((c) => [`c:${c.id}`, c.cwd ?? ""] as const),
+    ...terminals.map((t) => [`t:${t.id}`, sessionIn.get(t.id)?.cwd || t.cwd || ""] as const)]);
+  const cwdOf = (i: SidebarItem) => (i.kind === "elsewhere" ? i.row.cwd : cwds.get(i.key) ?? "");
+  const groups: SidebarGroup[] = workspaces.map((w) => {
+    const items = [...chats.filter((c) => c.workspace === w.id).map(chat), ...terminals.filter((t) => t.workspace === w.id).map(item), ...placed.get(w.id)!];
+    return { workspace: w, items, checkouts: checkoutsOf(w, items, cwdOf) };
+  });
   const lone = [...chats.filter((c) => !c.workspace || !known.has(c.workspace)).map(chat),
     ...terminals.filter((t) => !t.workspace || !known.has(t.workspace)).map(item)];
-  if (lone.length || other.length) groups.push({ workspace: null, items: [...lone, ...other] });
+  if (lone.length || other.length) groups.push({ workspace: null, items: [...lone, ...other], checkouts: [] });
   return groups;
+}
+
+function checkoutsOf(w: Workspace, items: SidebarItem[], cwdOf: (i: SidebarItem) => string): Checkout[] {
+  const all: Checkout[] = [...w.folders.map((path) => ({ path, worktree: null, items: [] as SidebarItem[] })),
+    ...(w.worktrees ?? []).map((t) => ({ path: t.path, worktree: t, items: [] as SidebarItem[] }))];
+  for (const i of items) {
+    const place = checkoutOf(cwdOf(i), w);
+    (all.find((c) => c.path === place) ?? all[0]).items.push(i);
+  }
+  return all;
 }

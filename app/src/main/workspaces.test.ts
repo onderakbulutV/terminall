@@ -19,6 +19,15 @@ describe("workspaces file", () => {
     expect(cleanWorkspaces(null)).toEqual([]);
   });
 
+  it("keeps a workspace's worktrees with absolute paths and a branch, each once", () => {
+    const keys = { path: "/code/api-keys/", branch: "keys", source: "/code/api" };
+    expect(cleanWorkspaces([{ id: "a", name: "API", folders: ["/code/api"], worktrees: [
+      keys, { ...keys, branch: "again" }, { path: "relative", branch: "b", source: "/code/api" },
+      { path: "/code/api-x", branch: "", source: "/code/api" }, { path: "/code/api-y", branch: "y\nz", source: "/code/api" },
+      { path: "/code/api", branch: "self", source: "/code/api" }, "nonsense",
+    ] }])).toEqual([{ id: "a", name: "API", folders: ["/code/api"], worktrees: [{ path: "/code/api-keys", branch: "keys", source: "/code/api" }] }]);
+  });
+
   it("saves and loads the list, and says when the file can't be read", () => {
     const path = join(mkdtempSync(join(tmpdir(), "terminall-ws-")), "not-yet", "workspaces.json");   // its folder is made
     const store = new WorkspaceStore(path);

@@ -6,6 +6,8 @@ import { Actions, Button, INPUT } from "../library/ui";
 import type { SheetProps } from "../registry";
 import { settle, startForm, withBranch, withDest, type FormErrors, type WorktreeForm } from "./worktreeForm";
 import { succeed, warn } from "../../feedback/feedback";
+import { workspaceOf } from "@shared/workspaces";
+import { useWorkspaces } from "../../store/workspaces";
 
 type Ready = Extract<WorktreeStart, { ok: true }>;
 
@@ -59,7 +61,9 @@ function Form({ sid, start, close }: { sid: string; start: Ready; close(): void 
     const reply = await window.terminall.queries.query("worktreeCreate", sent);
     const result = settle(reply.ok ? reply.result : { error: reply.error });
     if (result.kind === "created") {
-      terminals.open({ launch: launchIn(result.launch.folder, result.launch.agent) });
+      const w = workspaceOf(p.source, useWorkspaces.getState().workspaces);
+      if (w) void useWorkspaces.getState().addWorktree(w.id, { path: result.launch.folder, branch: sent.branch, source: p.source });
+      terminals.open({ launch: launchIn(result.launch.folder, result.launch.agent), ...(w ? { workspace: w.id } : {}) });
       succeed(result.message);
       if (shown.current) close();
       return;

@@ -13,7 +13,8 @@ import { closeSessionItems, sessionMenuItems, useRowMenu } from "./SessionMenu";
 /** One session or terminal in a workspace; a click shows its tab in the middle of the window (a session running
  *  outside the app opens in a tab to read; a right click offers to continue it here, and in Other to make a
  *  workspace of its folder). */
-export function SidebarRow({ item, active, canAddFolder = false }: { item: SidebarItem; active: boolean; canAddFolder?: boolean }) {
+export function SidebarRow({ item, active, canAddFolder = false, nested = false }:
+  { item: SidebarItem; active: boolean; canAddFolder?: boolean; nested?: boolean }) {
   const { onContextMenu, menu } = useRowMenu((close) =>
     item.kind === "elsewhere" ? [...sessionMenuItems(item.row, canAddFolder, close), ...closeSessionItems(item.row, close)]
     : item.kind === "session" ? closeSessionItems(item.row, close)
@@ -28,7 +29,7 @@ export function SidebarRow({ item, active, canAddFolder = false }: { item: Sideb
     useTabs.getState().select(item.tabId);
     if (item.kind === "session") useDashboard.getState().select(item.row.sid);
   };
-  const base = `flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 pr-2 pl-7 text-left text-title ${
+  const base = `flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 pr-2 ${nested ? "pl-11" : "pl-7"} text-left text-title ${
     active ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`;
   if (item.kind === "chat") {
     const status = chatStatusIcon(item.status);

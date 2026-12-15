@@ -9,7 +9,8 @@ import type { OpenNow, RowInfo } from "./openNow";
 import type { AnswerOutcome, AnswerRequest, AskedQuestion, PreparedAnswer } from "./questions";
 import type { TagAssignment, TagChange, TagRoster } from "./tags";
 import type { Timeline, TimelineArgs } from "./timeline";
-import type { WorktreeCreateArgs, WorktreeOutcome, WorktreeStart } from "./worktree";
+import type { WorkspaceWorktreeArgs, WorkspaceWorktreeOutcome, WorkspaceWorktreeStart, WorktreeCreateArgs, WorktreeOutcome,
+  WorktreeRemoveCheck, WorktreeRemoveOutcome, WorktreeStart } from "./worktree";
 
 export interface ReplyTurn {
   role: "you" | "claude";
@@ -116,6 +117,10 @@ export interface Queries {
   /** Merges an open pull request on GitHub (asked in the window first). */
   githubMerge: { args: { repo: string; number: number; method: MergeMethod }; result: { merged: boolean } };
   worktreeCreate: { args: WorktreeCreateArgs; result: WorktreeOutcome };
+  worktreeStartIn: { args: { workspace: string; folder: string }; result: WorkspaceWorktreeStart };
+  worktreeCreateIn: { args: WorkspaceWorktreeArgs; result: WorkspaceWorktreeOutcome };
+  worktreeRemoveCheck: { args: { workspace: string; path: string }; result: WorktreeRemoveCheck };
+  worktreeRemove: { args: { workspace: string; path: string }; result: WorktreeRemoveOutcome };
   timeline: { args: TimelineArgs; result: Timeline };
   /** The git changes view: a list of changed files, then one of them by the id the list gave it. */
   changes: { args: ChangesArgs; result: ChangesView };

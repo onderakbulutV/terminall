@@ -9,6 +9,7 @@ export const SHEET_TITLES: Record<string, string> = {
   library: "Library",
   presets: "Project presets",
   worktree: "Create worktree",
+  newWorktree: "New worktree",
   agent: "General Agent Chat",
   agents: "Agents",
 };

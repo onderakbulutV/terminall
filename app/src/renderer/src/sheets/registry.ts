@@ -10,6 +10,7 @@ import { PresetsSheet } from "./presets/PresetsSheet";
 import { RepliesSheet } from "./RepliesSheet";
 import { TimelineSheet } from "./timeline/TimelineSheet";
 import { WorktreeSheet } from "./worktree/WorktreeSheet";
+import { NewWorktreeSheet } from "./worktree/NewWorktreeSheet";
 import { SettingsSheet } from "../settings/SettingsSheet";
 import { SHEET_TITLES } from "./titles";
 
@@ -33,6 +34,7 @@ export const SHEETS: Record<string, SheetDefinition> = {
   library: { title: SHEET_TITLES.library, component: LibrarySheet },
   presets: { title: SHEET_TITLES.presets, component: PresetsSheet },
   worktree: { title: SHEET_TITLES.worktree, component: WorktreeSheet },
+  newWorktree: { title: SHEET_TITLES.newWorktree, component: NewWorktreeSheet },
   agent: { title: SHEET_TITLES.agent, component: AgentSheet },
   agents: { title: SHEET_TITLES.agents, component: AgentsSheet },
 };
