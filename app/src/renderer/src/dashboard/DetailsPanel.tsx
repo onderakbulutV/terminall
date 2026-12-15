@@ -3,17 +3,15 @@ import type { SessionDetails } from "@shared/dashboard";
 import { contextTone, dollars, STATUS_TONE } from "./present";
 import { QuestionLine } from "./QuestionLine";
 import { ViewButtons } from "./ViewButtons";
+import { PanelHead } from "./PanelHead";
 
 /** The selected session in full: what it does now, where, its model, context and cost, its last exchange. */
 export function DetailsPanel({ details, now, home, limits }:
   { details: SessionDetails | null; now: number; home: string; limits?: { warn: number; alert: number } }) {
   return (
     <section aria-label="Details" className="flex min-h-0 flex-col">
-      <header className="flex shrink-0 items-center justify-between border-b border-border px-3 py-1.5 text-xs font-medium text-bright">
-        <span>Details{details ? ` · ${details.agent === "codex" ? "Codex" : "Claude"}` : ""}</span>
-        <ViewButtons />
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 font-mono text-xs leading-5">
+      <PanelHead title="Details" extra={details ? (details.agent === "codex" ? "Codex" : "Claude") : null} actions={<ViewButtons />} />
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 font-mono text-body leading-6">
         {details ? <Body d={details} now={now} home={home} limits={limits} /> : <p className="text-faint">Select a session</p>}
       </div>
     </section>

@@ -29,14 +29,14 @@ interface Props {
  *  under them what it is doing, so that stays in view at any width. A click selects the session (again: none). */
 export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab, hidden, limits, tint, empty }: Props) {
   if (!rows.length) {
-    return <p className="p-6 text-sm text-muted">
+    return <p className="p-6 text-body text-muted">
       {empty || "No Claude Code session is open. Start one in a terminal tab (⌘T) with claude."}
     </p>;
   }
   const shown = shownColumns(hidden, rows);
   const columns = SESSION_COLUMNS.filter(([id]) => shown.has(id) && id !== "doing" && id !== "model");
   return (
-    <table className="w-full border-separate border-spacing-0 font-mono text-xs">
+    <table className="w-full border-separate border-spacing-0 font-mono text-body">
       <thead className="sticky top-0 z-10 bg-panel text-left text-faint">
         <tr>
           {columns.map(([id, label]) => (
@@ -72,7 +72,7 @@ function Row({ row, selected, onSelect, span, cells, line }: RowProps) {
       <tr>{cells}</tr>
       <tr>
         {span > 1 && <td className="border-b border-border/60" />}
-        <td colSpan={Math.max(1, span - 1)} className="max-w-0 truncate border-b border-border/60 px-2 pb-2 text-[11px]" title={row.doing}>
+        <td colSpan={Math.max(1, span - 1)} className="max-w-0 truncate border-b border-border/60 px-2 pb-2 text-body" title={row.doing}>
           {line}
         </td>
       </tr>

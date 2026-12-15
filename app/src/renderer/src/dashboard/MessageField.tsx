@@ -95,16 +95,16 @@ function SessionField({ target }: { target: SessionRow | null }) {
           }}
           aria-label="Message to the selected session"
           placeholder={target ? `Message ${target.agent === "codex" ? "Codex" : "Claude Code"} — Enter, then Enter on the empty field` : "Select a session to write to it"}
-          className={`min-w-0 flex-1 rounded-md border border-border bg-bar px-2.5 py-1.5 text-xs text-bright outline-none placeholder:text-faint focus:border-accent ${dictating.className}`}
+          className={`min-w-0 flex-1 rounded-md border border-border bg-bar px-2.5 py-1.5 text-body text-bright outline-none placeholder:text-faint focus:border-accent ${dictating.className}`}
           style={dictating.style}
         />
         <MicButton field={messageField} />
         <button type="button" onClick={() => void send()}
-          className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs text-bright hover:border-accent">
+          className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-body text-bright hover:border-accent">
           {typedFor && !text.trim() && typedFor === target?.sid ? "Send" : "Type into session"}
         </button>
       </div>
-      {note && <p className="mt-1 text-[11px] text-muted" aria-live="polite">{note}</p>}
+      {note && <p className="mt-1 text-body text-muted" aria-live="polite">{note}</p>}
     </>
   );
 }
