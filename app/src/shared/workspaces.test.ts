@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderName, isInside, workspaceOf, type Workspace } from "./workspaces";
+import { checkoutOf, folderName, isInside, workspaceOf, type Workspace } from "./workspaces";
 
 const ws = (id: string, ...folders: string[]): Workspace => ({ id, name: id, folders });
 
@@ -16,6 +16,14 @@ describe("workspaces", () => {
     expect(workspaceOf("/code/web", all)?.id).toBe("code");
     expect(workspaceOf("/tmp/x", all)).toBeNull();
     expect(workspaceOf("", all)).toBeNull();
+  });
+
+  it("counts a workspace's worktrees as its own, though they sit beside its folder", () => {
+    const api: Workspace = { ...ws("api", "/code/api"), worktrees: [{ path: "/code/api-keys", branch: "keys", source: "/code/api" }] };
+    expect(workspaceOf("/code/api-keys/src", [api, ws("code", "/code")])?.id).toBe("api");
+    expect(checkoutOf("/code/api-keys/src", api)).toBe("/code/api-keys");
+    expect(checkoutOf("/code/api/src", api)).toBe("/code/api");
+    expect(checkoutOf("/tmp", api)).toBeNull();
   });
 
   it("names a workspace after its folder", () => {

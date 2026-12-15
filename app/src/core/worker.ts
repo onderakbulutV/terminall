@@ -1,5 +1,6 @@
 // The dashboard's own thread: it reads the sessions every second and posts what the window shows, so reading
 // transcripts never holds up the terminals in the main process.
+import { placesOf, type Workspace } from "@shared/workspaces";
 import { GitPanel, REAL_READERS } from "./git/panel";
 import { GitActions } from "./git/actions";
 import { demoGitHub } from "./github/demo";
@@ -54,7 +55,7 @@ const questions = new SessionQuestions();
 const recent = new RecentWork(git, () => settings.historyHours);
 const pending: PendingAnswers = new Map();
 const gitPanel = new GitPanel({
-  git, folders: () => workspaceFolders, sessionFolders: () => dashboard.sessions.map((s) => s.cwd).filter(Boolean),
+  git, folders: () => workspaces.flatMap(placesOf), sessionFolders: () => dashboard.sessions.map((s) => s.cwd).filter(Boolean),
 }, init.demo ? { ...REAL_READERS, info: (root) => ({ ...REAL_READERS.info(root), github: `acme/${baseName(root)}` }) } : REAL_READERS);
 // GitHub through the user's own gh sign-in (the demo's is made up); gh and the git it runs are found even when the
 // app was opened from the Finder, whose PATH is short
@@ -74,6 +75,7 @@ const agents = startAgentWorker({
   notify: (notice) => send({ type: "notify", notice }),
 });
 
+let workspaces: Workspace[] = [];
 let workspaceFolders: string[] = [];
 
 function post(): void {
@@ -110,7 +112,7 @@ parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "query") {
     void answer(message.kind, message.args as never,
       { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service,
-        closer: init.demo ? demoCloser : systemCloser, gitPanel, github, gitActions })
+        closer: init.demo ? demoCloser : systemCloser, gitPanel, github, gitActions, workspaces: () => workspaces })
       .then((reply) => {
         parentPort?.postMessage({ type: "answer", id: message.id, reply });
         if (changesState(message.kind)) post();           // the sessions table and the feed show it at once
@@ -127,8 +129,9 @@ parentPort?.on("message", (message: ToDashboard) => {
     void agents.service.shutdown().finally(() => send({ type: "shutdownDone" }));
     return;
   }
-  if (message.type === "workspaceFolders") {
-    workspaceFolders = message.folders;
+  if (message.type === "workspaces") {
+    workspaces = message.workspaces;
+    workspaceFolders = workspaces.flatMap((w) => w.folders);
     return;
   }
   if (message.type === "settings") Object.assign(settings, message.settings);

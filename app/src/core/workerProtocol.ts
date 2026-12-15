@@ -1,5 +1,6 @@
 import type { DashboardOptions, DashboardState } from "@shared/dashboard";
 import type { SessionNotice } from "@shared/notifications";
+import type { Workspace } from "@shared/workspaces";
 import type { QueryKind, QueryReply } from "@shared/queries";
 import type { AgentSettings } from "./config/agentSettings";
 import type { AgentInit } from "./agent/agentWorker";
@@ -24,8 +25,8 @@ export interface DashboardInit {
 export type ToDashboard =
   | { type: "options"; options: DashboardOptions }
   | { type: "shells"; shells: ShellProcess[] }
-  /** The workspaces' folders: General Agent Chat counts each as a project. */
-  | { type: "workspaceFolders"; folders: string[] }
+  /** The workspaces: their folders are General Agent Chat's projects, and with their worktrees the Git panel's. */
+  | { type: "workspaces"; workspaces: Workspace[] }
   /** What each of the app's terminals shows now, by terminal id. */
   | { type: "screens"; screens: Record<string, string> }
   /** A query from the window, answered with the same id. */

@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import { BrowserWindow, ipcMain } from "electron";
-import { WorkspaceChannel, type Workspace } from "@shared/workspaces";
+import { WorkspaceChannel, type Workspace, type WorktreeRecord } from "@shared/workspaces";
 import { problemText } from "@shared/problems";
 
 const VERSION = 1;
@@ -24,7 +24,27 @@ export function cleanWorkspaces(raw: unknown): Workspace[] {
       .map((f) => f.replace(/(.)\/+$/, "$1")))];
     if (!id || !name || !folders.length || seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, name, folders });
+    const worktrees = cleanWorktrees(w.worktrees);
+    out.push(worktrees.length ? { id, name, folders, worktrees } : { id, name, folders });
+  }
+  return out;
+}
+
+const MAX_WORKTREES = 100;
+const trimPath = (f: string) => f.replace(/(.)\/+$/, "$1");
+
+function cleanWorktrees(raw: unknown): WorktreeRecord[] {
+  const seen = new Set<string>();
+  const out: WorktreeRecord[] = [];
+  for (const item of (Array.isArray(raw) ? raw : []).slice(0, MAX_WORKTREES)) {
+    if (typeof item !== "object" || item === null) continue;
+    const t = item as Record<string, unknown>;
+    const path = typeof t.path === "string" && isAbsolute(t.path) ? trimPath(t.path) : "";
+    const source = typeof t.source === "string" && isAbsolute(t.source) ? trimPath(t.source) : "";
+    const branch = typeof t.branch === "string" && /^[^\x00-\x1f\x7f]{1,200}$/.test(t.branch) ? t.branch : "";
+    if (!path || !source || !branch || path === source || seen.has(path)) continue;
+    seen.add(path);
+    out.push({ path, branch, source });
   }
   return out;
 }

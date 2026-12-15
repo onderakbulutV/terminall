@@ -1,3 +1,4 @@
+import type { Workspace } from "@shared/workspaces";
 import type { Worker } from "node:worker_threads";
 import type { DashboardState } from "@shared/dashboard";
 import type { SessionNotice } from "@shared/notifications";
@@ -63,8 +64,8 @@ export class DashboardService {
   }
 
   /** The workspaces' folders, so General Agent Chat counts them as projects. */
-  setWorkspaceFolders(folders: string[]): void {
-    this.send({ type: "workspaceFolders", folders });
+  setWorkspaces(workspaces: Workspace[]): void {
+    this.send({ type: "workspaces", workspaces });
   }
 
   /** New settings from the window's Settings (they apply from the next refresh). */

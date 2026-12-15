@@ -19,6 +19,7 @@ import { SectionHeader } from "./SectionHeader";
 import { useGitSelection } from "./selection";
 import { fetchedText, messagePlaceholder, pickRepo, primaryAction, splitChanges } from "./sourceControlLogic";
 import { useReloadable } from "./useReload";
+import { useGitRepos } from "./sharedRepos";
 
 /** How often the repositories are read again. */
 const EVERY_MS = 4000;
@@ -31,6 +32,7 @@ export function SourceControl() {
   const [loaded, reload] = useReloadable("gitRepos", {}, EVERY_MS);
   const round = useGitRound((s) => s.round);
   useEffect(() => { if (round) reload(); }, [round]);
+  useEffect(() => { if (loaded.state === "ready") useGitRepos.getState().take(loaded.value.repos); }, [loaded]);
   const chosen = useGitSelection((s) => s.repo);
   const repos = loaded.state === "ready" ? loaded.value.repos : [];
   const repo = pickRepo(repos, chosen);

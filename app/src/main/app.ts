@@ -145,7 +145,7 @@ export function startApp(): void {
       tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window) } });
     // after the dashboard's thread is up: it gets the folders at once
     registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage,
-      (workspaces) => dashboard.setWorkspaceFolders(workspaces.flatMap((w) => w.folders)));
+      (workspaces) => dashboard.setWorkspaces(workspaces));
     agentIpc = registerAgentIpc({ dashboard, screens: () => screens.texts(),
       terminals: { isOpen: (id) => terminals.shells().some((t) => t.id === id), write: (id, data) => terminals.write(id, data) } },
     isOwnPage);

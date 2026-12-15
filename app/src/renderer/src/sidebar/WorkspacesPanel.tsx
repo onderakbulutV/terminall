@@ -8,6 +8,10 @@ import { chatTitle } from "../chat/chatTitle";
 import { sidebarGroups } from "./groups";
 import { PanelAction, PanelHeader } from "./PanelHeader";
 import { WorkspaceGroup } from "./WorkspaceGroup";
+import { useSharedGitRepos } from "../git/sharedRepos";
+import { terminals } from "../terminal/sessions";
+
+const GIT_EVERY_MS = 30_000;
 
 /** The workspaces, each with the sessions in its folders, then Other: the sessions and terminals in none. */
 export function WorkspacesPanel() {
@@ -18,10 +22,11 @@ export function WorkspacesPanel() {
   const activeId = useTabs((s) => s.activeId);
   const chats = useChats((s) => s.chats);
   const add = () => void useWorkspaces.getState().add();
+  const repos = useSharedGitRepos(GIT_EVERY_MS);
 
   const groups = useMemo(() => {
-    const terms = terminalTabs(tabs).map((t) => ({ id: t.id, name: t.title || t.name, workspace: t.workspace }));
-    const chatRows = Object.values(chats).map((c) => ({ id: c.id, name: chatTitle(c), workspace: c.workspace, status: c.status, agent: c.agent }));
+    const terms = terminalTabs(tabs).map((t) => ({ id: t.id, name: t.title || t.name, workspace: t.workspace, cwd: terminals.get(t.id)?.cwd }));
+    const chatRows = Object.values(chats).map((c) => ({ id: c.id, name: chatTitle(c), workspace: c.workspace, status: c.status, agent: c.agent, cwd: c.cwd }));
     return sidebarGroups(workspaces, rows ?? [], terms, chatRows);
   }, [workspaces, rows, tabs, chats]);
 
@@ -38,7 +43,7 @@ export function WorkspacesPanel() {
             Add a workspace: choose a folder you work in. The sessions you open from it show under it.
           </button>
         )}
-        {groups.map((g) => <WorkspaceGroup key={g.workspace?.id ?? "other"} group={g} activeTab={activeId} />)}
+        {groups.map((g) => <WorkspaceGroup key={g.workspace?.id ?? "other"} group={g} activeTab={activeId} repos={repos} />)}
       </div>
     </>
   );

@@ -85,7 +85,7 @@ vi.mock("./dashboard", () => ({
     start = () => fake.log.push("dashboard.start");
     stop = () => fake.log.push("dashboard.stop");
     setShells = (shells: unknown) => fake.log.push(`dashboard.setShells ${JSON.stringify(shells)}`);
-    setWorkspaceFolders = (folders: string[]) => fake.log.push(`dashboard.setWorkspaceFolders ${folders.join(",")}`);
+    setWorkspaces = (list: { folders: string[] }[]) => fake.log.push(`dashboard.setWorkspaces ${list.flatMap((w) => w.folders).join(",")}`);
     setSettings = () => fake.log.push("dashboard.setSettings");
     query = () => Promise.resolve({ ok: true, result: null });
     queryFresh = () => Promise.resolve({ ok: true, result: null });
@@ -287,10 +287,10 @@ describe("starting the app", () => {
     expect(fake.commandBar!.row).toBe(fake.source!.row);
   });
 
-  it("tells the dashboard every workspace folder", async () => {
+  it("tells the dashboard the workspaces", async () => {
     await started();
     fake.publish!([{ folders: ["/a", "/b"] }, { folders: [] }, { folders: ["/c"] }]);
-    expect(fake.log).toEqual(["dashboard.setWorkspaceFolders /a,/b,/c"]);
+    expect(fake.log).toEqual(["dashboard.setWorkspaces /a,/b,/c"]);
   });
 
   it("tells the dashboard the terminals whenever they change, and sends their output to the window", async () => {

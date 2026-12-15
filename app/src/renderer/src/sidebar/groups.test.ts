@@ -24,6 +24,19 @@ describe("sidebarGroups", () => {
     expect(shape(withOther)).toEqual([["api", []], [null, [["terminal", "t:t9"], ["elsewhere", "s:far"]]]]);
   });
 
+  it("lists each folder, then each worktree, with what works in it under it", () => {
+    const withKeys: Workspace = { ...api, worktrees: [{ path: "/code/acme-api-keys", branch: "keys", source: "/code/acme-api" }] };
+    const [group] = sidebarGroups([withKeys], [row("s1", "t1", { cwd: "/code/acme-api-keys" }), row("far", null, { cwd: "/code/acme-api-keys/src" })], [
+      { id: "t1", name: "Claude Code", workspace: "api" },
+      { id: "t2", name: "Terminal", workspace: "api", cwd: "/code/acme-api" },
+      { id: "t3", name: "Terminal" , workspace: "api" },
+    ], [{ id: "c1", agent: "codex", name: "chat", workspace: "api", status: "idle", cwd: "/code/acme-api-keys" }]);
+    expect(group.checkouts.map((c) => [c.path, c.worktree?.branch ?? null, c.items.map((i) => i.key)])).toEqual([
+      ["/code/acme-api", null, ["t:t2", "t:t3"]],
+      ["/code/acme-api-keys", "keys", ["c:c1", "t:t1", "s:far"]],
+    ]);
+  });
+
   it("opens a session running elsewhere in its own tab", () => {
     const groups = sidebarGroups([api], [row("s9", null)], []);
     expect(groups[0].items[0]).toMatchObject({ kind: "elsewhere", tabId: "session:s9" });
