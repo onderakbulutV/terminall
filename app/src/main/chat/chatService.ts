@@ -136,17 +136,19 @@ export class ChatService {
   private emit(id: string, now: boolean): void {
     const chat = this.chats.get(id);
     if (!chat) return;
-    const send = () => {
+    const send = (streamed: boolean) => {
       const state = chat.conversation.state();
       this.publish(state);
-      this.keep(state);                                 // the archive writes its file at most every so often
+      // while an answer streams in, the file isn't rewritten for each piece: it is kept when something happens
+      // (your message, a question, the turn ending) and when the app quits
+      if (!(streamed && state.status === "working")) this.keep(state);
     };
     if (now || this.throttle <= 0) {
       if (chat.timer) { clearTimeout(chat.timer); chat.timer = null; }
-      send();
+      send(false);
       return;
     }
     if (chat.timer) return;
-    chat.timer = setTimeout(() => { chat.timer = null; send(); }, this.throttle);
+    chat.timer = setTimeout(() => { chat.timer = null; send(true); }, this.throttle);
   }
 }
