@@ -1,46 +1,65 @@
 // The window's one drop-down menu of actions (components/Select is the one drop-down for a choice): a menu under the
 // button that opened it (or above it, or at the pointer for a right click), its items, and MenuButton, which puts a
 // button and its menu together. An item closes its menu when chosen, so callers only say what it does.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { menuPlace } from "./menuPlace";
 
 /** Closes the menu an item is in (a no-op outside one). */
 const CloseMenu = createContext<() => void>(() => undefined);
 
 /** A small menu under the button that opened it (above it with `up`, for a field at the bottom), or at the pointer
- *  (`at`, for a right click, drawn over the whole page so nothing it was opened in, such as the title bar that moves
- *  the window, takes its clicks); a click elsewhere or Esc closes it. `align` puts it under the button's left or right
- *  edge (inside a MenuButton); without it, it sits at the top right of the row that holds it. */
+ *  (`at`, for a right click). It is drawn over the whole page, so a list that scrolls or a title bar that moves the
+ *  window can't cut it off or take its clicks, and it opens where there is room (menuPlace.ts). A click elsewhere,
+ *  Esc, or a scroll closes it. `align` puts it under the button's left or right edge (inside a MenuButton); without
+ *  it, it sits at the top right of the row that holds it. */
 export function Menu({ onClose, at, up = false, align, children }:
   { onClose(): void; at?: { x: number; y: number }; up?: boolean; align?: "left" | "right"; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLSpanElement>(null);          // where the menu was opened: its parent is the anchor
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const menu = box.current;
+    if (!menu) return;
+    const r = mark.current?.parentElement?.getBoundingClientRect();
+    setPlace(menuPlace({ at, up, align, anchor: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : undefined },
+      menu.offsetWidth, menu.offsetHeight, { width: window.innerWidth, height: window.innerHeight }));
+  }, [at, up, align]);
   useEffect(() => {
     const away = (e: MouseEvent) => {
-      const inside = at ? box.current?.contains(e.target as Node) : box.current?.parentElement?.contains(e.target as Node);
+      const target = e.target as Node;
+      const inside = box.current?.contains(target) || (!at && mark.current?.parentElement?.contains(target));
       if (box.current && !inside) onClose();
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
+    // the menu stays where it opened: scrolling what holds its button closes it (not a terminal printing elsewhere)
+    const scrolled = (e: Event) => {
+      const anchor = mark.current?.parentElement;
+      const where = e.target instanceof Node ? e.target : document;
+      if (!at && anchor && where.contains(anchor)) onClose();
+    };
     window.addEventListener("mousedown", away);
     window.addEventListener("keydown", esc);
+    window.addEventListener("scroll", scrolled, true);
+    window.addEventListener("resize", onClose);
     return () => {
       window.removeEventListener("mousedown", away);
       window.removeEventListener("keydown", esc);
+      window.removeEventListener("scroll", scrolled, true);
+      window.removeEventListener("resize", onClose);
     };
   }, [onClose, at]);
-  const place = at ? { position: "fixed" as const, left: Math.min(at.x, window.innerWidth - 270), top: Math.min(at.y, window.innerHeight - 120) } : undefined;
-  const side = align === "right" ? "right-0" : "left-0";
-  const where = at ? "" : up ? `absolute bottom-full mb-2 ${side}` : align ? `absolute top-full mt-1 ${side}` : "absolute top-8 right-1";
   const menu = (
     <CloseMenu.Provider value={onClose}>
-      <div ref={box} role="menu" style={place}
-        className={`no-drag z-30 min-w-56 max-w-96 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl ${where}`}>
+      <div ref={box} role="menu" style={{ position: "fixed", left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? "visible" : "hidden" }}
+        className="no-drag z-50 min-w-56 max-w-96 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl">
         {children}
       </div>
     </CloseMenu.Provider>
   );
-  return at ? createPortal(menu, document.body) : menu;
+  return <><span ref={mark} hidden />{createPortal(menu, document.body)}</>;
 }
 
 /** One action in a menu; choosing it closes the menu, unless `keepOpen` (an item that opens more inside the menu). */
