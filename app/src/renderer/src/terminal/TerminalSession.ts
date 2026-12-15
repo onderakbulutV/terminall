@@ -1,6 +1,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import type { Launch, TerminalApi } from "@shared/terminal";
+import { routeOutput } from "./outputRouter";
 import { terminalTheme } from "./theme";
 
 /**
@@ -35,9 +36,7 @@ export class TerminalSession {
     this.term.onData((data) => api.write(id, data));
     this.term.onResize((size) => api.resize(id, size));
     this.term.onTitleChange(onTitle);
-    this.stopListening = api.onData((from, data) => {
-      if (from === id) this.term.write(data);
-    });
+    this.stopListening = routeOutput(api, id, (data) => this.term.write(data));
   }
 
   /** The folder its shell opened in, when it was given one. */

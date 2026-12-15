@@ -36,6 +36,30 @@ function setup() {
 }
 
 describe("TerminalService", () => {
+  it("gathers a terminal's output for a moment and passes it on as one piece, the last before its end", async () => {
+    const output: [string, string][] = [];
+    const events: string[] = [];
+    const ptys: FakePty[] = [];
+    const service = new TerminalService(() => { const pty = new FakePty(); ptys.push(pty); return pty; },
+      { data: (id, data) => { output.push([id, data]); events.push(`data ${id}`); }, exit: (id) => events.push(`exit ${id}`), changed: () => undefined },
+      undefined, 5);
+    service.open("a", { cols: 80, rows: 24 });
+    service.open("b", { cols: 80, rows: 24 });
+    ptys[0].print("one ");
+    ptys[0].print("two");
+    ptys[1].print("$ ");
+    expect(output).toEqual([]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(output).toEqual([["a", "one two"], ["b", "$ "]]);
+    ptys[1].print("bye");
+    ptys[1].end(0);
+    expect(events.slice(-2)).toEqual(["data b", "exit b"]);
+    ptys[0].print("lost");
+    service.close("a");                                    // closed: what it was still gathering isn't sent
+    await new Promise((r) => setTimeout(r, 20));
+    expect(output.at(-1)).toEqual(["b", "bye"]);
+  });
+
   it("opens a shell at the window's size and passes its output on, by terminal", () => {
     const { service, ptys, sizes, output } = setup();
     service.open("a", { cols: 100, rows: 30 });
