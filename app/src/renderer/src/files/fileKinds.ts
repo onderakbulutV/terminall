@@ -22,3 +22,6 @@ export const previewOf = (path: string): PreviewKind => {
 export const fileTabId = (ref: FileRef): string => `file:${ref.workspace}:${ref.root}:${ref.path}`;
 
 export const fileName = (path: string): string => path.split("/").pop() || path;
+
+export const folderTrail = (root: string, path: string): string =>
+  [root.replace(/\/+$/, "").split("/").pop() ?? root, ...path.split("/").slice(0, -1)].filter(Boolean).join(" › ");
