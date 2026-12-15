@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ClaudeSessions, claudeFolders } from "./claude/sessions";
@@ -43,6 +43,26 @@ beforeEach(() => {
 });
 
 describe("ClaudeSessions and Dashboard", () => {
+  it("lets go of a transcript once no session shows it (closed, and older than the history window)", () => {
+    record(4242, "s-1", "busy");
+    const path = transcript("s-1", [user(now - 30, "fix it")]);
+    const claude = new ClaudeSessions(claudeFolders(claudeDir), {
+      read: readTail, processes: (pids) => new Map(pids.filter((p) => running.has(p)).map((p) => [p, running.get(p)!])),
+      home: HOME, settings: DEFAULT_SETTINGS,
+    });
+    const kept = () => (claude as unknown as { transcripts: Map<string, unknown> }).transcripts.size;
+    claude.scan(now);
+    expect(kept()).toBe(1);
+    rmSync(join(claudeDir, "sessions", "4242.json"));
+    claude.scan(now);
+    expect(kept()).toBe(1);                                   // closed, but still within the history window
+    const old = now - DEFAULT_SETTINGS.historyHours * 3600 - 60;
+    utimesSync(path, old, old);
+    claude.rescan();
+    expect(claude.scan(now).sessions).toEqual([]);
+    expect(kept()).toBe(0);
+  });
+
   it("shows an open session from its record and transcript", () => {
     record(4242, "s-1", "busy");
     transcript("s-1", [

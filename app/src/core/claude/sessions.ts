@@ -44,6 +44,7 @@ export const claudeFolders = (claudeDir: string): ClaudeFolders => ({
 
 export class ClaudeSessions {
   private readonly transcripts = new Map<string, Transcript>();
+  private used = new Set<string>();             // the transcripts this scan read: the others are let go after it
   private recentPaths: string[] = [];
   private lastGlob = -Infinity;
   private largeContext = false;
@@ -59,6 +60,7 @@ export class ClaudeSessions {
   }
 
   scan(now: number): ClaudeScan {
+    this.used = new Set();
     const { live, malformed } = this.liveRecords();
     const info = this.deps.processes([...live.values()].map((r) => num(r.pid)));
     if (now - this.lastGlob > TRANSCRIPT_RESCAN) this.lookForTranscripts(now);
@@ -85,6 +87,8 @@ export class ClaudeSessions {
       const session = this.build(sid, path, null, false, "-");
       if (session.main?.msgs.size) sessions.push(session);
     }
+    // a transcript no session shows any more (closed and past the history window) isn't kept in memory
+    for (const path of [...this.transcripts.keys()]) if (!this.used.has(path)) this.transcripts.delete(path);
     return { sessions, records: [...live.values()], malformed };
   }
 
@@ -129,6 +133,7 @@ export class ClaudeSessions {
   }
 
   private transcript(path: string, isAgent = false): Transcript {
+    this.used.add(path);
     let t = this.transcripts.get(path);
     if (!t) {
       t = new Transcript(path, { home: this.deps.home, prices: this.deps.prices, trim: this.deps.trim });

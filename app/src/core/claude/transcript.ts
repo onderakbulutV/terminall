@@ -1,6 +1,6 @@
 // Incremental parser for Claude Code transcripts (~/.claude/projects/<project>/<session>.jsonl): each update
 // reads only the lines appended since the last one.
-import { completeLines, type ReadTail } from "../files";
+import { eachNewLine, READ_CHUNK, type ReadTail } from "../files";
 import { clip, oneLine, parseTs } from "@shared/format";
 import { arr, isObject, obj, parseLine, str, type Json } from "../json";
 import { messageCost, type PriceTable } from "./pricing";
@@ -85,19 +85,17 @@ export class Transcript {
 
   /** Reads what was appended since the last update. */
   update(read: ReadTail, isAgent = false): void {
-    let tail = read(this.path, this.offset);
+    let tail = read(this.path, this.offset, READ_CHUNK);
     if (!tail) return;
     if (tail.size < this.offset) {             // the file shrank: it was rewritten, so start again
       this.reset();
-      tail = read(this.path, 0);
+      tail = read(this.path, 0, READ_CHUNK);
       if (!tail) return;
     }
-    const { lines, bytes } = completeLines(tail.chunk);
-    this.offset += bytes;
-    for (const line of lines) {
+    this.offset = eachNewLine(read, this.path, this.offset, tail, (line) => {
       this.linesSeen += 1;
       this.readLine(line, isAgent);
-    }
+    });
     if (this.options.trim !== false) this.trim();
   }
 
