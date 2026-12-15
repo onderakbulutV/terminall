@@ -5,7 +5,7 @@ import { codexHome } from "./codex/codexHome";
 import { demoSources } from "./demo/sources";
 import type { DemoWorld } from "./demo/world";
 import {
-  processTable, ttyProcessTable, workingDirs, type ProcessTable, type TtyProcessTable, type WorkingDirs,
+  processTable, sharedProcessTable, ttyProcessTable, workingDirs, type ProcessTable, type TtyProcessTable, type WorkingDirs,
 } from "./system/processes";
 
 export interface Sources {
@@ -25,7 +25,7 @@ export interface Sources {
 export function liveSources(env: Record<string, string | undefined>, home: string): Sources {
   return {
     home, claudeDir: join(home, ".claude"), codexHome: codexHome(env, home),
-    processes: processTable, ttyProcesses: ttyProcessTable, workingDirs,
+    processes: sharedProcessTable(processTable), ttyProcesses: ttyProcessTable, workingDirs,
     screen: () => undefined, tick: () => {},
   };
 }

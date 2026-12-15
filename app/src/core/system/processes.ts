@@ -31,6 +31,26 @@ export const processTable: ProcessTable = (pids) => {
   }
 };
 
+/** One `ps` for everyone who asks within `freshMs` of each other: on each refresh the Claude sessions and the app's
+ *  terminals both ask about their pids, and `ps` takes about 15 ms each time. A call after that time, or for a pid
+ *  it wasn't asked about, asks again, for those pids and every pid asked about before that is still running. */
+export function sharedProcessTable(table: ProcessTable, clock: () => number = Date.now, freshMs = 500): ProcessTable {
+  let last = new Map<number, ProcessInfo>();
+  let asked = new Set<number>();
+  let at = -Infinity;
+  const pick = (pids: number[]) => new Map(pids.filter((p) => last.has(p)).map((p) => [p, last.get(p)!] as const));
+  return (pids) => {
+    if (!pids.length) return new Map();
+    if (clock() - at < freshMs && pids.every((p) => asked.has(p))) return pick(pids);
+    // the pids asked about before and still running, so the next caller on this refresh is answered too
+    const ask = new Set([...pids, ...[...asked].filter((p) => last.has(p))]);
+    last = table([...ask]);
+    asked = ask;
+    at = clock();
+    return pick(pids);
+  };
+}
+
 /** A process attached to a terminal, from `ps -ax`. */
 export interface TtyProcess {
   pid: number;
