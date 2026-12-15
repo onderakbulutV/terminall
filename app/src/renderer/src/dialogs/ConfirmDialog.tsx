@@ -11,12 +11,15 @@ export function ConfirmDialog() {
   if (!request) return null;
   return (
     <Modal key={request.title + request.body} role="alertdialog" labelledBy="confirm-title" describedBy="confirm-body"
-      onClose={() => request.answer(false)} initialFocus={request.danger ? cancel : go} className="w-[420px] p-5">
+      onClose={() => request.answer("cancel")} initialFocus={request.danger ? cancel : go} className="w-[420px] p-5">
       <h2 id="confirm-title" className="text-title font-semibold text-bright">{request.title}</h2>
       <p id="confirm-body" className="mt-2 text-body text-text">{request.body}</p>
       <div className="mt-5 flex justify-end gap-2">
-        <button ref={cancel} type="button" onClick={() => request.answer(false)} className={buttonClass("secondary")}>Cancel</button>
-        <button ref={go} type="button" onClick={() => request.answer(true)}
+        {request.other && (
+          <button type="button" onClick={() => request.answer("other")} className={buttonClass("secondary", "md", "mr-auto")}>{request.other}</button>
+        )}
+        <button ref={cancel} type="button" onClick={() => request.answer("cancel")} className={buttonClass("secondary")}>Cancel</button>
+        <button ref={go} type="button" onClick={() => request.answer("confirm")}
           className={buttonClass(request.danger ? "danger" : "primary")}>{request.confirm}</button>
       </div>
     </Modal>
