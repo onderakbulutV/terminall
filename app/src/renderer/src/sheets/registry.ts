@@ -11,7 +11,6 @@ import { RepliesSheet } from "./RepliesSheet";
 import { TimelineSheet } from "./timeline/TimelineSheet";
 import { WorktreeSheet } from "./worktree/WorktreeSheet";
 import { NewWorktreeSheet } from "./worktree/NewWorktreeSheet";
-import { SettingsSheet } from "../settings/SettingsSheet";
 import { SHEET_TITLES } from "./titles";
 
 export interface SheetProps {
@@ -30,7 +29,6 @@ export const SHEETS: Record<string, SheetDefinition> = {
   changes: { title: SHEET_TITLES.changes, component: ChangesSheet },
   compare: { title: SHEET_TITLES.compare, component: CompareSheet },
   answer: { title: SHEET_TITLES.answer, component: AnswerSheet },
-  settings: { title: SHEET_TITLES.settings, component: SettingsSheet },
   library: { title: SHEET_TITLES.library, component: LibrarySheet },
   presets: { title: SHEET_TITLES.presets, component: PresetsSheet },
   worktree: { title: SHEET_TITLES.worktree, component: WorktreeSheet },

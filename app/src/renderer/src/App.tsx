@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { AppCommand } from "@shared/commands";
 import { ActivityBar } from "./components/ActivityBar";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
+import { SettingsDialog } from "./settings/SettingsDialog";
 import { SidePanelToggle, WindowCorner } from "./components/SidebarToggle";
 import { closeTab, TabStrip } from "./components/TabStrip";
 import { Toasts } from "./components/Toasts";
@@ -65,6 +66,7 @@ export function App() {
       <BranchPicker />
       <VoiceLayer />
       <Toasts />
+      <SettingsDialog />
       <ConfirmDialog />
     </div>
   );

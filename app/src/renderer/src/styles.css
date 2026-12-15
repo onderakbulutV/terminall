@@ -86,6 +86,8 @@ body,
 /* a drop-down shows the focus inside its own border (components/Select.tsx): a ring outside it is cut off where it
    sits at the top of a scrolling panel */
 select:focus-visible { outline: none; }
+/* a search field shows the focus on its whole box (SettingsSheet.tsx) */
+.ring-on-box input:focus-visible { outline: none; }
 
 /* the card under the pointer while a tab is dragged (tabDrag.ts): off screen, the browser only takes its picture */
 .tab-drag-card {
@@ -127,3 +129,8 @@ select:focus-visible { outline: none; }
 .terminal-box .xterm-viewport::-webkit-scrollbar { width: 8px; }
 .terminal-box .xterm-viewport::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 4px; }
 .terminal-box .xterm-viewport::-webkit-scrollbar-track { background: transparent; }
+
+/* a dialog fades and grows in a little; nothing moves for people who ask for less motion */
+.modal-in { animation: modal-in 140ms ease-out; }
+@keyframes modal-in { from { opacity: 0; transform: scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .modal-in { animation: none; } }
