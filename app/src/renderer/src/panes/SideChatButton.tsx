@@ -20,15 +20,15 @@ export function SideChatButton({ className }: { className: string }) {
   const what = sideChatFor(tab, session);
   if (what.kind === "none") {
     return (
-      <button type="button" aria-label="Follow the terminal's session as a chat" title={what.why} disabled className={`${className} ${OFF}`}>
+      <button type="button" aria-label="Current session chat" title={what.why} disabled className={`${className} ${OFF}`}>
         <ChatIcon className="size-4" />
       </button>
     );
   }
   const shown = sideId === followTabId(what.sid);
   return (
-    <button type="button" aria-label={`Follow ${what.name} as a chat`} aria-pressed={shown}
-      title={shown ? `Hide ${what.name}'s chat` : `Follow ${what.name} as a chat here`}
+    <button type="button" aria-label="Current session chat" aria-pressed={shown}
+      title={shown ? "Hide current session chat" : "Show current session chat"}
       onClick={() => followBesideTerminal(what.terminal, what.sid, what.name)}
       className={`${className} ${shown ? "bg-row-hover text-bright" : ""}`}>
       <ChatIcon className="size-4" />
