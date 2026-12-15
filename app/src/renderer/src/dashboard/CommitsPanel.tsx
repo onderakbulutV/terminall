@@ -3,6 +3,7 @@ import { ago, oneLine } from "@shared/format";
 import { COMMITS_TITLE, freshCommit, NO_COMMITS } from "./recentPresent";
 import { ClaudeMark } from "../components/ProviderMark";
 import { ArrowUpIcon } from "../components/icons";
+import { PanelHead } from "./PanelHead";
 
 const COLUMNS = ["When", "Repo", "Message", "Commit", "Session"];
 
@@ -10,23 +11,22 @@ const COLUMNS = ["When", "Repo", "Message", "Commit", "Session"];
 export function CommitsPanel({ commits, now }: { commits: CommitRow[]; now: number }) {
   return (
     <section aria-label="Recent commits" className="flex min-h-0 flex-col">
-      <header className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-1.5 text-xs font-medium text-bright">
-        {COMMITS_TITLE}
-        <span className="flex items-center gap-1 font-normal text-muted"><ClaudeMark className="size-3" />Claude</span>
-        <span className="flex items-center gap-0.5 font-normal text-muted"><ArrowUpIcon className="size-3" />not pushed</span>
-      </header>
+      <PanelHead title={COMMITS_TITLE} extra={<>
+        <span className="flex items-center gap-1"><ClaudeMark className="size-3.5" />Claude</span>
+        <span className="flex items-center gap-1"><ArrowUpIcon className="size-3.5" />not pushed</span>
+      </>} />
       <div className="min-h-0 flex-1 overflow-auto">
         {commits.length ? (
-          <table className="w-full border-separate border-spacing-0 font-mono text-xs">
+          <table className="w-full border-separate border-spacing-0 font-mono text-body">
             <thead className="sticky top-0 bg-panel text-left text-faint">
-              <tr>{COLUMNS.map((c) => <th key={c} scope="col" className="border-b border-border px-2 py-1 font-sans font-medium">{c}</th>)}</tr>
+              <tr>{COLUMNS.map((c) => <th key={c} scope="col" className="border-b border-border px-2 py-1.5 font-sans font-medium text-muted">{c}</th>)}</tr>
             </thead>
             <tbody>
               {commits.map((c) => <Commit key={`${c.repo}:${c.hash}`} c={c} fresh={freshCommit(c.ts, now)} now={now} />)}
             </tbody>
           </table>
         ) : (
-          <p className="px-3 py-2 text-xs text-muted">{NO_COMMITS}</p>
+          <p className="px-3 py-2 text-body text-muted">{NO_COMMITS}</p>
         )}
       </div>
     </section>
