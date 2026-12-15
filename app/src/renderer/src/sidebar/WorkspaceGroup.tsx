@@ -116,7 +116,8 @@ function CheckoutRow({ w, checkout: c, repo }: { w: Workspace; checkout: Checkou
         onClick={() => (c.items.length ? toggle(foldKey) : setMenu("new"))}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 pl-1 text-left">
         <span className="grid size-5 shrink-0 place-items-center text-muted">{c.items.length > 0 && <ChevronIcon open={!folded} className="size-3.5" />}</span>
-        {c.worktree ? <BranchIcon className="size-4 shrink-0 text-muted" /> : <FolderIcon className="size-4 shrink-0 text-muted" />}
+        {/* a checkout in git, the main one or a worktree, shows its branch; a folder outside git, the folder */}
+        {c.worktree || repo ? <BranchIcon className="size-4 shrink-0 text-muted" /> : <FolderIcon className="size-4 shrink-0 text-muted" />}
         <span className="min-w-0 flex-1 truncate text-title text-bright">{name}</span>
         {changes && (
           <span className={`shrink-0 pr-1 text-body ${menu ? "invisible" : "group-hover:invisible"}`}>
