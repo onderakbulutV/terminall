@@ -594,3 +594,18 @@ describe("a model chosen for a step", () => {
     expect(m.messages.find((e) => e.type === BRIEF)!.body).not.toHaveProperty("model");
   });
 });
+
+describe("a step with no model chosen", () => {
+  it("runs with the first allowed one, Opus, never the CLI's own default or a smaller model", async () => {
+    const runs = new Runs();
+    const none = decision("send", { project: "terminall", agent: "claude", goal: "Rename a variable", model: "claude-haiku-5-5" });
+    const sup = Object.assign(new TestSupervisor([none]), { models: { claude: ["claude-opus-5-5", "claude-fable-5-2"], codex: ["gpt-6.3-astra"] }, effort: "high" });
+    const { agents, m, chat } = await setup(sup, { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    expect(chat.find(m.card)!.model).toBe("claude-opus-5-5");             // Haiku isn't allowed: Opus instead
+    await chat.send((await run(agents))[0]);
+    expect(runs.made.at(-1)!.model).toBe("claude-opus-5-5");
+    expect(runs.made.at(-1)!.effort).toBe("high");                          // at high effort
+    expect(m.messages.find((e) => e.type === BRIEF)!.body).toMatchObject({ model: "claude-opus-5-5", effort: "high" });
+  });
+});

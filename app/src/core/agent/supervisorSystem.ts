@@ -26,6 +26,8 @@ export interface Supervisor {
   readonly stepLimit?: number;
   /** The models it may choose for each step (Settings › Agents); null or missing: none. */
   readonly models?: StepModels;
+  /** How hard each step thinks (Settings › Agents): "high", "xhigh" or "max"; missing: the run's own default. */
+  readonly effort?: string;
   ask(system: string, text: string, schema: Json): Promise<Json>;
 }
 
@@ -58,13 +60,19 @@ export function modelsLine(models: StepModels): string {
   if (!models) return "";
   const list = (names: string[]) => (names.length ? names.join(", ") : "none: only its default");
   return [
-    "Models for each step. For every task you may choose the model it runs with, for that step only (the developer's",
-    "default models don't change): set task.model to one of these, and task.model_reason to why, in a few words.",
+    "Models for each step. Every task runs with a strong model, for that step only (the developer's default models",
+    "don't change): set task.model to one of these, and task.model_reason to why, in a few words.",
     `- Claude Code: ${list(models.claude)}`,
     `- Codex: ${list(models.codex)}`,
-    "task.model \"\" keeps the worker's own default. Match the model to the step: the strongest for planning, review",
-    "and hard changes; a faster one for simple, mechanical steps. A sub-agent's step may also go to the other kind of",
-    "worker when that suits it better: set task.agent to it and say why in task.model_reason; the sub-agent's part",
-    "stays the same. A step that goes to a session already open keeps that session's model.",
+    `Use ${models.claude[0] ?? "Claude Code's default"} for Claude Code's steps and ${models.codex[0] ?? "Codex's default"} for Codex's,`,
+    "whatever the size of the step; choose another listed model only when the problem is unusually hard and it is",
+    "stronger. Never choose a smaller or faster model to save time or cost. task.model \"\" runs the first one listed.",
+    ...(models.plan ? [
+      `A planning step (for the sub-agent that keeps the plan) may instead use: Claude Code: ${list(models.plan.claude)};`,
+      `Codex: ${list(models.plan.codex)}. Its first listed one runs when you choose none.`,
+    ] : []),
+    "A sub-agent's step may also go to the other kind of worker when that suits it better: set task.agent to it and",
+    "say why in task.model_reason; the sub-agent's part stays the same. A step that goes to a session already open",
+    "keeps that session's model.",
   ].join("\n");
 }

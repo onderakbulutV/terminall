@@ -138,6 +138,7 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
   card.rules = chat.rules();
   card.agent = task.agent;
   card.model = task.model ?? "";
+  card.effort = task.effort ?? "";
   card.owner = m.id;
   card.round = m.round;
   const slot = m.type().sub(task.slot);

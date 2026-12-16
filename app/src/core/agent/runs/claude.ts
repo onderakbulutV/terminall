@@ -26,7 +26,8 @@ export class ClaudeRun extends ProcessRun {
     // AskUserQuestion is left out: a question would wait on a dialog no one sees; asked in its answer instead,
     // it reaches the user (and the next step of a chain)
     return [binary, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-      "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion", ...(this.model ? ["--model", this.model] : [])];
+      "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion", ...(this.model ? ["--model", this.model] : []),
+      ...(this.effort ? ["--effort", this.effort] : [])];
   }
 
   begin(prompt: string): void {
