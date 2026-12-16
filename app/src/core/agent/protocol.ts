@@ -176,11 +176,18 @@ export interface Task {
   model?: string;
   /** Why that model (or, for a sub-agent's step, the other kind of worker), in a few words. */
   modelReason?: string;
+  /** How hard the step thinks (Settings › Agents), set by terminALL, not the supervisor; "" the run's default. */
+  effort?: string;
 }
 
 /** The models an agent may choose for a step, by kind of worker (Settings › Agents); null: it chooses none, and each
  *  sub-agent's step goes to its own kind of worker. */
-export type StepModels = { claude: string[]; codex: string[] } | null;
+export type StepModels = {
+  claude: string[];
+  codex: string[];
+  /** The planner's steps (the sub-agent that keeps the plan) have their own list; missing: the same as the others. */
+  plan?: { claude: string[]; codex: string[] };
+} | null;
 
 export interface Decision {
   action: Action;
@@ -210,7 +217,7 @@ function readCriteria(value: unknown): Criterion[] {
 
 /** A send decision's task, checked against the agent's projects, workers and sub-agents. */
 function checkTask(value: unknown, projects: string[], agents: string[], slots?: Record<string, string>,
-  models: StepModels = null): Checked<Task> {
+  models: StepModels = null, planSlots: string[] = []): Checked<Task> {
   const task = isObject(value) ? value : null;
   if (!task || !line(task.goal, MAX_TEXT)) return { ok: null, why: "The supervisor asked to send a task without a goal." };
   const names = new Map(projects.map((p) => [fold(p), p]));
@@ -236,13 +243,16 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
   }
   if (agent === "any" && agents.length === 1) agent = agents[0];
   if (agent !== "any" && !agents.includes(agent)) return { ok: null, why: `The supervisor asked for ${agent}, which this agent may not use.` };
-  // a model the developer doesn't allow for that kind of worker is dropped, not refused: the step keeps its default
+  // a model the developer doesn't allow for that kind of worker, or none, is replaced by its first allowed one (Opus,
+  // the newest astra), never a smaller model or the CLI's own default
   const asked = line(task.model, 80);
-  const model = models && (agent === "claude" || agent === "codex") && models[agent].includes(asked) ? asked : "";
+  const lists = models?.plan && planSlots.includes(slot) ? models.plan : models;     // a planning step has its own
+  const allowed = lists && (agent === "claude" || agent === "codex") ? lists[agent] : [];
+  const model = allowed.includes(asked) ? asked : allowed[0] ?? "";
   const out: Task = {
     project, agent: agent === "any" ? "" : agent, slot, goal: line(task.goal, MAX_TEXT),
     changes: lines(task.changes, MAX_TEXT), constraints: lines(task.constraints, MAX_TEXT), acceptance: lines(task.acceptance, MAX_TEXT),
-    model, modelReason: model || (slots && slot && agent !== slots[slot]) ? line(task.model_reason, 160) : "",
+    model, modelReason: (model && model === asked) || (slots && slot && agent !== slots[slot]) ? line(task.model_reason, 160) : "",
   };
   return { ok: out, why: "" };          // its size is checked by the caller against the step limit (never cut)
 }
@@ -252,7 +262,7 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
  *  agent's success criteria (`required`) marked met, each by its own text. slots: the agent's sub-agents (slot id
  *  → its kind of worker), when it has any: a task must name one, and the slot decides the worker. */
 export function validateDecision(data: unknown, projects: string[], agents: string[], required: string[] = [],
-  slots?: Record<string, string>, models: StepModels = null): Checked<Decision> {
+  slots?: Record<string, string>, models: StepModels = null, planSlots: string[] = []): Checked<Decision> {
   if (!isObject(data)) return { ok: null, why: "The supervisor's answer isn't a JSON object." };
   const action = data.action;
   if (!(ACTIONS as readonly unknown[]).includes(action)) return { ok: null, why: "The supervisor's answer has no known action." };
@@ -263,7 +273,7 @@ export function validateDecision(data: unknown, projects: string[], agents: stri
     branch: agentBranchName(data.branch),
   };
   if (action === SEND) {
-    const task = checkTask(data.task, projects, agents, slots, models);
+    const task = checkTask(data.task, projects, agents, slots, models, planSlots);
     if (!task.ok) return task;
     out.task = task.ok;
   } else if (action === DONE) {

@@ -79,9 +79,9 @@ describe("an agent's conversation", () => {
 describe("a step with a chosen model", () => {
   it("names the model in its line and says why first", () => {
     const b = bubbleFor(makeMessage({ type: "brief", body: { slot: "planner", worker: "Claude Code · in the background", goal: "Plan it",
-      model: "claude-sonnet-5-5", model_reason: "a long but simple plan" } }), "Agent", { planner: "Planner" });
-    expect(b.title).toBe("To Planner · Claude Code · in the background · Claude Sonnet 5.5: Plan it");
-    expect(b.lines[0]).toBe("Model: Claude Sonnet 5.5, a long but simple plan");
+      model: "claude-fable-5-2", model_reason: "a hard migration", effort: "xhigh" } }), "Agent", { planner: "Planner" });
+    expect(b.title).toBe("To Planner · Claude Code · in the background · Claude Fable 5.2, extra high effort: Plan it");
+    expect(b.lines[0]).toBe("Model: Claude Fable 5.2, a hard migration");
     expect(modelName("claude-opus-5-5")).toBe("Claude Opus 5.5");
     expect(modelName("gpt-6.2-sol")).toBe("gpt-6.2-sol");
   });

@@ -151,10 +151,23 @@ describe("an agent described in your own words", () => {
     const ok = (over: Json, m: typeof models | null = models) =>
       protocol.validateDecision(task(over), ["terminall"], ["claude", "codex"], [], slots, m);
     expect(ok({ model: "gpt-6.2-sol", model_reason: "a long plan" }).ok!.task).toMatchObject({ agent: "codex", model: "gpt-6.2-sol", modelReason: "a long plan" });
-    expect(ok({ model: "gpt-9" }).ok!.task).toMatchObject({ model: "", modelReason: "" });            // not allowed: its default
+    expect(ok({ model: "gpt-9" }).ok!.task).toMatchObject({ model: "gpt-6.2-sol", modelReason: "" });  // not allowed: the first one
+    expect(ok({ model: "" }).ok!.task!.model).toBe("gpt-6.2-sol");                                   // none: the first one too
     expect(ok({ agent: "claude", model: "claude-sonnet-5-5", model_reason: "Claude plans this better" }).ok!.task)
       .toMatchObject({ agent: "claude", slot: "planner", model: "claude-sonnet-5-5" });
     expect(ok({ agent: "claude" }, null).why).toContain("planner is a codex sub-agent");             // no choosing: its own worker
     expect(ok({ model: "gpt-6.2-sol" }, null).ok!.task!.model).toBe("");
+  });
+
+  it("lets a planning step run with Sonnet or Codex's own default, and a coding step only with the strong ones", () => {
+    const slots = { planner: "codex", "developer-1": "claude" };
+    const models = { claude: ["claude-opus-5-5", "claude-fable-5-2"], codex: ["gpt-6.3-astra"],
+      plan: { claude: ["claude-opus-5-5", "claude-sonnet-5-5"], codex: ["gpt-6.2-sol", "gpt-6.3-astra"] } };
+    const step = (slot: string, over: Json) => protocol.validateDecision(decision("send", { project: "terminall", agent: "any", slot, goal: "Do it", ...over }),
+      ["terminall"], ["claude", "codex"], [], slots, models, ["planner"]).ok!.task!;
+    expect(step("planner", { model: "" }).model).toBe("gpt-6.2-sol");                              // plans as it always did
+    expect(step("planner", { agent: "claude", model: "claude-sonnet-5-5" }).model).toBe("claude-sonnet-5-5");
+    expect(step("developer-1", { model: "claude-sonnet-5-5" }).model).toBe("claude-opus-5-5");      // coding: never Sonnet
+    expect(step("developer-1", { agent: "codex", model: "gpt-6.2-sol" }).model).toBe("gpt-6.3-astra");
   });
 });

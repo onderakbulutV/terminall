@@ -11,6 +11,11 @@ export const MAX_RULES = 600;
 /** The longest step an agent may send, to choose from (characters of its goal and lists together); 4000 by default.
  *  Agents aim for about 1500: a short step keeps the session on it. */
 export const STEP_LIMITS = [4000, 3000, 2000] as const;
+/** The Claude models an agent's step may run with: strong ones only, the one for every step first (Opus), then the
+ *  one for the hardest problems (Fable). */
+export const STEP_CLAUDE_MODELS = ["claude-opus-5-5", "claude-fable-5-2"] as const;
+/** How hard an agent's step thinks: high at least (Codex's own default is low), both Claude Code and Codex take these. */
+export const STEP_EFFORTS = ["high", "xhigh", "max"] as const;
 /** A model's name as Claude Code and Codex take it ("claude-sonnet-5-5", "gpt-6.2-sol"); a few per kind of worker. */
 export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\-\[\]]{0,63}$/;
 export const MAX_STEP_MODELS = 8;
@@ -36,14 +41,16 @@ export interface AgentSettings {
   step_models: boolean;
   claude_models: string[];
   codex_models: string[];
+  step_effort: (typeof STEP_EFFORTS)[number];
 }
 
 export const DEFAULT_AGENT: Readonly<AgentSettings> = {
   enabled: false, provider: "fake", model: "claude-opus-5-5", instructions: "", rules: DEFAULT_RULES, language: "English",
   step_limit: STEP_LIMITS[0],
   step_models: true,
-  claude_models: [...AGENT_MODELS],
+  claude_models: [...STEP_CLAUDE_MODELS],
   codex_models: [],
+  step_effort: "high",
 };
 
 export const defaultAgent = (): AgentSettings =>
@@ -83,7 +90,9 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   if (oneOf(STEP_LIMITS as readonly number[], value.step_limit)) out.step_limit = value.step_limit as AgentSettings["step_limit"];
   else if (has("step_limit")) problems.push(`agent.step_limit: not one of ${STEP_LIMITS.join(", ")} — using ${DEFAULT_AGENT.step_limit}`);
   if (typeof value.step_models === "boolean") out.step_models = value.step_models;
-  if (has("claude_models")) out.claude_models = cleanModels(value.claude_models, AGENT_MODELS);
+  if (has("claude_models")) out.claude_models = cleanModels(value.claude_models, STEP_CLAUDE_MODELS);   // never a smaller one
   if (has("codex_models")) out.codex_models = cleanModels(value.codex_models);
+  if (oneOf(STEP_EFFORTS as readonly string[], value.step_effort)) out.step_effort = value.step_effort as AgentSettings["step_effort"];
+  else if (has("step_effort")) problems.push("agent.step_effort: not high, xhigh or max — using high");
   return { value: out, problems };
 }

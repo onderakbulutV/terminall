@@ -73,7 +73,7 @@ export class BackgroundRuns {
     try {
       // an agent's step may run with the model it chose, when it goes to that kind of worker
       const run = host.runner.create(t.agent, t.root, (event) => this.onEvent(card, event, attempt),
-        card.model && (!card.agent || card.agent === t.agent) ? card.model : "");
+        card.model && (!card.agent || card.agent === t.agent) ? card.model : "", card.effort);
       if (this.stopping.has(card.id)) return this.stoppedBeforeStart(card, key, attempt);   // stopped while set up
       this.runs.set(card.id, run);
       this.held.get(key)!.run = run;

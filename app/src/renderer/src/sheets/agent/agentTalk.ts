@@ -25,7 +25,8 @@ export function bubbleFor(m: Pick<AgentMessage, "type" | "from" | "body">, agent
   if (m.type === "brief") {
     // the model the agent chose for this one step, and why
     const name = modelName(str(b.model));
-    const model = name ? ` · ${name}` : "";
+    const effort = str(b.effort) ? `${effortName(str(b.effort))} effort` : "";
+    const model = name || effort ? ` · ${[name, effort].filter(Boolean).join(", ")}` : "";
     const why = name && str(b.model_reason) ? [`Model: ${name}, ${str(b.model_reason)}`] : [];
     return { side: "agent", who: agentName, tone: "", detail: false,
       title: `To ${worker(b.slot, str(b.worker) || str(b.project))}${model}: ${str(b.goal)}`,
@@ -114,3 +115,6 @@ export const initial = (who: string): string => who.trim().charAt(0).toUpperCase
 
 /** A model's name for a step ("Claude Sonnet 5.5"; a Codex model as Codex names it); "" for none. */
 export const modelName = (id: string): string => (MODEL_NAMES[id] ?? id).replace(/ \(default\)$/, "");
+
+/** An effort level as the conversation says it ("xhigh": "extra high"). */
+export const effortName = (effort: string): string => (effort === "xhigh" ? "extra high" : effort);

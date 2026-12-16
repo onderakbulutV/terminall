@@ -82,7 +82,7 @@ export class CodexRun extends ProcessRun {
     } else if (method === "thread/start") {
       this.thread = str(obj(result.thread).id);
       this.onEvent(started(this.thread));
-      this.call("turn/start", { threadId: this.thread, input: [{ type: "text", text: this.prompt }] });
+      this.call("turn/start", { threadId: this.thread, input: [{ type: "text", text: this.prompt }], ...(this.effort ? { effort: this.effort } : {}) });
     }
   }
 

@@ -75,6 +75,8 @@ export abstract class ProcessRun implements BackgroundRun {
 
   /** The model it runs with, for this run only ("" the agent's own default); set before start(). */
   model = "";
+  /** How hard it thinks, for this run only ("" the agent's own default); set before start(). */
+  effort = "";
 
   // ---- for subclasses
   /** The command line that starts the agent (the first item is the command). */

@@ -11,6 +11,8 @@ import type { KeyStore } from "./keychain";
 import type { Provider } from "./plan";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import type { Supervisor } from "./supervisorSystem";
+import { homedir } from "node:os";
+import { codexDefaultModel, codexModelNames, stepModels } from "./stepModelChoice";
 
 /** Each provider's name as the window shows it. */
 export const PROVIDER_LABELS: Readonly<Record<string, string>> = {
@@ -45,6 +47,6 @@ export async function supervisorFor(s: AgentSettings, deps: ProviderDeps): Promi
   const provider = await providerFor(s, deps);
   const ask = provider.ask?.bind(provider);
   if (!ask) return null;
-  const models = s.step_models ? { claude: s.claude_models, codex: s.codex_models } : null;
-  return { label: provider.label, language: s.language, instructions: s.instructions, stepLimit: s.step_limit, models, ask };
+  const models = stepModels(s.step_models, s.claude_models, s.codex_models, () => codexModelNames(homedir()), codexDefaultModel(homedir()));
+  return { label: provider.label, language: s.language, instructions: s.instructions, stepLimit: s.step_limit, models, effort: s.step_effort, ask };
 }

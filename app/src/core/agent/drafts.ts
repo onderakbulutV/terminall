@@ -127,6 +127,7 @@ export class Card {
   round = 0;                         // which of that agent's rounds it is
   slot = "";                         // the agent's sub-agent that does it ("" for none)
   model = "";                        // the model an agent chose for this step, in the background ("" its default)
+  effort = "";                       // how hard an agent's step thinks in the background ("" its default)
   only: string[] = [];               // session ids it may go to ([]: any): the slot's own session
   avoid: string[] = [];              // session ids it may not go to: other slots' sessions
   finished = 0;                      // a chain's last step: when its session's turn was seen over (saved, so a

@@ -89,8 +89,9 @@ describe("Claude Code in the background", () => {
     expect(argv).not.toContain("--permission-mode");
     expect(argv).not.toContain("--model");                          // its own default
     const chosen = new ClaudeRun("/tmp", new Recorder().sink, NO_SYSTEM);
-    chosen.model = "claude-sonnet-5-5";                             // an agent's choice, for this run only
-    expect(chosen.argv("claude").slice(-2)).toEqual(["--model", "claude-sonnet-5-5"]);
+    chosen.model = "claude-opus-5-5";                               // an agent's choice, for this run only
+    chosen.effort = "high";
+    expect(chosen.argv("claude").slice(-4)).toEqual(["--model", "claude-opus-5-5", "--effort", "high"]);
   });
 
   it("withdraws an approval it cancels, and shows a long change cut", () => {
@@ -108,10 +109,13 @@ describe("Claude Code in the background", () => {
 describe("Codex in the background", () => {
   it("starts its thread with the model an agent chose, for that run only", () => {
     const { run, last } = adapter(CodexRun, "/code/app");
-    run.model = "gpt-6.2-sol";
+    run.model = "gpt-6.3-astra";
+    run.effort = "high";
     run.begin("Do it");
     run.handle({ id: 1, result: {} });
-    expect(last().params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", sandbox: "workspace-write", model: "gpt-6.2-sol" });
+    expect(last().params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", sandbox: "workspace-write", model: "gpt-6.3-astra" });
+    run.handle({ id: 2, result: { thread: { id: "t-1" } } });
+    expect(last().params).toEqual({ threadId: "t-1", input: [{ type: "text", text: "Do it" }], effort: "high" });   // high, not its low default
   });
 
   it("turns its messages into the shared events", () => {

@@ -72,6 +72,8 @@ export interface BackgroundRun {
   readonly root: string;       // the project folder it works in
   /** The model it runs with, for this run only ("" its own default); set before start(). */
   model?: string;
+  /** How hard it thinks ("high", "xhigh", "max"; "" its own default); set before start(). */
+  effort?: string;
 
   /** Starts the agent in `root` with this prompt. Rejects with a RunError when it can't. */
   start(prompt: string): Promise<void>;

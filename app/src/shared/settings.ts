@@ -32,6 +32,8 @@ export interface AgentSettings {
   step_models: boolean;
   claude_models: string[];
   codex_models: string[];
+  /** How hard each step thinks: high, xhigh or max (never lower). */
+  step_effort: string;
 }
 
 export interface WindowSettings {
@@ -84,6 +86,13 @@ export interface SettingsView {
     /** The Claude models an agent may be allowed, and Codex's own default model ("" when unknown). */
     claudeModels: string[];
     codexDefault: string;
+    /** The models Codex lists on this Mac, its newest astra first (the one its steps always may run with); [] when
+     *  it lists none. */
+    codexModels: string[];
+    /** The effort levels a step may run at, the default first. */
+    stepEfforts: string[];
+    /** The Claude models a planning step may run with (with Codex's own default and its newest astra). */
+    planModels: string[];
   };
   /** What was wrong in the settings or config file when they were read, for the user. */
   problems: string[];

@@ -35,13 +35,15 @@ export class Runner {
     return this.cached.agents;
   }
 
-  /** A new run of `agent` in `root`, not started yet, with `model` for this run only ("" its own default). Throws a
+  /** A new run of `agent` in `root`, not started yet, with `model` and `effort` for this run only ("" its own
+   *  default). Throws a
    *  RunError for an agent that can't run here. */
-  create(agent: string, root: string, onEvent: EventSink, model = ""): BackgroundRun {
+  create(agent: string, root: string, onEvent: EventSink, model = "", effort = ""): BackgroundRun {
     const make = this.adapters.get(agent);
     if (!make) throw new RunError(`${agent} can't run in the background.`);
     const run = make(root, onEvent);
     if (model) run.model = model;
+    if (effort) run.effort = effort;
     return run;
   }
 }

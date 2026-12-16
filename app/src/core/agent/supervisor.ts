@@ -332,7 +332,7 @@ export class Agents implements StepHost {
       const system = systemFor(supervisor, kind, ask.prompt);
       const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
         supervisorInput(ask.definition, messages, 40000, ask.plan), DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
-        supervisor.models ?? null);
+        supervisor.models ?? null, kind.subAgents.filter((sl) => sl.keepsPlan).map((sl) => sl.id));
       let checked = await decide(ask.messages);
       const size = stepSize(checked.ok);
       if (size > limit) {                      // asked once to shorten it, in a note only that call sees
@@ -341,7 +341,8 @@ export class Agents implements StepHost {
           + "worker needs and nothing more, or split it and send the first part." }, this.clock());
         checked = await decide([...ask.messages, shorten as unknown as Json]);
       }
-      decision = checked.ok;
+      // every step thinks as hard as Settings › Agents says (high at least), whatever the supervisor wrote
+      decision = checked.ok?.task ? { ...checked.ok, task: { ...checked.ok.task, effort: supervisor.effort ?? "" } } : checked.ok;
       problem = checked.why;
     } catch (e) {
       problem = e instanceof ProviderError ? e.message : `The supervisor failed unexpectedly (${errorName(e)}).`;
@@ -408,6 +409,7 @@ export class Agents implements StepHost {
         goal: card.goal, changes: card.changes, constraints: card.constraints, acceptance: card.acceptance,
         // the model it chose, which only a background run can take (a session keeps its own)
         ...(card.model && isBackground(card.target) ? { model: card.model, model_reason: d.task.modelReason ?? "" } : {}),
+        ...(card.effort && isBackground(card.target) ? { effort: card.effort } : {}),
       }, this.clock()));
       if (m.mode === ON_ITS_OWN) this.set(m, STEP, `Round ${m.round}: about to be sent.`);   // approved on the next refresh
       else this.set(m, APPROVAL, `Round ${m.round} is ready.`);
