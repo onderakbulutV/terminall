@@ -14,6 +14,7 @@ import { useWorkspaces } from "../store/workspaces";
 import { terminals } from "../terminal/sessions";
 import { fileName, fileTabId } from "./fileKinds";
 import { changesUnder, rootFor, rootsOf, type ChangeTone, type Root } from "./treeLogic";
+import { IndentGuide } from "../components/IndentGuide";
 
 type Listed = { entries: FileEntry[]; more: number } | { error: string };
 
@@ -92,6 +93,10 @@ export function FilesPanel() {
   );
 }
 
+/** A row's indent for each level, and where a folder's line runs: the centre of its arrow. */
+const STEP = 14;
+const GUIDE = 4 + 8;
+
 function Folder({ root, path, depth, changes }: { root: Root; path: string; depth: number; changes: Map<string, ChangeTone> }) {
   const listed = useTree((s) => s.lists[`${keyOf(root)}/${path}`]);
   const open = useTree((s) => s.open[keyOf(root)]);
@@ -117,7 +122,8 @@ function Folder({ root, path, depth, changes }: { root: Root; path: string; dept
               {e.dir ? <FolderIcon className="size-4 shrink-0 text-muted" /> : <FileIcon className="size-4 shrink-0 text-muted" />}
               <span className={`min-w-0 truncate ${tone ? TONE[tone] : ""}`}>{e.name}</span>
             </button>
-            {expanded && <Folder root={root} path={rel} depth={depth + 1} changes={changes} />}
+            {/* the folder's rows, with a line down from its arrow */}
+            {expanded && <IndentGuide x={GUIDE + depth * STEP}><Folder root={root} path={rel} depth={depth + 1} changes={changes} /></IndentGuide>}
           </div>
         );
       })}
