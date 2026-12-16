@@ -87,6 +87,10 @@ describe("Claude Code in the background", () => {
     expect(argv[argv.indexOf("--disallowedTools") + 1]).toBe("AskUserQuestion");
     expect(argv).not.toContain("--dangerously-skip-permissions");
     expect(argv).not.toContain("--permission-mode");
+    expect(argv).not.toContain("--model");                          // its own default
+    const chosen = new ClaudeRun("/tmp", new Recorder().sink, NO_SYSTEM);
+    chosen.model = "claude-sonnet-5-5";                             // an agent's choice, for this run only
+    expect(chosen.argv("claude").slice(-2)).toEqual(["--model", "claude-sonnet-5-5"]);
   });
 
   it("withdraws an approval it cancels, and shows a long change cut", () => {
@@ -102,6 +106,14 @@ describe("Claude Code in the background", () => {
 });
 
 describe("Codex in the background", () => {
+  it("starts its thread with the model an agent chose, for that run only", () => {
+    const { run, last } = adapter(CodexRun, "/code/app");
+    run.model = "gpt-6.2-sol";
+    run.begin("Do it");
+    run.handle({ id: 1, result: {} });
+    expect(last().params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", sandbox: "workspace-write", model: "gpt-6.2-sol" });
+  });
+
   it("turns its messages into the shared events", () => {
     const { run, ev, sent, last } = adapter(CodexRun, "/code/app");
     run.begin("Do it");

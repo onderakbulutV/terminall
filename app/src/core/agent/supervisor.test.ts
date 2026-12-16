@@ -9,7 +9,7 @@ import { ASKING, AWAITING, BLOCKED, DELIVERED, RUNNING } from "./drafts";
 import { CODE, FakeSession } from "./fixtures";
 import { APPROVAL, ASK_EACH, DONE, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED } from "./missions";
 import { ProviderError } from "./plan";
-import { AGENT_DRAFT_SCHEMA, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REPORT_INSTRUCTION, REPORT_OPEN, UNKNOWN } from "./protocol";
+import { AGENT_DRAFT_SCHEMA, BRIEF, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REPORT_INSTRUCTION, REPORT_OPEN, UNKNOWN } from "./protocol";
 import { approval } from "./runs";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
@@ -568,5 +568,29 @@ describe("an agent in auto mode", () => {
     await run(asked.agents);
     expect(chat.find(m.card)!.target!.sid).toBe("background:claude");
     expect(asked.chat.find(asked.m.card)!.target!.sid).not.toBe("background:claude");   // asking first: the open session
+  });
+});
+
+describe("a model chosen for a step", () => {
+  it("runs that step in the background with it, says so in the conversation, and leaves the defaults alone", async () => {
+    const runs = new Runs();
+    const chosen = decision("send", { project: "terminall", agent: "claude", goal: "Add a command palette", changes: ["Open it with ⌘K"],
+      acceptance: ["Tests pass"], model: "claude-sonnet-5-5", model_reason: "a small, clear change" });
+    const sup = Object.assign(new TestSupervisor([chosen]), { models: { claude: ["claude-sonnet-5-5"], codex: [] } });
+    const { agents, m, chat } = await setup(sup, { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    const card = chat.find(m.card)!;
+    expect(card.model).toBe("claude-sonnet-5-5");
+    expect(m.messages.find((e) => e.type === BRIEF)!.body).toMatchObject({ model: "claude-sonnet-5-5", model_reason: "a small, clear change" });
+    await chat.send((await run(agents))[0]);                             // auto mode approves it on the next refresh
+    expect(runs.made.at(-1)!.model).toBe("claude-sonnet-5-5");
+  });
+
+  it("is left out when the agent may choose none", async () => {
+    const asked = decision("send", { project: "terminall", agent: "claude", goal: "Add it", model: "claude-sonnet-5-5" });
+    const { agents, m, chat } = await setup(new TestSupervisor([asked]), { mode: "auto" }, { runner: new Runs().runner });
+    await run(agents);
+    expect(chat.find(m.card)!.model).toBe("");
+    expect(m.messages.find((e) => e.type === BRIEF)!.body).not.toHaveProperty("model");
   });
 });

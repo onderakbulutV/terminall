@@ -70,6 +70,8 @@ export const finished = (ok: boolean, answer: string, error = "", leftover: numb
 export interface BackgroundRun {
   readonly agent: string;      // "claude" / "codex"
   readonly root: string;       // the project folder it works in
+  /** The model it runs with, for this run only ("" its own default); set before start(). */
+  model?: string;
 
   /** Starts the agent in `root` with this prompt. Rejects with a RunError when it can't. */
   start(prompt: string): Promise<void>;

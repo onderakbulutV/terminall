@@ -27,6 +27,11 @@ export interface AgentSettings {
   language: string;
   /** The most characters a step an agent writes may have (its goal and lists together): Settings › Agents. */
   step_limit: number;
+  /** Whether an agent chooses the model of each step, from these (Settings › Agents); its choice is for that step
+   *  only, the default models don't change. */
+  step_models: boolean;
+  claude_models: string[];
+  codex_models: string[];
 }
 
 export interface WindowSettings {
@@ -76,6 +81,9 @@ export interface SettingsView {
     maxInstructions: number;
     /** The step limits to choose from, the default first. */
     stepLimits: number[];
+    /** The Claude models an agent may be allowed, and Codex's own default model ("" when unknown). */
+    claudeModels: string[];
+    codexDefault: string;
   };
   /** What was wrong in the settings or config file when they were read, for the user. */
   problems: string[];

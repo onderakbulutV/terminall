@@ -45,5 +45,6 @@ export async function supervisorFor(s: AgentSettings, deps: ProviderDeps): Promi
   const provider = await providerFor(s, deps);
   const ask = provider.ask?.bind(provider);
   if (!ask) return null;
-  return { label: provider.label, language: s.language, instructions: s.instructions, stepLimit: s.step_limit, ask };
+  const models = s.step_models ? { claude: s.claude_models, codex: s.codex_models } : null;
+  return { label: provider.label, language: s.language, instructions: s.instructions, stepLimit: s.step_limit, models, ask };
 }

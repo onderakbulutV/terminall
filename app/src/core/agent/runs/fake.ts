@@ -13,6 +13,7 @@ const CLEANUP_WAIT = 10;               // seconds stop() waits for a fake cleanu
  *  couldn't be listed when it was stopped. */
 export class FakeRun implements BackgroundRun {
   prompt: string | null = null;
+  model = "";
   answers: [string, boolean][] = [];
   stopped = false;
   over = false;

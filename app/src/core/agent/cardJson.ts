@@ -17,7 +17,7 @@ const FIELDS: [Field, string, Kind][] = [
   ["state", "state", "str"], ["note", "note", "str"], ["approved", "approved", "str"],
   ["sendingText", "sending_text", "str"], ["sentText", "sent_text", "str"], ["sentAt", "sent_at", "float"],
   ["sentBefore", "sent_before", "numbers"], ["sentFloor", "sent_floor", "float"], ["log", "log", "log"],
-  ["owner", "owner", "str"], ["round", "round", "int"], ["slot", "slot", "str"], ["only", "only", "strings"],
+  ["owner", "owner", "str"], ["round", "round", "int"], ["slot", "slot", "str"], ["model", "model", "str"], ["only", "only", "strings"],
   ["avoid", "avoid", "strings"], ["finished", "finished", "float"], ["runSession", "run_session", "str"],
   ["runAnswer", "run_answer", "str"], ["runLog", "run_log", "runLog"], ["runApprovals", "run_approvals", "approvals"],
   ["runStart", "run_start", "dict"], ["runChanges", "run_changes", "dict"],

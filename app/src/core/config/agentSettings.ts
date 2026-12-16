@@ -11,6 +11,9 @@ export const MAX_RULES = 600;
 /** The longest step an agent may send, to choose from (characters of its goal and lists together); 4000 by default.
  *  Agents aim for about 1500: a short step keeps the session on it. */
 export const STEP_LIMITS = [4000, 3000, 2000] as const;
+/** A model's name as Claude Code and Codex take it ("claude-sonnet-5-5", "gpt-6.2-sol"); a few per kind of worker. */
+export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\-\[\]]{0,63}$/;
+export const MAX_STEP_MODELS = 8;
 
 /** Added to every prompt the agent sends (one line; the user can change or clear it in Settings › Agent). */
 export const DEFAULT_RULES = "When you commit, write each commit message as a single English sentence, add no Co-Authored-By "
@@ -30,14 +33,28 @@ export interface AgentSettings {
   rules: string;
   language: (typeof DRAFT_LANGUAGES)[number];
   step_limit: (typeof STEP_LIMITS)[number];
+  step_models: boolean;
+  claude_models: string[];
+  codex_models: string[];
 }
 
 export const DEFAULT_AGENT: Readonly<AgentSettings> = {
   enabled: false, provider: "fake", model: "claude-opus-5-5", instructions: "", rules: DEFAULT_RULES, language: "English",
   step_limit: STEP_LIMITS[0],
+  step_models: true,
+  claude_models: [...AGENT_MODELS],
+  codex_models: [],
 };
 
-export const defaultAgent = (): AgentSettings => ({ ...DEFAULT_AGENT });
+export const defaultAgent = (): AgentSettings =>
+  ({ ...DEFAULT_AGENT, claude_models: [...DEFAULT_AGENT.claude_models], codex_models: [...DEFAULT_AGENT.codex_models] });
+
+/** Model names as kept: only well-formed ones, each once, a few at most. */
+export function cleanModels(value: unknown, allowed?: readonly string[]): string[] {
+  const names = (Array.isArray(value) ? value : []).filter((v): v is string => typeof v === "string").map((v) => v.trim())
+    .filter((v) => MODEL_NAME.test(v) && (!allowed || allowed.includes(v)));
+  return [...new Set(names)].slice(0, MAX_STEP_MODELS);
+}
 
 const oneOf = <T extends string | number>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
 
@@ -65,5 +82,8 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   else if (has("language")) problems.push("agent.language: unknown language — drafting in English");
   if (oneOf(STEP_LIMITS as readonly number[], value.step_limit)) out.step_limit = value.step_limit as AgentSettings["step_limit"];
   else if (has("step_limit")) problems.push(`agent.step_limit: not one of ${STEP_LIMITS.join(", ")} — using ${DEFAULT_AGENT.step_limit}`);
+  if (typeof value.step_models === "boolean") out.step_models = value.step_models;
+  if (has("claude_models")) out.claude_models = cleanModels(value.claude_models, AGENT_MODELS);
+  if (has("codex_models")) out.codex_models = cleanModels(value.codex_models);
   return { value: out, problems };
 }

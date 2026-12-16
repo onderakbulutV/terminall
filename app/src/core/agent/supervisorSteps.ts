@@ -60,7 +60,8 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
 function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
   const n = m.round, worker = workerOf(card);
   // the slot keeps this session from now on; a background run starts fresh each time, so there is nothing to keep
-  if (card.slot && card.target && !isBackground(card.target) && !Object.hasOwn(m.slots, card.slot)) {
+  const ownWorker = !card.agent || m.type().sub(card.slot)?.worker === card.agent;   // not a step it gave the other kind
+  if (card.slot && card.target && ownWorker && !isBackground(card.target) && !Object.hasOwn(m.slots, card.slot)) {
     m.slots[card.slot] = { sid: card.target.sid, name: worker, root: card.root };
   }
   const { outcome, texts } = host.chat.turns.turn(card);
@@ -136,10 +137,13 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
     acceptance: task.acceptance, source: `${m.name} · round ${m.round}` });
   card.rules = chat.rules();
   card.agent = task.agent;
+  card.model = task.model ?? "";
   card.owner = m.id;
   card.round = m.round;
   const slot = m.type().sub(task.slot);
-  const bound = slot && Object.hasOwn(m.slots, slot.id) ? m.slots[slot.id] : null;
+  // a step the agent gave to the other kind of worker isn't held to the sub-agent's own session
+  const own = !task.agent || !slot || task.agent === slot.worker;
+  const bound = own && slot && Object.hasOwn(m.slots, slot.id) ? m.slots[slot.id] : null;
   const added: string[] = [];
   if (slot) {
     card.slot = slot.id;

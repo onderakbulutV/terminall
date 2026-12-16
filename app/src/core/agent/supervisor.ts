@@ -7,7 +7,7 @@
 import type { AgentDescribed, AgentMission, AgentPlanText } from "@shared/agent";
 import { isObject, type Json } from "../json";
 import type { AgentChat, Result } from "./chat";
-import { ASKING, AWAITING, BLOCKED, DELIVERED, FAILED as STEP_FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN, type Card } from "./drafts";
+import { ASKING, AWAITING, BLOCKED, DELIVERED, isBackground, FAILED as STEP_FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN, type Card } from "./drafts";
 import { APPROVAL, DONE, FAILED, fallbackBranch, MODES, NEEDS_YOU, newMission, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED,
   type Mission } from "./missions";
 import { ProviderError } from "./plan";
@@ -331,7 +331,8 @@ export class Agents implements StepHost {
       limit = stepLimitOf(supervisor);
       const system = systemFor(supervisor, kind, ask.prompt);
       const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
-        supervisorInput(ask.definition, messages, 40000, ask.plan), DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots);
+        supervisorInput(ask.definition, messages, 40000, ask.plan), DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
+        supervisor.models ?? null);
       let checked = await decide(ask.messages);
       const size = stepSize(checked.ok);
       if (size > limit) {                      // asked once to shorten it, in a note only that call sees
@@ -404,7 +405,10 @@ export class Agents implements StepHost {
       m.card = card.id;
       m.add(envelope(BRIEF, SUPERVISOR, WORKER, m.round, {
         card: card.id, project: card.project, agent: d.task.agent || "any", slot: card.slot, worker: workerOf(card),
-        goal: card.goal, changes: card.changes, constraints: card.constraints, acceptance: card.acceptance }, this.clock()));
+        goal: card.goal, changes: card.changes, constraints: card.constraints, acceptance: card.acceptance,
+        // the model it chose, which only a background run can take (a session keeps its own)
+        ...(card.model && isBackground(card.target) ? { model: card.model, model_reason: d.task.modelReason ?? "" } : {}),
+      }, this.clock()));
       if (m.mode === ON_ITS_OWN) this.set(m, STEP, `Round ${m.round}: about to be sent.`);   // approved on the next refresh
       else this.set(m, APPROVAL, `Round ${m.round} is ready.`);
     } else if (d.action === ASK) {
