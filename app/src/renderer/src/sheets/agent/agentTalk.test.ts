@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentMessage } from "@shared/agent";
-import { bubbleFor, newMessages, roundBreak, stepState, talkItems, unseenOf } from "./agentTalk";
+import { bubbleFor, modelName, newMessages, roundBreak, stepState, talkItems, unseenOf } from "./agentTalk";
 import { makeMessage } from "./agentTesting";
 
 const note = (text: string) => bubbleFor(makeMessage({ type: "note", from: "terminall", body: { text } }), "R");
@@ -73,5 +73,16 @@ describe("an agent's conversation", () => {
     expect(stepState(messages, 4, false)).toBe("stopped");
     expect(stepState([at("brief", 1, { slot: "a" }), at("brief", 2, { slot: "a" })], 0, true)).toBe("stopped");
     expect(stepState([at("brief", 1), at("report", 1, { status: "blocked" })], 0, true)).toBe("failed");
+  });
+});
+
+describe("a step with a chosen model", () => {
+  it("names the model in its line and says why first", () => {
+    const b = bubbleFor(makeMessage({ type: "brief", body: { slot: "planner", worker: "Claude Code · in the background", goal: "Plan it",
+      model: "claude-sonnet-5-5", model_reason: "a long but simple plan" } }), "Agent", { planner: "Planner" });
+    expect(b.title).toBe("To Planner · Claude Code · in the background · Claude Sonnet 5.5: Plan it");
+    expect(b.lines[0]).toBe("Model: Claude Sonnet 5.5, a long but simple plan");
+    expect(modelName("claude-opus-5-5")).toBe("Claude Opus 5.5");
+    expect(modelName("gpt-6.2-sol")).toBe("gpt-6.2-sol");
   });
 });

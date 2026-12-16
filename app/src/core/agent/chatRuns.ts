@@ -71,7 +71,9 @@ export class BackgroundRuns {
     const before = await this.snapshot(t.root);          // how the worktree stands before anything starts
     card.runStart = { at: card.runStart.at ?? host.clock(), git: before as unknown as Json | null };
     try {
-      const run = host.runner.create(t.agent, t.root, (event) => this.onEvent(card, event, attempt));
+      // an agent's step may run with the model it chose, when it goes to that kind of worker
+      const run = host.runner.create(t.agent, t.root, (event) => this.onEvent(card, event, attempt),
+        card.model && (!card.agent || card.agent === t.agent) ? card.model : "");
       if (this.stopping.has(card.id)) return this.stoppedBeforeStart(card, key, attempt);   // stopped while set up
       this.runs.set(card.id, run);
       this.held.get(key)!.run = run;

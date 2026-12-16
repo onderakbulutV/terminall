@@ -1,5 +1,6 @@
 // An agent's messages as a conversation: each one as a chat bubble, a divider at each new round, and which ones are
 // routine (shown only with All messages). Every word comes from the message. DOM-free, so it is tested in node.
+import { MODEL_NAMES } from "../../settings/agentChoices";
 import type { AgentMessage } from "@shared/agent";
 
 export interface Bubble {
@@ -22,9 +23,13 @@ export function bubbleFor(m: Pick<AgentMessage, "type" | "from" | "body">, agent
   const b: Body = m.body ?? {};
   const worker = (slot: unknown, fallback: string) => (labels[str(slot)] ? `${labels[str(slot)]} · ${fallback}` : fallback);
   if (m.type === "brief") {
+    // the model the agent chose for this one step, and why
+    const name = modelName(str(b.model));
+    const model = name ? ` · ${name}` : "";
+    const why = name && str(b.model_reason) ? [`Model: ${name}, ${str(b.model_reason)}`] : [];
     return { side: "agent", who: agentName, tone: "", detail: false,
-      title: `To ${worker(b.slot, str(b.worker) || str(b.project))}: ${str(b.goal)}`,
-      lines: [...strs(b.changes), ...strs(b.acceptance).map((a) => "Done when: " + a)] };
+      title: `To ${worker(b.slot, str(b.worker) || str(b.project))}${model}: ${str(b.goal)}`,
+      lines: [...why, ...strs(b.changes), ...strs(b.acceptance).map((a) => "Done when: " + a)] };
   }
   if (m.type === "report") {
     const raw = str(b.status);
@@ -106,3 +111,6 @@ export function unseenOf(added: AgentMessage[], showAll: boolean): number {
 
 /** The avatar's letter. */
 export const initial = (who: string): string => who.trim().charAt(0).toUpperCase();
+
+/** A model's name for a step ("Claude Sonnet 5.5"; a Codex model as Codex names it); "" for none. */
+export const modelName = (id: string): string => (MODEL_NAMES[id] ?? id).replace(/ \(default\)$/, "");

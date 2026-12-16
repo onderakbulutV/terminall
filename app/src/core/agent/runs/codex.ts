@@ -78,7 +78,7 @@ export class CodexRun extends ProcessRun {
     const result = obj(m.result);
     if (method === "initialize") {
       this.send({ jsonrpc: "2.0", method: "initialized" });
-      this.call("thread/start", { cwd: this.root, approvalPolicy: APPROVAL_POLICY, sandbox: SANDBOX });
+      this.call("thread/start", { cwd: this.root, approvalPolicy: APPROVAL_POLICY, sandbox: SANDBOX, ...(this.model ? { model: this.model } : {}) });
     } else if (method === "thread/start") {
       this.thread = str(obj(result.thread).id);
       this.onEvent(started(this.thread));

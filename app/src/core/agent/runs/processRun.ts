@@ -73,6 +73,9 @@ export abstract class ProcessRun implements BackgroundRun {
     protected readonly timing: Timing = TIMING,
   ) {}
 
+  /** The model it runs with, for this run only ("" the agent's own default); set before start(). */
+  model = "";
+
   // ---- for subclasses
   /** The command line that starts the agent (the first item is the command). */
   abstract argv(binary: string): string[];

@@ -143,4 +143,18 @@ describe("an agent described in your own words", () => {
     expect(questions[0]).toContain("didn't give the agent a goal");
     expect(protocol.validateAgentDraft({ goal: "g", agents: [] }, []).fields?.agents).toEqual(["claude", "codex"]);
   });
+
+  it("takes a model the developer allows for a step, drops one it doesn't, and lets a sub-agent's step go to the other worker only then", () => {
+    const slots = { planner: "codex", "developer-1": "claude" };
+    const models = { claude: ["claude-sonnet-5-5"], codex: ["gpt-6.2-sol"] };
+    const task = (over: Json) => decision("send", { project: "terminall", agent: "any", slot: "planner", goal: "Plan it", ...over });
+    const ok = (over: Json, m: typeof models | null = models) =>
+      protocol.validateDecision(task(over), ["terminall"], ["claude", "codex"], [], slots, m);
+    expect(ok({ model: "gpt-6.2-sol", model_reason: "a long plan" }).ok!.task).toMatchObject({ agent: "codex", model: "gpt-6.2-sol", modelReason: "a long plan" });
+    expect(ok({ model: "gpt-9" }).ok!.task).toMatchObject({ model: "", modelReason: "" });            // not allowed: its default
+    expect(ok({ agent: "claude", model: "claude-sonnet-5-5", model_reason: "Claude plans this better" }).ok!.task)
+      .toMatchObject({ agent: "claude", slot: "planner", model: "claude-sonnet-5-5" });
+    expect(ok({ agent: "claude" }, null).why).toContain("planner is a codex sub-agent");             // no choosing: its own worker
+    expect(ok({ model: "gpt-6.2-sol" }, null).ok!.task!.model).toBe("");
+  });
 });

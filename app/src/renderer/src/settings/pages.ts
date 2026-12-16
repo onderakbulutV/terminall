@@ -28,8 +28,8 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
   ["Agent", [
     { id: "agent", title: "General Agent Chat", about: "Turns one request into a prompt per project.",
       keywords: "ai claude codex subscription plan api key model instructions prompt provider" },
-    { id: "agents", title: "Agents", about: "How long a step an agent sends may be.",
-      keywords: "agent agents step steps prompt length limit characters long short file" },
+    { id: "agents", title: "Agents", about: "How long a step may be, and the models an agent may choose for each step.",
+      keywords: "agent agents step steps prompt length limit characters long short file model models claude codex sonnet opus haiku" },
   ]],
   ["Accounts", [
     { id: "github", title: "GitHub", about: "Your GitHub connection: sign in or out.",

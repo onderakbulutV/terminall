@@ -134,8 +134,10 @@ const TASK_SCHEMA = {
     changes: { type: "array", items: { type: "string" } },
     constraints: { type: "array", items: { type: "string" } },
     acceptance: { type: "array", items: { type: "string" } },
+    model: { type: "string" },
+    model_reason: { type: "string" },
   },
-  required: ["project", "agent", "slot", "goal", "changes", "constraints", "acceptance"],
+  required: ["project", "agent", "slot", "goal", "changes", "constraints", "acceptance", "model", "model_reason"],
   additionalProperties: false,
 };
 export const DECISION_SCHEMA = {
@@ -170,7 +172,15 @@ export interface Task {
   changes: string[];
   constraints: string[];
   acceptance: string[];
+  /** The model this one step runs with, one the developer allows (StepModels); "" keeps the worker's own default. */
+  model?: string;
+  /** Why that model (or, for a sub-agent's step, the other kind of worker), in a few words. */
+  modelReason?: string;
 }
+
+/** The models an agent may choose for a step, by kind of worker (Settings › Agents); null: it chooses none, and each
+ *  sub-agent's step goes to its own kind of worker. */
+export type StepModels = { claude: string[]; codex: string[] } | null;
 
 export interface Decision {
   action: Action;
@@ -199,7 +209,8 @@ function readCriteria(value: unknown): Criterion[] {
 }
 
 /** A send decision's task, checked against the agent's projects, workers and sub-agents. */
-function checkTask(value: unknown, projects: string[], agents: string[], slots?: Record<string, string>): Checked<Task> {
+function checkTask(value: unknown, projects: string[], agents: string[], slots?: Record<string, string>,
+  models: StepModels = null): Checked<Task> {
   const task = isObject(value) ? value : null;
   if (!task || !line(task.goal, MAX_TEXT)) return { ok: null, why: "The supervisor asked to send a task without a goal." };
   const names = new Map(projects.map((p) => [fold(p), p]));
@@ -215,18 +226,23 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
       return { ok: null, why: `The supervisor gave a task to “${slot || "no slot"}”, which isn't one of this agent's `
         + `sub-agents (${Object.keys(slots).join(", ")}).` };
     }
-    if (agent !== "any" && agent !== slots[slot]) {
+    // with models to choose from, a sub-agent's step may go to the other kind of worker, for that step only
+    if (agent !== "any" && agent !== slots[slot] && !(models && agents.includes(agent))) {
       return { ok: null, why: `The supervisor asked ${slot} for ${agent}, but ${slot} is a ${slots[slot]} sub-agent.` };
     }
-    agent = slots[slot];
+    if (agent === "any") agent = slots[slot];
   } else {
     slot = "";
   }
   if (agent === "any" && agents.length === 1) agent = agents[0];
   if (agent !== "any" && !agents.includes(agent)) return { ok: null, why: `The supervisor asked for ${agent}, which this agent may not use.` };
+  // a model the developer doesn't allow for that kind of worker is dropped, not refused: the step keeps its default
+  const asked = line(task.model, 80);
+  const model = models && (agent === "claude" || agent === "codex") && models[agent].includes(asked) ? asked : "";
   const out: Task = {
     project, agent: agent === "any" ? "" : agent, slot, goal: line(task.goal, MAX_TEXT),
     changes: lines(task.changes, MAX_TEXT), constraints: lines(task.constraints, MAX_TEXT), acceptance: lines(task.acceptance, MAX_TEXT),
+    model, modelReason: model || (slots && slot && agent !== slots[slot]) ? line(task.model_reason, 160) : "",
   };
   return { ok: out, why: "" };          // its size is checked by the caller against the step limit (never cut)
 }
@@ -236,7 +252,7 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
  *  agent's success criteria (`required`) marked met, each by its own text. slots: the agent's sub-agents (slot id
  *  → its kind of worker), when it has any: a task must name one, and the slot decides the worker. */
 export function validateDecision(data: unknown, projects: string[], agents: string[], required: string[] = [],
-  slots?: Record<string, string>): Checked<Decision> {
+  slots?: Record<string, string>, models: StepModels = null): Checked<Decision> {
   if (!isObject(data)) return { ok: null, why: "The supervisor's answer isn't a JSON object." };
   const action = data.action;
   if (!(ACTIONS as readonly unknown[]).includes(action)) return { ok: null, why: "The supervisor's answer has no known action." };
@@ -247,7 +263,7 @@ export function validateDecision(data: unknown, projects: string[], agents: stri
     branch: agentBranchName(data.branch),
   };
   if (action === SEND) {
-    const task = checkTask(data.task, projects, agents, slots);
+    const task = checkTask(data.task, projects, agents, slots, models);
     if (!task.ok) return task;
     out.task = task.ok;
   } else if (action === DONE) {
@@ -289,8 +305,9 @@ decision:
 - fail: the goal can't be reached within the constraints. Put why in the summary.
 Always fill assessment (what the last report shows, in one or two sentences) and criteria (each success
 criterion, its text copied exactly, whether it is met, and the evidence from a report). Fill the fields the action doesn't use
-with "" and an empty task (project "", agent "any", slot "", goal "", empty lists).
+with "" and an empty task (project "", agent "any", slot "", goal "", empty lists, model "", model_reason "").
 An agent without "slots" in its definition has no sub-agents: its tasks have slot "".
+Leave model and model_reason "" unless the instructions below list models you may choose.
 When the definition has "branch": "to name", name the branch the work goes on in this decision: in English,
 whatever language the goal is written in, a prefix (feature/, fix/, docs/, refactor/ or test/) and two to eight
 lowercase words joined by hyphens that say what the work does, as a developer would name it (feature/csv-export-for-orders,
