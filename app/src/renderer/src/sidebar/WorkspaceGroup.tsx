@@ -14,6 +14,11 @@ import { useTabs } from "../store/tabs";
 import { Menu, MenuItem } from "../components/Menu";
 import { SidebarRow } from "./SidebarRow";
 import { createAgentIn, openChatIn, openSessionIn } from "./workspaceActions";
+import { IndentGuide } from "../components/IndentGuide";
+
+/** Where the lines run: down from the centre of a workspace's arrow, and of a checkout's (indented past it). */
+const WORKSPACE_GUIDE = 6 + 7;
+const CHECKOUT_GUIDE = 18 + 10;
 
 /** A workspace with the sessions in its folders. Its + starts a Claude Code or Codex session in its folder, or a new
  *  agent; its "More" menu renames it, adds a folder or removes it. The last group, Other, lists what belongs to no
@@ -83,15 +88,20 @@ export function WorkspaceGroup({ group, activeTab, repos }: { group: SidebarGrou
           </>
         )}
       </div>
+      {/* what is inside the workspace, and inside each checkout, with a line down from its arrow */}
       {!folded && (
-        <div className="mt-0.5 flex flex-col gap-px">
+        <IndentGuide x={WORKSPACE_GUIDE} className="mt-0.5 flex flex-col gap-px">
           {w ? group.checkouts.map((c) => (
             <div key={c.path} className="flex flex-col gap-px">
               <CheckoutRow w={w} checkout={c} repo={repoAt(c.path, repos)} />
-              {!collapsedSet.has(`checkout:${c.path}`) && c.items.map((item) => <SidebarRow key={item.key} item={item} active={activeTab === item.tabId} nested />)}
+              {!collapsedSet.has(`checkout:${c.path}`) && c.items.length > 0 && (
+                <IndentGuide x={CHECKOUT_GUIDE} className="flex flex-col gap-px">
+                  {c.items.map((item) => <SidebarRow key={item.key} item={item} active={activeTab === item.tabId} nested />)}
+                </IndentGuide>
+              )}
             </div>
           )) : group.items.map((item) => <SidebarRow key={item.key} item={item} active={activeTab === item.tabId} canAddFolder />)}
-        </div>
+        </IndentGuide>
       )}
     </section>
   );
@@ -114,7 +124,7 @@ function CheckoutRow({ w, checkout: c, repo }: { w: Workspace; checkout: Checkou
     <div className="group relative flex items-center gap-0.5 rounded-md pr-1 hover:bg-row-hover">
       <button type="button" title={c.worktree ? `Worktree · ${c.path}` : `Main checkout · ${c.path}`} aria-expanded={c.items.length ? !folded : undefined}
         onClick={() => (c.items.length ? toggle(foldKey) : setMenu("new"))}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 pl-1 text-left">
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 pl-[18px] text-left">
         <span className="grid size-5 shrink-0 place-items-center text-muted">{c.items.length > 0 && <ChevronIcon open={!folded} className="size-3.5" />}</span>
         {/* a checkout in git, the main one or a worktree, shows its branch; a folder outside git, the folder */}
         {c.worktree || repo ? <BranchIcon className="size-4 shrink-0 text-muted" /> : <FolderIcon className="size-4 shrink-0 text-muted" />}

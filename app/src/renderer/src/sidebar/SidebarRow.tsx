@@ -29,7 +29,7 @@ export function SidebarRow({ item, active, canAddFolder = false, nested = false 
     useTabs.getState().select(item.tabId);
     if (item.kind === "session") useDashboard.getState().select(item.row.sid);
   };
-  const base = `flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 pr-2 ${nested ? "pl-11" : "pl-7"} text-left text-title ${
+  const base = `flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 pr-2 ${nested ? "pl-[46px]" : "pl-7"} text-left text-title ${
     active ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`;
   if (item.kind === "chat") {
     const status = chatStatusIcon(item.status);
