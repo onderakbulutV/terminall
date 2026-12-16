@@ -5,7 +5,9 @@
 [![license: MIT](https://img.shields.io/github/license/onderakbulutV/terminall)](LICENSE)
 [![website: terminall.io](https://img.shields.io/badge/website-terminall.io-6e40c9)](https://terminall.io)
 
-terminALL is an open-source macOS app for working with your AI coding agents in one window. See every Claude Code and Codex session and which one needs you, run them in terminals inside the app, chat with Claude and Codex with every step shown and asked first, and let agents plan, build and test a feature through your own sessions.
+terminALL is an open-source macOS app for working with your AI coding agents in one window. See every agent session on your Mac and which one needs you, run them in terminals inside the app, chat with your agents with every step shown and asked first, and let agents plan, build and test a feature through your own sessions, choosing the model that suits each step.
+
+Supported today: Claude Code and Codex, with more agents to come.
 
 **Website:** [terminall.io](https://terminall.io)
 
@@ -25,7 +27,7 @@ terminALL is an open-source macOS app for working with your AI coding agents in 
 
 **Commit, sync and merge without leaving the window.** **Source Control** is one of the side panel's views: the changed files of each repository (a click shows the diff in the middle), one message field, and one button that commits, syncs or publishes the branch, with pull, push and fetch in its menu. Switch or create a branch from the branch in the status bar. Connect GitHub in Settings › GitHub, through your own GitHub CLI sign-in, to see a repository's pull requests, open one and merge it.
 
-**Orchestrate a feature with agents.** Give an agent a goal and the checks that mean it is done. Its supervisor works round by round, giving one task at a time to your sessions or to background runs and reading each answer before deciding the next step. The built-in **product manager** has Codex write and revise a plan, then has Claude Code build, test and commit the feature on its own branch. You approve each step, or turn on **Auto mode**: it approves its own steps within the projects, workers and rounds you gave it, runs them in the background and allows what they ask unless it looks risky, and the Agents icon shows how many agents wait for you.
+**Orchestrate a feature with agents.** Give an agent a goal and the checks that mean it is done. Its supervisor works round by round, giving one task at a time to your sessions or to background runs and reading each answer before deciding the next step. The built-in **product manager** has a plan written and revised, then has the feature built, tested and committed on its own branch: by default Codex plans and Claude Code builds. For each step it runs in the background, an agent chooses the model from the ones you allow in Settings › Agents, the strongest for planning and review and a faster one for simple steps, and can give a sub-agent's step to the other kind of worker. You approve each step, or turn on **Auto mode**: it approves its own steps within the projects, workers and rounds you gave it, runs them in the background and allows what they ask unless it looks risky, and the Agents icon shows how many agents wait for you.
 
 ![An agent's conversation: its phases from plan to delivery, its rounds, and a step it couldn't send yet because the session was busy](docs/agents.png)
 
