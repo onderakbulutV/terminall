@@ -168,8 +168,8 @@ function frozen(t: AgentType): AgentType {
 export const BUILTIN: readonly AgentType[] = Object.freeze([
   frozen(new AgentType({
     id: PRODUCT_MANAGER, name: "Product manager",
-    description: "Plans a feature with Codex and revises the plan until it is right, then has Claude Code build it, add and " +
-      "run the tests, and deliver it on its own branch.",
+    description: "Plans a feature and revises the plan until it is right, then has it built, tested and delivered on its own " +
+      "branch. Codex plans and Claude Code builds by default; it can choose the model for each step.",
     instructions: PM_INSTRUCTIONS,
     subAgents: [
       new SubAgent("planner", "Planner", "codex", "Writes and revises the implementation plan", true, true),
