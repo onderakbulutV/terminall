@@ -17,7 +17,7 @@ export interface SavedTabs {
   side: number | null;
   sideOpen: boolean;
   /** What the side panel shows, and its own chat (both left out by older saves). */
-  sideView?: "chat" | "session" | "git";
+  sideView?: "chat" | "session" | "files" | "git";
   sideChat?: string;
 }
 
@@ -52,7 +52,7 @@ export function cleanTabLayout(raw: unknown): SavedTabs | null {
   }
   const side = place(r.side, tabs.length);
   const active = place(r.active, tabs.length);
-  const sideView = r.sideView === "chat" || r.sideView === "session" || r.sideView === "git" ? r.sideView : undefined;
+  const sideView = r.sideView === "chat" || r.sideView === "session" || r.sideView === "files" || r.sideView === "git" ? r.sideView : undefined;
   const sideChat = text(r.sideChat);
   return { tabs, active: active === side ? null : active, side, sideOpen: r.sideOpen === true && (side !== null || sideView !== undefined),
     ...(sideView ? { sideView } : {}), ...(sideChat ? { sideChat } : {}) };

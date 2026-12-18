@@ -24,6 +24,8 @@ describe("the tabs kept for the next start", () => {
     expect(cleanTabLayout("nope")).toBeNull();
     expect(cleanTabLayout({ tabs: [], active: null, side: null, sideOpen: true, sideView: "git", sideChat: "c1" }))
       .toEqual({ tabs: [], active: null, side: null, sideOpen: true, sideView: "git", sideChat: "c1" });   // the side panel's view
+    expect(cleanTabLayout({ tabs: [], active: null, side: null, sideOpen: true, sideView: "files" }))
+      .toEqual({ tabs: [], active: null, side: null, sideOpen: true, sideView: "files" });
     expect(cleanTabLayout({ tabs: [], active: null, side: null, sideOpen: true, sideView: "nope" }))
       .toEqual({ tabs: [], active: null, side: null, sideOpen: false });
   });
