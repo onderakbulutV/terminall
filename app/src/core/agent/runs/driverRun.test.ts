@@ -1,0 +1,334 @@
+// Background runs through the chat drivers, with a stand-in SDK and server playing the agents.
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { StartQuery } from "../../drivers/claude/claudeEngine";
+import type { LineWire } from "../../drivers/rpc";
+import { codexEngine } from "../../drivers/codex/codexEngine";
+import { check } from "../safety";
+import { realpath } from "../safetyPaths";
+import { claudeAgent, codexAgent } from "./agents";
+import { DriverRun } from "./driverRun";
+import { finished, message, resolved, started } from "./events";
+import { RunError } from "./errors";
+import type { RunSystem } from "./processRun";
+import { realSystem } from "./system";
+import { end, NO_SYSTEM, Recorder, waitUntil } from "./testing";
+
+type Can = (tool: string, input: Record<string, unknown>, o: { signal: AbortSignal; description?: string }) => Promise<{ behavior: string }>;
+type Script = (text: string, can: Can, options: Record<string, unknown>) => AsyncGenerator<unknown>;
+
+const never = new AbortController().signal;
+const result = (text: string) => ({ type: "result", subtype: "success", is_error: false, result: text });
+const assistant = (...content: unknown[]) => ({ type: "assistant", parent_tool_use_id: null, message: { content } });
+
+/** Claude Code's SDK playing `script` for each message the run sends. */
+function claudeSdk(script: Script) {
+  const options: Record<string, unknown>[] = [];
+  const start: StartQuery = ({ prompt, options: o }) => {
+    options.push(o);
+    async function* run() {
+      yield { type: "system", subtype: "init", session_id: "s-1", parent_tool_use_id: null };
+      for await (const m of prompt) yield* script(String((m as { message: { content: string } }).message.content), o.canUseTool as Can, o);
+    }
+    const it = run();
+    return Object.assign(it, { interrupt: async () => undefined, close: () => void it.return(undefined) });
+  };
+  return { start, options };
+}
+
+function claudeRun(script: Script, root = "/tmp", system: RunSystem = NO_SYSTEM) {
+  const sdk = claudeSdk(script);
+  const ev = new Recorder();
+  const run = new DriverRun(root, ev.sink, system, claudeAgent(system, "", async () => sdk.start));
+  return { run, ev, sdk };
+}
+
+/** Codex's server answering the run's requests; the test says the rest. */
+function codexServer() {
+  const sent: Record<string, any>[] = [];
+  const refuse = new Map<string, string>();
+  let hear: (line: string) => void = () => undefined;
+  let gone: (why: string) => void = () => undefined;
+  const results: Record<string, unknown> = { "thread/start": { thread: { id: "t-1" } }, "turn/start": { turn: { id: "turn-1" } } };
+  const wire: LineWire = {
+    send: (line) => {
+      const m = JSON.parse(line);
+      sent.push(m);
+      if (!m.method || m.id === undefined) return;
+      const why = refuse.get(m.method);
+      queueMicrotask(() => hear(JSON.stringify(why ? { id: m.id, error: { code: 1, message: why } } : { id: m.id, result: results[m.method] ?? {} })));
+    },
+    onLine: (listener) => { hear = listener; },
+    onClose: (listener) => { gone = listener; },
+    close: () => gone(""),
+  };
+  return { wire, sent, refuse, say: (m: unknown) => hear(JSON.stringify(m)), sentFor: (method: string) => sent.find((m) => m.method === method) };
+}
+
+function codexRun(root = "/code/app") {
+  const server = codexServer();
+  const ev = new Recorder();
+  const run = new DriverRun(root, ev.sink, NO_SYSTEM, { name: "codex", binary: "codex", driver: () => codexEngine(() => server.wire) });
+  return { run, ev, server };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+describe("Claude Code in the background", () => {
+  it("turns its messages into a run's events", async () => {
+    const said: string[] = [];
+    const { run, ev } = claudeRun(async function* (_text, can) {
+      yield assistant({ type: "text", text: "Looking." }, { type: "tool_use", id: "u1", name: "Bash", input: { command: "ls" } });
+      said.push((await can("Bash", { command: "npm test" }, { signal: never, description: "Run tests" })).behavior);
+      said.push((await can("Edit", { file_path: "/p/a.py", old_string: "x = 1", new_string: "x = 2" }, { signal: never })).behavior);
+      yield result(" All done. ");
+    });
+    await run.start("Do it");
+    await waitUntil(() => ev.of("approval").length === 1);
+    expect(ev.of("started")).toEqual([started("s-1")]);
+    expect(ev.of("message")).toEqual([message("Looking.")]);
+    expect(ev.of("activity").map((e) => e.text)).toEqual(["Bash: ls"]);
+    const a = ev.of("approval")[0];
+    expect([a.kind, a.title]).toEqual(["Bash", "Run tests"]);
+    expect(a.detail).toContain("npm test");
+    expect(run.answer(a.id, true)).toBe(true);
+    expect(run.answer(a.id, true)).toBe(false);                     // once
+    await waitUntil(() => ev.of("approval").length === 2);
+    const b = ev.of("approval")[1];
+    expect(b.detail).toContain("- x = 1");
+    expect(b.detail).toContain("+ x = 2");
+    expect(run.answer(b.id, false)).toBe(true);
+    await waitUntil(() => ev.of("finished").length);
+    expect(said).toEqual(["allow", "deny"]);
+    expect(ev.of("resolved")).toEqual([resolved(a.id), resolved(b.id)]);
+    expect(ev.of("finished")).toEqual([finished(true, "All done.", "")]);
+  });
+
+  it("keeps running while a task it started in the background works", async () => {
+    const { run, ev } = claudeRun(async function* () {
+      yield { type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: "b1" }] };
+      yield result("It runs; I'll answer when done.");
+      yield { type: "system", subtype: "background_tasks_changed", tasks: [] };
+      yield { type: "system", subtype: "init", session_id: "s-1" };          // its next turn: not a new run
+      yield result("done");
+    });
+    await run.start("Do it");
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("activity").map((e) => e.text)).toContain("waits for 1 background task it started");
+    expect(ev.of("finished")).toEqual([finished(true, "done", "")]);
+    expect(ev.of("started")).toEqual([started("s-1")]);
+  });
+
+  it("finishes a failed turn without an answer", async () => {
+    const { run, ev } = claudeRun(async function* () {
+      yield { type: "result", subtype: "error_max_turns", is_error: true };
+    });
+    await run.start("Do it");
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("finished")).toEqual([finished(false, "", "error_max_turns")]);
+  });
+
+  it("is started so it asks terminALL, never a hidden dialog, with the model and effort chosen for this run", async () => {
+    const plain = claudeRun(async function* () { yield result("ok"); });
+    await plain.run.start("Do it");
+    const o = plain.sdk.options[0];
+    expect(o).toMatchObject({ cwd: "/tmp", disallowedTools: ["AskUserQuestion"], includePartialMessages: false });
+    expect(o.permissionMode).toBeUndefined();                       // the user's own default
+    expect(o.canUseTool).toBeTypeOf("function");
+    expect(o.spawnClaudeCodeProcess).toBeTypeOf("function");
+    expect(o).not.toHaveProperty("model");                          // its own default
+    const chosen = claudeRun(async function* () { yield result("ok"); });
+    chosen.run.model = "claude-opus-5-5";                           // an agent's choice, for this run only
+    chosen.run.effort = "high";
+    await chosen.run.start("Do it");
+    expect(chosen.sdk.options[0]).toMatchObject({ model: "claude-opus-5-5", effort: "high" });
+  });
+
+  it("withdraws an approval it cancels, and shows a long change cut", async () => {
+    const { run, ev } = claudeRun(async function* (_text, can) {
+      const cancel = new AbortController();
+      const asked = can("Write", { file_path: "/p/a.txt", content: "é".repeat(5000) }, { signal: cancel.signal });
+      setTimeout(() => cancel.abort(), 20);
+      await asked;
+      yield result("stopped");
+    });
+    await run.start("Do it");
+    await waitUntil(() => ev.of("approval").length);
+    const a = ev.of("approval")[0];
+    expect(a.detail).toMatch(/^\/p\/a\.txt \(whole file\)\n\n/);
+    expect(a.detail).toContain("\n… (1,023 more characters not shown)");
+    await waitUntil(() => ev.of("resolved").length);
+    expect(ev.of("resolved")).toEqual([resolved(a.id)]);
+    expect(run.answer(a.id, true)).toBe(false);
+  });
+});
+
+describe("Codex in the background", () => {
+  it("starts its thread with the model an agent chose, and its turn with the effort, for that run only", async () => {
+    const { run, server } = codexRun();
+    run.model = "gpt-6.3-astra";
+    run.effort = "high";
+    await run.start("Do it");
+    await settle();
+    expect(server.sentFor("thread/start")!.params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", sandbox: "workspace-write", model: "gpt-6.3-astra" });
+    expect(server.sentFor("turn/start")!.params).toMatchObject({ threadId: "t-1", input: [{ type: "text", text: "Do it" }], effort: "high" });
+  });
+
+  it("turns its messages into a run's events", async () => {
+    const { run, ev, server } = codexRun();
+    await run.start("Do it");
+    await settle();
+    expect(ev.of("started")).toEqual([started("t-1")]);
+    server.say({ method: "item/started", params: { item: { id: "c1", type: "commandExecution", command: "/bin/zsh -lc 'npm test'" } } });
+    server.say({ id: 0, method: "item/commandExecution/requestApproval", params: { itemId: "c1", command: "/bin/zsh -lc 'npm test'", reason: "needs network" } });
+    const a = ev.of("approval")[0];
+    expect([a.kind, a.title]).toEqual(["command", "run npm test"]);
+    expect(a.detail).toBe("npm test\n\nWhy: needs network");
+    expect(run.answer(a.id, true)).toBe(true);
+    await settle();
+    expect(server.sent.at(-1)).toEqual({ id: 0, result: { decision: "accept" } });
+
+    server.say({ method: "item/started", params: { item: { type: "fileChange", id: "f1", changes: [{ path: "/code/app/src/a.py", kind: { type: "update" } }] } } });
+    server.say({ id: 5, method: "item/fileChange/requestApproval", params: { itemId: "f1" } });
+    const b = ev.of("approval")[1];
+    expect([b.kind, b.title, b.detail]).toEqual(["file change", "change files: /code/app/src/a.py", "/code/app/src/a.py"]);
+    expect(run.answer(b.id, false)).toBe(true);
+    await settle();
+    expect(server.sent.at(-1)!.result).toEqual({ decision: "decline" });
+
+    server.say({ id: 7, method: "item/tool/requestUserInput", params: {} });
+    await settle();
+    expect(server.sent.at(-1)!.id).toBe(7);                                 // answered, not left waiting
+    server.say({ method: "item/completed", params: { item: { id: "m1", type: "agentMessage", text: "Halfway." } } });
+    server.say({ method: "item/completed", params: { item: { id: "m2", type: "agentMessage", text: "Report: all good." } } });
+    server.say({ method: "turn/completed", params: { turn: { id: "turn-1", status: "completed" } } });
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("message")).toEqual([message("Halfway."), message("Report: all good.")]);
+    expect(ev.of("finished")).toEqual([finished(true, "Report: all good.", "")]);
+    expect(ev.of("activity").map((e) => e.text)).toEqual(["Command: npm test", "Edit: Changed src/a.py"]);
+  });
+
+  it("finishes an interrupted turn without an answer", async () => {
+    const { run, ev, server } = codexRun();
+    await run.start("Do it");
+    await settle();
+    server.say({ method: "turn/completed", params: { turn: { id: "turn-1", status: "interrupted" } } });
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("finished")).toEqual([finished(false, "", "The turn was interrupted.")]);
+  });
+
+  it("that refuses to start says why, and starts nothing", async () => {
+    const { run, ev, server } = codexRun();
+    server.refuse.set("thread/start", "not logged in");
+    await expect(run.start("Do it")).rejects.toThrow("not logged in");
+    expect(ev.events).toEqual([]);
+  });
+
+  it("withdraws an approval the server resolved itself", async () => {
+    const { run, ev, server } = codexRun();
+    await run.start("Do it");
+    await settle();
+    server.say({ id: "p1", method: "item/commandExecution/requestApproval", params: { command: "git push" } });
+    const a = ev.of("approval")[0];
+    server.say({ method: "serverRequest/resolved", params: { requestId: "p1" } });
+    expect(ev.of("resolved")).toEqual([resolved(a.id)]);
+    expect(run.answer(a.id, true)).toBe(false);
+  });
+});
+
+describe("what auto mode reads from a run's approvals", () => {
+  const ROOT = "/Users/me/work/app";
+  const PATHS = { home: "/Users/me", realpath: (p: string) => realpath(p) };
+
+  async function claudeAsks(tool: string, input: Record<string, unknown>): Promise<string> {
+    const { run, ev } = claudeRun(async function* (_t, can) { await can(tool, input, { signal: never }); yield result(""); }, ROOT);
+    await run.start("x");
+    await waitUntil(() => ev.of("approval").length);
+    const a = ev.of("approval")[0];
+    return check(a.kind, a.title, a.detail, ROOT, PATHS);
+  }
+
+  async function codexAsks(request: Record<string, unknown>, change?: Record<string, unknown>): Promise<string> {
+    const { run, ev, server } = codexRun(ROOT);
+    await run.start("x");
+    await settle();
+    if (change) server.say({ method: "item/started", params: { item: change } });
+    server.say(request);
+    const a = ev.of("approval")[0];
+    return check(a.kind, a.title, a.detail, ROOT, PATHS);
+  }
+
+  it("stops what is risky and allows the rest, whichever agent asks", async () => {
+    expect(await claudeAsks("Bash", { command: "rm -rf build" })).toBe("it deletes files");
+    expect(await claudeAsks("Bash", { command: "npm test" })).toBe("");
+    expect(await claudeAsks("Write", { file_path: `${ROOT}/.env`, content: "X=1" })).toBe("it changes a file that may hold secrets");
+    expect(await claudeAsks("Edit", { file_path: `${ROOT}/src/a.ts`, old_string: "a", new_string: "b" })).toBe("");
+    expect(await codexAsks({ id: 1, method: "item/commandExecution/requestApproval", params: { command: "/bin/zsh -lc 'git push origin main'" } }))
+      .toBe("it pushes to a remote");
+    const change = (path: string) => ({ type: "fileChange", id: "f1", changes: [{ path, kind: { type: "update" } }] });
+    const fileRequest = { id: 2, method: "item/fileChange/requestApproval", params: { itemId: "f1" } };
+    expect(await codexAsks(fileRequest, change("/etc/hosts"))).toBe("it changes a file outside the project");
+    expect(await codexAsks(fileRequest, change(`${ROOT}/src/a.ts`))).toBe("");
+  });
+});
+
+describe("a run's agent process", () => {
+  const children: ChildProcess[] = [];
+  const calls: Record<string, unknown>[] = [];
+  afterEach(() => {
+    for (const child of children.splice(0)) if (child.pid) end(-child.pid);
+    calls.length = 0;
+  });
+  const system: RunSystem = { ...realSystem(), watchdog: () => undefined, env: () => ({ PATH: process.env.PATH ?? "", ONLY: "this" }),
+    spawn: (command, args, options) => {
+      calls.push(options as Record<string, unknown>);
+      const child = spawn(command, args, options);
+      children.push(child);
+      return child;
+    } };
+
+  it("isn't started in a folder that is gone", async () => {
+    const run = new DriverRun("/no/such/folder", new Recorder().sink, system, codexAgent(process.execPath));
+    await expect(run.start("x")).rejects.toThrow(RunError);
+    await expect(run.start("x")).rejects.toThrow("doesn't exist");
+    expect(calls).toEqual([]);
+  });
+
+  it("that fails right after starting ends the run once it has exited, without a RunError", async () => {
+    const root = realpath(mkdtempSync(join(tmpdir(), "terminall-run-")));
+    const ev = new Recorder();
+    let exitedFirst = false;
+    const run: DriverRun = new DriverRun(root, (e) => {
+      if (e.type === "finished") exitedFirst = !!run.proc && (run.proc.exitCode !== null || run.proc.signalCode !== null);
+      ev.sink(e);
+    }, system, codexAgent(process.execPath));             // "node app-server": there is no such script, so it exits
+    await run.start("Do it");
+    await waitUntil(() => ev.of("finished").length);
+    expect(calls[0]).toMatchObject({ cwd: root, detached: true, env: { ONLY: "this" } });
+    expect(ev.of("finished")).toHaveLength(1);
+    expect(ev.of("finished")[0].ok).toBe(false);
+    expect(exitedFirst).toBe(true);
+  });
+
+  it("is started by the run in the project folder, in a session of its own, and ended with it", async () => {
+    const root = realpath(process.cwd());
+    const { run, ev, sdk } = claudeRun(async function* () { yield result("never"); }, root, system);
+    const original = sdk.start;
+    sdk.start = (params) => {
+      const spawnAgent = params.options.spawnClaudeCodeProcess as (o: { command: string; args: string[]; env: Record<string, string> }) => ChildProcess;
+      spawnAgent({ command: process.execPath, args: ["-e", "setTimeout(() => {}, 60000)"], env: params.options.env as Record<string, string> });
+      return original({ ...params, prompt: (async function* () { await new Promise(() => undefined); })() });
+    };
+    await run.start("Do it");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ cwd: root, detached: true, env: { ONLY: "this" } });
+    const proc = run.proc!;
+    await run.stop();
+    expect(proc.exitCode !== null || proc.signalCode !== null).toBe(true);
+    expect(ev.of("finished")).toEqual([finished(false, "", "Stopped.")]);
+    expect(run.leftover()).toEqual([]);
+  });
+});

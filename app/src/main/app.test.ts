@@ -145,6 +145,8 @@ vi.mock("./chat/chatIpc", () => ({
     fake.paths.chats = kept;
     return { closeAll: () => fake.log.push("chats.closeAll") };
   },
+  claudeExecutable: () => "",
+  codexExecutable: () => "/codex",
 }));
 
 vi.mock("./workspaces", () => ({

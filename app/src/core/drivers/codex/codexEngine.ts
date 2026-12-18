@@ -1,13 +1,13 @@
 // Codex through its server (`codex app-server`): one thread per chat, one turn per message (your next message waits
 // for the turn before it). Codex works in its sandbox, where it can't reach the network, and asks before it runs a
 // command or changes a file: each request becomes a permission card in the chat, answered by you.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
-import type { ChatEngine, EngineFactory, EngineHost } from "../engine";
+import type { Action, AgentDriver, DriverFactory, DriverHost, DriverStart, TurnStatus } from "@shared/agentHost";
 import { firstLine } from "../toolText";
 import { CodexReader, commandText } from "./codexReader";
-import { RpcConnection, type LineWire, type RpcHandlers } from "./rpc";
+import { RpcConnection, type LineWire, type RpcHandlers } from "../rpc";
 import { problemText } from "@shared/problems";
 
 type Obj = Record<string, unknown>;
@@ -22,7 +22,7 @@ const THREAD = { approvalPolicy: "untrusted", sandbox: "workspace-write" } as co
 /** Opens a wire to a new Codex server in `cwd`. */
 export type OpenWire = (cwd: string) => LineWire;
 
-class CodexEngine implements ChatEngine {
+class CodexEngine implements AgentDriver {
   private readonly queue: string[] = [];
   private readonly reader: CodexReader;
   /** Approval requests waiting for you, by their card's id. */
@@ -31,12 +31,18 @@ class CodexEngine implements ChatEngine {
   /** The turn running now ("" until Codex names it), or null when none runs. */
   private turn: string | null = null;
   private closed = false;
+  private effort = "";
+  /** The turn's latest complete reply: its answer when it ends. */
+  private last = "";
   /** It joined the server (before that, a server that stops is the start failing, not the chat ending). */
   private live = false;
   private rpc!: RpcConnection;
 
-  constructor(private readonly host: EngineHost) {
-    this.reader = new CodexReader((e) => host.emit(e), host.root);
+  constructor(private readonly host: DriverHost) {
+    this.reader = new CodexReader((e) => {
+      if (e.type === "reply" && !e.live && e.text.trim()) this.last = e.text;
+      host.emit(e);
+    }, host.root);
   }
 
   /** What the connection hears, for the engine to handle. */
@@ -49,8 +55,9 @@ class CodexEngine implements ChatEngine {
   }
 
   /** Joins the server: introduces the app, then starts the chat's thread or picks it up again. */
-  async begin(rpc: RpcConnection, start: { cwd: string; model?: string; resume?: string }, version: string): Promise<void> {
+  async begin(rpc: RpcConnection, start: DriverStart, version: string): Promise<void> {
     this.rpc = rpc;
+    this.effort = start.effort ?? "";
     await rpc.request("initialize", { clientInfo: { name: "terminall", title: "terminALL", version }, capabilities: { experimentalApi: false, requestAttestation: false } });
     rpc.notify("initialized");
     const options = { cwd: start.cwd, ...THREAD, ...(start.model ? { model: start.model } : {}) };
@@ -96,18 +103,20 @@ class CodexEngine implements ChatEngine {
     const text = this.queue.shift();
     if (text === undefined) return;
     this.turn = "";
-    this.rpc.request("turn/start", { threadId: this.thread, input: [{ type: "text", text, text_elements: [] }] }).then(
+    this.last = "";
+    this.rpc.request("turn/start", { threadId: this.thread, input: [{ type: "text", text, text_elements: [] }], ...(this.effort ? { effort: this.effort } : {}) }).then(
       (reply) => { if (this.turn === "") this.turn = str(obj(obj(reply).turn).id); },
       (e: unknown) => {
-        this.host.emit({ type: "note", text: `Codex couldn't take that: ${problemText(e)}`, tone: "error" });
-        this.turnOver();
+        const error = `Codex couldn't take that: ${problemText(e)}`;
+        this.host.emit({ type: "note", text: error, tone: "error" });
+        this.turnOver("failed", error);
       },
     );
   }
 
-  private turnOver(): void {
+  private turnOver(status: TurnStatus, error = ""): void {
     this.turn = null;
-    if (!this.queue.length) this.host.emit({ type: "turn.done" });
+    if (!this.queue.length) this.host.emit({ type: "turn.done", status, ...(status === "completed" ? { answer: this.last.trim() } : { error }) });
     this.next();
   }
 
@@ -115,8 +124,10 @@ class CodexEngine implements ChatEngine {
     const p = obj(params);
     if (method === "turn/completed") {
       const turn = obj(p.turn);
-      if (turn.status === "failed") this.host.emit({ type: "note", text: str(obj(turn.error).message) || "Codex stopped with an error.", tone: "error" });
-      this.turnOver();
+      const status: TurnStatus = turn.status === "completed" ? "completed" : turn.status === "interrupted" ? "interrupted" : "failed";
+      const error = str(obj(turn.error).message) || (status === "interrupted" ? "The turn was interrupted." : "Codex stopped with an error.");
+      if (status === "failed") this.host.emit({ type: "note", text: error, tone: "error" });
+      this.turnOver(status, error);
       return;
     }
     if (method === "turn/started") {                            // it may come before turn/start's answer
@@ -134,14 +145,18 @@ class CodexEngine implements ChatEngine {
   private asked(method: string, params: unknown, request: string | number): Promise<unknown> {
     const p = obj(params);
     const why = str(p.reason) ? `\n\nWhy: ${str(p.reason)}` : "";
+    const reason = str(p.reason) ? { reason: str(p.reason) } : {};
     switch (method) {
       case "item/commandExecution/requestApproval": {
-        const command = commandText(str(p.command));
-        return this.ask(request, "Command", firstLine(command), `${command}${why}`).then((decision) => ({ decision }));
+        const command = commandText(Array.isArray(p.command) ? p.command.map(String).join(" ") : str(p.command));
+        return this.ask(request, "Command", firstLine(command), `${command}${why}`, { kind: "command", command, ...reason })
+          .then((decision) => ({ decision }));
       }
       case "item/fileChange/requestApproval": {
         const change = this.reader.fileChange(str(p.itemId));
-        return this.ask(request, "Edit", change.summary, `${change.detail}${why}`).then((decision) => ({ decision }));
+        const paths = change.paths.length ? change.paths : str(p.grantRoot) ? [str(p.grantRoot)] : [];
+        return this.ask(request, "Edit", change.summary, `${change.detail}${why}`, { kind: "files", paths, ...reason })
+          .then((decision) => ({ decision }));
       }
       case "item/permissions/requestApproval": return Promise.resolve({ permissions: {}, scope: "turn" });
       case "item/tool/requestUserInput": return Promise.resolve({ answers: {} });
@@ -151,11 +166,11 @@ class CodexEngine implements ChatEngine {
     }
   }
 
-  private ask(request: string | number, tool: string, summary: string, detail: string): Promise<string> {
+  private ask(request: string | number, tool: string, summary: string, detail: string, action: Action): Promise<string> {
     const id = randomUUID();
     return new Promise((decide) => {
       this.pending.set(id, { request, decide });
-      this.host.emit({ type: "permission", id, tool, summary, detail });
+      this.host.emit({ type: "permission", id, tool, summary, detail, action });
     });
   }
 
@@ -168,7 +183,7 @@ class CodexEngine implements ChatEngine {
 }
 
 /** Starts Codex chats in the folder, each with a server of its own (`version`: the app's, told to Codex). */
-export function codexEngine(openWire: OpenWire, version = "0"): EngineFactory {
+export function codexEngine(openWire: OpenWire, version = "0"): DriverFactory {
   return async (start, host) => {
     const engine = new CodexEngine(host);
     const rpc = new RpcConnection(openWire(start.cwd), engine.handlers());
@@ -183,15 +198,22 @@ export function codexEngine(openWire: OpenWire, version = "0"): EngineFactory {
   };
 }
 
+/** Starts a process with its input and output as pipes. */
+export type StartProcess = (command: string, args: string[], cwd: string) => ChildProcess;
+
+const startProcess: StartProcess = (command, args, cwd) => spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+
 /** A wire to `codex app-server` run from `executable` in `cwd`: a line each way per message. */
-export function serverWire(executable: string): OpenWire {
+export function serverWire(executable: string, start: StartProcess = startProcess): OpenWire {
   return (cwd) => {
-    const child = spawn(executable, ["app-server"], { cwd, stdio: ["pipe", "pipe", "pipe"] });
+    const child = start(executable, ["app-server"], cwd);
+    const { stdin, stdout, stderr } = child;
+    if (!stdin || !stdout || !stderr) throw new Error("Codex's server has no pipes to talk through.");
     let said = "";
-    child.stderr.on("data", (d: Buffer) => { said = (said + d.toString()).slice(-400); });
-    const lines = createInterface({ input: child.stdout });
+    stderr.on("data", (d: Buffer) => { said = (said + d.toString()).slice(-400); });
+    const lines = createInterface({ input: stdout });
     return {
-      send: (line) => { if (child.stdin.writable) child.stdin.write(line + "\n"); },
+      send: (line) => { if (stdin.writable) stdin.write(line + "\n"); },
       onLine: (listener) => { lines.on("line", listener); },
       onClose: (listener) => {
         child.on("error", (e) => listener(e.message));

@@ -108,7 +108,7 @@ export class Conversation {
       case "permission.answered": return this.answered(e.id, e.allowed);
       case "note": return this.note(e.text, e.tone);
       case "turn.done": return this.idle();
-      case "ended": return;
+      case "tasks": case "ended": return;
     }
   }
 

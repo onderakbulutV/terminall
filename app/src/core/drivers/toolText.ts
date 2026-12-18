@@ -48,3 +48,9 @@ export function permissionDetail(tool: string, input: unknown, cwd = ""): string
   if (tool === "Edit") return `${file}\n\n- ${str(i.old_string).slice(0, 1000)}\n+ ${str(i.new_string).slice(0, 1000)}`;
   return JSON.stringify(i, null, 2).slice(0, 2000);
 }
+
+/** A tool's name as a chat shows it: another server's as "tool (server)". */
+export function toolLabel(tool: string): string {
+  const m = /^mcp__(.+?)__(.+)$/.exec(tool);
+  return m ? `${m[2]} (${m[1]})` : tool;
+}

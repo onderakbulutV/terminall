@@ -1,9 +1,9 @@
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
-import { Conversation } from "../conversation";
-import { permissionDetail, toolSummary } from "../toolText";
-import { ClaudeReader } from "./claudeReader";
+import { Conversation } from "./conversation";
+import { permissionDetail, toolSummary } from "../../core/drivers/toolText";
+import { ClaudeReader } from "../../core/drivers/claude/claudeReader";
 
 const setup = (cwd = "/x") => { const c = new Conversation("c1", "claude", cwd); return { c, r: new ClaudeReader((e) => c.apply(e), c.root) }; };
 const ev = (r: ClaudeReader, event: object) => r.take({ type: "stream_event", parent_tool_use_id: null, event });

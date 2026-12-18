@@ -1,7 +1,8 @@
-// Background runs: a coding agent working on one card without a window. A Runner picks the adapter by agent name,
-// so adding an agent is adding an adapter here.
-import { ClaudeRun } from "./claude";
-import { CodexRun } from "./codex";
+// Background runs: a coding agent working on one card without a window. A Runner picks the agent by name, so adding
+// an agent is adding its driver here.
+import { existsSync } from "node:fs";
+import { claudeAgent, codexAgent } from "./agents";
+import { DriverRun } from "./driverRun";
 import { RunError } from "./errors";
 import type { BackgroundRun, EventSink } from "./events";
 import { DemoRun, type DemoOptions } from "./fake";
@@ -48,14 +49,22 @@ export class Runner {
   }
 }
 
-/** The real agents: Claude Code and Codex, offered when their command is installed. */
-export function agentRunner(system: RunSystem, options: { installed?: (agent: string) => boolean; timing?: Timing } = {}): Runner {
+/** Where each agent's executable is: the ones terminALL ships ("" for Claude Code: its SDK's own). */
+export interface Executables {
+  claude: string;
+  codex: string;
+}
+
+/** The real agents: Claude Code and Codex, offered when their executable is there. */
+export function agentRunner(system: RunSystem, options: { executables?: Executables; installed?: (agent: string) => boolean;
+  timing?: Timing } = {}): Runner {
   const timing = options.timing ?? TIMING;
-  const adapters = new Map<string, RunFactory>([
-    ["claude", (root, sink) => new ClaudeRun(root, sink, system, timing)],
-    ["codex", (root, sink) => new CodexRun(root, sink, system, timing)],
-  ]);
-  const installed = options.installed ?? ((agent: string) => system.findCli(BINARIES[agent] ?? agent) !== null);
+  const exe = options.executables ?? { claude: "", codex: system.findCli("codex") ?? "" };
+  const agents = [claudeAgent(system, exe.claude), codexAgent(exe.codex)];
+  const adapters = new Map<string, RunFactory>(agents.map((agent) =>
+    [agent.name, (root: string, sink: EventSink) => new DriverRun(root, sink, system, agent, timing)]));
+  const there = (path: string, own: boolean): boolean => (path ? existsSync(path) : own);
+  const installed = options.installed ?? ((agent: string) => there(agent === "claude" ? exe.claude : exe.codex, agent === "claude"));
   return new Runner(adapters, installed);
 }
 

@@ -1,6 +1,6 @@
 // What every background run has in common: the events it reports and the three things terminALL can do with it
-// (start, answer an approval, stop). Each coding agent speaks its own protocol; an adapter (claude.ts, codex.ts)
-// turns it into these events, so nothing else in terminALL knows the difference.
+// (start, answer an approval, stop). Each coding agent speaks its own protocol; its driver and a DriverRun turn it
+// into these events, so nothing else in terminALL knows the difference.
 //
 // A run is a coding agent working without a window, started by terminALL in a project folder with one prompt. It
 // asks terminALL (and so the user) before anything its own settings don't already allow, and it ends by itself

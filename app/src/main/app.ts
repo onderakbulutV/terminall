@@ -10,7 +10,7 @@ import { CommandChannel } from "@shared/commands";
 import { DashboardChannel } from "@shared/dashboard";
 import { NotificationChannel, type NoticeTarget } from "@shared/notifications";
 import { WindowChannel } from "@shared/windowState";
-import { registerChatIpc } from "./chat/chatIpc";
+import { claudeExecutable, codexExecutable, registerChatIpc } from "./chat/chatIpc";
 import { registerTabLayoutIpc, TabLayoutStore } from "./tabLayout";
 import type { ChatService } from "./chat/chatService";
 import { MemoryKeychain } from "../core/agent/keychain";
@@ -163,7 +163,8 @@ export function startApp(): void {
     if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), "build", "icon.png"));
     registerPageServices();
     dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
-      tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window) } });
+      tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window),
+        executables: { claude: claudeExecutable(), codex: codexExecutable() } } });
     // after the dashboard's thread is up: it gets the folders at once
     registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage,
       (workspaces) => dashboard.setWorkspaces(workspaces));

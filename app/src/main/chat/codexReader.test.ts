@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Conversation } from "../conversation";
-import { CodexReader, commandText } from "./codexReader";
+import { Conversation } from "./conversation";
+import { CodexReader, commandText } from "../../core/drivers/codex/codexReader";
 
 const setup = () => { const c = new Conversation("c1", "codex", "/code/api"); return { c, r: new CodexReader((e) => c.apply(e), c.root) }; };
 
@@ -26,7 +26,7 @@ describe("reading what Codex's server tells", () => {
     r.take("item/started", { item: { id: "f1", type: "fileChange", status: "inProgress",
       changes: [{ path: "/code/api/src/a.ts", kind: { type: "update", move_path: null }, diff: "-a\n+b" }, { path: "/code/api/b.md", kind: { type: "add" }, diff: "hi" }] } });
     expect(c.state().items[1]).toMatchObject({ tool: "Edit", summary: "Changed src/a.ts, Added b.md", status: "running" });
-    expect(r.fileChange("f1")).toEqual({ summary: "Changed src/a.ts, Added b.md", detail: "Changed src/a.ts\n-a\n+b\n\nAdded b.md\nhi" });
+    expect(r.fileChange("f1")).toEqual({ paths: ["/code/api/src/a.ts", "/code/api/b.md"], summary: "Changed src/a.ts, Added b.md", detail: "Changed src/a.ts\n-a\n+b\n\nAdded b.md\nhi" });
   });
 
   it("keeps Codex's plan as a to-do list, notes an error it won't retry, and leaves its reasoning out", () => {
