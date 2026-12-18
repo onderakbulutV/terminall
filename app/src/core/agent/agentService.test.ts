@@ -124,7 +124,7 @@ describe("after every refresh", () => {
   });
 
   it("in the demo, has the chat on with the built-in splitter and the demo supervisor", () => {
-    const { s } = service({ enabled: false, provider: "anthropic" }, true);
+    const { s } = service({ enabled: false, provider: "claude-code" }, true);
     const view = s.view();
     expect(view).toMatchObject({ enabled: true, provider: "fake", demo: true, supervisor: "Built-in demo supervisor (no AI)" });
   });

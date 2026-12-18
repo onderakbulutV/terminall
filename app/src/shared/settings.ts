@@ -20,7 +20,7 @@ export type Overrides = Record<OverrideSection, Record<string, OverrideValue>>;
 
 export interface AgentSettings {
   enabled: boolean;
-  provider: "fake" | "claude-code" | "codex" | "anthropic";
+  provider: "fake" | "claude-code" | "codex";
   model: string;
   instructions: string;
   rules: string;

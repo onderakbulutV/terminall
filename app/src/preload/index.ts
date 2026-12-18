@@ -64,9 +64,6 @@ const settings: SettingsApi = {
 const agentSetup: AgentSetupApi = {
   tools: () => ipcRenderer.invoke(AgentSetupChannel.tools),
   builtin: () => ipcRenderer.invoke(AgentSetupChannel.builtin),
-  keyStatus: () => ipcRenderer.invoke(AgentSetupChannel.keyStatus),
-  saveKey: (key) => ipcRenderer.invoke(AgentSetupChannel.saveKey, key),
-  deleteKey: () => ipcRenderer.invoke(AgentSetupChannel.deleteKey),
 };
 
 const notifications: NotificationApi = {

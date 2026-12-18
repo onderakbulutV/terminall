@@ -45,9 +45,8 @@ describe("the request composer", () => {
 });
 
 describe("who drafts, as the field shows it", () => {
-  it("shows only the model, with API when a key is used", () => {
+  it("shows only the model", () => {
     expect(draftedByLabel("claude-code", "claude-opus-5-5")).toBe("Opus 5.5");
-    expect(draftedByLabel("anthropic", "claude-sonnet-5-5")).toBe("Sonnet 5.5 · API");
     expect(draftedByLabel("codex", "gpt-5-codex")).toBe("gpt-5-codex");
     expect(draftedByLabel("codex", "")).toBe("Codex");
     expect(draftedByLabel("fake", "")).toBe("Built-in splitter");

@@ -69,7 +69,7 @@ export function projectChoices(projects: { name: string; path: string }[]): Proj
   });
 }
 
-const SENDS: Record<string, string> = { anthropic: "the Anthropic API with your key", "claude-code": "Claude Code, with your plan",
+const SENDS: Record<string, string> = { "claude-code": "Claude Code, with your plan",
   codex: "Codex, with your plan" };
 
 /** What drafting sends, and to whom (behind the composer's provider button). */
@@ -80,16 +80,14 @@ export function privacyText(provider: string): string {
     : "Drafted on this Mac by project name; nothing leaves it. Nothing is typed until you approve a card.";
 }
 
-const PROVIDER_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", anthropic: "Claude", fake: "Built-in splitter" };
+const PROVIDER_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", fake: "Built-in splitter" };
 const MODEL_LABELS: Record<string, string> = { "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5" };
 
 /** A model's short name ("Opus 5.5"), else its id. */
 export const modelLabel = (model: string): string => MODEL_LABELS[model] ?? model;
 
-/** Who drafts, as the request field shows it: the model's name (else the provider's), with "API" when it goes
- *  through an API key. */
+/** Who drafts, as the request field shows it: the model's name, else the provider's. */
 export function draftedByLabel(provider: string, model: string): string {
   if (provider === "fake") return PROVIDER_NAMES.fake;
-  const name = model ? modelLabel(model) : PROVIDER_NAMES[provider] || provider;
-  return provider === "anthropic" ? `${name} · API` : name;
+  return model ? modelLabel(model) : PROVIDER_NAMES[provider] || provider;
 }

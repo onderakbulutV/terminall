@@ -90,7 +90,7 @@ export class AgentService {
   view(): AgentView {
     const s = this.settings();
     const base = { provider: s.provider, providerLabel: PROVIDER_LABELS[s.provider] ?? PROVIDER_LABELS.fake,
-      model: s.provider === "anthropic" || s.provider === "claude-code" ? s.model : "", demo: this.demo };
+      model: s.provider === "claude-code" ? s.model : "", demo: this.demo };
     if (!s.enabled) return { enabled: false, ...base };
     const { types } = this.agents;
     return {

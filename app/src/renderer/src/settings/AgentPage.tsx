@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import type { AgentSettings, SettingsView } from "@shared/settings";
 import { useSettings } from "../store/settings";
 import { languageName, MODEL_NAMES } from "./agentChoices";
-import { AgentKey } from "./AgentKey";
 import { AgentProviders } from "./AgentProviders";
 import { Field, Group, Note, Select, Toggle, Wide } from "./controls";
 import { TextSetting } from "./TextSetting";
@@ -34,12 +33,6 @@ export function AgentPage({ view }: { view: SettingsView }) {
           <Field name="Model" help="Drafts task cards and supervises agents. Each run counts toward your plan.">
             {models}
           </Field>
-        </Group>
-      )}
-      {s.provider === "anthropic" && (
-        <Group title="Claude API">
-          <Field name="Model">{models}</Field>
-          <Field name="API key" help="Kept in the macOS Keychain and never shown again."><AgentKey /></Field>
         </Group>
       )}
       <Group title="Drafts">

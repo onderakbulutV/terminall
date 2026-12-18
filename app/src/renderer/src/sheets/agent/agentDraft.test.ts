@@ -73,7 +73,7 @@ describe("a new agent's draft", () => {
     expect(draftSummary({ ...moved, text: "In mobile-app, retry a 429 once.", project: "/r/m" }, PM, projects))
       .toBe("“Retry 429” · in mobile-app · Planner · up to 12 steps · on its own branch");
     expect(draftSummary(moved, PM, projects)).toBe("");
-    expect(startPrivacy("", "fake", true).warn).toBe(true);
-    expect(startPrivacy("Claude Code", "anthropic", false).text).toMatch(/\(sent to the Anthropic API\)\. Auto mode:/);
+    expect(startPrivacy("", true).warn).toBe(true);
+    expect(startPrivacy("Claude Code", false).text).toMatch(/reads each step's answer\. Auto mode:/);
   });
 });

@@ -49,7 +49,7 @@ export function NewAgentPane() {
     update(change);
   };
   const problem = !d.text.trim() || !view.supervisor ? "" : formProblem(draftPayload(d, kind), kind);
-  const privacy = startPrivacy(view.supervisor, view.provider, d.ask);
+  const privacy = startPrivacy(view.supervisor, d.ask);
   const summary = d.text.trim() ? draftSummary(d, kind, projects) : "";
   const showMissing = () => {
     const where = fieldFor(formProblem(draftPayload(d, kind), kind));

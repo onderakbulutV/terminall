@@ -270,7 +270,7 @@ export interface AgentProjectChoice {
 // ---------------------------------------------------------------------------- the whole view
 interface AgentViewBase {
   enabled: boolean;
-  provider: string;            // fake, claude-code, codex, anthropic
+  provider: string;            // fake, claude-code, codex
   providerLabel: string;
   model: string;               // "" unless the provider takes one
   demo: boolean;

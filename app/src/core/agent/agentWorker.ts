@@ -1,6 +1,6 @@
 // Builds General Agent Chat and the agents for the dashboard's thread, from what it starts with: the agent
 // settings, where the cards and agent types are kept, and whether this is the demo (the built-in splitter, the
-// scripted supervisor and scripted background runs; nothing reaches a real agent or the Keychain).
+// scripted supervisor and scripted background runs; nothing reaches a real agent).
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SessionNotice } from "@shared/notifications";
@@ -9,13 +9,11 @@ import type { Dashboard } from "../dashboard";
 import type { GitRoots } from "../git/root";
 import type { CoreSettings } from "../settings";
 import type { TtyProcessTable } from "../system/processes";
-import { fetchPost } from "./anthropicProvider";
 import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders";
 import { AgentService } from "./agentService";
 import { appTerminals, dashboardWorld, MainRequests, type TerminalOp } from "./agentWorld";
 import { AgentChat } from "./chat";
 import { cliEnv, draftsDir, findCli, isDraftDir, spawnCli } from "./cli";
-import { Keychain, MemoryKeychain } from "./keychain";
 import { agentRunner, demoRunner, realSystem, type Executables } from "./runs";
 import { loadClaudeSdk } from "../drivers/claude/claudeEngine";
 import type { ClaudeQuery } from "./claudeCodeProvider";
@@ -74,7 +72,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   deps.dashboard.hide = (cwd) => isDraftDir(cwd, drafts);      // a draft in progress isn't one of your sessions
   const env = cliEnv(process.env);
   const providerDeps: ProviderDeps = {
-    keys: demo ? new MemoryKeychain() : new Keychain(), post: fetchPost, demo,
+    demo,
     tools: { run: spawnCli(env), find: (name) => findCli(name, env.PATH ?? "", home), draftsDir: drafts },
     claude: { load: () => loadClaudeSdk<ClaudeQuery>(), executable: deps.init?.executables?.claude ?? "", env, draftsDir: drafts },
   };

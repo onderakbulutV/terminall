@@ -1,9 +1,8 @@
-// General Agent Chat's settings in the window's settings file: off until turned on. The API key itself
-// is kept in the Keychain, never in this file.
+// General Agent Chat's settings in the window's settings file: off until turned on.
 import { isObject } from "../json";
 import { cut, length, type Cleaned } from "./cleaning";
 
-export const AGENT_PROVIDERS = ["fake", "claude-code", "codex", "anthropic"] as const;
+export const AGENT_PROVIDERS = ["fake", "claude-code", "codex"] as const;
 export const AGENT_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] as const;
 export const DRAFT_LANGUAGES = ["English", "Turkish", "German", "French", "Spanish", "same"] as const;
 export const MAX_INSTRUCTIONS = 2000;
@@ -72,6 +71,7 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   const has = (key: string) => Object.hasOwn(value, key);
   if (typeof value.enabled === "boolean") out.enabled = value.enabled;
   if (oneOf(AGENT_PROVIDERS, value.provider)) out.provider = value.provider;
+  else if (value.provider === "anthropic") out.provider = "claude-code";      // the API key choice is gone: Claude on your plan
   else if (has("provider")) problems.push("agent.provider: unknown provider — using the built-in splitter");
   if (oneOf(AGENT_MODELS, value.model)) out.model = value.model;
   else if (has("model")) problems.push(`agent.model: unknown model — using ${DEFAULT_AGENT.model}`);

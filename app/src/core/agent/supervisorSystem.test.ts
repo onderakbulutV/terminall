@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { defaultAgent } from "../config/agentSettings";
+import { cleanAgent, defaultAgent } from "../config/agentSettings";
 import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders";
-import { MemoryKeychain } from "./keychain";
 import { newMission, MissionIds } from "./missions";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { slotProblem } from "./supervisorSteps";
@@ -9,7 +8,7 @@ import { systemFor } from "./supervisorSystem";
 import { builtin, CUSTOM, PRODUCT_MANAGER } from "./types";
 
 const deps = (demo = false): ProviderDeps => ({
-  keys: new MemoryKeychain(), demo, post: async () => ({ status: 200, json: async () => ({}) }) as never,
+  demo,
   tools: { run: async () => ({ code: 0, out: "", err: "" }) as never, find: () => null, draftsDir: "/tmp/x" },
   claude: { load: async () => { throw new Error("no Claude Code in tests"); }, executable: "", env: {}, draftsDir: "/tmp/x" },
 });
@@ -32,8 +31,12 @@ describe("who drafts and who supervises", () => {
     expect([p.name, (p as unknown as { model: string }).model]).toEqual(["claude-code", "claude-sonnet-5-5"]);
     expect((await supervisorFor(s, deps()))!.label).toBe("Claude Code (your subscription)");
     expect(await supervisorFor(defaultAgent(), deps())).toBeNull();                 // the splitter can't supervise
-    expect((await providerFor({ ...defaultAgent(), provider: "anthropic" }, deps(true))).name).toBe("fake");   // the demo
+    expect((await providerFor({ ...defaultAgent(), provider: "claude-code" }, deps(true))).name).toBe("fake");   // the demo
     expect(await supervisorFor(s, deps(true))).toBeInstanceOf(ScriptedSupervisor);
+  });
+
+  it("moves a saved API key choice to Claude Code on your plan", () => {
+    expect(cleanAgent({ provider: "anthropic" })).toMatchObject({ value: { provider: "claude-code" }, problems: [] });
   });
 });
 
