@@ -53,7 +53,7 @@ class ClaudeEngine implements ChatEngine {
   private query!: ClaudeQuery;
 
   constructor(private readonly host: EngineHost) {
-    this.reader = new ClaudeReader(host.conversation);
+    this.reader = new ClaudeReader((e) => host.emit(e), host.root);
   }
 
   run(start: StartQuery, options: Record<string, unknown>): void {
@@ -72,9 +72,8 @@ class ClaudeEngine implements ChatEngine {
     const resolve = this.pending.get(permissionId);
     if (!resolve) return;
     this.pending.delete(permissionId);
-    this.host.conversation.answered(permissionId, allow);
+    this.host.emit({ type: "permission.answered", id: permissionId, allowed: allow });
     resolve(allow ? { behavior: "allow" } : { behavior: "deny", message: DENIED });
-    this.host.changed(true);
   }
 
   async interrupt(): Promise<void> {
@@ -91,25 +90,24 @@ class ClaudeEngine implements ChatEngine {
 
   /** Claude asks to use a tool: the window answers (or the request is withdrawn). */
   private ask(tool: string, input: unknown, signal: AbortSignal): Promise<Permission> {
-    const c = this.host.conversation;
+    const { root } = this.host;
     const id = randomUUID();
     return new Promise((resolve) => {
       this.pending.set(id, resolve);
-      c.ask(id, toolLabel(tool), toolSummary(tool, input, c.root), permissionDetail(tool, input, c.root));
-      this.host.changed(true);
+      this.host.emit({ type: "permission", id, tool: toolLabel(tool), summary: toolSummary(tool, input, root), detail: permissionDetail(tool, input, root) });
       signal.addEventListener("abort", () => {
-        if (this.pending.delete(id)) { c.answered(id, false); resolve({ behavior: "deny", message: DENIED }); this.host.changed(true); }
+        if (this.pending.delete(id)) { this.host.emit({ type: "permission.answered", id, allowed: false }); resolve({ behavior: "deny", message: DENIED }); }
       }, { once: true });
     });
   }
 
   private async pump(): Promise<void> {
     try {
-      for await (const message of this.query) if (this.reader.take(message)) this.host.changed(false);
+      for await (const message of this.query) this.reader.take(message);
     } catch (e) {
-      this.host.conversation.note(`Claude Code stopped: ${problemText(e)}`, "error");
+      this.host.emit({ type: "note", text: `Claude Code stopped: ${problemText(e)}`, tone: "error" });
     }
-    this.host.ended();
+    this.host.emit({ type: "ended" });
   }
 }
 

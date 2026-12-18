@@ -5,7 +5,7 @@ import { Conversation } from "../conversation";
 import { permissionDetail, toolSummary } from "../toolText";
 import { ClaudeReader } from "./claudeReader";
 
-const setup = (cwd = "/x") => { const c = new Conversation("c1", "claude", cwd); return { c, r: new ClaudeReader(c) }; };
+const setup = (cwd = "/x") => { const c = new Conversation("c1", "claude", cwd); return { c, r: new ClaudeReader((e) => c.apply(e), c.root) }; };
 const ev = (r: ClaudeReader, event: object) => r.take({ type: "stream_event", parent_tool_use_id: null, event });
 
 describe("reading Claude Code's messages", () => {

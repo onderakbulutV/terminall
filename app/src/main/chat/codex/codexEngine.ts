@@ -36,7 +36,7 @@ class CodexEngine implements ChatEngine {
   private rpc!: RpcConnection;
 
   constructor(private readonly host: EngineHost) {
-    this.reader = new CodexReader(host.conversation);
+    this.reader = new CodexReader((e) => host.emit(e), host.root);
   }
 
   /** What the connection hears, for the engine to handle. */
@@ -56,7 +56,7 @@ class CodexEngine implements ChatEngine {
     const options = { cwd: start.cwd, ...THREAD, ...(start.model ? { model: start.model } : {}) };
     const reply = obj(start.resume ? await rpc.request("thread/resume", { threadId: start.resume, ...options }) : await rpc.request("thread/start", options));
     this.thread = str(obj(reply.thread).id);
-    this.host.conversation.started(this.thread, str(reply.model));
+    this.host.emit({ type: "session", sessionId: this.thread, model: str(reply.model) });
     this.live = true;
   }
 
@@ -86,9 +86,8 @@ class CodexEngine implements ChatEngine {
     const waiting = this.pending.get(permissionId);
     if (!waiting) return;
     this.pending.delete(permissionId);
-    this.host.conversation.answered(permissionId, allow);
+    this.host.emit({ type: "permission.answered", id: permissionId, allowed: allow });
     waiting.decide(decision);
-    this.host.changed(true);
   }
 
   /** Starts the next message's turn, once the one before it is over. */
@@ -100,7 +99,7 @@ class CodexEngine implements ChatEngine {
     this.rpc.request("turn/start", { threadId: this.thread, input: [{ type: "text", text, text_elements: [] }] }).then(
       (reply) => { if (this.turn === "") this.turn = str(obj(obj(reply).turn).id); },
       (e: unknown) => {
-        this.host.conversation.note(`Codex couldn't take that: ${problemText(e)}`, "error");
+        this.host.emit({ type: "note", text: `Codex couldn't take that: ${problemText(e)}`, tone: "error" });
         this.turnOver();
       },
     );
@@ -108,8 +107,7 @@ class CodexEngine implements ChatEngine {
 
   private turnOver(): void {
     this.turn = null;
-    if (!this.queue.length) this.host.conversation.idle();
-    this.host.changed(true);
+    if (!this.queue.length) this.host.emit({ type: "turn.done" });
     this.next();
   }
 
@@ -117,7 +115,7 @@ class CodexEngine implements ChatEngine {
     const p = obj(params);
     if (method === "turn/completed") {
       const turn = obj(p.turn);
-      if (turn.status === "failed") this.host.conversation.note(str(obj(turn.error).message) || "Codex stopped with an error.", "error");
+      if (turn.status === "failed") this.host.emit({ type: "note", text: str(obj(turn.error).message) || "Codex stopped with an error.", tone: "error" });
       this.turnOver();
       return;
     }
@@ -129,7 +127,7 @@ class CodexEngine implements ChatEngine {
       for (const [id, waiting] of this.pending) if (waiting.request === p.requestId) this.decide(id, false, "cancel");
       return;
     }
-    if (this.reader.take(method, params)) this.host.changed(false);
+    this.reader.take(method, params);
   }
 
   /** Codex asks something: its approvals go to you; what the chat can't show is declined. */
@@ -157,16 +155,15 @@ class CodexEngine implements ChatEngine {
     const id = randomUUID();
     return new Promise((decide) => {
       this.pending.set(id, { request, decide });
-      this.host.conversation.ask(id, tool, summary, detail);
-      this.host.changed(true);
+      this.host.emit({ type: "permission", id, tool, summary, detail });
     });
   }
 
   private stopped(why: string): void {
     if (!this.live) return;
     for (const id of [...this.pending.keys()]) this.decide(id, false, "cancel");
-    if (!this.closed) this.host.conversation.note(why ? `Codex stopped: ${why}` : "Codex stopped.", "error");
-    this.host.ended();
+    if (!this.closed) this.host.emit({ type: "note", text: why ? `Codex stopped: ${why}` : "Codex stopped.", tone: "error" });
+    this.host.emit({ type: "ended" });
   }
 }
 
@@ -181,7 +178,7 @@ export function codexEngine(openWire: OpenWire, version = "0"): EngineFactory {
       rpc.close();
       throw e;
     }
-    if (!start.resume) host.conversation.note(SANDBOX_NOTE);
+    if (!start.resume) host.emit({ type: "note", text: SANDBOX_NOTE, tone: "info" });
     return engine;
   };
 }
