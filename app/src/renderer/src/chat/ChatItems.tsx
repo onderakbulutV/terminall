@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type UIEvent } from "react";
 import type { ChatItem } from "@shared/chat";
+import type { Agent } from "@shared/terminal";
+import { SignInLink } from "../settings/SignInLink";
 import type { FollowItem } from "@shared/queries";
 import { Button } from "../components/Button";
 import { CheckIcon, CloseIcon, DownIcon, SpinnerIcon, WarningIcon } from "../components/icons";
@@ -47,8 +49,8 @@ export function StickyScroll({ newest, className, children }: { newest: unknown;
 }
 
 /** One step of a conversation: your message, the agent's answer (Markdown), a tool it used, what it asks to be
- *  allowed (`chatId`: the chat it is answered in), a note. */
-export function ChatItemView({ chatId = "", item }: { chatId?: string; item: ChatItem | FollowItem }) {
+ *  allowed (`chatId`: the chat it is answered in), a note (`agent`: whom to sign in when it says that is needed). */
+export function ChatItemView({ chatId = "", agent, item }: { chatId?: string; agent?: Agent; item: ChatItem | FollowItem }) {
   switch (item.kind) {
     case "you":
       return <li className="max-w-[80%] self-end rounded-2xl bg-accent/12 px-4 py-2 text-title whitespace-pre-wrap text-bright">{item.text}</li>;
@@ -61,7 +63,12 @@ export function ChatItemView({ chatId = "", item }: { chatId?: string; item: Cha
     case "permission":
       return <PermissionCard chatId={chatId} item={item} />;
     case "note":
-      return <li className={`self-center text-body ${item.tone === "error" ? "text-err" : "text-muted"}`}>{item.text}</li>;
+      return (
+        <li className={`self-center text-body ${item.tone === "error" ? "text-err" : "text-muted"}`}>
+          {item.text}
+          {item.tone === "error" && <SignInLink agent={agent} text={item.text} />}
+        </li>
+      );
   }
 }
 

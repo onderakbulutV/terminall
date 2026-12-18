@@ -2,7 +2,7 @@
 import type { SettingsView } from "@shared/settings";
 import { shortcutText } from "./shortcuts";
 
-export type PageId = "appearance" | "columns" | "tags" | "notifications" | "alerts" | "agent" | "agents" | "github" | "voice" | "shortcuts";
+export type PageId = "appearance" | "columns" | "tags" | "notifications" | "alerts" | "agent" | "agents" | "coding-agents" | "github" | "voice" | "shortcuts";
 
 export interface SettingsPage {
   id: PageId;
@@ -32,6 +32,8 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
       keywords: "agent agents step steps prompt length limit characters long short file model models claude codex sonnet opus haiku" },
   ]],
   ["Accounts", [
+    { id: "coding-agents", title: "Coding Agents", about: "Sign in to each agent with your own subscription.",
+      keywords: "claude code codex agent agents account sign in sign out log in login logout subscription plan chatgpt max pro" },
     { id: "github", title: "GitHub", about: "Your GitHub connection: sign in or out.",
       keywords: "github gh cli account sign in sign out log in logout connect disconnect pull request token" },
   ]],

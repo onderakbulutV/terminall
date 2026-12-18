@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { askToConfirm } from "../dialogs/confirm";
 import { terminals } from "../terminal/sessions";
+import { closeSettings } from "../settings/settingsOpen";
 import { useReloadable } from "./useReload";
 
 /** How long after signing in or out the state is checked every few seconds. */
@@ -14,6 +15,7 @@ const EVERY_MS = 60_000;
 const useWaiting = create<{ until: number; expect: "in" | "out" | null }>()(() => ({ until: 0, expect: null }));
 
 export function signInToGitHub(): void {
+  closeSettings();
   terminals.open({ launch: { task: "github-sign-in" }, name: "Connect GitHub" });
   useWaiting.setState({ until: Date.now() + WAIT_MS, expect: "in" });
 }
@@ -23,9 +25,10 @@ export async function signOutOfGitHub(account: string): Promise<void> {
   const yes = await askToConfirm({
     title: `Sign out of GitHub as ${account}?`,
     body: "This signs GitHub CLI out on this Mac, so other apps and terminals that use it are signed out too. Pull requests, pushing and merging stop until you sign in again.",
-    confirm: "Sign out", danger: true,
+    confirm: "Sign Out", danger: true,
   });
   if (!yes) return;
+  closeSettings();
   terminals.open({ launch: { task: "github-sign-out" }, name: "Sign out of GitHub" });
   useWaiting.setState({ until: Date.now() + WAIT_MS, expect: "out" });
 }

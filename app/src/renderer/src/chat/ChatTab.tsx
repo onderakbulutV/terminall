@@ -28,7 +28,7 @@ function Conversation({ chat }: { chat: ChatState }) {
   return (
     <StickyScroll newest={chat.items} className="px-4 py-4">
       <ol aria-label="Conversation" className="mx-auto flex w-full max-w-3xl flex-col gap-3">
-        {chat.items.map((item) => <ChatItemView key={item.id} chatId={chat.id} item={item} />)}
+        {chat.items.map((item) => <ChatItemView key={item.id} chatId={chat.id} agent={chat.agent} item={item} />)}
         {chat.status === "working" && (
           <li className="flex items-center gap-2 text-body text-muted"><SpinnerIcon className="size-4 text-accent" />{`${AGENT_NAMES[chat.agent]} is working…`}</li>
         )}

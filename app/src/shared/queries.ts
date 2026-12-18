@@ -5,6 +5,7 @@ import type { FileContent, FileList, FileRef, FileSaved } from "./files";
 import type { AgentPlanText, AgentView } from "./agent";
 import type { ChangesArgs, ChangesView, ChangeView } from "./changes";
 import type { BranchList, GitReposView } from "./git";
+import type { AgentAccount } from "./agentAccounts";
 import type { GitHubStatus, MergeMethod, NewPull, PullDetail, PullDiff, PullsView } from "./github";
 import type { OpenNow, RowInfo } from "./openNow";
 import type { AnswerOutcome, AnswerRequest, AskedQuestion, PreparedAnswer } from "./questions";
@@ -109,6 +110,8 @@ export interface Queries {
   gitSync: { args: { repo: string; action: "fetch" | "pull" | "push" | "sync" }; result: { done: boolean } };
   /** Opens a pull request from `head` into `base` (`head` is pushed first, so GitHub has its newest commits). */
   githubCreatePull: { args: { repo: string } & NewPull; result: { number: number } };
+  /** Each coding agent's sign-in. */
+  agentAccounts: { args: Record<string, never>; result: AgentAccount[] };
   /** GitHub CLI's sign-in (asked again after a minute, or at once when `fresh`). */
   githubStatus: { args: { fresh?: boolean }; result: GitHubStatus };
   /** A repository's open and recently merged pull requests. */

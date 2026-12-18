@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import { AGENTS, agentCommand, RESUME_ID, TASKS, type Agent, type Launch, type Task, type TerminalSize } from "@shared/terminal";
+import { AGENTS, agentCommand, RESUME_ID, TASKS, taskCommand, type Agent, type Launch, type Task, type TerminalSize } from "@shared/terminal";
 import type { ShellProcess } from "../core/terminalLinks";
 
 /** The part of a pseudo-terminal the service uses (node-pty's IPty has it). */
@@ -48,6 +48,8 @@ export class TerminalService {
     private readonly events: TerminalEvents,
     private readonly mirror: TerminalMirror = NO_MIRROR,
     private readonly batchMs = 0,
+    /** What a task types into its terminal. */
+    private readonly taskText: (task: Task) => string = (task) => taskCommand(task, { claude: "claude", codex: "codex" }),
   ) {}
 
   /** Opens a shell; with an agent, it starts it there (as if typed, so its tab stays a shell after it quits). */
@@ -78,7 +80,7 @@ export class TerminalService {
     });
     this.events.changed();
     if (launch.agent) pty.write(`${agentCommand(launch.agent, launch.resume)}\r`);
-    else if (launch.task) pty.write(`${TASKS[launch.task]}\r`);
+    else if (launch.task) pty.write(`${this.taskText(launch.task)}\r`);
   }
 
   write(id: string, data: string): void {

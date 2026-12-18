@@ -1,5 +1,6 @@
 // The dashboard thread's answers to the window's queries (shared/queries.ts), one handler per kind.
 import type { QueryArgs, QueryKind, QueryReply, QueryResult, Replies } from "@shared/queries";
+import type { AgentAccount } from "@shared/agentAccounts";
 import type { AgentService } from "./agent/agentService";
 import type { Dashboard } from "./dashboard";
 import type { SessionTags } from "./tags/sessionTags";
@@ -39,6 +40,8 @@ export interface QueryContext {
   agent?: AgentService;
   /** The Git panel's repositories (absent where it isn't available). */
   gitPanel?: GitPanel;
+  /** Each coding agent's sign-in (absent where it isn't available). */
+  accounts?: () => Promise<AgentAccount[]>;
   /** GitHub for the Git panel's repositories (absent where it isn't available). */
   github?: GitHubService;
   workspaces?: () => Workspace[];
@@ -160,6 +163,10 @@ const handlers: Handlers = {
     await act.pushBranch(root, from);                   // GitHub needs the branch and its newest commits
     return githubOf(ctx).create(String(repo), { head: from, base: String(base || branches.base), title: String(title ?? ""),
       body: String(body ?? ""), draft: draft === true });
+  },
+  agentAccounts: (_args, ctx) => {
+    if (!ctx.accounts) throw new Error("Agents' sign-ins aren't available here.");
+    return ctx.accounts();
   },
   githubStatus: ({ fresh }, ctx) => githubOf(ctx).status(fresh === true),
   githubPulls: ({ repo, fresh }, ctx) => githubOf(ctx).pulls(String(repo), fresh === true),

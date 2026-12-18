@@ -6,7 +6,9 @@ import { GitActions } from "./git/actions";
 import { demoGitHub } from "./github/demo";
 import { ghClient } from "./github/gh";
 import { GitHubService } from "./github/service";
-import { CLI_DIRS, cliEnv, findCli, spawnCli } from "./agent/cli";
+import { agentAccounts, demoAccounts } from "./agent/accounts";
+import { CLI_DIRS, cliEnv, draftsDir, findCli, spawnCli } from "./agent/cli";
+import { tmpdir } from "node:os";
 import { basename as baseName } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
 import { startAgentWorker } from "./agent/agentWorker";
@@ -63,6 +65,8 @@ const ghPath = [process.env.PATH ?? "", ...CLI_DIRS.map((d) => d.replace(/^~/, h
 const github = new GitHubService((id) => gitPanel.repo(id),
   init.demo ? demoGitHub() : ghClient(findCli("gh", ghPath, home), spawnCli({ ...cliEnv(process.env), PATH: ghPath }), home));
 const gitActions = new GitActions();
+const executables = init.agent?.executables ?? { claude: findCli("claude", ghPath, home) ?? "claude", codex: findCli("codex", ghPath, home) ?? "codex" };
+const accounts = init.demo ? demoAccounts : agentAccounts(executables, spawnCli(cliEnv(process.env)), draftsDir(tmpdir()));
 const views: ViewServices = {
   git, questions, recent, pending, changes: new ChangeLists(), screens: () => screens,
   get historyHours() { return settings.historyHours; },
@@ -112,7 +116,7 @@ parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "query") {
     void answer(message.kind, message.args as never,
       { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service,
-        closer: init.demo ? demoCloser : systemCloser, gitPanel, github, gitActions, workspaces: () => workspaces })
+        closer: init.demo ? demoCloser : systemCloser, gitPanel, github, accounts, gitActions, workspaces: () => workspaces })
       .then((reply) => {
         parentPort?.postMessage({ type: "answer", id: message.id, reply });
         if (changesState(message.kind)) post();           // the sessions table and the feed show it at once
