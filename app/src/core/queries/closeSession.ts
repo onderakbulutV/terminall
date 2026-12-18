@@ -45,7 +45,7 @@ export const systemCloser: SessionCloser = {
   processes: processTable,
   end: (pid) => process.kill(pid, "SIGTERM"),
   stopBackground: (id) => new Promise((resolve, reject) => {
-    // found the way background runs find it: an app opened from Finder has a bare PATH
+    // looked for where its installer puts it too: an app opened from Finder has a bare PATH
     const claude = findCli("claude", process.env.PATH ?? "", homedir());
     if (!claude) { reject(new Error("Claude Code isn't installed, or isn't on your PATH.")); return; }
     execFile(claude, ["stop", id], { timeout: 15_000 }, (error) => (error ? reject(error) : resolve()));

@@ -1,17 +1,28 @@
-// Drafting (and supervising) with Claude Code on the user's own plan, through the official `claude` command.
-// It runs with no tools, no MCP servers, no settings files and no saved session, so it can't read or change
-// anything; terminALL passes in only the request, the user's own instructions and the project names.
-import { isObject, parseLine, type Json } from "../json";
-import { CLI_TIMEOUT, cliProblem, workDir, type CliTools } from "./cli";
+// Drafting (and supervising) with Claude Code on the user's own plan, through its SDK. It runs with no tools, no MCP
+// servers, no settings files and no saved session, so it can't read or change anything; terminALL passes in only
+// the request, the user's own instructions and the project names.
+import { isObject, type Json } from "../json";
+import { CLI_TIMEOUT, cliProblem, workDir } from "./cli";
 import { ProviderError, type Provider, type RawPlan } from "./plan";
 import { draftMessage, SCHEMA, systemPrompt } from "./prompts";
-import { pyDumps } from "./text";
+
+/** The SDK's `query`, as one locked-down answer uses it. */
+export type ClaudeQuery = (params: { prompt: string; options: Record<string, unknown> }) => AsyncIterable<unknown>;
+
+/** Claude Code through its SDK: loaded when first asked, its executable ("" the SDK's own) and the environment. */
+export interface ClaudeSdk {
+  load: () => Promise<ClaudeQuery>;
+  executable: string;
+  env: Record<string, string>;
+  draftsDir: string;
+}
 
 export interface ClaudeCodeOptions {
-  tools: CliTools;
+  sdk: ClaudeSdk;
   model?: string;            // "": Claude Code's own choice
   instructions?: string;
   language?: string;
+  timeout?: number;          // seconds
 }
 
 export class ClaudeCodeProvider implements Provider {
@@ -23,40 +34,45 @@ export class ClaudeCodeProvider implements Provider {
     this.model = options.model ?? "";
   }
 
-  /** The locked-down run: the prompt, the system prompt and the answer's schema. */
-  askArgs(binary: string, system: string, text: string, schema: Json): string[] {
-    const args = [binary, "-p", text, "--system-prompt", system, "--output-format", "json", "--json-schema", pyDumps(schema),
-      "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands"];
-    return this.model ? [...args, "--model", this.model] : args;
-  }
-
-  /** A draft's run. */
-  args(binary: string, request: string, projectNames: string[]): string[] {
-    const { instructions = "", language = "English" } = this.options;
-    return this.askArgs(binary, systemPrompt(instructions, language), draftMessage(request, projectNames), SCHEMA);
+  /** The locked-down session's options: the system prompt and the answer's schema, nothing it could act with. */
+  askOptions(system: string, schema: Json): Record<string, unknown> {
+    const { sdk } = this.options;
+    return {
+      cwd: workDir(sdk.draftsDir), env: sdk.env, systemPrompt: system, outputFormat: { type: "json_schema", schema },
+      tools: [], mcpServers: {}, strictMcpConfig: true, settingSources: [], persistSession: false,
+      extraArgs: { "disable-slash-commands": null },
+      ...(this.model ? { model: this.model } : {}),
+      ...(sdk.executable ? { pathToClaudeCodeExecutable: sdk.executable } : {}),
+    };
   }
 
   async plan(request: string, projectNames: string[]): Promise<RawPlan> {
-    const result = await this.run((binary) => this.args(binary, request, projectNames));
+    const { instructions = "", language = "English" } = this.options;
+    const result = await this.ask(systemPrompt(instructions, language), draftMessage(request, projectNames), SCHEMA);
     return { tasks: result.tasks || [], questions: result.questions || [] };
   }
 
-  /** One answer in `schema`, for an agent's supervisor: the same locked-down run as a draft. */
-  ask(system: string, text: string, schema: Json): Promise<Json> {
-    return this.run((binary) => this.askArgs(binary, system, text, schema));
-  }
-
-  private async run(argsFor: (binary: string) => string[]): Promise<Json> {
-    const { tools } = this.options;
-    const binary = tools.find("claude");
-    if (!binary) throw new ProviderError("Claude Code isn't installed (no `claude` command found).");
-    const { code, stdout, stderr } = await tools.run(argsFor(binary), workDir(tools.draftsDir), CLI_TIMEOUT);
-    const data = parseLine(stdout);
-    if (code !== 0 || !isObject(data) || data.is_error || data.subtype !== "success") {
-      const detail = (isObject(data) ? data.result : "") || stderr;
-      throw new ProviderError(cliProblem("Claude Code", code, String(detail)));
+  /** One answer in `schema`, for a draft or an agent's supervisor. */
+  async ask(system: string, text: string, schema: Json): Promise<Json> {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), (this.options.timeout ?? CLI_TIMEOUT) * 1000);
+    let result: Json | null = null;
+    try {
+      const query = await this.options.sdk.load();
+      for await (const m of query({ prompt: text, options: { ...this.askOptions(system, schema), abortController: stop } })) {
+        if (isObject(m) && m.type === "result") result = m;
+      }
+    } catch (e) {
+      if (!result) throw new ProviderError(cliProblem("Claude Code", stop.signal.aborted ? 124 : 1, e instanceof Error ? e.message : String(e)));
+    } finally {
+      clearTimeout(timer);
     }
-    if (!isObject(data.structured_output)) throw new ProviderError("Claude Code didn't answer in the expected shape.");
-    return data.structured_output;
+    if (!result && stop.signal.aborted) throw new ProviderError(cliProblem("Claude Code", 124, ""));
+    if (!result || result.is_error || result.subtype !== "success") {
+      const detail = result ? String(result.result ?? "") || (Array.isArray(result.errors) ? result.errors.join(" ") : "") : "";
+      throw new ProviderError(cliProblem("Claude Code", 1, detail));
+    }
+    if (!isObject(result.structured_output)) throw new ProviderError("Claude Code didn't answer in the expected shape.");
+    return result.structured_output;
   }
 }

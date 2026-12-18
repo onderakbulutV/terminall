@@ -13,7 +13,7 @@ export interface ClaudeQuery extends AsyncIterable<unknown> {
 }
 
 /** The SDK's query, loaded when the first session starts. */
-export const loadClaudeSdk = async (): Promise<StartQuery> => (await import("@anthropic-ai/claude-agent-sdk")).query as unknown as StartQuery;
+export const loadClaudeSdk = async <T = StartQuery>(): Promise<T> => (await import("@anthropic-ai/claude-agent-sdk")).query as unknown as T;
 
 type Permission = { behavior: "allow" } | { behavior: "deny"; message: string };
 export type StartQuery = (params: { prompt: AsyncIterable<unknown>; options: Record<string, unknown> }) => ClaudeQuery;
