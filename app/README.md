@@ -40,7 +40,7 @@ projects, with their costs, feed, commits and a question on screen. The demo wri
 new temporary folder that stands in for the home folder (`.claude`, `.codex`, `terminall-demo/` with small git
 repositories, and `.config/terminall` for the settings, library and tags), and the dashboard reads only that
 folder: its sessions' processes and screens are made up, so ps and lsof are never asked about yours. It posts no
-notifications, keeps an API key in memory only, and the terminals open in the demo's projects folder. The folder
+notifications, signs no agent in or out, and the terminals open in the demo's projects folder. The folder
 is removed when the app quits; when the app is killed first (Ctrl-C in the terminal that runs `npm run demo`
 sends the signal twice), the next demo removes it. The window's own storage goes to
 `~/Library/Application Support/terminALL Demo`, apart from the real app's. The data is in `src/core/demo`.
@@ -63,11 +63,22 @@ demo's made-up world.
 
 | Folder | What it holds |
 |---|---|
-| `src/main` | the main process: the window, the menu, the terminals (`TerminalService` keeps each shell by id), the chats (`chat/`: Claude Code through its SDK, Codex through its server) and the files kept between runs |
-| `src/core` | the dashboard's thread: reading Claude Code's and Codex's sessions, the timeline, git, the Library, the agents and General Agent Chat, and the demo's made-up world. No Electron and no UI |
+| `src/main` | the main process: the window, the menu, the terminals (`TerminalService` keeps each shell by id), the chats (`chat/`, through the agents' drivers) and the files kept between runs |
+| `src/core` | the dashboard's thread: reading Claude Code's and Codex's sessions, the timeline, git, the Library, the agents and General Agent Chat, each agent's driver (`drivers/`), and the demo's made-up world. No Electron and no UI |
 | `src/preload` | the only bridge to the page: a small typed API (`window.terminall`) |
 | `src/shared` | what both sides agree on: channel names, API types, and plain helpers such as `problems.ts` (how an error reads) |
 | `src/renderer` | the page (React): the stores (zustand), the panes and the side panel, each terminal's xterm.js view, the chats, the agents, Settings, and `feedback/` (every message the window shows) |
 
 The page has no Node access. Only the main process starts shells; each one is the user's login shell, so
 commands such as `claude` and `codex` are found even when the app is opened from Finder.
+
+## Agents
+
+Every agent is reached through terminALL's agent protocol (`src/shared/agentHost.ts`). A driver
+(`src/core/drivers/`) speaks one agent's own interface, Claude Code's SDK or `codex app-server`, and reports plain,
+versioned events: the session, replies, tool calls, permission requests with the action they ask for, and the end of
+each turn with its answer. Chats (`src/main/chat/`) and agents' background steps (`src/core/agent/runs/`) use the same
+drivers; a background step also keeps the agent's processes in hand and words its approvals for auto mode's safety
+check. `src/core/drivers/drivers.test.ts` runs the same checks on every driver: a new agent is a new driver that passes
+them. Each agent runs from the executable that comes with the app, signed in with the user's own subscription
+(Settings › Coding Agents).

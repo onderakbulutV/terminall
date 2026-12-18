@@ -19,13 +19,17 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **See which session needs you.** Every Claude Code and Codex session on your Mac is a row with its status, what it is doing, its model, context and cost. The sidebar groups them by workspace (a folder you work in) and lists the ones waiting for you first in its Overview, the overview's sessions table folds to its header when you want the room for the panels under it, and a macOS notification tells you when one starts waiting. `y`, `d` and `l` show a session's replies, its git changes and a timeline of what it did, and `q` answers a question asked by a session in one of terminALL's terminals. A session running elsewhere, in Terminal.app or an editor, can be read, and continued in terminALL with a right-click.
 
-**Work in terminals inside the app.** Open a terminal, a Claude Code session or a Codex session from a workspace's **+** menu. Drag tabs to reorder them. The side panel on the right (⌥⌘B) has three views, chosen with its icons at the top: a chat of its own, the session in the middle followed as a chat, and Source Control. When terminALL closes and opens again, its tabs come back as they were, each session continued with its conversation.
+**Work in terminals inside the app.** Open a terminal, a Claude Code session or a Codex session from a workspace's **+** menu. Drag tabs to reorder them. The side panel on the right (⌥⌘B) has four views, chosen with its icons at the top: Files, a chat of its own, the session in the middle followed as a chat, and Source Control. When terminALL closes and opens again, its tabs come back as they were, each session continued with its conversation.
+
+**Give each agent its own worktree.** Each workspace in the sidebar lists its main checkout and its worktrees, with the sessions working in each. **New worktree…** makes a branch in a folder of its own, can copy the main checkout's ignored `.env` files into it, and opens Claude Code, Codex or a terminal there; **Remove worktree…** says first what would be lost.
+
+**Browse and edit files.** The side panel's Files view browses your workspaces' folders and worktrees. A file opens in a tab: edit it and save with ⌘S (a save never overwrites an agent's newer change without asking), and preview images, Markdown, CSV and PDF files.
 
 **Follow a session as a chat.** The side panel's Current session chat shows the session in the middle as a conversation, and follows the middle as you switch tabs: your messages, its answers, each tool it used, how long it thought, and what it is doing right now. You keep typing in the terminal.
 
-**Chat with Claude and Codex.** A chat runs Claude Code or Codex in a folder through their own SDKs, with your own sign-in. Answers stream in with Markdown; each command or file change shows as one line, with its details a click away, and a file change or a command waits for your **Allow** (Claude Code runs read-only commands, such as listing files, without asking). Chats are kept between runs: writing in an ended one picks it up again.
+**Chat with Claude and Codex.** A chat runs Claude Code (through its SDK) or Codex (through its own server) in a folder, on your own subscription. Answers stream in with Markdown; each command or file change shows as one line, with its details a click away, and a file change or a command waits for your **Allow** (Claude Code runs read-only commands, such as listing files, without asking). Chats are kept between runs: writing in an ended one picks it up again.
 
-**Commit, sync and merge without leaving the window.** **Source Control** is one of the side panel's views: the changed files of each repository (a click shows the diff in the middle), one message field, and one button that commits, syncs or publishes the branch, with pull, push and fetch in its menu. Switch or create a branch from the branch in the status bar. Connect GitHub in Settings › GitHub, through your own GitHub CLI sign-in, to see a repository's pull requests, open one and merge it.
+**Commit, sync and merge without leaving the window.** **Source Control** is one of the side panel's views: the changed files of each repository (a click shows the diff in the middle), one message field, and one button that commits, syncs or publishes the branch, with pull, push and fetch in its menu. Comment on a changed file's lines in its diff and send the comments to a Claude Code or Codex session in that repository as one message. Switch or create a branch from the branch in the status bar. Connect GitHub in Settings › GitHub, through your own GitHub CLI sign-in, to see a repository's pull requests, open one and merge it.
 
 **Orchestrate a feature with agents.** Give an agent a goal and the checks that mean it is done. Its supervisor works round by round, giving one task at a time to your sessions or to background runs and reading each answer before deciding the next step. The built-in **product manager** has a plan written and revised, then has the feature built, tested and committed on its own branch: by default Codex plans and Claude Code builds. For each step it runs in the background, an agent chooses the model from the ones you allow in Settings › Agents, the strongest for planning and review and a faster one for simple steps, and can give a sub-agent's step to the other kind of worker. You approve each step, or turn on **Auto mode**: it approves its own steps within the projects, workers and rounds you gave it, runs them in the background and allows what they ask unless it looks risky, and the Agents icon shows how many agents wait for you.
 
@@ -35,23 +39,28 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Draft work for several projects at once.** **General Agent Chat** (`g`) turns one request into a task card per project, each with its destination session and the exact prompt. Nothing is sent until you approve a card, and a chain ("Codex reviews, then Claude implements") hands each answer to the next step. Agents and General Agent Chat are off until you turn them on in Settings › Agent.
 
+**Sign in with your own subscription.** Settings › Coding Agents shows each agent, the account and plan it is signed in with, and **Sign In…** or **Sign Out…** beside it. Signing in runs the agent's own sign-in in a terminal tab and finishes in your browser; terminALL never sees your password or token. When a chat or a step stops because an agent isn't signed in, **Sign In…** appears right there.
+
 **And more:** a Library of saved prompts and project presets (`s`, `p`), a command palette (⌘K), dictation into any message field (⌃⇧V, recognised on this Mac), and a right-click on a session to continue it in terminALL or close it.
 
 ![A Claude Code session followed as a chat in the side panel, beside the overview](docs/follow.png)
+
+## One protocol for every agent
+
+terminALL talks to its agents through one protocol of its own, so a chat and an agent's background step work the same way whichever agent does the work. Each agent has a driver that speaks the agent's own interface (Claude Code's SDK, Codex's server) and turns what it does into the same plain events: the session it started, its replies, each tool it uses, each permission it asks for, with what exactly it wants to run or change, and the end of its turn. Every driver passes the same tests. Adding an agent to terminALL means writing one driver, and it then works in chats and in agents' steps alike. The protocol is versioned and kept to plain data, so a driver can later run in a process of its own; for now it is internal to the app.
 
 ## Install
 
 terminALL runs on macOS on Apple silicon.
 
-1. Download `terminALL-2.1.0-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
+1. Download `terminALL-2.2.0-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
 2. Open it and drag **terminALL** to **Applications**.
 3. Open terminALL. It is signed with an Apple Developer ID and notarized by Apple, so macOS only asks once whether
    to open an app downloaded from the internet.
 
-For your own sessions, install and sign in to the agents you work with:
+Claude Code and Codex come with terminALL, and chats and agents' steps use them. Sign in to each one with your own Claude or ChatGPT subscription in Settings › Coding Agents. terminALL has no API key option.
 
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`), for Claude Code sessions and Claude chats;
-- [Codex](https://github.com/openai/codex) (`codex`), for Codex sessions. Codex chats use the Codex that comes with terminALL, with your Codex sign-in.
+To work with an agent in terminALL's terminals, or to draft task cards with Codex, install it yourself too: [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`). Both use the same sign-in.
 
 `git` is used for the commit and diff panels.
 
@@ -68,7 +77,7 @@ Things to try: `y` for a session's replies, `d` for its git changes; **Agents** 
 ## Good to know
 
 - **Watching is local.** terminALL reads the files Claude Code and Codex keep under `~/.claude` and `~/.codex`, and doesn't change them. Watching sessions makes no network calls and doesn't use your plan.
-- **Chats and agents use your plan.** A chat or an agent's step runs Claude Code or Codex with your own sign-in, so it counts against your plan as using them directly does. The $ values in the overview estimate API-equivalent usage, to compare sessions; your charges depend on your plan.
+- **Chats and agents use your subscription.** A chat, an agent's step or a draft runs Claude Code or Codex on your own Claude or ChatGPT subscription, so it counts against your plan as using them directly does. The $ values in the overview estimate API-equivalent usage, to compare sessions; your charges depend on your plan.
 - **You approve what changes things.** Claude chats ask before a file change or a command that isn't read-only; Codex chats ask before every command and file change, and can't reach the network. Agent steps and task cards wait for your approval, except for an agent you put in Auto mode.
 - **macOS asks for permissions when they are first needed:** to reach the folders your projects are in, and for the microphone and speech recognition, only when you dictate.
 
@@ -104,7 +113,7 @@ The app answers on the command line and quits, without opening a window:
 ## Privacy and local data
 
 - **Watching and the demo.** Session files and the screens of terminALL's own terminals are read on this Mac; Terminal.app's windows are never read or typed into. Use the demo for screenshots or recordings you plan to share.
-- **Chats, agents and drafting.** What you write in a chat, an agent's goal and its messages, and a drafting request go to the agent or provider you chose (Claude Code, Codex or an Anthropic API key), which may read your project's files as it works, within the permissions you give it.
+- **Chats, agents and drafting.** What you write in a chat, an agent's goal and its messages, and a drafting request go to the agent or provider you chose (Claude Code or Codex), which may read your project's files as it works, within the permissions you give it.
 - **Local records.** terminALL keeps its settings, chats, agents and Library in `~/Library/Application Support/terminALL`. Reports and JSON output can include prompts, paths and commit messages: review them before sharing.
 
 ## Build from source
