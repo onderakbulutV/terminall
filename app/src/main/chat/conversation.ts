@@ -3,11 +3,13 @@
 // these steps. Plain data in, plain data out: tested in node.
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
+import type { AgentEvent } from "@shared/agentHost";
 import type { ChatAgent, ChatItem, ChatState, ChatStatus } from "@shared/chat";
 
 const realFolder = (path: string): string => { try { return realpathSync(path); } catch { return path; } };
 
-export type ToolStatus = "running" | "done" | "error";
+export type { ToolStatus } from "@shared/agentHost";
+import type { ToolStatus } from "@shared/agentHost";
 
 export class Conversation {
   private items: ChatItem[] = [];
@@ -93,6 +95,21 @@ export class Conversation {
   ended(): void {
     this.idle();
     this.status = "ended";
+  }
+
+  apply(e: AgentEvent): void {
+    switch (e.type) {
+      case "session": return this.started(e.sessionId, e.model);
+      case "reply": return this.reply(e.id, e.text, e.live);
+      case "reply.delta": return this.grow(e.id, e.text);
+      case "tool": return this.tool(e.id, e.tool, e.summary, e.status, e.output);
+      case "tool.result": return this.toolResult(e.id, e.status, e.output);
+      case "permission": return this.ask(e.id, e.tool, e.summary, e.detail);
+      case "permission.answered": return this.answered(e.id, e.allowed);
+      case "note": return this.note(e.text, e.tone);
+      case "turn.done": return this.idle();
+      case "ended": return;
+    }
   }
 
   private update(id: string, change: (item: ChatItem) => ChatItem): void {

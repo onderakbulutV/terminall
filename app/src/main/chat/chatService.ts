@@ -8,6 +8,7 @@ import type { ChatAgent, ChatStart, ChatState } from "@shared/chat";
 import { noArchive, type ChatArchive } from "./chatArchive";
 import { Conversation } from "./conversation";
 import type { ChatEngine, EngineFactory } from "./engine";
+import { showsAtOnce } from "@shared/agentHost";
 import { problemText } from "@shared/problems";
 
 interface Chat {
@@ -49,10 +50,14 @@ export class ChatService {
     this.ended.delete(id);
     try {
       chat.engine = await factory({ cwd: options.cwd, model: options.model, resume: options.resume ?? (earlier?.sessionId || undefined) }, {
-        conversation,
-        // an engine speaks only for its own chat: a continued chat has the same id but a new engine
-        changed: (now) => { if (this.chats.get(id) === chat) this.emit(id, now); },
-        ended: () => { if (this.chats.get(id) === chat) this.finish(id); },
+        root: conversation.root,
+        emit: (event) => {
+          // a driver speaks only for its own chat: a continued chat has the same id but a new driver
+          if (this.chats.get(id) !== chat) return;
+          if (event.type === "ended") return this.finish(id);
+          conversation.apply(event);
+          this.emit(id, showsAtOnce(event));
+        },
       });
     } catch (e) {
       this.chats.delete(id);

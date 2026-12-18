@@ -1,6 +1,6 @@
 // Turns what Codex's server tells about a turn (its items as they start, grow and finish, its plan and its errors)
 // into a chat's steps. The turn's end and the approval requests are the engine's.
-import type { Conversation, ToolStatus } from "../conversation";
+import type { AgentEvent, ToolStatus } from "@shared/agentHost";
 import { clip, firstLine, shortPath } from "../toolText";
 
 type Obj = Record<string, unknown>;
@@ -22,13 +22,16 @@ const WORD: Record<string, string> = { add: "Added", delete: "Deleted", update: 
 const changeLine = (change: Obj, root: string): string =>
   `${WORD[str(obj(change.kind).type)] ?? "Changed"} ${shortPath(str(change.path), root)}`;
 
+const toolEvent = (id: string, tool: string, summary: string, status: ToolStatus, output?: string): AgentEvent =>
+  ({ type: "tool", id, tool, summary, status, ...(output === undefined ? {} : { output }) });
+
 const STEP_MARK: Record<string, string> = { completed: "✓", inProgress: "›" };
 
 export class CodexReader {
   /** The changes each file-change item makes (its approval request names only the item). */
   private readonly changes = new Map<string, Obj[]>();
 
-  constructor(private readonly c: Conversation) {}
+  constructor(private readonly emit: (event: AgentEvent) => void, private readonly root: string) {}
 
   /** One notification; true when the conversation changed. */
   take(method: string, params: unknown): boolean {
@@ -36,17 +39,17 @@ export class CodexReader {
     switch (method) {
       case "item/started": return this.item(obj(p.item), false);
       case "item/completed": return this.item(obj(p.item), true);
-      case "item/agentMessage/delta": this.c.grow(str(p.itemId), str(p.delta)); return true;
+      case "item/agentMessage/delta": this.emit({ type: "reply.delta", id: str(p.itemId), text: str(p.delta) }); return true;
       case "turn/plan/updated": {
         const steps = list(p.plan);
-        this.c.tool(`plan-${str(p.turnId)}`, "To-do", `${steps.filter((s) => s.status === "completed").length} of ${steps.length} done`,
+        this.emit(toolEvent(`plan-${str(p.turnId)}`, "To-do", `${steps.filter((s) => s.status === "completed").length} of ${steps.length} done`,
           steps.every((s) => s.status === "completed") ? "done" : "running",
-          steps.map((s) => `${STEP_MARK[str(s.status)] ?? "○"} ${str(s.step)}`).join("\n"));
+          steps.map((s) => `${STEP_MARK[str(s.status)] ?? "○"} ${str(s.step)}`).join("\n")));
         return true;
       }
       case "error": {
         if (p.willRetry) return false;
-        this.c.note(str(obj(p.error).message) || "Codex reported an error.", "error");
+        this.emit({ type: "note", text: str(obj(p.error).message) || "Codex reported an error.", tone: "error" });
         return true;
       }
       default: return false;
@@ -57,8 +60,8 @@ export class CodexReader {
   fileChange(itemId: string): { summary: string; detail: string } {
     const changes = this.changes.get(itemId) ?? [];
     return {
-      summary: changes.map((ch) => changeLine(ch, this.c.root)).join(", ") || "Files in this folder",
-      detail: changes.map((ch) => `${changeLine(ch, this.c.root)}\n${str(ch.diff).slice(0, 2000)}`).join("\n\n"),
+      summary: changes.map((ch) => changeLine(ch, this.root)).join(", ") || "Files in this folder",
+      detail: changes.map((ch) => `${changeLine(ch, this.root)}\n${str(ch.diff).slice(0, 2000)}`).join("\n\n"),
     };
   }
 
@@ -68,28 +71,28 @@ export class CodexReader {
       s === "failed" || s === "declined" || !ok ? "error" : s === "completed" ? "done" : "running";
     switch (i.type) {
       case "agentMessage":
-        this.c.reply(id, str(i.text), !done);
+        this.emit({ type: "reply", id, text: str(i.text), live: !done });
         return true;
       case "commandExecution": {
         const exit = typeof i.exitCode === "number" ? i.exitCode : 0;
         const output = i.status === "declined" ? "Not run: you declined it." : clip(str(i.aggregatedOutput));
-        this.c.tool(id, "Command", firstLine(commandText(str(i.command))), status(i.status, exit === 0), output);
+        this.emit(toolEvent(id, "Command", firstLine(commandText(str(i.command))), status(i.status, exit === 0), output));
         return true;
       }
       case "fileChange": {
         const changes = list(i.changes);
         this.changes.set(id, changes);
-        const lines = changes.map((ch) => changeLine(ch, this.c.root));
-        this.c.tool(id, "Edit", lines.join(", "), status(i.status), i.status === "declined" ? "Not changed: you declined it." : clip(lines.join("\n")));
+        const lines = changes.map((ch) => changeLine(ch, this.root));
+        this.emit(toolEvent(id, "Edit", lines.join(", "), status(i.status), i.status === "declined" ? "Not changed: you declined it." : clip(lines.join("\n"))));
         return true;
       }
       case "mcpToolCall": {
         const result = list(obj(i.result).content).map((b) => str(b.text)).filter(Boolean).join("\n") || str(obj(i.error).message);
-        this.c.tool(id, `${str(i.server)} › ${str(i.tool)}`, firstLine(JSON.stringify(i.arguments ?? {}), 120), status(i.status), clip(result));
+        this.emit(toolEvent(id, `${str(i.server)} › ${str(i.tool)}`, firstLine(JSON.stringify(i.arguments ?? {}), 120), status(i.status), clip(result)));
         return true;
       }
       case "webSearch":
-        this.c.tool(id, "Web search", str(i.query), done ? "done" : "running");
+        this.emit(toolEvent(id, "Web search", str(i.query), done ? "done" : "running"));
         return true;
       default:
         return false;                     // your own message (already shown), its reasoning and the rest stay out

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Conversation } from "../conversation";
 import { CodexReader, commandText } from "./codexReader";
 
-const setup = () => { const c = new Conversation("c1", "codex", "/code/api"); return { c, r: new CodexReader(c) }; };
+const setup = () => { const c = new Conversation("c1", "codex", "/code/api"); return { c, r: new CodexReader((e) => c.apply(e), c.root) }; };
 
 describe("reading what Codex's server tells", () => {
   it("grows Codex's message as it streams and settles it when it is complete, leaving your own message out", () => {
