@@ -190,9 +190,9 @@ describe("requests", () => {
   });
 
   it("say why drafting failed, a provider's error as it is, anything else by its type only", async () => {
-    const refusing: Provider = { name: "x", label: "x", plan: async () => { throw new ProviderError("The API key was refused."); } };
+    const refusing: Provider = { name: "x", label: "x", plan: async () => { throw new ProviderError("Claude Code isn't signed in."); } };
     const broken: Provider = { name: "x", label: "x", plan: async () => { throw new TypeError("secret detail"); } };
-    expect(await testChat({ provider: refusing }).chat.draft("Fix terminall")).toEqual({ error: "The API key was refused." });
+    expect(await testChat({ provider: refusing }).chat.draft("Fix terminall")).toEqual({ error: "Claude Code isn't signed in." });
     const { chat } = testChat({ provider: broken });
     const result = await chat.draft("Fix terminall", "r");
     expect((result as { error: string }).error).toBe("Drafting failed unexpectedly (TypeError). Your request is still in the "

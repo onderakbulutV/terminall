@@ -5,12 +5,12 @@ import { MenuButton, MenuItem, MenuSeparator } from "../../../components/Menu";
 import { useSettings } from "../../../store/settings";
 import { draftedByLabel, modelLabel } from "../requestRules";
 
-/** Who drafts, beside the microphone: the model's name, and a menu to choose another (for Claude Code and the API,
- *  which have models to choose from), or to change who drafts in Settings. Its tip says what drafting sends. */
+/** Who drafts, beside the microphone: the model's name, and a menu to choose another (for Claude Code, which has
+ *  models to choose from), or to change who drafts in Settings. Its tip says what drafting sends. */
 export function ModelMenu({ provider, model, about }: { provider: string; model: string; about: string }) {
   const view = useSettings((s) => s.view);
   const change = useSettings((s) => s.change);
-  const choosable = provider === "claude-code" || provider === "anthropic";
+  const choosable = provider === "claude-code";
   const current = view?.settings.agent.model ?? model;
   const choose = (m: string) => {
     if (view) void change({ agent: { ...view.settings.agent, model: m } });

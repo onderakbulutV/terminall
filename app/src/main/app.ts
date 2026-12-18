@@ -13,7 +13,6 @@ import { WindowChannel } from "@shared/windowState";
 import { claudeExecutable, codexExecutable, registerChatIpc } from "./chat/chatIpc";
 import { registerTabLayoutIpc, TabLayoutStore } from "./tabLayout";
 import type { ChatService } from "./chat/chatService";
-import { MemoryKeychain } from "../core/agent/keychain";
 import { windowBackground } from "../core/config/windowSettings";
 import { defaultAgentSetup, registerAgentSetupIpc } from "./agentSetup";
 import { registerAnswerIpc } from "./answerIpc";
@@ -180,7 +179,7 @@ export function startApp(): void {
       agentIpc?.setSettings(settings.current.agent);
     });
     const agentSetup = defaultAgentSetup(home, () => settings.current.agent.language);
-    registerAgentSetupIpc(isOwnPage, demo ? { ...agentSetup, keys: new MemoryKeychain() } : agentSetup);
+    registerAgentSetupIpc(isOwnPage, agentSetup);
     const voice = registerVoiceIpc(isOwnPage, () => settings.current.voice_locale, Boolean(demo));
     app.on("before-quit", () => voice.close());
     Menu.setApplicationMenu(buildMenu((command) => send(CommandChannel, command)));

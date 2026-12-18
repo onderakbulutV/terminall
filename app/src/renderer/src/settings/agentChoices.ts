@@ -1,11 +1,9 @@
-// Who can draft General Agent Chat's prompts, and the models. The two plan-based ones run the official claude
-// and codex commands the user is already signed in to; the API one uses a key the user saves.
+// Who can draft General Agent Chat's prompts, and the models: Claude Code or Codex on the user's own plan.
 import type { AgentSettings } from "@shared/settings";
 
 export const PROVIDER_CHOICES: [AgentSettings["provider"], string, string][] = [
-  ["claude-code", "Claude Code", "Uses your plan through the claude command. No API key."],
-  ["codex", "Codex", "Uses your plan through the codex command. No API key."],
-  ["anthropic", "Claude API", "Uses an Anthropic API key, billed to your account."],
+  ["claude-code", "Claude Code", "Uses your Claude plan."],
+  ["codex", "Codex", "Uses your ChatGPT plan."],
   ["fake", "Built-in splitter", "Splits by project name. No AI; nothing leaves this Mac."],
 ];
 

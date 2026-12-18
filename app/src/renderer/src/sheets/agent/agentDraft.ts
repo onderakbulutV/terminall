@@ -153,13 +153,12 @@ export function draftSummary(d: AgentDraft, kind: AgentKind, projects: AgentProj
     .filter(Boolean).join(" · ");
 }
 
-/** What starting sends, and to whom; or what an agent needs before one can start (warn). */
-export function startPrivacy(supervisor: string, provider: string, ask: boolean): { text: string; warn: boolean } {
+/** Who reads what starting sends; or what an agent needs before one can start (warn). */
+export function startPrivacy(supervisor: string, ask: boolean): { text: string; warn: boolean } {
   if (!supervisor) {
-    return { text: "An agent needs an AI supervisor: in Settings › Agent, choose Claude Code or Codex with your plan, or your Anthropic API key.",
+    return { text: "An agent needs an AI supervisor: in Settings › Agent, choose Claude Code or Codex with your plan.",
       warn: true };
   }
-  return { warn: false, text: `${supervisor} supervises it and reads each step's answer`
-    + (provider === "anthropic" ? " (sent to the Anthropic API)" : "") + ". "
+  return { warn: false, text: `${supervisor} supervises it and reads each step's answer. `
     + (ask ? "Nothing reaches a session before you approve." : "Auto mode: steps are approved for you.") };
 }

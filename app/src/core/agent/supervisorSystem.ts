@@ -8,7 +8,7 @@ import { builtin, CUSTOM, type AgentType } from "./types";
 export const MAX_REPLY = 2000;
 export const PHASES = ["Plan", "Review", "Build and test", "Delivered"];
 export const NO_SUPERVISOR = "An agent needs an AI supervisor. In Settings › Agent, choose Claude Code or Codex with your "
-  + "plan, or Claude with your Anthropic API key (the built-in splitter can't supervise).";
+  + "plan (the built-in splitter can't supervise).";
 
 // What an agent's log says about auto mode (the page shows these lines, as they are about what you allowed)
 export const AUTO_ON = "Auto mode on: the agent approves its steps itself and allows what its background runs ask, "

@@ -59,7 +59,6 @@ vi.mock("./paths", () => ({ configHomeFor: () => "/config" }));
 vi.mock("./loginShell", () => ({ loginShell: () => ({ file: "/bin/zsh", args: [], cwd: "/", env: {} }) }));
 vi.mock("./menu", () => ({ buildMenu: () => ({}) }));
 vi.mock("../core/config/windowSettings", () => ({ windowBackground: () => "#000000" }));
-vi.mock("../core/agent/keychain", () => ({ MemoryKeychain: class {} }));
 
 vi.mock("./settings/store", () => ({
   settingsPaths: () => ({}),

@@ -2,12 +2,10 @@
 // changed setting or key applies at once. The demo always drafts with the built-in splitter and supervises with
 // the scripted supervisor.
 import type { AgentSettings } from "../config/agentSettings";
-import { AnthropicProvider, type HttpPost } from "./anthropicProvider";
 import type { CliTools } from "./cli";
 import { ClaudeCodeProvider, type ClaudeSdk } from "./claudeCodeProvider";
 import { CodexProvider } from "./codexProvider";
 import { FakeProvider } from "./fakeProvider";
-import type { KeyStore } from "./keychain";
 import type { Provider } from "./plan";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import type { Supervisor } from "./supervisorSystem";
@@ -19,24 +17,18 @@ export const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   fake: "Built-in splitter (no AI)",
   "claude-code": "Claude Code (your subscription)",
   codex: "Codex (your subscription)",
-  anthropic: "Claude (your Anthropic API key)",
 };
 
 export interface ProviderDeps {
-  keys: KeyStore;
   tools: CliTools;
   claude: ClaudeSdk;
-  post: HttpPost;
   demo: boolean;
 }
 
-/** The provider the settings choose. The API key is read from the Keychain here, never kept. */
+/** The provider the settings choose. */
 export async function providerFor(s: AgentSettings, deps: ProviderDeps): Promise<Provider> {
   if (deps.demo) return new FakeProvider();
   const { instructions, language } = s;
-  if (s.provider === "anthropic") {
-    return new AnthropicProvider({ apiKey: await deps.keys.load(), post: deps.post, model: s.model, instructions, language });
-  }
   if (s.provider === "claude-code") return new ClaudeCodeProvider({ sdk: deps.claude, model: s.model, instructions, language });
   if (s.provider === "codex") return new CodexProvider({ tools: deps.tools, instructions, language });
   return new FakeProvider();
