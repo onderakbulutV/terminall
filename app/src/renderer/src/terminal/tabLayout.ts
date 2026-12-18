@@ -11,7 +11,7 @@ export interface TabsNow {
   tabs: Tab[];
   activeId: string | null;
   sideOpen: boolean;
-  sideView: "chat" | "session" | "git";
+  sideView: "chat" | "session" | "files" | "git";
   sideChat: string | null;
 }
 

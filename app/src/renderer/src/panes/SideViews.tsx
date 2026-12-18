@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { ChatTab } from "../chat/ChatTab";
 import { FollowTab } from "../chat/FollowTab";
 import { Button } from "../components/Button";
-import { BranchIcon, ChatIcon, NewChatIcon, SideIcon } from "../components/icons";
+import { BranchIcon, ChatIcon, FilesIcon, NewChatIcon, SideIcon } from "../components/icons";
+import { FilesPanel } from "../files/FilesPanel";
 import { MenuButton, MenuItem } from "../components/Menu";
 import { AgentMark } from "../components/ProviderMark";
 import { GitTab } from "../git/GitTab";
@@ -39,7 +40,7 @@ const iconLook = (on: boolean) => (on
   : "text-muted hover:bg-row-hover hover:text-bright");
 
 /** The side panel's part of the title bar: while it is shown, as wide as the panel (so it starts where the panel does)
- *  with its views as icons (Chat, Current session chat, Source Control; the one shown marked), then the button that
+ *  with its views as icons (Files, Chat, Current session chat, Source Control; the one shown marked), then the button that
  *  hides it; while hidden, only that button. */
 export function SideHeader() {
   const open = useTabs((s) => s.sideOpen);
@@ -57,6 +58,10 @@ export function SideHeader() {
   return (
     <div role="toolbar" aria-label="Side panel" style={{ width: width + DIVIDER }}
       className="flex shrink-0 items-center gap-1 border-l border-border pr-2 pl-2">
+      <button type="button" aria-label="Files" aria-pressed={view === "files"} title="Files"
+        onClick={() => show("files")} className={`${ICON} ${iconLook(view === "files")}`}>
+        <FilesIcon className="size-4" />
+      </button>
       {view === "chat"
         ? (
           <MenuButton align="left" button={({ toggle: openMenu, props }) => (
@@ -103,6 +108,7 @@ export function SideContent() {
   const view = useTabs((s) => s.sideView);
   if (view === "git") return <GitTab tab={{ id: "git:panel", kind: "git", name: "Source Control", title: "", git: { kind: "panel" } }} />;
   if (view === "session") return <SessionView />;
+  if (view === "files") return <div className="absolute inset-0 flex flex-col bg-bar pt-3"><FilesPanel /></div>;
   return <ChatView />;
 }
 

@@ -27,9 +27,9 @@ export interface Tab {
 
 export const OVERVIEW_ID = "overview";
 
-/** The side panel's views, in the order of its icons: its own chat, the chat of the session in the middle, source
- *  control. */
-export const SIDE_VIEWS = ["chat", "session", "git"] as const;
+/** The side panel's views, in the order of its icons: the files, its own chat, the chat of the session in the middle,
+ *  source control. */
+export const SIDE_VIEWS = ["files", "chat", "session", "git"] as const;
 export type SideView = (typeof SIDE_VIEWS)[number];
 
 interface TabsState {
