@@ -13,7 +13,7 @@ export function fakeClaude(): { start: StartQuery; options: Record<string, unkno
         const said = text.startsWith("run")
           ? (await canUseTool("Bash", { command: "npm test" }, { signal: new AbortController().signal })).behavior : `echo ${text}`;
         yield { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: said }] } };
-        yield { type: "result", subtype: "success", is_error: false, result: "" };
+        yield { type: "result", subtype: "success", is_error: false, result: said };
       }
     }
     const it = run();

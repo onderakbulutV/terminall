@@ -15,7 +15,7 @@ export class Recorder {
   }
 }
 
-/** A system in which nothing can be started or listed: for adapters fed messages by hand. */
+/** A system in which nothing can be started or listed: for runs whose agent is a stand-in. */
 export const NO_SYSTEM: RunSystem = {
   spawn: () => {
     throw new Error("no processes in this test");

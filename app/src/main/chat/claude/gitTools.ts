@@ -6,6 +6,7 @@ import type { GitRepoRow } from "@shared/git";
 import { MERGE_METHODS, type MergeMethod, type PullDetail, type PullRow } from "@shared/github";
 import type { QueryArgs, QueryKind, QueryReply } from "@shared/queries";
 import { isInside } from "@shared/workspaces";
+import { toolLabel as anyToolLabel } from "../../../core/drivers/toolText";
 
 /** How the tools reach the dashboard's thread. */
 export type Ask = <K extends QueryKind>(kind: K, args: QueryArgs<K>) => Promise<QueryReply<K>>;
@@ -117,7 +118,5 @@ export function gitToolWork(ask: Ask, cwd: string) {
 /** A permission card's or a tool line's name for a tool: ours by what it does, another server's as "tool (server)". */
 export function toolLabel(tool: string): string {
   const m = /^mcp__(.+?)__(.+)$/.exec(tool);
-  if (!m) return tool;
-  if (m[1] === GIT_SERVER && m[2] in GIT_TOOLS) return GIT_TOOLS[m[2] as GitToolName];
-  return `${m[2]} (${m[1]})`;
+  return m && m[1] === GIT_SERVER && m[2] in GIT_TOOLS ? GIT_TOOLS[m[2] as GitToolName] : anyToolLabel(tool);
 }

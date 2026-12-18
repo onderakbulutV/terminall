@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { ChatState } from "@shared/chat";
 import type { ChatArchive } from "./chatArchive";
 import { ChatService } from "./chatService";
-import { claudeEngine } from "./claude/claudeEngine";
-import { codexEngine, SANDBOX_NOTE } from "./codex/codexEngine";
-import { fakeCodexServer } from "./codex/fakeCodexServer";
-import { fakeClaude } from "./claude/fakeClaude";
+import { claudeEngine } from "../../core/drivers/claude/claudeEngine";
+import { codexEngine, SANDBOX_NOTE } from "../../core/drivers/codex/codexEngine";
+import { fakeCodexServer } from "../../core/drivers/codex/fakeCodexServer";
+import { fakeClaude } from "../../core/drivers/claude/fakeClaude";
 
 
 const settle = () => new Promise((r) => setTimeout(r, 10));

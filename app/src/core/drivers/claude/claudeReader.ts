@@ -1,9 +1,8 @@
 // Turns what Claude Code's SDK sends into a chat's steps. Only the main agent's messages are shown; its subagents'
 // work stays inside the tool call that started them.
-import { toolLabel } from "./gitTools";
 import { randomUUID } from "node:crypto";
 import type { AgentEvent } from "@shared/agentHost";
-import { clip, toolSummary } from "../toolText";
+import { clip, toolLabel, toolSummary } from "../toolText";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
@@ -20,7 +19,8 @@ export class ClaudeReader {
    *  its own, so a whole text is matched by order, not by its index. */
   private unmatched: string[] = [];
 
-  constructor(private readonly emit: (event: AgentEvent) => void, private readonly root: string) {}
+  constructor(private readonly emit: (event: AgentEvent) => void, private readonly root: string,
+    private readonly label: (tool: string) => string = toolLabel) {}
 
   /** One message from the SDK; true when the conversation changed. */
   take(message: unknown): boolean {
@@ -30,11 +30,17 @@ export class ClaudeReader {
     if (m.type === "stream_event") return this.stream(obj(m.event));
     if (m.type === "assistant") return this.assistant(obj(m.message));
     if (m.type === "user") return this.results(obj(m.message));
+    if (m.type === "system" && m.subtype === "background_tasks_changed") {
+      this.emit({ type: "tasks", running: Array.isArray(m.tasks) ? m.tasks.length : 0 });
+      return false;
+    }
     if (m.type === "result") {
-      if (m.is_error || (str(m.subtype) && m.subtype !== "success")) this.emit({ type: "note", text: str(m.result) || "Claude stopped with an error.", tone: "error" });
+      const failed = Boolean(m.is_error) || (Boolean(str(m.subtype)) && m.subtype !== "success");
+      const error = failed ? str(m.result) || str(m.subtype) || "Claude stopped with an error." : "";
+      if (failed) this.emit({ type: "note", text: str(m.result) || "Claude stopped with an error.", tone: "error" });
       this.live.clear();
       this.unmatched = [];
-      this.emit({ type: "turn.done" });
+      this.emit({ type: "turn.done", status: failed ? "failed" : "completed", ...(failed ? { error } : { answer: str(m.result) }) });
       return true;
     }
     return false;
@@ -67,7 +73,7 @@ export class ClaudeReader {
         if (id) this.emit({ type: "reply", id, text: str(b.text), live: false });
         else if (str(b.text).trim()) this.emit({ type: "reply", id: randomUUID(), text: str(b.text), live: false });
       } else if (b.type === "tool_use") {
-        this.emit({ type: "tool", id: str(b.id), tool: toolLabel(str(b.name)), summary: toolSummary(str(b.name), b.input, this.root), status: "running" });
+        this.emit({ type: "tool", id: str(b.id), tool: this.label(str(b.name)), summary: toolSummary(str(b.name), b.input, this.root), status: "running" });
       }
     }
     return blocks.length > 0;

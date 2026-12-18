@@ -1,8 +1,16 @@
 // terminALL's Agent Host Protocol: commands go to an agent driver, plain-data events come back.
 
-export const AGENT_HOST_PROTOCOL = 1;
+export const AGENT_HOST_PROTOCOL = 2;
 
 export type ToolStatus = "running" | "done" | "error";
+
+export type TurnStatus = "completed" | "failed" | "interrupted";
+
+/** What a permission request asks to do, in the agent's own terms: a host can check it without reading display text. */
+export type Action =
+  | { kind: "command"; command: string; reason?: string }
+  | { kind: "files"; paths: string[]; reason?: string }
+  | { kind: "tool"; name: string; input: Record<string, unknown>; description?: string };
 
 export type AgentEvent =
   /** The agent's own session (to continue it later), and its model when known. */
@@ -14,12 +22,14 @@ export type AgentEvent =
   | { type: "tool"; id: string; tool: string; summary: string; status: ToolStatus; output?: string }
   | { type: "tool.result"; id: string; status: ToolStatus; output: string }
   /** The agent asks before it uses a tool; answered with the `answer` command. */
-  | { type: "permission"; id: string; tool: string; summary: string; detail: string }
+  | { type: "permission"; id: string; tool: string; summary: string; detail: string; action: Action }
   /** A permission request no longer waits: answered, or withdrawn by the agent. */
   | { type: "permission.answered"; id: string; allowed: boolean }
   | { type: "note"; text: string; tone: "info" | "error" }
-  /** The agent finished its turn: the next message can go. */
-  | { type: "turn.done" }
+  /** The agent finished its turn: the next message can go. `answer` is its last reply. */
+  | { type: "turn.done"; status: TurnStatus; answer?: string; error?: string }
+  /** How many tasks the agent still runs in the background; it takes a turn of its own when one ends. */
+  | { type: "tasks"; running: number }
   /** The agent's process ended. */
   | { type: "ended" };
 
@@ -33,6 +43,8 @@ export interface DriverStart {
   model?: string;
   /** The agent's session to continue. */
   resume?: string;
+  /** How hard it thinks ("high", "xhigh", "max"). */
+  effort?: string;
 }
 
 export interface AgentDriver {

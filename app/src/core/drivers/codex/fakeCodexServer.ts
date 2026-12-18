@@ -2,7 +2,7 @@
 // a command first when the message starts with "run", and to add a file when it starts with "edit" (named by its real
 // path, as Codex names files).
 import { realpathSync } from "node:fs";
-import type { LineWire } from "./rpc";
+import type { LineWire } from "../rpc";
 
 type Message = { id?: number; method?: string; params?: Record<string, unknown>; result?: Record<string, unknown> };
 

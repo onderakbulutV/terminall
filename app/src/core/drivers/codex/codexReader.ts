@@ -57,9 +57,10 @@ export class CodexReader {
   }
 
   /** What a file-change approval asks about: one line, and every change in full. */
-  fileChange(itemId: string): { summary: string; detail: string } {
+  fileChange(itemId: string): { summary: string; detail: string; paths: string[] } {
     const changes = this.changes.get(itemId) ?? [];
     return {
+      paths: changes.map((ch) => str(ch.path)).filter(Boolean),
       summary: changes.map((ch) => changeLine(ch, this.root)).join(", ") || "Files in this folder",
       detail: changes.map((ch) => `${changeLine(ch, this.root)}\n${str(ch.diff).slice(0, 2000)}`).join("\n\n"),
     };

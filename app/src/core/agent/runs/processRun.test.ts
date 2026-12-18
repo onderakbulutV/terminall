@@ -1,11 +1,12 @@
 // A run's process life with real processes: small Node scripts stand in for the agents.
 import { spawn, type ChildProcess } from "node:child_process";
+import { createInterface } from "node:readline";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Json } from "../../json";
-import { RunError } from "./errors";
+import { isObject, parseLine, type Json } from "../../json";
+import { RunError, systemMessage } from "./errors";
 import { message, finished, type EventSink, type RunEvent } from "./events";
 import { below, descendants, type ProcessTable } from "./processes";
 import { ProcessRun, TIMING, type RunSystem, type Timing } from "./processRun";
@@ -51,10 +52,33 @@ class EchoRun extends ProcessRun {
     this.send({ say: prompt });
   }
 
+  send(m: unknown): void {
+    this.proc?.stdin?.write(JSON.stringify(m) + "\n");
+  }
+
+  async start(prompt: string): Promise<void> {
+    if (!this.system.isDir(this.root)) throw new RunError(`The project folder ${this.root} doesn't exist any more.`);
+    if (this.over) return;
+    const [command, ...args] = this.argv();
+    const child = this.spawnChild(command, args);
+    if (child.pid === undefined) {
+      const why = await new Promise<unknown>((resolve) => child.once("error", resolve));
+      throw new RunError(`${this.binary} couldn't be started: ${systemMessage(why)}`);
+    }
+    createInterface({ input: child.stdout! }).on("line", (line) => {
+      const m = parseLine(line);
+      if (isObject(m)) this.handle(m);
+    });
+    try {
+      this.begin(prompt);
+    } catch (e) {
+      await this.finish(false, "", `${this.binary} stopped right after starting: ${systemMessage(e)}`);
+    }
+  }
+
   handle(m: Json): void {
     this.onEvent(message(String(m.echo)));
     if (m.echo === "done") void this.finish(true, "the answer");
-    if (m.echo === "boom") throw new TypeError("odd message");
   }
 
   reply(): boolean {
@@ -100,13 +124,6 @@ require("fs").writeSync(1, JSON.stringify({ echo: "ready" }) + "\\n");
 setTimeout(() => {}, 60000);
 `;
 const StubbornRun = scripted(STUBBORN);
-
-const LAST_WORDS = `
-const fs = require("fs");
-fs.writeSync(1, "a stray print\\n" + JSON.stringify({ echo: "boom" }) + "\\n" + JSON.stringify({ echo: "done" }));
-process.exit(0);
-`;
-const LastWordsRun = scripted(LAST_WORDS);
 
 const SLEEPER = "setTimeout(() => {}, 60000)";
 
@@ -188,13 +205,6 @@ describe("a run's process", () => {
     expect(run.answer("x", true)).toBe(false);
   });
 
-  it("says plainly that an agent or a folder is missing", async () => {
-    await expect(new EchoRun(join(root, "gone"), new Recorder().sink, system()).start("x")).rejects.toThrow("doesn't exist");
-    const missing = new EchoRun(root, new Recorder().sink, realSystem());
-    missing.binary = "no-such-agent-cli";
-    await expect(missing.start("x")).rejects.toThrow(RunError);
-    await expect(missing.start("x")).rejects.toThrow("isn't installed");
-  });
 
   it("that can't be started is a RunError, and starts nothing", async () => {
     const file = join(root, "not-executable");
@@ -226,15 +236,6 @@ describe("a run's process", () => {
     await run.stop();
     expect(calls).toHaveLength(1);
     expect(calls[0][2]).toMatchObject({ cwd: root, detached: true, env: { ONLY: "this" } });
-  });
-
-  it("skips stray prints, survives an odd message and reads a last line without a newline", async () => {
-    const ev = new Recorder();
-    const run = new LastWordsRun(root, ev.sink, system());
-    await run.start("x");
-    await waitUntil(() => ev.of("finished").length);
-    expect(ev.of("activity")).toEqual([{ type: "activity", text: "(couldn't read a message from node: TypeError)" }]);
-    expect(ev.of("finished")).toEqual([finished(true, "the answer", "")]);
   });
 });
 

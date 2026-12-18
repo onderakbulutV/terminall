@@ -16,7 +16,7 @@ import { appTerminals, dashboardWorld, MainRequests, type TerminalOp } from "./a
 import { AgentChat } from "./chat";
 import { cliEnv, draftsDir, findCli, isDraftDir, spawnCli } from "./cli";
 import { Keychain, MemoryKeychain } from "./keychain";
-import { agentRunner, demoRunner, realSystem } from "./runs";
+import { agentRunner, demoRunner, realSystem, type Executables } from "./runs";
 import { realPaths } from "./safetyPaths";
 import { diskStepFiles } from "./stepFiles";
 import { Agents } from "./supervisor";
@@ -28,6 +28,7 @@ export interface AgentInit {
   settings: AgentSettings;
   inboxPath: string | null;          // agent-inbox.json next to the window's settings (null: kept in memory)
   typesPath: string | null;          // agent-types.json
+  executables?: Executables;         // the agents terminALL ships, for background runs
 }
 
 export interface AgentWorkerDeps {
@@ -84,7 +85,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
     clock, sleep: (s) => new Promise((resolve) => setTimeout(resolve, s * 1000)),
     rules: () => settings().rules,
     inboxPath: deps.init?.inboxPath ?? null,
-    runner: demo ? demoRunner() : agentRunner(realSystem(process.env, home)),
+    runner: demo ? demoRunner() : agentRunner(realSystem(process.env, home), { executables: deps.init?.executables }),
     home,
   });
   const agents = new Agents({ chat, supervisor: () => supervisorFor(settings(), providerDeps),

@@ -1,13 +1,10 @@
-// A background run over a child process that talks JSON lines on its stdin and stdout. Subclasses say how to start
-// the agent (argv, begin) and translate its messages (handle, reply). The child gets its own process group, so
-// stop() ends whatever it started too; stderr is drained so a chatty agent never blocks.
+// A background run's process life: its own process group, what it starts tracked, and the run ended only after all of it.
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { constants } from "node:os";
 import { completeLines } from "../../files";
-import { isObject, parseLine, type Json } from "../../json";
 import { cpSlice } from "../text";
 import { RunError, systemMessage } from "./errors";
-import { activity, finished, type BackgroundRun, type EventSink } from "./events";
+import { finished, type BackgroundRun, type EventSink } from "./events";
 import { strip } from "./lines";
 import { alive, descendants, groupAlive, signalAll, type ProcessTable } from "./processes";
 import { watch, type WatchdogLauncher } from "./watchdog";
@@ -52,7 +49,7 @@ function exitCode(code: number | null, signal: NodeJS.Signals | null): number {
 
 export abstract class ProcessRun implements BackgroundRun {
   abstract readonly agent: string;
-  abstract readonly binary: string;           // the command to look for (findCli)
+  abstract readonly binary: string;           // the agent's command, as the run's messages name it
 
   proc: ChildProcess | null = null;
   private decided = false;                    // the outcome is decided (Finished may still be on its way)
@@ -79,21 +76,44 @@ export abstract class ProcessRun implements BackgroundRun {
   effort = "";
 
   // ---- for subclasses
-  /** The command line that starts the agent (the first item is the command). */
-  abstract argv(binary: string): string[];
-
-  /** The first messages, written right after the process starts. */
-  abstract begin(prompt: string): void;
-
-  /** One message from the agent, turned into events. */
-  abstract handle(message: Json): void;
+  /** Starts the agent in `root` with this prompt. Rejects with a RunError only when no process was started. */
+  abstract start(prompt: string): Promise<void>;
 
   abstract reply(approvalId: string, allow: boolean): boolean;
 
-  /** Writes one message to the agent (nothing once its input is closed). */
-  send(message: unknown): void {
-    const stdin = this.proc?.stdin;
-    if (stdin && stdin.writable && !stdin.destroyed) stdin.write(JSON.stringify(message) + "\n");
+  /** Asks the agent to end, once its processes have been looked at a last time: its input is closed. */
+  protected release(): void {
+    try {
+      this.proc?.stdin?.end();
+    } catch {
+      // its input is closed already
+    }
+  }
+
+  /** Starts the agent's process in `root`, in a process group of its own, and keeps it in hand from then on. Throws a
+   *  RunError when it can't be started, or when the run was stopped first. */
+  protected spawnChild(command: string, args: string[], env?: Record<string, string | undefined>): ChildProcess {
+    if (this.decided) throw new RunError("Stopped.");
+    let child: ChildProcess;
+    try {
+      child = this.system.spawn(command, args, {
+        cwd: this.root, env: env ?? this.system.env(), stdio: ["pipe", "pipe", "pipe"], detached: true,
+      });
+    } catch (e) {
+      throw new RunError(`${this.binary} couldn't be started: ${systemMessage(e)}`);
+    }
+    child.on("error", () => undefined);
+    if (child.pid === undefined) return child;   // it couldn't be started: Node says why a moment later, to its owner
+    this.proc = child;
+    this.listen(child);
+    watch(child.pid, this.system.watchdog);
+    void this.track();
+    return child;
+  }
+
+  /** The last thing the agent said on stderr ("" when nothing). */
+  protected lastWords(): string {
+    return [...this.stderr].reverse().find((x) => strip(x)) ?? "";
   }
 
   /** The one way a run ends, whatever ended it (its answer, a failure, its process, stop()): the first outcome
@@ -111,6 +131,7 @@ export abstract class ProcessRun implements BackgroundRun {
     let left: number[] = [];
     try {
       if (this.proc) left = await this.endProcess();   // without a process, Finished is reported at once
+      else this.release();
     } finally {
       try {
         this.onEvent(finished(ok, answer, error, left, this.unsure));
@@ -121,26 +142,9 @@ export abstract class ProcessRun implements BackgroundRun {
   }
 
   // ---- the interface
-  async start(prompt: string): Promise<void> {
-    const binary = this.system.findCli(this.binary);
-    if (!binary) throw new RunError(`${this.binary} isn't installed (or isn't on PATH), so it can't run in the background.`);
-    if (!this.system.isDir(this.root)) throw new RunError(`The project folder ${this.root} doesn't exist any more.`);
-    if (this.decided) return;                 // stopped before it started: nothing to start
-    const child = this.spawn(binary);
-    if (child.pid === undefined) {            // it couldn't be started: Node says why a moment later
-      const why = await new Promise<unknown>((resolve) => child.once("error", resolve));
-      throw new RunError(`${this.binary} couldn't be started: ${systemMessage(why)}`);
-    }
-    this.proc = child;
-    this.listen(child);
-    watch(child.pid, this.system.watchdog);
-    void this.track();
-    try {
-      this.begin(prompt);
-    } catch (e) {
-      // it runs already: it ends like any run, so its folder is free only once it has
-      await this.finish(false, "", `${this.binary} stopped right after starting: ${systemMessage(e)}`);
-    }
+  /** Whether the run's outcome is decided (it is ending or has ended). */
+  get over(): boolean {
+    return this.decided;
   }
 
   answer(approvalId: string, allow: boolean): boolean {
@@ -176,30 +180,17 @@ export abstract class ProcessRun implements BackgroundRun {
   }
 
   // ---- the process
-  private spawn(binary: string): ChildProcess {
-    const [command, ...args] = this.argv(binary);
-    try {
-      return this.system.spawn(command, args, {
-        cwd: this.root, env: this.system.env(), stdio: ["pipe", "pipe", "pipe"], detached: true,
-      });
-    } catch (e) {
-      throw new RunError(`${this.binary} couldn't be started: ${systemMessage(e)}`);
-    }
-  }
-
-  /** Reads the agent's output and notices when it has exited. Every stream gets an error handler: an
-   *  unhandled one (a write to an agent that has exited) would take terminALL down with it. */
+  /** Notices when the agent has exited (its output is read by whoever talks to it). Every stream gets an error
+   *  handler: an unhandled one (a write to an agent that has exited) would take terminALL down with it. */
   private listen(child: ChildProcess): void {
     child.on("error", () => undefined);
     child.stdin?.on("error", () => undefined);
+    child.stdout?.on("error", () => undefined);
     const exited = new Promise<number>((resolve) => child.once("exit", (code, signal) => resolve(exitCode(code, signal))));
     const stderrClosed = new Promise<void>((resolve) => (child.stderr ? child.stderr.once("close", resolve) : resolve()));
     if (child.stderr) eachLine(child.stderr, (line) => this.readStderr(line));
-    if (child.stdout) {
-      eachLine(child.stdout, (line) => this.readLine(line), () => void this.outputEnded(exited, stderrClosed));
-    } else {
-      void this.outputEnded(exited, stderrClosed);
-    }
+    if (child.stdout) child.stdout.once("close", () => void this.outputEnded(exited, stderrClosed));
+    else void this.outputEnded(exited, stderrClosed);
   }
 
   /** Its output has ended: once it has exited too, a run it didn't end itself fails with why. */
@@ -207,22 +198,9 @@ export abstract class ProcessRun implements BackgroundRun {
     const code = await exited;
     await Promise.race([stderrClosed, sleep(STDERR_SETTLE)]);   // its last words on stderr say why it ended
     if (this.decided) return;
-    const last = [...this.stderr].reverse().find((x) => strip(x)) ?? "";
+    const last = this.lastWords();
     const why = this.stopping ? "Stopped." : `${this.binary} ended (exit code ${code})` + (last ? `: ${last}` : ".");
     void this.finish(false, "", why);
-  }
-
-  private readLine(raw: Buffer): void {
-    const line = strip(raw.toString("utf8"));
-    if (!line) return;
-    const message = parseLine(line);
-    if (!isObject(message)) return;          // not a protocol line (a stray print): skip it
-    try {
-      this.handle(message);
-    } catch (e) {                            // one odd message must not lose the run
-      const kind = e instanceof Error ? e.name : typeof e;
-      this.onEvent(activity(`(couldn't read a message from ${this.binary}: ${kind})`));
-    }
   }
 
   private readStderr(raw: Buffer): void {
@@ -280,11 +258,7 @@ export abstract class ProcessRun implements BackgroundRun {
     } else if (this.lookFailed) {
       this.unsure = true;                    // it exited while its processes couldn't be listed
     }
-    try {
-      p.stdin?.end();
-    } catch {
-      // its input is closed already
-    }
+    this.release();
     signalAll(this.system.processes, pid, [...this.tree], "SIGTERM");
     if (!(await this.waitGone(this.timing.stopGrace))) {
       signalAll(this.system.processes, pid, this.remaining(), "SIGKILL");

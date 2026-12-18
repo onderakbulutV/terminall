@@ -1,9 +1,8 @@
 // Claude Code through its SDK: one query per chat, fed your messages one after another, asking the window before
 // Claude uses a tool that needs it. The SDK is reached through `loadQuery`, so the tests run without it.
-import { toolLabel } from "./gitTools";
 import { randomUUID } from "node:crypto";
-import type { ChatEngine, EngineFactory, EngineHost } from "../engine";
-import { permissionDetail, toolSummary } from "../toolText";
+import type { AgentDriver, DriverFactory, DriverHost } from "@shared/agentHost";
+import { permissionDetail, toolLabel, toolSummary } from "../toolText";
 import { ClaudeReader } from "./claudeReader";
 import { problemText } from "@shared/problems";
 
@@ -12,6 +11,9 @@ export interface ClaudeQuery extends AsyncIterable<unknown> {
   interrupt(): Promise<unknown>;
   close(): void;
 }
+
+/** The SDK's query, loaded when the first session starts. */
+export const loadClaudeSdk = async (): Promise<StartQuery> => (await import("@anthropic-ai/claude-agent-sdk")).query as unknown as StartQuery;
 
 type Permission = { behavior: "allow" } | { behavior: "deny"; message: string };
 export type StartQuery = (params: { prompt: AsyncIterable<unknown>; options: Record<string, unknown> }) => ClaudeQuery;
@@ -46,20 +48,20 @@ class Inbox implements AsyncIterable<unknown> {
   }
 }
 
-class ClaudeEngine implements ChatEngine {
+class ClaudeEngine implements AgentDriver {
   private readonly inbox = new Inbox();
   private readonly pending = new Map<string, (p: Permission) => void>();
   private readonly reader: ClaudeReader;
   private query!: ClaudeQuery;
 
-  constructor(private readonly host: EngineHost) {
-    this.reader = new ClaudeReader((e) => host.emit(e), host.root);
+  constructor(private readonly host: DriverHost, private readonly label: (tool: string) => string) {
+    this.reader = new ClaudeReader((e) => host.emit(e), host.root, label);
   }
 
   run(start: StartQuery, options: Record<string, unknown>): void {
     this.query = start({
       prompt: this.inbox,
-      options: { ...options, canUseTool: (tool: string, input: unknown, { signal }: { signal: AbortSignal }) => this.ask(tool, input, signal) },
+      options: { ...options, canUseTool: (tool: string, input: unknown, asked: { signal: AbortSignal; description?: string }) => this.ask(tool, input, asked) },
     });
     void this.pump();
   }
@@ -89,12 +91,14 @@ class ClaudeEngine implements ChatEngine {
   }
 
   /** Claude asks to use a tool: the window answers (or the request is withdrawn). */
-  private ask(tool: string, input: unknown, signal: AbortSignal): Promise<Permission> {
+  private ask(tool: string, input: unknown, { signal, description }: { signal: AbortSignal; description?: string }): Promise<Permission> {
     const { root } = this.host;
     const id = randomUUID();
+    const action = { kind: "tool" as const, name: tool, input: typeof input === "object" && input !== null ? input as Record<string, unknown> : {},
+      ...(description ? { description } : {}) };
     return new Promise((resolve) => {
       this.pending.set(id, resolve);
-      this.host.emit({ type: "permission", id, tool: toolLabel(tool), summary: toolSummary(tool, input, root), detail: permissionDetail(tool, input, root) });
+      this.host.emit({ type: "permission", id, tool: this.label(tool), summary: toolSummary(tool, input, root), detail: permissionDetail(tool, input, root), action });
       signal.addEventListener("abort", () => {
         if (this.pending.delete(id)) { this.host.emit({ type: "permission.answered", id, allowed: false }); resolve({ behavior: "deny", message: DENIED }); }
       }, { once: true });
@@ -111,18 +115,25 @@ class ClaudeEngine implements ChatEngine {
   }
 }
 
-/** Starts Claude Code chats: in the folder, with every tool that needs it asked first through the window. `extra`
- *  adds options for the chat's folder (terminALL's own tools). */
-export function claudeEngine(loadQuery: () => Promise<StartQuery>, executable = "",
-  extra: (cwd: string) => Promise<Record<string, unknown>> = async () => ({})): EngineFactory {
+export interface ClaudeOptions {
+  /** Claude Code's executable ("" the SDK's own). */
+  executable?: string;
+  /** More options for a session in this folder (terminALL's own tools, or a background run's limits). */
+  extra?: (cwd: string) => Promise<Record<string, unknown>>;
+  label?: (tool: string) => string;
+}
+
+/** Starts Claude Code sessions in the folder, with every tool that needs it asked first through the host. */
+export function claudeEngine(loadQuery: () => Promise<StartQuery>, { executable = "", extra = async () => ({}), label = toolLabel }: ClaudeOptions = {}): DriverFactory {
   return async (start, host) => {
     const run = await loadQuery();
     const more = await extra(start.cwd);
-    const engine = new ClaudeEngine(host);
+    const engine = new ClaudeEngine(host, label);
     engine.run(run, {
       cwd: start.cwd,
       ...(start.model ? { model: start.model } : {}),
       ...(start.resume ? { resume: start.resume } : {}),
+      ...(start.effort ? { effort: start.effort } : {}),
       permissionMode: "default",
       includePartialMessages: true,
       systemPrompt: { type: "preset", preset: "claude_code" },

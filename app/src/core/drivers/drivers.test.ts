@@ -32,7 +32,7 @@ describe.each(DRIVERS)("the %s driver", (_name, make) => {
     await settle();
     const replies = events.filter((e) => e.type === "reply" || e.type === "reply.delta");
     expect(replies.map((e) => ("text" in e ? e.text : "")).join(" ")).toContain("hello");
-    expect(events.at(-1)).toEqual({ type: "turn.done" });
+    expect(events.at(-1)).toMatchObject({ type: "turn.done", status: "completed", answer: expect.stringContaining("hello") });
   });
 
   it("asks before a tool runs, and goes on as you answer", async () => {
@@ -42,10 +42,11 @@ describe.each(DRIVERS)("the %s driver", (_name, make) => {
       await settle();
       const asked = permission();
       expect(asked).toMatchObject({ id: expect.any(String), tool: expect.any(String), summary: expect.any(String) });
+      expect(["command", "files", "tool"]).toContain(asked!.action.kind);   // what it asks, for a host to check
       driver.answer(asked!.id, allow);
       await settle();
       expect(events).toContainEqual({ type: "permission.answered", id: asked!.id, allowed: allow });
-      expect(events.at(-1)).toEqual({ type: "turn.done" });
+      expect(events.at(-1)).toMatchObject({ type: "turn.done", status: "completed" });
     }
   });
 
