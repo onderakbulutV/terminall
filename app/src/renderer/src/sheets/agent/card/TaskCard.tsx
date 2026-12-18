@@ -8,12 +8,17 @@ import { useRequests } from "../requestsStore";
 import { PILL } from "../ui";
 import { Button } from "../../../components/Button";
 import { ChevronIcon } from "../../../components/icons";
+import { SignInLink } from "../../../settings/SignInLink";
 import { CardActions } from "./CardActions";
 import { CardSections, type Edits } from "./CardSections";
 import { ChainApproval } from "./ChainApproval";
 import { RouteSection } from "./RouteSection";
 import { RunApprovals } from "./RunApprovals";
 import { RunProgress } from "./RunProgress";
+
+/** The agent a card's run or session is, for signing it in. */
+const agentOf = (card: AgentCard): "claude" | "codex" | null =>
+  /^codex/i.test(card.target?.provider ?? "") ? "codex" : /^claude/i.test(card.target?.provider ?? "") ? "claude" : null;
 
 const STATE_TONE: Record<string, string> = {
   "awaiting approval": "text-warn", "needs input": "text-warn", "delivery uncertain": "text-warn", "waiting for your answer": "text-warn",
@@ -47,7 +52,7 @@ export function TaskCard({ card, steps = [], compact = false, slotLabel = "" }: 
 
   const details = (
     <div className="flex flex-col gap-2 border-t border-border pt-3">
-      {card.note && !needs && <p className="text-body text-muted">{card.note}</p>}
+      {card.note && !needs && <p className="text-body text-muted">{card.note}<SignInLink agent={agentOf(card)} text={card.note} /></p>}
       {sections}
       {card.source && <p className="text-body text-faint">{`From your request: “${card.source}”`}</p>}
       {card.log.length > 0 && (
@@ -73,7 +78,7 @@ export function TaskCard({ card, steps = [], compact = false, slotLabel = "" }: 
         <span className="flex-1" />
         {state}
       </div>
-      {card.note && needs && <p className="text-body text-warn">{card.note}</p>}
+      {card.note && needs && <p className="text-body text-warn">{card.note}<SignInLink agent={agentOf(card)} text={card.note} /></p>}
       {holdsChainApproval(card, steps) && <ChainApproval card={card} steps={steps} waits={waits} />}
       <p className={`text-title text-text ${opened ? "" : "line-clamp-2"}`} title={opened ? undefined : card.goal}>{card.goal}</p>
       {(card.editable || card.projects.length || card.target) ? <RouteSection card={card} />

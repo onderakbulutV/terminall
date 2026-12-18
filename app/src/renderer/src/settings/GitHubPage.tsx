@@ -24,8 +24,8 @@ export function GitHubPage() {
           help={status?.account ? "Signs GitHub CLI out on this Mac (for every app using it)." : "Opens a terminal here; you sign in on github.com in your browser."}>
           <Button onClick={reload}>Check again</Button>
           {status?.cli && (status.account
-            ? <Button tone="danger" onClick={() => void signOutOfGitHub(status.account ?? "")}>Sign out…</Button>
-            : <Button tone="primary" onClick={signInToGitHub}>{waiting ? "Open the sign-in again" : "Sign in"}</Button>)}
+            ? <Button onClick={() => void signOutOfGitHub(status.account ?? "")}>Sign Out…</Button>
+            : <Button tone="primary" onClick={signInToGitHub}>{waiting ? "Reopen Sign-In…" : "Sign In…"}</Button>)}
           {status && !status.cli && (
             <a href="https://cli.github.com" target="_blank" rel="noreferrer" className="cursor-pointer text-body text-accent hover:underline">Install GitHub CLI</a>
           )}

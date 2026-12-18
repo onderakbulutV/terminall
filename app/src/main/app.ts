@@ -17,7 +17,7 @@ import { MemoryKeychain } from "../core/agent/keychain";
 import { windowBackground } from "../core/config/windowSettings";
 import { defaultAgentSetup, registerAgentSetupIpc } from "./agentSetup";
 import { registerAnswerIpc } from "./answerIpc";
-import { TerminalChannel } from "@shared/terminal";
+import { taskCommand, TerminalChannel } from "@shared/terminal";
 import { CommandBarService } from "./commandBar";
 import { registerCommandBarIpc } from "./commandBarIpc";
 import { agentPaths, registerAgentIpc, type AgentIpc } from "./agentIpc";
@@ -96,7 +96,9 @@ export function startApp(): void {
     data: (id, data) => send(TerminalChannel.data, id, data),
     exit: (id, exitCode) => send(TerminalChannel.exit, id, exitCode),
     changed: () => dashboard.setShells(terminals.shells()),
-  }, screens, 5);                                  // a terminal's output is gathered for 5 ms and sent as one
+  }, screens, 5, (task) => (demo                  // output is gathered for 5 ms and sent as one
+    ? "echo 'The demo signs nothing in or out.'"
+    : taskCommand(task, { claude: claudeExecutable(), codex: codexExecutable() })));
 
   let chats: ChatService | null = null;
   const tabLayout = new TabLayoutStore(join(configHome, "tabs.json"));

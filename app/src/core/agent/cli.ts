@@ -122,7 +122,7 @@ export function cliProblem(tool: string, code: number, text: string): string {
   if (code === 124) return `${tool} took longer than ${Math.floor(CLI_TIMEOUT / 60)} minutes — try again, or make the request smaller.`;
   if (low.includes("not logged in") || low.includes("please log in") || (low.includes("login") && low.includes("expired"))
     || low.includes("unauthorized")) {
-    return `${tool} isn't signed in. Run \`${tool === "Claude Code" ? "claude" : "codex login"}\` in a terminal once.`;
+    return `${tool} isn't signed in. Sign in under Settings › Coding Agents.`;
   }
   if (low.includes("usage limit") || low.includes("rate limit") || low.includes("limit reached")) {
     return `Your ${tool} plan's usage limit is reached — try again after it resets.`;
