@@ -1,11 +1,12 @@
-// Drafting through the user's own plan: the official claude and codex commands, run with fakes here.
+// Drafting through the user's own plan: Claude Code's SDK and the codex command, with fakes here.
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "../testing/fixtures";
-import { ClaudeCodeProvider } from "./claudeCodeProvider";
+import { ClaudeCodeProvider, type ClaudeSdk } from "./claudeCodeProvider";
 import { cliEnv, cliVersion, findCli, isDraftDir, spawnCli, type CliTools, type RunCli } from "./cli";
 import { CodexProvider } from "./codexProvider";
+import { ProviderError } from "./plan";
 import { DECISION_SCHEMA } from "./protocol";
 import { languageLine, SCHEMA, SYSTEM, systemPrompt } from "./prompts";
 
@@ -25,55 +26,65 @@ const tools = (run: RunCli, find: (name: string) => string | null = (name) => `/
 const ok = (output: object): RunCli => async () => ({ code: 0, stdout: JSON.stringify({ type: "result", subtype: "success",
   is_error: false, structured_output: output }), stderr: "" });
 
+/** Claude Code's SDK answering each question with `reply`; what it was asked is kept. */
+function claudeSdk(reply: (asked: Asked) => AsyncIterable<unknown>): { sdk: ClaudeSdk; asked: Asked[] } {
+  const asked: Asked[] = [];
+  return { asked, sdk: { executable: "", env: { PATH: "/usr/bin" }, draftsDir: drafts,
+    load: async () => (params) => { asked.push(params); return reply(params); } } };
+}
+type Asked = { prompt: string; options: Record<string, unknown> };
+
+const answers = (...messages: unknown[]) => () => (async function* () { yield* messages; })();
+const answered = (output: unknown) => answers({ type: "result", subtype: "success", is_error: false, structured_output: output });
+
 describe("Claude Code", () => {
   it("runs without tools, settings or a saved session", async () => {
-    const calls: [string[], string][] = [];
-    const run: RunCli = async (args, cwd) => {
-      calls.push([args, cwd]);
-      return ok(TASKS)(args, cwd, 0);
-    };
-    const plan = await new ClaudeCodeProvider({ tools: tools(run), instructions: "Add tests." }).plan("Add a rate limiter to api", ["api", "web"]);
+    const { sdk, asked } = claudeSdk(answered(TASKS));
+    const plan = await new ClaudeCodeProvider({ sdk, instructions: "Add tests." }).plan("Add a rate limiter to api", ["api", "web"]);
     expect((plan.tasks as { project: string }[]).map((t) => t.project)).toEqual(["api"]);
-    const [[args, cwd]] = calls;
-    expect(args.slice(0, 2)).toEqual(["/opt/fake/claude", "-p"]);
-    for (const [flag, value] of [["--tools", ""], ["--setting-sources", ""], ["--output-format", "json"]]) {
-      expect(args[args.indexOf(flag) + 1]).toBe(value);
-    }
-    for (const flag of ["--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands"]) expect(args).toContain(flag);
-    expect(args[args.indexOf("--system-prompt") + 1].endsWith("Add tests.")).toBe(true);
-    expect(cwd).toBe(drafts);
+    const [{ prompt, options }] = asked;
+    expect(prompt).toContain("Add a rate limiter to api");
+    expect(options).toMatchObject({ tools: [], mcpServers: {}, strictMcpConfig: true, settingSources: [], persistSession: false,
+      extraArgs: { "disable-slash-commands": null }, outputFormat: { type: "json_schema", schema: SCHEMA }, env: { PATH: "/usr/bin" } });
+    expect(String(options.systemPrompt).endsWith("Add tests.")).toBe(true);
+    expect(options).not.toHaveProperty("model");
+    expect(options).not.toHaveProperty("pathToClaudeCodeExecutable");      // the SDK's own
+    expect(options.cwd).toBe(drafts);
     expect(existsSync(drafts)).toBe(true);
-    expect(args.join(" ")).not.toContain(HOME);
+    expect(JSON.stringify({ prompt, options })).not.toContain(HOME);
   });
 
   it("gives a safe message for a failed run", async () => {
-    const run: RunCli = async () => ({ code: 1, stdout: JSON.stringify({ type: "result", subtype: "error", is_error: true,
-      result: "Not logged in. Please log in: Add a rate limiter" }), stderr: "" });
-    const error = await new ClaudeCodeProvider({ tools: tools(run) }).plan("Add a rate limiter", ["api"]).then(() => new Error("no error"), (e: Error) => e);
+    const failed = claudeSdk(answers({ type: "result", subtype: "error", is_error: true, result: "Not logged in. Please log in: Add a rate limiter" }));
+    const error = await new ClaudeCodeProvider({ sdk: failed.sdk }).plan("Add a rate limiter", ["api"]).then(() => new Error("no error"), (e: Error) => e);
     expect(error.message).toContain("isn't signed in");
     expect(error.message).not.toContain("rate limiter");
-    const slow: RunCli = async () => ({ code: 124, stdout: "", stderr: "timed out" });
-    await expect(new ClaudeCodeProvider({ tools: tools(slow) }).plan("x", [])).rejects.toThrow("took longer than 4 minutes");
-    await expect(new ClaudeCodeProvider({ tools: tools(ok([1])) }).plan("x", [])).rejects.toThrow("didn't answer in the expected shape");
+    const thrown = claudeSdk(() => (async function* () { throw new Error("Claude Code process exited: not logged in"); })());
+    await expect(new ClaudeCodeProvider({ sdk: thrown.sdk }).plan("x", [])).rejects.toThrow("isn't signed in");
+    const slow = claudeSdk(({ options }) => (async function* () {
+      const stop = (options.abortController as AbortController).signal;
+      await new Promise((resolve) => stop.addEventListener("abort", resolve));
+      throw new Error("aborted");
+    })());
+    await expect(new ClaudeCodeProvider({ sdk: slow.sdk, timeout: 0.05 }).plan("x", [])).rejects.toThrow("took longer than 4 minutes");
+    await expect(new ClaudeCodeProvider({ sdk: claudeSdk(answered([1])).sdk }).plan("x", [])).rejects.toThrow("didn't answer in the expected shape");
+    await expect(new ClaudeCodeProvider({ sdk: claudeSdk(answers()).sdk }).plan("x", [])).rejects.toThrow("couldn't answer");
+    const quiet = claudeSdk(({ options }) => (async function* () {
+      const stop = (options.abortController as AbortController).signal;
+      await new Promise((resolve) => stop.addEventListener("abort", resolve));
+    })());
+    await expect(new ClaudeCodeProvider({ sdk: quiet.sdk, timeout: 0.05 }).plan("x", [])).rejects.toThrow("took longer than 4 minutes");
+    const missing: ClaudeSdk = { ...quiet.sdk, load: async () => { throw new Error("Cannot find package"); } };
+    await expect(new ClaudeCodeProvider({ sdk: missing }).plan("x", [])).rejects.toBeInstanceOf(ProviderError);
   });
 
-  it("supervises with the same locked-down run as a draft, on the chosen model", async () => {
-    let seen: string[] = [];
-    const run: RunCli = async (args, cwd) => {
-      seen = args;
-      return ok({ action: "ask", question: "Which one?" })(args, cwd, 0);
-    };
-    const p = new ClaudeCodeProvider({ tools: tools(run), model: "claude-opus-5-5" });
+  it("supervises with the same locked-down run as a draft, on the chosen model and executable", async () => {
+    const { sdk, asked } = claudeSdk(answered({ action: "ask", question: "Which one?" }));
+    const p = new ClaudeCodeProvider({ sdk: { ...sdk, executable: "/app/claude" }, model: "claude-opus-5-5" });
     expect((await p.ask("SYSTEM", "INPUT", DECISION_SCHEMA)).question).toBe("Which one?");
-    expect([seen[seen.indexOf("-p") + 1], seen[seen.indexOf("--system-prompt") + 1], seen[seen.indexOf("--tools") + 1]])
-      .toEqual(["INPUT", "SYSTEM", ""]);
-    expect(seen[seen.indexOf("--model") + 1]).toBe("claude-opus-5-5");
-    expect(JSON.parse(seen[seen.indexOf("--json-schema") + 1])).toEqual(DECISION_SCHEMA);
-    const draft = p.args("/bin/claude", "request", ["p"]);
-    expect(draft[draft.indexOf("--model") + 1]).toBe("claude-opus-5-5");
-    expect(new ClaudeCodeProvider({ tools: tools(run) }).args("/bin/claude", "r", [])).not.toContain("--model");
-    const fail: RunCli = async () => ({ code: 1, stdout: "", stderr: "not logged in" });
-    await expect(new ClaudeCodeProvider({ tools: tools(fail) }).ask("S", "I", DECISION_SCHEMA)).rejects.toThrow("isn't signed in");
+    expect(asked[0].prompt).toBe("INPUT");
+    expect(asked[0].options).toMatchObject({ systemPrompt: "SYSTEM", tools: [], model: "claude-opus-5-5", pathToClaudeCodeExecutable: "/app/claude",
+      outputFormat: { type: "json_schema", schema: DECISION_SCHEMA } });
   });
 });
 
@@ -122,7 +133,6 @@ describe("Codex", () => {
 describe("the tools themselves", () => {
   it("names a missing tool", async () => {
     const none = tools(ok(TASKS), () => null);
-    await expect(new ClaudeCodeProvider({ tools: none }).plan("x", ["api"])).rejects.toThrow("isn't installed");
     await expect(new CodexProvider({ tools: none }).plan("x", ["api"])).rejects.toThrow("isn't installed");
     expect(await cliVersion("codex", none)).toBeNull();
   });
@@ -174,12 +184,13 @@ describe("the instructions", () => {
     expect(systemPrompt("  Keep comments in English. ").endsWith("\nKeep comments in English.")).toBe(true);
   });
 
-  it("draft in English unless another language is chosen", () => {
+  it("draft in English unless another language is chosen", async () => {
     expect(systemPrompt().endsWith("Write every task in English, whatever language the request is written in.")).toBe(true);
     expect(systemPrompt("", "Turkish")).toContain("Write every task in Turkish");
     expect(systemPrompt("", "same")).toContain("in the language the request is written in");
     expect(systemPrompt("", "Klingon")).toContain("in English");                      // unknown: the default
-    const args = new ClaudeCodeProvider({ tools: tools(ok(TASKS)), language: "Turkish" }).args("/x/claude", "istek", ["api"]);
-    expect(args[args.indexOf("--system-prompt") + 1]).toContain("Write every task in Turkish");
+    const { sdk, asked } = claudeSdk(answered(TASKS));
+    await new ClaudeCodeProvider({ sdk, language: "Turkish" }).plan("istek", ["api"]);
+    expect(asked[0].options.systemPrompt).toContain("Write every task in Turkish");
   });
 });

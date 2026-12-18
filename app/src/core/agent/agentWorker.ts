@@ -17,6 +17,8 @@ import { AgentChat } from "./chat";
 import { cliEnv, draftsDir, findCli, isDraftDir, spawnCli } from "./cli";
 import { Keychain, MemoryKeychain } from "./keychain";
 import { agentRunner, demoRunner, realSystem, type Executables } from "./runs";
+import { loadClaudeSdk } from "../drivers/claude/claudeEngine";
+import type { ClaudeQuery } from "./claudeCodeProvider";
 import { realPaths } from "./safetyPaths";
 import { diskStepFiles } from "./stepFiles";
 import { Agents } from "./supervisor";
@@ -74,6 +76,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   const providerDeps: ProviderDeps = {
     keys: demo ? new MemoryKeychain() : new Keychain(), post: fetchPost, demo,
     tools: { run: spawnCli(env), find: (name) => findCli(name, env.PATH ?? "", home), draftsDir: drafts },
+    claude: { load: () => loadClaudeSdk<ClaudeQuery>(), executable: deps.init?.executables?.claude ?? "", env, draftsDir: drafts },
   };
   let service: AgentService | null = null;
   const settings = (): AgentSettings => service?.settings() ?? deps.init?.settings ?? defaultAgent();

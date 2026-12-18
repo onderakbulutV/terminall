@@ -4,7 +4,7 @@
 import type { AgentSettings } from "../config/agentSettings";
 import { AnthropicProvider, type HttpPost } from "./anthropicProvider";
 import type { CliTools } from "./cli";
-import { ClaudeCodeProvider } from "./claudeCodeProvider";
+import { ClaudeCodeProvider, type ClaudeSdk } from "./claudeCodeProvider";
 import { CodexProvider } from "./codexProvider";
 import { FakeProvider } from "./fakeProvider";
 import type { KeyStore } from "./keychain";
@@ -25,6 +25,7 @@ export const PROVIDER_LABELS: Readonly<Record<string, string>> = {
 export interface ProviderDeps {
   keys: KeyStore;
   tools: CliTools;
+  claude: ClaudeSdk;
   post: HttpPost;
   demo: boolean;
 }
@@ -36,7 +37,7 @@ export async function providerFor(s: AgentSettings, deps: ProviderDeps): Promise
   if (s.provider === "anthropic") {
     return new AnthropicProvider({ apiKey: await deps.keys.load(), post: deps.post, model: s.model, instructions, language });
   }
-  if (s.provider === "claude-code") return new ClaudeCodeProvider({ tools: deps.tools, model: s.model, instructions, language });
+  if (s.provider === "claude-code") return new ClaudeCodeProvider({ sdk: deps.claude, model: s.model, instructions, language });
   if (s.provider === "codex") return new CodexProvider({ tools: deps.tools, instructions, language });
   return new FakeProvider();
 }

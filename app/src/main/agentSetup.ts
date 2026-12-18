@@ -3,7 +3,8 @@
 import { tmpdir } from "node:os";
 import { ipcMain, type IpcMainInvokeEvent } from "electron";
 import { AgentSetupChannel, type CliProvider } from "@shared/agentSetup";
-import { cliEnv, cliVersion, draftsDir, findCli, spawnCli, type CliTools } from "../core/agent/cli";
+import { cliEnv, cliVersion, draftsDir, findCli, isExecutable, spawnCli, type CliTools } from "../core/agent/cli";
+import { claudeExecutable } from "./chat/chatIpc";
 import { Keychain, type KeyStore } from "../core/agent/keychain";
 import { systemPrompt } from "../core/agent/prompts";
 
@@ -14,12 +15,14 @@ export interface AgentSetupDeps {
   language: () => string;
 }
 
-/** The real Keychain and the user's own claude and codex commands. */
+/** The real Keychain, the Claude Code terminALL ships and the user's own codex command. */
 export function defaultAgentSetup(home: string, language: () => string): AgentSetupDeps {
   const env = cliEnv(process.env);
+  const claude = claudeExecutable();
+  const find = (name: string) => (name === "claude" ? (isExecutable(claude) ? claude : null) : findCli(name, env.PATH ?? "", home));
   return {
     keys: new Keychain(),
-    tools: { run: spawnCli(env), find: (name) => findCli(name, env.PATH ?? "", home), draftsDir: draftsDir(tmpdir()) },
+    tools: { run: spawnCli(env), find, draftsDir: draftsDir(tmpdir()) },
     language,
   };
 }

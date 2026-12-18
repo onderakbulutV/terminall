@@ -10,14 +10,12 @@ import { gitToolOptions } from "./claude/gitServer";
 import { toolLabel, type Ask } from "./claude/gitTools";
 import { codexEngine, serverWire } from "../../core/drivers/codex/codexEngine";
 
-/** In the packaged app each agent's executable is unpacked next to the archive, where it can run; in development
- *  Claude's SDK finds its own. */
-const unpacked = (...parts: string[]): string => (app.isPackaged ? join(`${app.getAppPath()}.unpacked`, "node_modules", ...parts) : "");
-/** Claude Code's executable, from the SDK's package for this Mac ("" in development: the SDK finds its own). */
-export const claudeExecutable = (): string => unpacked("@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude");
+/** A package's file, unpacked next to the archive in the packaged app, where an executable can run. */
+const modules = (...parts: string[]): string => join(app.isPackaged ? `${app.getAppPath()}.unpacked` : app.getAppPath(), "node_modules", ...parts);
+/** Claude Code's executable, from the SDK's package for this Mac. */
+export const claudeExecutable = (): string => modules("@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude");
 /** Codex's executable, from the package that ships it for this Mac. */
-export const codexExecutable = (): string => join(app.isPackaged ? `${app.getAppPath()}.unpacked` : app.getAppPath(), "node_modules", "@openai",
-  `codex-${process.platform}-${process.arch}`, "vendor", CODEX_TRIPLE, "bin", "codex");
+export const codexExecutable = (): string => modules("@openai", `codex-${process.platform}-${process.arch}`, "vendor", CODEX_TRIPLE, "bin", "codex");
 const CODEX_TRIPLE = `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
 
 /** `kept`: the file the chats are kept in between runs; `ask`: the dashboard's queries, for the chats' Git tools. */

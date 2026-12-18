@@ -11,6 +11,7 @@ import { builtin, CUSTOM, PRODUCT_MANAGER } from "./types";
 const deps = (demo = false): ProviderDeps => ({
   keys: new MemoryKeychain(), demo, post: async () => ({ status: 200, json: async () => ({}) }) as never,
   tools: { run: async () => ({ code: 0, out: "", err: "" }) as never, find: () => null, draftsDir: "/tmp/x" },
+  claude: { load: async () => { throw new Error("no Claude Code in tests"); }, executable: "", env: {}, draftsDir: "/tmp/x" },
 });
 
 describe("the supervisor's instructions", () => {
