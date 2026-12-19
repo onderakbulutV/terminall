@@ -11,7 +11,7 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Website:** [terminall.io](https://terminall.io)
 
-![terminALL with three workspaces in the sidebar and the overview of Claude Code and Codex sessions, their details, edited files, the live feed and recent commits](docs/window.png)
+![terminALL with three workspaces in the sidebar, each with its main checkout, a worktree and the sessions working in them, and the overview of Claude Code and Codex sessions, a session's details, edited files, the live feed and recent commits](docs/window.png)
 
 <sub>On made-up data from the demo (see [Try the demo](#try-the-demo)).</sub>
 
@@ -33,7 +33,7 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Orchestrate a feature with agents.** Give an agent a goal and the checks that mean it is done. Its supervisor works round by round, giving one task at a time to your sessions or to background runs and reading each answer before deciding the next step. The built-in **product manager** has a plan written and revised, then has the feature built, tested and committed on its own branch: by default Codex plans and Claude Code builds. For each step it runs in the background, an agent chooses the model from the ones you allow in Settings › Agents, the strongest for planning and review and a faster one for simple steps, and can give a sub-agent's step to the other kind of worker. You approve each step, or turn on **Auto mode**: it approves its own steps within the projects, workers and rounds you gave it, runs them in the background and allows what they ask unless it looks risky, and the Agents icon shows how many agents wait for you.
 
-![An agent's conversation: its phases from plan to delivery, its rounds, and a step it couldn't send yet because the session was busy](docs/agents.png)
+![An agent's conversation, delivered: its phases from plan to delivery, and its rounds, with Codex planning and Claude Code building and testing in the background](docs/agents.png)
 
 **Build your own agents.** An agent type is defined once and used for any number of agents: its instructions, up to four sub-agents (each a Claude Code or Codex session with its own job), the checks that mean it is done, and its limits.
 
@@ -43,7 +43,7 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **And more:** a Library of saved prompts and project presets (`s`, `p`), a command palette (⌘K), dictation into any message field (⌃⇧V, recognised on this Mac), and a right-click on a session to continue it in terminALL or close it.
 
-![A Claude Code session followed as a chat in the side panel, beside the overview](docs/follow.png)
+![A Claude Code session in the middle, with its details and replies, and followed as a chat in the side panel: its messages, each tool it used and what it is doing now](docs/follow.png)
 
 ## One protocol for every agent
 
