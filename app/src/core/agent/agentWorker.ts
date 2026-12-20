@@ -14,6 +14,7 @@ import { AgentService } from "./agentService";
 import { appTerminals, dashboardWorld, MainRequests, type TerminalOp } from "./agentWorld";
 import { AgentChat } from "./chat";
 import { cliEnv, draftsDir, findCli, isDraftDir, spawnCli, workDir } from "./cli";
+import { demoModelSources } from "../demo/models";
 import { cliSources, ModelCatalog } from "./modelCatalog";
 import type { ModelQuery } from "./modelDiscovery";
 import { agentRunner, demoRunner, realSystem, type Executables } from "./runs";
@@ -59,7 +60,6 @@ export interface AgentWorker {
   models: ModelCatalog;
 }
 
-const none = async (): Promise<never[]> => [];
 const FOLDERS_EVERY = 10;      // seconds the terminals' folders are reused (lsof is asked at most this often)
 
 /** `read`, its answer reused for `every` seconds. */
@@ -78,10 +78,10 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   deps.dashboard.hide = (cwd) => isDraftDir(cwd, drafts);      // a draft in progress isn't one of your sessions
   const env = cliEnv(process.env);
   const tools = { run: spawnCli(env), find: (name: string) => findCli(name, env.PATH ?? "", home), draftsDir: drafts };
-  // the demo lists no models and never starts a CLI to ask
+  // the demo lists made-up models and never starts a CLI to ask
   const models = new ModelCatalog({
     clock,
-    ...(demo ? { locate: () => null, discover: { claude: none, codex: none, grok: none } } : cliSources({
+    ...(demo ? demoModelSources() : cliSources({
       executables: deps.init?.executables, tools, env, cwd: () => workDir(drafts), version: deps.init?.version ?? "0",
       loadClaude: () => loadClaudeSdk<ModelQuery>(),
     })),
