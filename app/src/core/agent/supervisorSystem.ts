@@ -1,5 +1,6 @@
 // Who supervises an agent, and what it is told: how agents work in terminALL, the agent's own instructions, how its
 // type's sub-agents work, the draft language and the developer's standing instructions.
+import { MODEL_PROVIDERS, type AgentModel, type ModelProvider } from "@shared/agentModels";
 import type { Json } from "../json";
 import { languageLine } from "./prompts";
 import { DEFAULT_STEP_LIMIT, SUPERVISOR_SYSTEM, type StepModels } from "./protocol";
@@ -55,22 +56,21 @@ export function systemFor(supervisor: Pick<Supervisor, "language" | "instruction
 /** The most characters a step of this supervisor's may have. */
 export const stepLimitOf = (supervisor: Pick<Supervisor, "stepLimit">): number => supervisor.stepLimit || DEFAULT_STEP_LIMIT;
 
-/** How the supervisor chooses a model for each step, from the ones the developer allows ("" when it may choose none). */
+const WORKER_NAMES: Record<ModelProvider, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
+
+/** How the supervisor chooses a model for each step, from the ones each CLI lists now ("" when it may choose none). */
 export function modelsLine(models: StepModels): string {
   if (!models) return "";
-  const list = (names: string[]) => (names.length ? names.join(", ") : "none: only its default");
+  const list = (listed: AgentModel[]) => (listed.length
+    ? listed.map((m) => `${m.id}${m.label !== m.id ? ` (${m.label})` : ""}${m.isDefault ? " [its default]" : ""}`).join(", ")
+    : "none listed: only its default");
+  const workers = MODEL_PROVIDERS.filter((p) => models[p]);
   return [
-    "Models for each step. Every task runs with a strong model, for that step only (the developer's default models",
-    "don't change): set task.model to one of these, and task.model_reason to why, in a few words.",
-    `- Claude Code: ${list(models.claude)}`,
-    `- Codex: ${list(models.codex)}`,
-    `Use ${models.claude[0] ?? "Claude Code's default"} for Claude Code's steps and ${models.codex[0] ?? "Codex's default"} for Codex's,`,
-    "whatever the size of the step; choose another listed model only when the problem is unusually hard and it is",
-    "stronger. Never choose a smaller or faster model to save time or cost. task.model \"\" runs the first one listed.",
-    ...(models.plan ? [
-      `A planning step (for the sub-agent that keeps the plan) may instead use: Claude Code: ${list(models.plan.claude)};`,
-      `Codex: ${list(models.plan.codex)}. Its first listed one runs when you choose none.`,
-    ] : []),
+    "Models for each step, as each worker's CLI lists them now. Set task.model to one of its worker's models, or \"\" to",
+    "run the CLI's own default, and task.model_reason to why, in a few words. The choice is for that step only.",
+    ...workers.map((p) => `- ${WORKER_NAMES[p]}: ${list(models[p] ?? [])}`),
+    "Choose a strong model for real work; never choose a smaller or faster model to save time or cost. A model that",
+    "isn't listed for the step's worker is refused, and so is a model with task.agent \"any\".",
     "A sub-agent's step may also go to the other kind of worker when that suits it better: set task.agent to it and",
     "say why in task.model_reason; the sub-agent's part stays the same. A step that goes to a session already open",
     "keeps that session's model.",

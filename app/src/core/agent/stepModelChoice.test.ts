@@ -1,29 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { codexChoices, codexModelNames, newestAstra, stepModels } from "./stepModelChoice";
+import { providerList } from "./modelTesting";
+import { stepModels } from "./stepModelChoice";
 
-describe("Codex's newest astra model", () => {
-  it("is the astra model with the highest version", () => {
-    expect(newestAstra(["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6-luna"])).toBe("gpt-6.3-astra");
-    expect(newestAstra(["gpt-6-astra", "gpt-6.10-astra", "gpt-6.9-astra"])).toBe("gpt-6.10-astra");
-    expect(newestAstra(["gpt-6.2-sol", "gpt-reserve"])).toBe("");
-  });
-
-  it("comes from Codex's own list of models, names only", () => {
-    const cache = JSON.stringify({ models: [{ slug: "gpt-6.3-astra", description: "x" }, { slug: "gpt-6.2-sol" }, { nope: 1 }] });
-    expect(codexModelNames("/h", {}, () => cache)).toEqual(["gpt-6.3-astra", "gpt-6.2-sol"]);
-    expect(codexModelNames("/h", {}, () => { throw new Error("none"); })).toEqual([]);
-  });
-
-  it("are strong ones only: Opus first for Claude Code, and the newest astra for Codex while none is listed", () => {
-    const names = () => ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna"];
-    expect(stepModels(true, ["claude-fable-5-2", "claude-opus-5-5"], [], names, "gpt-6.2-sol")).toEqual({
-      claude: ["claude-opus-5-5", "claude-fable-5-2"], codex: ["gpt-6.3-astra"],
-      plan: { claude: ["claude-opus-5-5", "claude-sonnet-5-5"], codex: ["gpt-6.2-sol", "gpt-6.3-astra"] },   // planning's own
+describe("the models an agent's steps may run with", () => {
+  it("are the ones each CLI lists now, whatever their names", () => {
+    const models = stepModels(true, {
+      claude: providerList("claude", ["default", "opus", "sonnet"]), codex: providerList("codex", ["gpt-7-nova"]),
+      grok: providerList("grok", ["grok-4"]),
     });
-    expect(stepModels(true, ["claude-opus-5-5"], ["gpt-6.2-sol", "gpt-gone"], names))      // switched on, and still listed
-      .toMatchObject({ claude: ["claude-opus-5-5"], codex: ["gpt-6.3-astra", "gpt-6.2-sol"] });
-    expect(codexChoices(["gpt-6.2-sol", "gpt-6.3-astra", "gpt-reserve", "codex-auto-review", "gpt-6-luna"]))
-      .toEqual(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]);
-    expect(stepModels(false, ["claude-opus-5-5"], [], names)).toBeNull();
+    expect(models?.claude?.map((m) => m.id)).toEqual(["default", "opus", "sonnet"]);       // no fixed family, no first forced
+    expect(models?.codex?.map((m) => m.id)).toEqual(["gpt-7-nova"]);
+    expect(models?.grok?.map((m) => m.id)).toEqual(["grok-4"]);
+  });
+
+  it("keep a stale list, offer only the default without one, and leave out a CLI that isn't installed", () => {
+    const models = stepModels(true, {
+      claude: providerList("claude", ["opus"], "stale"), codex: providerList("codex", [], "default-only"),
+      grok: providerList("grok", [], "unavailable"),
+    });
+    expect(models).toEqual({ claude: [{ id: "opus", label: "opus", isDefault: false }], codex: [] });
+  });
+
+  it("are none when the agent chooses no models", () => {
+    expect(stepModels(false, { claude: providerList("claude", ["opus"]) })).toBeNull();
   });
 });

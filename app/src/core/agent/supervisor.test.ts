@@ -16,6 +16,7 @@ import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles 
 import { Agents, nameBranch } from "./supervisor";
 import { AUTO_ALLOWED, AUTO_HELD, NO_SUPERVISOR, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
+import { listed } from "./modelTesting";
 import { PRODUCT_MANAGER, PROJECT_RULES_RULE } from "./types";
 
 const TERMINALL = `${CODE}/terminall`;
@@ -576,7 +577,7 @@ describe("a model chosen for a step", () => {
     const runs = new Runs();
     const chosen = decision("send", { project: "terminall", agent: "claude", goal: "Add a command palette", changes: ["Open it with ⌘K"],
       acceptance: ["Tests pass"], model: "claude-sonnet-5-5", model_reason: "a small, clear change" });
-    const sup = Object.assign(new TestSupervisor([chosen]), { models: { claude: ["claude-sonnet-5-5"], codex: [] } });
+    const sup = Object.assign(new TestSupervisor([chosen]), { models: { claude: [listed("claude-sonnet-5-5")], codex: [] } });
     const { agents, m, chat } = await setup(sup, { mode: "auto" }, { runner: runs.runner });
     await run(agents);
     const card = chat.find(m.card)!;
@@ -596,16 +597,27 @@ describe("a model chosen for a step", () => {
 });
 
 describe("a step with no model chosen", () => {
-  it("runs with the first allowed one, Opus, never the CLI's own default or a smaller model", async () => {
+  it("runs with the CLI's own default, at the effort Settings asks for", async () => {
     const runs = new Runs();
-    const none = decision("send", { project: "terminall", agent: "claude", goal: "Rename a variable", model: "claude-haiku-5-5" });
-    const sup = Object.assign(new TestSupervisor([none]), { models: { claude: ["claude-opus-5-5", "claude-fable-5-2"], codex: ["gpt-6.3-astra"] }, effort: "high" });
+    const none = decision("send", { project: "terminall", agent: "claude", goal: "Rename a variable", model: "" });
+    const sup = Object.assign(new TestSupervisor([none]), { models: { claude: [listed("opus"), listed("fable")], codex: [listed("gpt-6.3-astra")] }, effort: "high" });
     const { agents, m, chat } = await setup(sup, { mode: "auto" }, { runner: runs.runner });
     await run(agents);
-    expect(chat.find(m.card)!.model).toBe("claude-opus-5-5");             // Haiku isn't allowed: Opus instead
+    expect(chat.find(m.card)!.model).toBe("");                             // no forced first model
     await chat.send((await run(agents))[0]);
-    expect(runs.made.at(-1)!.model).toBe("claude-opus-5-5");
-    expect(runs.made.at(-1)!.effort).toBe("high");                          // at high effort
-    expect(m.messages.find((e) => e.type === BRIEF)!.body).toMatchObject({ model: "claude-opus-5-5", effort: "high" });
+    expect(runs.made.at(-1)!.model).toBe("");
+    expect(runs.made.at(-1)!.effort).toBe("high");
+    expect(m.messages.find((e) => e.type === BRIEF)!.body).toMatchObject({ effort: "high" });
+  });
+});
+
+describe("a step with a model its CLI doesn't list", () => {
+  it("is refused, and the supervisor is told which models there are", async () => {
+    const unlisted = decision("send", { project: "terminall", agent: "claude", goal: "Rename a variable", model: "claude-haiku-5-5" });
+    const sup = Object.assign(new TestSupervisor([unlisted]), { models: { claude: [listed("opus")] } });
+    const { agents, m } = await setup(sup, { mode: "auto" }, { runner: new Runs().runner });
+    await run(agents);
+    expect(m.card).toBeFalsy();
+    expect(JSON.stringify(m.messages)).toContain("which claude doesn't list (opus)");
   });
 });

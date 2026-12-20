@@ -13,7 +13,9 @@ import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders"
 import { AgentService } from "./agentService";
 import { appTerminals, dashboardWorld, MainRequests, type TerminalOp } from "./agentWorld";
 import { AgentChat } from "./chat";
-import { cliEnv, draftsDir, findCli, isDraftDir, spawnCli } from "./cli";
+import { cliEnv, draftsDir, findCli, isDraftDir, spawnCli, workDir } from "./cli";
+import { cliSources, ModelCatalog } from "./modelCatalog";
+import type { ModelQuery } from "./modelDiscovery";
 import { agentRunner, demoRunner, realSystem, type Executables } from "./runs";
 import { loadClaudeSdk } from "../drivers/claude/claudeEngine";
 import type { ClaudeQuery } from "./claudeCodeProvider";
@@ -29,6 +31,7 @@ export interface AgentInit {
   inboxPath: string | null;          // agent-inbox.json next to the window's settings (null: kept in memory)
   typesPath: string | null;          // agent-types.json
   executables?: Executables;         // the agents terminALL ships, for background runs
+  version?: string;                  // the app's version, told to a CLI asked for its models
 }
 
 export interface AgentWorkerDeps {
@@ -52,8 +55,11 @@ export interface AgentWorkerDeps {
 export interface AgentWorker {
   service: AgentService;
   requests: MainRequests;
+  /** The models each CLI lists, discovered when first asked. */
+  models: ModelCatalog;
 }
 
+const none = async (): Promise<never[]> => [];
 const FOLDERS_EVERY = 10;      // seconds the terminals' folders are reused (lsof is asked at most this often)
 
 /** `read`, its answer reused for `every` seconds. */
@@ -71,9 +77,17 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   const drafts = draftsDir(tmpdir());
   deps.dashboard.hide = (cwd) => isDraftDir(cwd, drafts);      // a draft in progress isn't one of your sessions
   const env = cliEnv(process.env);
+  const tools = { run: spawnCli(env), find: (name: string) => findCli(name, env.PATH ?? "", home), draftsDir: drafts };
+  // the demo lists no models and never starts a CLI to ask
+  const models = new ModelCatalog({
+    clock,
+    ...(demo ? { locate: () => null, discover: { claude: none, codex: none, grok: none } } : cliSources({
+      executables: deps.init?.executables, tools, env, cwd: () => workDir(drafts), version: deps.init?.version ?? "0",
+      loadClaude: () => loadClaudeSdk<ModelQuery>(),
+    })),
+  });
   const providerDeps: ProviderDeps = {
-    demo,
-    tools: { run: spawnCli(env), find: (name) => findCli(name, env.PATH ?? "", home), draftsDir: drafts },
+    demo, tools, models,
     claude: { load: () => loadClaudeSdk<ClaudeQuery>(), executable: deps.init?.executables?.claude ?? "", env, draftsDir: drafts },
   };
   let service: AgentService | null = null;
@@ -101,5 +115,5 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
       }
     },
   });
-  return { service, requests };
+  return { service, requests, models };
 }

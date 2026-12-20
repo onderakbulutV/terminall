@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cleanAgent, defaultAgent } from "../config/agentSettings";
 import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders";
 import { newMission, MissionIds } from "./missions";
+import { listed, providerList } from "./modelTesting";
 import { AGENT_DRAFT_SCHEMA } from "./protocol";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { slotProblem } from "./supervisorSteps";
@@ -34,6 +35,15 @@ describe("who drafts and who supervises", () => {
     expect(await supervisorFor(defaultAgent(), deps())).toBeNull();                 // the splitter can't supervise
     expect((await providerFor({ ...defaultAgent(), provider: "claude-code" }, deps(true))).name).toBe("fake");   // the demo
     expect(await supervisorFor(s, deps(true))).toBeInstanceOf(ScriptedSupervisor);
+  });
+
+  it("lets the supervisor choose among the models the catalog lists now, and among none when step models are off", async () => {
+    const s = { ...defaultAgent(), provider: "claude-code" as const };
+    const models = { lists: async () => ({ claude: providerList("claude", ["opus", "sonnet"]), codex: providerList("codex", [], "default-only"),
+      grok: providerList("grok", [], "unavailable") }) };
+    expect((await supervisorFor(s, { ...deps(), models }))!.models).toEqual({ claude: [listed("opus"), listed("sonnet")], codex: [] });
+    expect((await supervisorFor({ ...s, step_models: false }, { ...deps(), models }))!.models).toBeNull();
+    expect((await supervisorFor(s, deps()))!.models).toBeNull();                      // no catalog: each CLI's default
   });
 
   it("moves a saved API key choice to Claude Code on your plan", () => {

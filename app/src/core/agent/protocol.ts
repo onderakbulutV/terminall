@@ -15,6 +15,7 @@
 // - report (worker → supervisor): the block the worker ends its answer with, read by parseReport(). A session
 //   can't be forced to write it, so an answer without a readable block is status "unknown", never "done".
 // - note (you or terminALL → supervisor): your reply to a question, or what terminALL saw happen.
+import { CLI_DEFAULT, type AgentModel, type ModelProvider } from "@shared/agentModels";
 import { agentBranchName } from "@shared/git";
 import { arr, isObject, type Json } from "../json";
 import { cpLen, cpSlice, fold, pyDumps, squeeze } from "./text";
@@ -173,7 +174,7 @@ export interface Task {
   changes: string[];
   constraints: string[];
   acceptance: string[];
-  /** The model this one step runs with, one the developer allows (StepModels); "" keeps the worker's own default. */
+  /** The model this one step runs with, one its CLI lists (StepModels); "" keeps the CLI's own default. */
   model?: string;
   /** Why that model (or, for a sub-agent's step, the other kind of worker), in a few words. */
   modelReason?: string;
@@ -181,14 +182,10 @@ export interface Task {
   effort?: string;
 }
 
-/** The models an agent may choose for a step, by kind of worker (Settings › Agents); null: it chooses none, and each
+/** The models an agent may choose for a step, by kind of worker, as each CLI lists them (the model catalog); a worker
+ *  missing or with an empty list runs only with its CLI's default (model ""). null: it chooses none, and each
  *  sub-agent's step goes to its own kind of worker. */
-export type StepModels = {
-  claude: string[];
-  codex: string[];
-  /** The planner's steps (the sub-agent that keeps the plan) have their own list; missing: the same as the others. */
-  plan?: { claude: string[]; codex: string[] };
-} | null;
+export type StepModels = Partial<Record<ModelProvider, AgentModel[]>> | null;
 
 export interface Decision {
   action: Action;
@@ -218,7 +215,7 @@ function readCriteria(value: unknown): Criterion[] {
 
 /** A send decision's task, checked against the agent's projects, workers and sub-agents. */
 function checkTask(value: unknown, projects: string[], agents: string[], slots?: Record<string, string>,
-  models: StepModels = null, planSlots: string[] = []): Checked<Task> {
+  models: StepModels = null): Checked<Task> {
   const task = isObject(value) ? value : null;
   if (!task || !line(task.goal, MAX_TEXT)) return { ok: null, why: "The supervisor asked to send a task without a goal." };
   const names = new Map(projects.map((p) => [fold(p), p]));
@@ -244,16 +241,23 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
   }
   if (agent === "any" && agents.length === 1) agent = agents[0];
   if (agent !== "any" && !agents.includes(agent)) return { ok: null, why: `The supervisor asked for ${agent}, which this agent may not use.` };
-  // a model the developer doesn't allow for that kind of worker, or none, is replaced by its first allowed one (Opus,
-  // the newest astra), never a smaller model or the CLI's own default
-  const asked = line(task.model, 80);
-  const lists = models?.plan && planSlots.includes(slot) ? models.plan : models;     // a planning step has its own
-  const allowed = lists && (agent === "claude" || agent === "codex") ? lists[agent] : [];
-  const model = allowed.includes(asked) ? asked : allowed[0] ?? "";
+  // a model must be one its worker's CLI lists, or "" for the CLI's own default
+  const asked = models ? line(task.model, 80) : CLI_DEFAULT;
+  if (asked !== CLI_DEFAULT) {
+    if (agent === "any") {
+      return { ok: null, why: `The supervisor chose the model “${asked}” without saying which kind of worker runs it.` };
+    }
+    const listed = models?.[agent as ModelProvider] ?? [];
+    if (!listed.some((m) => m.id === asked)) {
+      return { ok: null, why: `The supervisor chose the model “${asked}”, which ${agent} doesn't list`
+        + (listed.length ? ` (${listed.map((m) => m.id).join(", ")}). Choose one of those, or "" for its default.` : `; use "" for its default.`) };
+    }
+  }
+  const model = asked;
   const out: Task = {
     project, agent: agent === "any" ? "" : agent, slot, goal: line(task.goal, MAX_TEXT),
     changes: lines(task.changes, MAX_TEXT), constraints: lines(task.constraints, MAX_TEXT), acceptance: lines(task.acceptance, MAX_TEXT),
-    model, modelReason: (model && model === asked) || (slots && slot && agent !== slots[slot]) ? line(task.model_reason, 160) : "",
+    model, modelReason: model || (slots && slot && agent !== slots[slot]) ? line(task.model_reason, 160) : "",
   };
   return { ok: out, why: "" };          // its size is checked by the caller against the step limit (never cut)
 }
@@ -263,7 +267,7 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
  *  agent's success criteria (`required`) marked met, each by its own text. slots: the agent's sub-agents (slot id
  *  → its kind of worker), when it has any: a task must name one, and the slot decides the worker. */
 export function validateDecision(data: unknown, projects: string[], agents: string[], required: string[] = [],
-  slots?: Record<string, string>, models: StepModels = null, planSlots: string[] = []): Checked<Decision> {
+  slots?: Record<string, string>, models: StepModels = null): Checked<Decision> {
   if (!isObject(data)) return { ok: null, why: "The supervisor's answer isn't a JSON object." };
   const action = data.action;
   if (!(ACTIONS as readonly unknown[]).includes(action)) return { ok: null, why: "The supervisor's answer has no known action." };
@@ -274,7 +278,7 @@ export function validateDecision(data: unknown, projects: string[], agents: stri
     branch: agentBranchName(data.branch),
   };
   if (action === SEND) {
-    const task = checkTask(data.task, projects, agents, slots, models, planSlots);
+    const task = checkTask(data.task, projects, agents, slots, models);
     if (!task.ok) return task;
     out.task = task.ok;
   } else if (action === DONE) {
