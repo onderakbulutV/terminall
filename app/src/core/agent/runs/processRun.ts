@@ -1,6 +1,8 @@
 // A background run's process life: its own process group, what it starts tracked, and the run ended only after all of it.
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { constants } from "node:os";
+import { isSignInProvider, needsSignIn, signInMessage } from "@shared/agentAccounts";
+import type { ModelProvider } from "@shared/agentModels";
 import { completeLines } from "../../files";
 import { cpSlice } from "../text";
 import { RunError, systemMessage } from "./errors";
@@ -58,6 +60,7 @@ export abstract class ProcessRun implements BackgroundRun {
   private tree: number[] = [];                // what it started, as seen while it was alive (and still alive)
   private lookFailed = false;                 // the latest listing of what it started failed
   private unsure = false;                     // ...and it ended while that was so: what it left is unknown
+  private signIn: ModelProvider | null = null;  // it said its sign-in is needed: kept, whatever ends it
   private wakeTracker: (() => void) | null = null;
   private reportEnded!: () => void;
   /** Resolves once Finished was reported: the processes were ended first. Never rejects. */
@@ -111,6 +114,15 @@ export abstract class ProcessRun implements BackgroundRun {
     return child;
   }
 
+  /** The agent said its sign-in is needed: a failed run then ends saying so, in safe words, whichever way it ends. */
+  protected signedOut(): void {
+    if (isSignInProvider(this.agent)) this.signIn ??= this.agent;
+  }
+
+  protected get awaitsSignIn(): boolean {
+    return this.signIn !== null;
+  }
+
   /** The last thing the agent said on stderr ("" when nothing). */
   protected lastWords(): string {
     return [...this.stderr].reverse().find((x) => strip(x)) ?? "";
@@ -123,18 +135,19 @@ export abstract class ProcessRun implements BackgroundRun {
     if (this.decided) return this.ended;
     this.decided = true;
     this.wakeTracker?.();
-    this.endAndReport(ok, answer, error).catch(() => undefined);   // the sink must not throw: see EventSink
+    const signIn = !ok && !this.stopping && this.signIn ? this.signIn : undefined;
+    this.endAndReport(ok, answer, signIn ? signInMessage(signIn) : error, signIn).catch(() => undefined);   // the sink must not throw: see EventSink
     return this.ended;
   }
 
-  private async endAndReport(ok: boolean, answer: string, error: string): Promise<void> {
+  private async endAndReport(ok: boolean, answer: string, error: string, signIn?: ModelProvider): Promise<void> {
     let left: number[] = [];
     try {
       if (this.proc) left = await this.endProcess();   // without a process, Finished is reported at once
       else this.release();
     } finally {
       try {
-        this.onEvent(finished(ok, answer, error, left, this.unsure));
+        this.onEvent(finished(ok, answer, error, left, this.unsure, signIn));
       } finally {
         this.reportEnded();
       }
@@ -199,6 +212,7 @@ export abstract class ProcessRun implements BackgroundRun {
     await Promise.race([stderrClosed, sleep(STDERR_SETTLE)]);   // its last words on stderr say why it ended
     if (this.decided) return;
     const last = this.lastWords();
+    if (!this.stopping && needsSignIn(last)) this.signedOut();
     const why = this.stopping ? "Stopped." : `${this.binary} ended (exit code ${code})` + (last ? `: ${last}` : ".");
     void this.finish(false, "", why);
   }

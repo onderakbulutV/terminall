@@ -1,4 +1,5 @@
 // terminALL's Agent Host Protocol: commands go to an agent driver, plain-data events come back.
+import type { ModelProvider } from "./agentModels";
 
 export const AGENT_HOST_PROTOCOL = 2;
 
@@ -25,9 +26,10 @@ export type AgentEvent =
   | { type: "permission"; id: string; tool: string; summary: string; detail: string; action: Action }
   /** A permission request no longer waits: answered, or withdrawn by the agent. */
   | { type: "permission.answered"; id: string; allowed: boolean }
-  | { type: "note"; text: string; tone: "info" | "error" }
+  /** `signIn`: the error is that this agent's sign-in is needed (the text is then the safe message). */
+  | { type: "note"; text: string; tone: "info" | "error"; signIn?: ModelProvider }
   /** The agent finished its turn: the next message can go. `answer` is its last reply. */
-  | { type: "turn.done"; status: TurnStatus; answer?: string; error?: string }
+  | { type: "turn.done"; status: TurnStatus; answer?: string; error?: string; signIn?: ModelProvider }
   /** How many tasks the agent still runs in the background; it takes a turn of its own when one ends. */
   | { type: "tasks"; running: number }
   /** The agent's process ended. */

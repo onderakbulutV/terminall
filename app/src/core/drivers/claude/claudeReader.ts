@@ -1,7 +1,9 @@
 // Turns what Claude Code's SDK sends into a chat's steps. Only the main agent's messages are shown; its subagents'
 // work stays inside the tool call that started them.
 import { randomUUID } from "node:crypto";
+import { signInMessage } from "@shared/agentAccounts";
 import type { AgentEvent } from "@shared/agentHost";
+import { authFailure } from "../../agent/accounts";
 import { clip, toolLabel, toolSummary } from "../toolText";
 
 type Obj = Record<string, unknown>;
@@ -18,6 +20,8 @@ export class ClaudeReader {
   /** Streamed texts not yet matched with a whole message, oldest first. Claude Code sends each block as a message of
    *  its own, so a whole text is matched by order, not by its index. */
   private unmatched: string[] = [];
+  /** This turn failed because Claude Code's sign-in is needed (said once, in safe words). */
+  private signedOut = false;
 
   constructor(private readonly emit: (event: AgentEvent) => void, private readonly root: string,
     private readonly label: (tool: string) => string = toolLabel) {}
@@ -28,7 +32,10 @@ export class ClaudeReader {
     if (m.parent_tool_use_id) return false;                  // a subagent's: inside its tool call
     if (m.type === "system" && m.subtype === "init") { this.emit({ type: "session", sessionId: str(m.session_id), model: str(m.model) }); return true; }
     if (m.type === "stream_event") return this.stream(obj(m.event));
-    if (m.type === "assistant") return this.assistant(obj(m.message));
+    if (m.type === "assistant") {
+      if (m.error === "authentication_failed" && !this.signedOut) this.signOut();
+      return this.assistant(obj(m.message));
+    }
     if (m.type === "user") return this.results(obj(m.message));
     if (m.type === "system" && m.subtype === "background_tasks_changed") {
       this.emit({ type: "tasks", running: Array.isArray(m.tasks) ? m.tasks.length : 0 });
@@ -36,14 +43,24 @@ export class ClaudeReader {
     }
     if (m.type === "result") {
       const failed = Boolean(m.is_error) || (Boolean(str(m.subtype)) && m.subtype !== "success");
-      const error = failed ? str(m.result) || str(m.subtype) || "Claude stopped with an error." : "";
-      if (failed) this.emit({ type: "note", text: str(m.result) || "Claude stopped with an error.", tone: "error" });
+      const signedOut = failed && (this.signedOut || authFailure(str(m.result))
+        || (Array.isArray(m.errors) && m.errors.some((x) => authFailure(x))));
+      if (signedOut && !this.signedOut) this.signOut();
+      const error = signedOut ? signInMessage("claude") : failed ? str(m.result) || str(m.subtype) || "Claude stopped with an error." : "";
+      if (failed && !signedOut) this.emit({ type: "note", text: str(m.result) || "Claude stopped with an error.", tone: "error" });
       this.live.clear();
       this.unmatched = [];
-      this.emit({ type: "turn.done", status: failed ? "failed" : "completed", ...(failed ? { error } : { answer: str(m.result) }) });
+      this.signedOut = false;
+      this.emit({ type: "turn.done", status: failed ? "failed" : "completed", ...(failed ? { error } : { answer: str(m.result) }),
+        ...(signedOut ? { signIn: "claude" as const } : {}) });
       return true;
     }
     return false;
+  }
+
+  private signOut(): void {
+    this.signedOut = true;
+    this.emit({ type: "note", text: signInMessage("claude"), tone: "error", signIn: "claude" });
   }
 
   private stream(e: Obj): boolean {

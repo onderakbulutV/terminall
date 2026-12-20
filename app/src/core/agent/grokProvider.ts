@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { isObject, parseLine, type Json } from "../json";
-import { CLI_TIMEOUT, cliProblem, workDir, type CliTools } from "./cli";
+import { CLI_TIMEOUT, cliError, workDir, type CliTools } from "./cli";
 import { ProviderError, type Provider, type RawPlan } from "./plan";
 import { draftMessage, SCHEMA, systemPrompt } from "./prompts";
 import { fitsSchema } from "./schemaCheck";
@@ -56,11 +56,11 @@ export class GrokProvider implements Provider {
     const folder = mkdtempSync(join(workDir(tools.draftsDir), "grok-"));
     try {
       const help = await tools.run([binary, "--help"], folder, 10);
-      if (help.code !== 0) throw new ProviderError(cliProblem("Grok", help.code, help.stderr));
+      if (help.code !== 0) throw cliError("grok", help.code, help.stderr);
       if (!GROK_NEEDED_FLAGS.every((flag) => listsFlag(help.stdout + help.stderr, flag))) throw new ProviderError(GROK_TOO_OLD);
       const prompt = `${system}\n\n${answerRules(schema)}\n\n${text}`;
       const { code, stdout, stderr } = await tools.run(this.askArgs(binary, prompt), folder, CLI_TIMEOUT);
-      if (code !== 0) throw new ProviderError(cliProblem("Grok", code, stderr));
+      if (code !== 0) throw cliError("grok", code, stderr);
       const answer = readAnswer(stdout);
       if (!fitsSchema(answer, schema)) throw new ProviderError(SHAPE);
       return answer;

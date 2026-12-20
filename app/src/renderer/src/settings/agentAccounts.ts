@@ -2,7 +2,8 @@
 // the browser), and the sign-ins are asked again every few seconds until the change shows.
 import { useEffect } from "react";
 import { create } from "zustand";
-import type { AgentAccount } from "@shared/agentAccounts";
+import { SIGN_IN_LABELS, type AgentAccount } from "@shared/agentAccounts";
+import type { ModelProvider } from "@shared/agentModels";
 import { AGENTS, type Agent } from "@shared/terminal";
 import { askToConfirm } from "../dialogs/confirm";
 import { useReloadable } from "../git/useReload";
@@ -15,10 +16,11 @@ const EVERY_MS = 60_000;
 
 const useWaiting = create<{ until: number; agent: Agent | null; expect: "in" | "out" | null }>()(() => ({ until: 0, agent: null, expect: null }));
 
-export function signInAgent(agent: Agent): void {
+/** Opens a terminal with the agent's own sign-in command (Grok too, which only runs in the background). */
+export function signInAgent(agent: ModelProvider): void {
   closeSettings();                               // the terminal it opens is where you go on
-  terminals.open({ launch: { task: `${agent}-sign-in` }, name: `Sign in to ${AGENTS[agent]}` });
-  useWaiting.setState({ until: Date.now() + WAIT_MS, agent, expect: "in" });
+  terminals.open({ launch: { task: `${agent}-sign-in` }, name: `Sign in to ${SIGN_IN_LABELS[agent]}` });
+  if (Object.hasOwn(AGENTS, agent)) useWaiting.setState({ until: Date.now() + WAIT_MS, agent: agent as Agent, expect: "in" });
 }
 
 /** Signs an agent out after you confirm: its own sign-in, so its terminals on this Mac are signed out too. */

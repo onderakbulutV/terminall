@@ -1,3 +1,4 @@
+import { SIGN_IN_WHERE } from "../agentNotices";
 import { useEffect } from "react";
 import { useAgentContext } from "../AgentContext";
 import { describeSettlement, mergeDescribed } from "../agentDraft";
@@ -17,6 +18,7 @@ export function useDescribeSettlement(): void {
     const asked = s.describing;
     s.set({ describing: null });
     if (!s.draft || s.draftSerial !== asked.draft) return;     // that draft was started or replaced: nothing to fill
+    if (r.signIn) { warn(r.signIn.message, SIGN_IN_WHERE); return; }
     if (!r.ok || !r.form) { warn(r.error || "The supervisor couldn't read your text — try again."); return; }
     const kind = kindOf(s.draft.kind);
     if (!kind) return;

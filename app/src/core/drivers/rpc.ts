@@ -18,7 +18,16 @@ export interface RpcHandlers {
   closed(why: string): void;
 }
 
-type Message = { id?: string | number; method?: string; params?: unknown; result?: unknown; error?: { message?: string } };
+type Message = { id?: string | number; method?: string; params?: unknown; result?: unknown; error?: { message?: string; code?: unknown; data?: unknown } };
+
+/** An error answer, with its code and data kept so what it means can be read from them (whether a sign-in is
+ *  needed); only the message is ever shown, and only after it was made safe. */
+export class RpcError extends Error {
+  override name = "RpcError";
+  constructor(message: string, readonly code?: number, readonly data?: unknown) {
+    super(message);
+  }
+}
 
 export class RpcConnection {
   private next = 1;
@@ -59,7 +68,11 @@ export class RpcConnection {
     const waiting = this.waiting.get(m.id);
     if (!waiting) return;
     this.waiting.delete(m.id);
-    if (m.error) waiting.reject(new Error(m.error.message || `${this.agent} refused it.`));
+    if (m.error) {
+      const { message, code, data } = m.error;
+      waiting.reject(new RpcError(typeof message === "string" && message ? message : `${this.agent} refused it.`,
+        typeof code === "number" ? code : undefined, data));
+    }
     else waiting.resolve(m.result);
   }
 

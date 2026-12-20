@@ -1,6 +1,9 @@
 // What General Agent Chat and the agents tell the user: a message in the window for a few seconds and, for what
 // can happen while you are elsewhere, a macOS notification. The texts are the Python window's.
 import type { AgentNotice } from "@shared/agent";
+import { signInNeeded, type SignInNeeded } from "@shared/agentAccounts";
+import type { DraftResult } from "./chat";
+import { cardSignIn } from "./chatView";
 import { DELIVERED, type Card } from "./drafts";
 import { APPROVAL, DONE, FAILED, type Mission } from "./missions";
 
@@ -12,8 +15,9 @@ export class AgentNotices {
 
   constructor(private readonly notify: Notify = () => {}) {}
 
-  say(message: string, severity: AgentNotice["severity"] = "information", timeout = 4, title = "Agent"): void {
-    this.queue.push({ title, message, severity, timeout });
+  say(message: string, severity: AgentNotice["severity"] = "information", timeout = 4, title = "Agent",
+    signIn: SignInNeeded | null = null): void {
+    this.queue.push({ title, message, severity, timeout, ...(signIn ? { signIn } : {}) });
   }
 
   take(): AgentNotice[] {
@@ -23,9 +27,9 @@ export class AgentNotices {
   }
 
   /** How a request's drafting ended. */
-  drafted(result: { cards: number; questions: string[] } | { error: string }): void {
+  drafted(result: DraftResult): void {
     if ("error" in result) {
-      this.say(result.error, "warning", 8);
+      this.say(result.error, "warning", 8, "Agent", result.signIn ? signInNeeded(result.signIn) : null);
       return;
     }
     const n = result.cards;
@@ -44,7 +48,7 @@ export class AgentNotices {
     } else {
       [title, message, severity] = ["terminALL · Background run stopped", `[${card.project}] ${card.note}`, "warning"];
     }
-    this.say(message, severity, 8);
+    this.say(message, severity, 8, "Agent", kind === "finished" ? cardSignIn(card) : null);
     this.notify(title, message);
   }
 
@@ -67,7 +71,7 @@ export class AgentNotices {
     const severity = state === DONE || state === APPROVAL ? "information" : "warning";
     const titles: Record<string, string> = { [DONE]: "Agent finished", [FAILED]: "Agent failed", [APPROVAL]: "Agent step ready" };
     const message = `[${m.name}] ${m.note}`;
-    this.say(message, severity, 8);
+    this.say(message, severity, 8, "Agent", m.signIn ? signInNeeded(m.signIn) : null);
     this.notify("terminALL · " + (titles[state] ?? "Agent needs you"), message);
   }
 }

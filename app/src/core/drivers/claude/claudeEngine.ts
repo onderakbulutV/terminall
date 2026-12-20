@@ -5,6 +5,8 @@ import type { AgentDriver, DriverFactory, DriverHost } from "@shared/agentHost";
 import { permissionDetail, toolLabel, toolSummary } from "../toolText";
 import { ClaudeReader } from "./claudeReader";
 import { problemText } from "@shared/problems";
+import { signInMessage } from "@shared/agentAccounts";
+import { authFailure } from "../../agent/accounts";
 
 /** What a running query offers (the SDK's Query, as far as chats use it). */
 export interface ClaudeQuery extends AsyncIterable<unknown> {
@@ -109,7 +111,8 @@ class ClaudeEngine implements AgentDriver {
     try {
       for await (const message of this.query) this.reader.take(message);
     } catch (e) {
-      this.host.emit({ type: "note", text: `Claude Code stopped: ${problemText(e)}`, tone: "error" });
+      if (authFailure(e)) this.host.emit({ type: "note", text: signInMessage("claude"), tone: "error", signIn: "claude" });
+      else this.host.emit({ type: "note", text: `Claude Code stopped: ${problemText(e)}`, tone: "error" });
     }
     this.host.emit({ type: "ended" });
   }

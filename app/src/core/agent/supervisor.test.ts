@@ -10,7 +10,8 @@ import { CODE, FakeSession } from "./fixtures";
 import { APPROVAL, ASK_EACH, DONE, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED } from "./missions";
 import { ProviderError } from "./plan";
 import { AGENT_DRAFT_SCHEMA, BRIEF, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REPORT_INSTRUCTION, REPORT_OPEN, UNKNOWN } from "./protocol";
-import { approval } from "./runs";
+import { approval, finished } from "./runs";
+import { signInMessage, signInNeeded } from "@shared/agentAccounts";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
 import { Agents, nameBranch } from "./supervisor";
@@ -261,6 +262,33 @@ describe("when something goes wrong", () => {
     agents.reply(m.id, "");
     await run(agents);
     expect([m.state, m.round]).toEqual([APPROVAL, 1]);
+  });
+
+  it("waits for you with the supervisor's sign-in marked, and asking again clears it", async () => {
+    const { agents, m } = await setup(new TestSupervisor([new ProviderError(signInMessage("claude"), "claude"), send()]));
+    await run(agents);
+    expect([m.state, m.signIn]).toEqual([NEEDS_YOU, "claude"]);
+    expect(m.note).toMatch(/^Claude Code sign-in expired\. Sign in again\. Reply to try again/);
+    expect(agents.view()[0].signIn).toEqual(signInNeeded("claude"));
+    expect(agents.takeNotices().map(([state, x]) => [state, x.signIn])).toEqual([[NEEDS_YOU, "claude"]]);
+    agents.reply(m.id, "");
+    await run(agents);
+    expect([m.state, m.signIn, agents.view()[0].signIn]).toEqual([APPROVAL, "", null]);
+  });
+
+  it("waits for you with the worker's sign-in marked when its step's run failed for it", async () => {
+    const runs = new Runs();
+    const { agents, m, chat } = await setup(new TestSupervisor([send("terminall", "codex")]), { mode: "auto", agents: ["codex"] },
+      { runner: runs.runner });
+    await run(agents);
+    await chat.send((await run(agents))[0]);
+    runs.made.at(-1)!.emit(finished(false, "", signInMessage("codex"), [], false, "codex"));
+    await new Promise((r) => setTimeout(r, 0));
+    await run(agents);
+    expect([m.state, m.signIn]).toEqual([NEEDS_YOU, "codex"]);
+    expect(m.note).toContain("Codex sign-in expired. Sign in again.");
+    expect(agents.view()[0].signIn).toEqual(signInNeeded("codex"));
+    expect([chat.runs.held.size, chat.runs.runs.size]).toEqual([0, 0]);
   });
 
   it("waits for you when a step is blocked, and a retry carries on", async () => {

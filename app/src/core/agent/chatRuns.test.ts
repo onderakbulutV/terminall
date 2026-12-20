@@ -6,6 +6,9 @@ import type { Snapshot } from "../git/snapshot";
 import { approveAndSend, byProject, FakeGit, Runs, settle, testChat } from "./chatTesting";
 import { ASKING, AWAITING, BLOCKED, CHAIN_AUTO, DELIVERED, FAILED, RUNNING, WAITING, type Card } from "./drafts";
 import { CODE, REQUEST } from "./fixtures";
+import { signInNeeded } from "@shared/agentAccounts";
+import { AgentNotices } from "./agentNotices";
+import { cardFromJson, cardToJson } from "./cardJson";
 import { activity, approval, finished, message, RunError, started } from "./runs";
 
 const MOBILE_APP = `${CODE}/mobile-app`;
@@ -248,6 +251,46 @@ describe("one run per folder", () => {
     expect(viewOf(u, u.first).cleanupUnverified).toBe(true);
     expect(await approveAndSend(u.chat, u.second)).toBe(BLOCKED);
     expect(u.second.note).toContain("couldn't check");
+  });
+
+  it("that failed for its agent's sign-in is marked with that agent, keeps its cleanup, and a retry clears it", async () => {
+    const t = await twoCards();
+    await approveAndSend(t.chat, t.first);
+    const agent = t.runs.made[0].agent as "claude" | "codex";
+    const safe = signInNeeded(agent).message;
+    t.runs.made[0].left = [4321];
+    t.runs.made[0].emit(finished(false, "", safe, [4321], false, agent));
+    await settle();
+    expect(t.first.state).toBe(FAILED);
+    expect(t.first.note).toMatch(/^Cleanup incomplete.*4321/);
+    expect(t.first.note).toContain(`The background run didn't finish: ${safe}`);
+    expect(viewOf(t, t.first)).toMatchObject({ signIn: signInNeeded(agent), cleanupIncomplete: true, running: false });
+    expect(await approveAndSend(t.chat, t.second)).toBe(BLOCKED);           // its processes still hold the folder
+    const notices = new AgentNotices();
+    for (const [kind, card] of t.chat.takeNotices()) notices.run(kind, card);
+    expect(notices.take().at(-1)).toMatchObject({ severity: "warning", signIn: signInNeeded(agent) });
+    expect(cardFromJson(JSON.parse(JSON.stringify(cardToJson(t.first))))!.signIn).toBe(agent);   // kept across a restart
+    t.runs.made[0].left = [];
+    expect(await approveAndSend(t.chat, t.first, true)).toBe(RUNNING);
+    expect(viewOf(t, t.first).signIn).toBeNull();
+    t.runs.made[1].emit(finished(false, "", "the turn failed"));
+    await settle();
+    expect([t.first.state, viewOf(t, t.first).signIn]).toEqual([FAILED, null]);
+  });
+
+  it("that can't start for its agent's sign-in is marked, and frees the folder", async () => {
+    const runs = new Runs();
+    const t = await twoCards(runs);
+    const create = runs.runner.create.bind(runs.runner);
+    runs.runner.create = (agent, root, sink) => {
+      const run = create(agent, root, sink);
+      run.start = async () => { throw new RunError(signInNeeded("codex").message, "codex"); };
+      return run;
+    };
+    expect(await approveAndSend(t.chat, t.first)).toBe(FAILED);
+    expect(t.first.note).toBe("Codex sign-in expired. Sign in again.");
+    expect(viewOf(t, t.first).signIn).toEqual(signInNeeded("codex"));
+    expect([t.chat.runs.held.size, t.chat.runs.runs.size]).toEqual([0, 0]);
   });
 
   it("frees the folder at once when the run can't start", async () => {

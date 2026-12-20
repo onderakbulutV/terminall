@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { signInNeeded } from "@shared/agentAccounts";
+import type { Json } from "../json";
+import { cliError } from "./cli";
+import { ProviderError, type Provider } from "./plan";
+import type { Supervisor } from "./supervisorSystem";
 import { defaultAgent, type AgentSettings } from "../config/agentSettings";
 import { agentAction } from "./agentActions";
 import { AgentService, OFF } from "./agentService";
@@ -8,9 +13,10 @@ import { CODE, REQUEST } from "./fixtures";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { Agents } from "./supervisor";
 
-function service(settings: Partial<AgentSettings> = { enabled: true }, demo = false) {
-  const t = testChat();
-  const agents = new Agents({ chat: t.chat, supervisor: async () => new ScriptedSupervisor() });
+function service(settings: Partial<AgentSettings> = { enabled: true }, demo = false,
+  o: { provider?: Provider; supervisor?: Supervisor } = {}) {
+  const t = testChat(o.provider ? { provider: o.provider } : {});
+  const agents = new Agents({ chat: t.chat, supervisor: async () => o.supervisor ?? new ScriptedSupervisor() });
   const notified: [string, string][] = [];
   let n = 0;
   const s = new AgentService({ chat: t.chat, agents, settings: { ...defaultAgent(), ...settings }, demo,
@@ -98,6 +104,68 @@ describe("the window's calls", () => {
     expect(await act("agentsRemove", { id: created.id })).toEqual({ ok: true, removed: 0 });
     expect(await act("agentTypeDelete", { id: "custom" })).toEqual({ error: "A built-in agent type can't be deleted." });
     expect(await act("nope", {})).toEqual({ error: "Unknown call nope." });
+  });
+});
+
+describe("an agent whose sign-in expired", () => {
+  /** A supervisor that fails its first `fails` calls because Grok's sign-in expired, then answers as the scripted one. */
+  const signedOut = (fails: number): Supervisor => {
+    const scripted = new ScriptedSupervisor();
+    return Object.assign(Object.create(scripted) as Supervisor, {
+      label: "Grok (your subscription)",
+      ask: async (system: string, text: string, schema: Json) => {
+        if (fails-- > 0) throw cliError("grok", 1, "Error: 401 Unauthorized (token ••••)");
+        return scripted.ask(system, text, schema);
+      },
+    });
+  };
+
+  it("drafting says so, marked with the drafting agent, in the request, its result and the notice", async () => {
+    const provider = { name: "codex", label: "Codex", plan: async () => { throw cliError("codex", 1, "refresh token expired for ada@example.com"); } };
+    const { s, act } = service({ enabled: true }, false, { provider });
+    expect(await act("agentDraft", { request: REQUEST })).toEqual({ started: true, id: "r1" });
+    await s.idle();
+    const view = s.view();
+    if (!view.enabled) throw new Error("off");
+    const safe = "Codex sign-in expired. Sign in again.";
+    expect(view.drafted).toEqual({ r1: { ok: false, error: safe, signIn: signInNeeded("codex") } });
+    expect(view.requests.at(-1)).toMatchObject({ error: safe, signIn: signInNeeded("codex") });
+    expect(JSON.stringify(view)).not.toContain("ada@example.com");
+    expect(s.takeNotices()).toEqual([{ title: "Agent", message: safe, severity: "warning", timeout: 8, signIn: signInNeeded("codex") }]);
+  });
+
+  it("drafting that fails for another reason carries no marker", async () => {
+    const provider = { name: "codex", label: "Codex", plan: async () => { throw new ProviderError("Codex couldn't answer (exit code 1)."); } };
+    const { s, act } = service({ enabled: true }, false, { provider });
+    await act("agentDraft", { request: REQUEST });
+    await s.idle();
+    const view = s.view();
+    if (!view.enabled) throw new Error("off");
+    expect(view.drafted).toEqual({ r1: { ok: false, error: "Codex couldn't answer (exit code 1)." } });
+    expect(view.requests.at(-1)!.signIn).toBeNull();
+  });
+
+  it("filling in the form and supervising say so, marked with the supervisor's agent, and a reply asks again", async () => {
+    const { s, act } = service({ enabled: true }, false, { supervisor: signedOut(2) });
+    await act("agentsDescribe", { text: "In terminall, add a palette." });
+    await s.idle();
+    let view = s.view();
+    if (!view.enabled) throw new Error("off");
+    expect(view.described.r1).toMatchObject({ ok: false, error: "Grok sign-in expired. Sign in again.", signIn: signInNeeded("grok") });
+    const created = await act("agentsCreate", { data: { name: "Palette", goal: "Ship it", criteria: "Tests pass",
+      projects: [`${CODE}/terminall`], agents: ["claude"] } }) as { id: string };
+    s.tick();
+    await s.idle();
+    view = s.view();
+    if (!view.enabled) throw new Error("off");
+    expect(view.agents[0]).toMatchObject({ state: "needs you", signIn: signInNeeded("grok") });
+    expect(s.takeNotices().find((n) => n.message.startsWith("[Palette]"))).toMatchObject({ signIn: signInNeeded("grok") });
+    expect(await act("agentsReply", { id: created.id, text: "" })).toEqual({ ok: true });
+    s.tick();
+    await s.idle();
+    view = s.view();
+    if (!view.enabled) throw new Error("off");
+    expect([view.agents[0].state, view.agents[0].signIn]).toEqual(["waiting for you to approve the step", null]);
   });
 });
 

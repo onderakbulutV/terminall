@@ -4,6 +4,8 @@
 // it returns, and sends the cards it returns, as it does for an automatic chain.
 //
 // Nothing here types into a terminal: AgentChat.send() does, and only for a card that was approved.
+import { signInNeeded } from "@shared/agentAccounts";
+import type { ModelProvider } from "@shared/agentModels";
 import type { AgentDescribed, AgentMission, AgentPlanText } from "@shared/agent";
 import { isObject, type Json } from "../json";
 import type { AgentChat, Result } from "./chat";
@@ -91,9 +93,9 @@ export class Agents implements StepHost {
   }
 
   /** Changes an agent's state; one that now needs you, or ended, is told once. */
-  set(m: Mission, state: string, note = ""): void {
+  set(m: Mission, state: string, note = "", signIn: ModelProvider | "" = ""): void {
     const changed = m.state !== state;
-    m.set(state, note);
+    m.set(state, note, signIn);
     if (changed && [APPROVAL, NEEDS_YOU, DONE, FAILED].includes(state)) this.notices.push([state, m]);
     if (changed && OVER.includes(state)) m.finished = this.clock();
   }
@@ -145,6 +147,7 @@ export class Agents implements StepHost {
     } catch (e) {
       if (!(e instanceof ProviderError)) throw e;
       result.error = e.message;
+      if (e.signIn) result.signIn = signInNeeded(e.signIn);
       return;
     }
     const { fields, questions } = validateAgentDraft(data, names);
@@ -325,6 +328,7 @@ export class Agents implements StepHost {
     const ask = { definition: m.definition(), messages: [...m.messages] as unknown as Json[], plan: m.plan,
       prompt: m.instructions, projects: m.projectNames(), agents: [...m.agents], criteria: [...m.criteria] };
     let decision: Decision | null = null, problem = "", label = "", limit = DEFAULT_STEP_LIMIT;
+    let signIn: ModelProvider | "" = "";
     try {
       const supervisor = await this.options.supervisor();
       if (!supervisor) throw new ProviderError(NO_SUPERVISOR);
@@ -351,6 +355,7 @@ export class Agents implements StepHost {
       problem = checked.why;
     } catch (e) {
       problem = e instanceof ProviderError ? e.message : `The supervisor failed unexpectedly (${errorName(e)}).`;
+      signIn = e instanceof ProviderError ? e.signIn ?? "" : "";
     }
     if (this.thinking.get(mid) !== token) return "";
     this.thinking.delete(mid);
@@ -373,7 +378,7 @@ export class Agents implements StepHost {
     }
     if (!decision) {
       this.note(m, `Your last answer was refused: ${problem}`);
-      this.set(m, NEEDS_YOU, `${problem} Reply to try again (you can add guidance), or stop the agent.`);
+      this.set(m, NEEDS_YOU, `${problem} Reply to try again (you can add guidance), or stop the agent.`, signIn);
     } else {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
       nameBranch(m, decision);

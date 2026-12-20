@@ -1,5 +1,6 @@
 // A task card as JSON, in the same shape (and the same snake_case keys) as terminALL's Python app writes to
 // agent-inbox.json. Reading checks every field: a field of the wrong type takes its default.
+import { isSignInProvider } from "@shared/agentAccounts";
 import { arr, isObject, type Json } from "../json";
 import { Card, type LogEntry, type RunApproval, type RunLogEntry, type Target } from "./drafts";
 
@@ -20,7 +21,7 @@ const FIELDS: [Field, string, Kind][] = [
   ["owner", "owner", "str"], ["round", "round", "int"], ["slot", "slot", "str"], ["model", "model", "str"], ["effort", "effort", "str"], ["only", "only", "strings"],
   ["avoid", "avoid", "strings"], ["finished", "finished", "float"], ["runSession", "run_session", "str"],
   ["runAnswer", "run_answer", "str"], ["runLog", "run_log", "runLog"], ["runApprovals", "run_approvals", "approvals"],
-  ["runStart", "run_start", "dict"], ["runChanges", "run_changes", "dict"],
+  ["runStart", "run_start", "dict"], ["runChanges", "run_changes", "dict"], ["signIn", "sign_in", "str"],
 ];
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -69,6 +70,7 @@ export function cardFromJson(d: unknown): Card | null {
     if (value !== undefined) fields[field] = value;
   }
   card.target = targetFromJson(d.target);
+  if (!isSignInProvider(card.signIn)) card.signIn = "";
   return card;
 }
 

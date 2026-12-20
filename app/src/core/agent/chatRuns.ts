@@ -66,6 +66,7 @@ export class BackgroundRuns {
     card.runApprovals = [];
     card.runStart = { at: host.clock(), git: null };      // a new attempt: the last one's changes make way
     card.runChanges = {};
+    card.signIn = "";
     card.setState(RUNNING, `Starting ${name} in the background in ${this.short(t.root)}…`, host.clock());
     host.save();                                         // saved before it starts: a restart then knows it ran
     const before = await this.snapshot(t.root);          // how the worktree stands before anything starts
@@ -85,6 +86,7 @@ export class BackgroundRuns {
       this.stopping.delete(card.id);
       card.runStart = {};
       card.runChanges = {};
+      card.signIn = e.signIn ?? "";
       card.setState(FAILED, e.message, host.clock());
       host.save();
     }
@@ -224,6 +226,7 @@ export class BackgroundRuns {
     } else if (stopped) {
       card.setState(FAILED, left + "You stopped the background run. Check the project, then retry it or remove the card.", now);
     } else {
+      card.signIn = event.signIn ?? "";
       card.setState(FAILED, left + `The background run didn't finish: ${event.error || "unknown error"}`, now);
     }
     host.notice("finished", card);
