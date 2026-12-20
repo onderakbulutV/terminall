@@ -160,10 +160,25 @@ describe("window settings", () => {
     expect(problems).toHaveLength(2);
   });
 
+  it("clears Claude Code's old, never edited step models so every listed one is allowed, and keeps an edited list", () => {
+    const old = ["claude-opus-5-5", "claude-fable-5-2"];
+    const path = join(dir, "desktop.json");
+    writeFileSync(path, JSON.stringify({ agent: { provider: "claude-code", claude_models: old, codex_models: old } }));
+    const loaded = loadWindowSettings(path);
+    expect(loaded.problems).toEqual([]);
+    expect(loaded.settings.agent.claude_models).toEqual([]);
+    expect(loaded.settings.agent.codex_models).toEqual(old);                       // only Claude Code's had that default
+    for (const edited of [["claude-fable-5-2", "claude-opus-5-5"], ["claude-opus-5-5"], [...old, "claude-sonnet-5-5"]]) {
+      expect(cleanSettings({ agent: { claude_models: edited } }).settings.agent.claude_models).toEqual(edited);
+    }
+    expect(cleanSettings({ agent: { claude_models: [" claude-opus-5-5", "claude-fable-5-2", "claude-opus-5-5"] } })
+      .settings.agent.claude_models).toEqual([]);                                  // the same list once cleaned
+  });
+
   it("moves an older file's one model to Claude Code's, keeps its step models, and starts Grok on its CLI's default", () => {
     const path = join(dir, "desktop.json");
     const old = { enabled: true, provider: "claude-code", model: "claude-sonnet-5-5", instructions: "Add tests.", rules: "Be brief.",
-      language: "German", step_limit: 3000, step_models: false, claude_models: ["claude-opus-5-5", "claude-fable-5-2"],
+      language: "German", step_limit: 3000, step_models: false, claude_models: ["claude-opus-5-5", "claude-sonnet-5-5"],
       codex_models: ["gpt-6.2-sol"], step_effort: "max" };
     writeFileSync(path, JSON.stringify({ agent: old }));
     const loaded = loadWindowSettings(path);

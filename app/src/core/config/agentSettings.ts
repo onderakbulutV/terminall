@@ -83,7 +83,11 @@ export function cleanModels(value: unknown): string[] {
   return [...new Set(names)];
 }
 
-const oneOf = <T extends string | number>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
+/** Claude Code's step models before they were discovered: a saved copy of exactly this was never edited. */
+const OLD_DEFAULT_CLAUDE_MODELS: readonly string[] = ["claude-opus-5-5", "claude-fable-5-2"];
+const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+
+const oneOf =<T extends string | number>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
 
 export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   const out = defaultAgent();
@@ -118,6 +122,7 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   else if (has("step_limit")) problems.push(`agent.step_limit: not one of ${STEP_LIMITS.join(", ")} — using ${DEFAULT_AGENT.step_limit}`);
   if (typeof value.step_models === "boolean") out.step_models = value.step_models;
   for (const key of Object.values(STEP_MODEL_KEYS)) if (has(key)) out[key] = cleanModels(value[key]);
+  if (sameList(out.claude_models, OLD_DEFAULT_CLAUDE_MODELS)) out.claude_models = [];     // never edited: every listed one
   if (oneOf(STEP_EFFORTS as readonly string[], value.step_effort)) out.step_effort = value.step_effort as AgentSettings["step_effort"];
   else if (has("step_effort")) problems.push("agent.step_effort: not high, xhigh or max — using high");
   return { value: out, problems };
