@@ -1,4 +1,4 @@
-// What General Agent Chat reads of the sessions, and the git it reads for a background run's summary. The worker
+// What the agents read of the sessions, and the git it reads for a background run's summary. The worker
 // gives it the dashboard's sessions; tests give it a FakeWorld. Nothing here types into a terminal.
 import type { Turn } from "../claude/transcript";
 import { runChanges, type RunChanges } from "../git/runChanges";

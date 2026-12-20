@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryEntry } from "@shared/library";
-import { addStep, duplicateDraft, kindLine, missingParams, rankEntries, removeStep, stepWaits, toSave, withKind, newDraft } from "./libraryModel";
+import { duplicateDraft, kindLine, missingParams, newDraft, rankEntries, withKind } from "./libraryModel";
 
 const entry = (over: Partial<LibraryEntry>): LibraryEntry =>
-  ({ id: "e1", name: "Tests", kind: "prompt", text: "Run {{what:the tests}} in {{where}}", description: "", tags: [], steps: [],
+  ({ id: "e1", name: "Tests", kind: "prompt", text: "Run {{what:the tests}} in {{where}}", description: "", tags: [],
     params: [{ name: "what", default: "the tests" }, { name: "where", default: null }], ...over });
 
 describe("the Library view", () => {
@@ -21,28 +21,13 @@ describe("the Library view", () => {
     expect(missingParams(entry({}), { where: "api" })).toEqual([]);
   });
 
-  it("says what an entry is for and what each chain step waits for", () => {
+  it("says what an entry is for", () => {
     expect(kindLine(entry({ description: "A read-only review" }))).toBe("Prompt — for a Claude Code or Codex session · A read-only review");
     expect(kindLine(entry({ kind: "command" }))).toBe("Command — for a terminal");
-    expect(stepWaits({ agent: "codex", text: "", after: -1 }, 0)).toBe("");
-    expect(stepWaits({ agent: "claude", text: "", after: 0 }, 1)).toBe(" (gets the previous step's answer)");
-    expect(stepWaits({ agent: "claude", text: "", after: 0 }, 2)).toBe(" (gets step 1's answer)");
   });
 
-  it("starts drafts: a copy has no id, a new chain has two steps", () => {
-    const copy = duplicateDraft(entry({ kind: "chain", steps: [{ agent: "codex", text: "a", after: -1 }] }));
-    expect(copy).toMatchObject({ id: undefined, name: "Tests (copy)" });
-    const chain = withKind(newDraft(), "chain");
-    expect(chain.steps.map((s) => [s.agent, s.after])).toEqual([["codex", -1], ["claude", 0]]);
-    expect(toSave(withKind(chain, "prompt")).steps).toEqual([]);
-  });
-
-  it("adds and removes steps, keeping two to eight that each get the previous answer", () => {
-    let steps = withKind(newDraft(), "chain").steps;
-    expect(removeStep(steps, 0)).toBe(steps);
-    for (let i = 0; i < 10; i++) steps = addStep(steps);
-    expect(steps).toHaveLength(8);
-    steps = removeStep(steps, 0);
-    expect(steps.map((s) => s.after)).toEqual([-1, 0, 1, 2, 3, 4, 5]);
+  it("starts drafts: a copy has no id, and the kind can change", () => {
+    expect(duplicateDraft(entry({}))).toMatchObject({ id: undefined, name: "Tests (copy)" });
+    expect(withKind(newDraft(), "command")).toEqual({ name: "", kind: "command", text: "", description: "" });
   });
 });

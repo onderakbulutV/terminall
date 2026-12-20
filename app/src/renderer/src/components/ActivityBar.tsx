@@ -3,9 +3,9 @@ import { openSettings } from "../settings/openSettings";
 import { useDashboard } from "../store/dashboard";
 import { useLayout, type Activity } from "../store/layout";
 import { openLibrary } from "../sheets/openWorkViews";
-import { BookIcon, ChatIcon, FolderIcon, GearIcon, OverviewIcon, RobotIcon } from "./icons";
+import { BookIcon, FolderIcon, GearIcon, OverviewIcon, RobotIcon } from "./icons";
 
-/** The strip along the left edge: what the sidebar shows (workspaces, the overview, General Agent Chat, Agents;
+/** The strip along the left edge: what the sidebar shows (workspaces, the overview, Agents;
  *  choosing the one shown hides the sidebar), the Library (a tab in
  *  the middle), and Settings alone at the bottom. */
 export function ActivityBar() {
@@ -13,7 +13,6 @@ export function ActivityBar() {
   const sidebar = useLayout((s) => s.sidebar);
   const show = useLayout((s) => s.showActivity);
   const attention = useDashboard((s) => s.state?.attention ?? 0);
-  const cardsToApprove = useDashboard((s) => (s.state?.agent ? s.state.agent.ready + s.state.agent.asking : 0));
   const agentsWaiting = useDashboard((s) => s.state?.agent?.waiting ?? 0);
 
   const item = (id: Activity, label: string, icon: ReactNode, badge = 0) => {
@@ -36,9 +35,8 @@ export function ActivityBar() {
     <nav aria-label="Views" className="flex w-12 shrink-0 flex-col border-r border-border bg-bar">
       {item("workspaces", "Workspaces", <FolderIcon className="size-5" />)}
       {item("overview", "Overview", <OverviewIcon className="size-5" />, attention)}
-      {item("chat", "General Agent Chat", <ChatIcon className="size-5" />, cardsToApprove)}
       {item("agents", agentsWaiting ? `Agents (${agentsWaiting} waiting for you)` : "Agents", <RobotIcon className="size-5" />, agentsWaiting)}
-      <button type="button" onClick={() => openLibrary()} aria-label="Library" title="Library: saved prompts and chains (opens as a tab)"
+      <button type="button" onClick={() => openLibrary()} aria-label="Library" title="Library: saved prompts and commands (opens as a tab)"
         className="grid h-11 w-full cursor-pointer place-items-center border-l-2 border-transparent text-muted hover:text-bright">
         <BookIcon className="size-5" />
       </button>

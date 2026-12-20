@@ -1,4 +1,4 @@
-// General Agent Chat and the agents as the window reaches them (what Python's bridge did for them): the sheet's
+// The agents as the window reaches them (what Python's bridge did for them): the sheet's
 // view, the header's summary, every call, the work after each refresh, and the notices. The worker owns one; tests
 // drive it with fakes. Slow work (drafting, a supervisor's round, sending) runs in the background and is told by
 // notices; a call returns at once.
@@ -15,7 +15,7 @@ import { ASKING, RUNNING, type Card } from "./drafts";
 import { MAX_INSTRUCTIONS, ON_ITS_OWN } from "./missions";
 import type { Agents } from "./supervisor";
 
-export const OFF = "General Agent Chat is off — turn it on in Settings › Agent.";
+export const OFF = "Agents are off — turn them on in Settings › Supervisor.";
 
 export interface AgentServiceOptions {
   chat: AgentChat;
@@ -49,9 +49,15 @@ export class AgentService {
     this.notices = new AgentNotices(options.notify);
     for (const p of this.agents.types.problems) this.notices.say(p, "warning", 12, "Agent types");
     this.tellInboxProblems();
+    // cards General Agent Chat left behind: there is no page for them any more, so they go
+    const left = this.chat.cards.filter((c) => c.owner);
+    if (left.length !== this.chat.cards.length) {
+      this.chat.cards = left;
+      this.chat.save();
+    }
   }
 
-  /** The agent settings from Settings › Agent; they apply to the next request, round and send. */
+  /** The agent settings from Settings › Supervisor; they apply to the next request, round and send. */
   updateSettings(settings: AgentSettings): void {
     this.current = settings;
   }

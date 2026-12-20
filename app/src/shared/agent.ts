@@ -1,4 +1,4 @@
-// General Agent Chat and Agents as the window sees them: the same JSON shapes terminALL's Python window got from
+// Agents as the window sees them: the same JSON shapes terminALL's Python window got from
 // its bridge (agent_view, the state's "agent" summary, and every agent_* / agents_* call's answer). The core makes
 // them (core/agent/chatView.ts, supervisorView.ts); the window can't import the core, so the types live here.
 // Times are seconds since the epoch; "time" fields are already formatted ("14:05", "14:05:09", "13 Dec 14:05").
@@ -285,17 +285,11 @@ interface AgentViewBase {
   demo: boolean;
 }
 
-/** General Agent Chat while it is on. */
+/** Agents while they are on. */
 export interface AgentViewOn extends AgentViewBase {
   enabled: true;
   cards: AgentCard[];
-  chains: AgentChain[];
-  drafting: boolean;
-  drafted: Record<string, AgentDrafted>;
   paused: AgentPaused | null;
-  maxRequest: number;
-  requests: AgentRequest[];
-  ready: number;
   agents: AgentMission[];
   described: Record<string, AgentDescribed>;
   supervisor: string;
@@ -308,10 +302,8 @@ export interface AgentViewOn extends AgentViewBase {
 /** The window's agent sheet (Python's agent_view): only the provider while the chat is off. */
 export type AgentView = (AgentViewBase & { enabled: false }) | AgentViewOn;
 
-/** For the window's header, in the dashboard state every second (null while the chat is off). */
+/** For the status bar, in the dashboard state every second (null while agents are off). */
 export interface AgentSummary {
-  chains: { project: string; step: number; steps: number; state: string; agent: string }[];
-  ready: number;
   runs: number;
   asking: number;
   /** How many agents wait for you (Agents' badge). */
@@ -334,21 +326,13 @@ export type Ok = { ok: true };
 
 /** Every call the window makes: its arguments and its answer (Python's bridge methods). */
 export interface AgentActions {
-  agentDraft: { args: { request: string }; result: { started: true; id: string } | Failed };
   agentEdit: { args: { cardId: string; fields: Record<string, unknown> }; result: { ok: true; rejected: string[] } | Failed };
   agentProject: { args: { cardId: string; root: string }; result: Ok | Failed };
   agentTarget: { args: { cardId: string; sid: string }; result: Ok | Failed };
   agentRemove: { args: { cardId: string }; result: { ok: true; removed: number } | Failed };
-  agentRemoveChain: { args: { chain: string }; result: { ok: true; removed: number } | Failed };
   agentApprove: { args: { cardId: string; prompt: string; sid: string; retry: boolean }; result: Ok | Failed };
-  /** shown: [card id, prompt, session id] of each ready card as the page showed it. */
-  agentApproveReady: { args: { shown: [string, string, string][] }; result: { approved: number; error?: string } };
-  agentApproveChain: { args: { chain: string; mode: string; revision: string }; result: { ok: true; sending: number } | Failed };
   agentRunAnswer: { args: { cardId: string; approvalId: string; allow: boolean }; result: Ok | Failed };
   agentRunStop: { args: { cardId: string }; result: Ok | Failed };
-  /** Fresh cards from a chain template's filled-in steps (library.chain()) for the project at `root`. */
-  agentLaunchChain: { args: { steps: { agent: string; text: string; after: number }[]; root: string; source: string };
-    result: { cards: number } | Failed };
   agentsDescribe: { args: { text: string }; result: { started: true; id: string } | Failed };
   agentsCreate: { args: { data: Record<string, unknown> }; result: { ok: true; id: string } | Failed };
   agentsReply: { args: { id: string; text: string }; result: Ok | Failed };
@@ -371,9 +355,8 @@ export const AgentChannel = { action: "agent:action" } as const;
 
 /** Every call's name, for the preload to make one method each. */
 export const AGENT_ACTIONS: readonly AgentActionKind[] = [
-  "agentDraft", "agentEdit", "agentProject", "agentTarget", "agentRemove", "agentRemoveChain", "agentApprove",
-  "agentApproveReady", "agentApproveChain", "agentRunAnswer", "agentRunStop", "agentLaunchChain", "agentsDescribe",
-  "agentsCreate", "agentsReply", "agentsPause", "agentsMode", "agentsStop", "agentsRemove", "agentTypeSave",
+  "agentEdit", "agentProject", "agentTarget", "agentRemove", "agentApprove", "agentRunAnswer", "agentRunStop",
+  "agentsDescribe", "agentsCreate", "agentsReply", "agentsPause", "agentsMode", "agentsStop", "agentsRemove", "agentTypeSave",
   "agentTypeDelete",
 ];
 

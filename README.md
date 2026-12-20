@@ -35,9 +35,7 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 ![An agent's conversation, delivered: its phases from plan to delivery, and its rounds, with Codex planning and Claude Code building and testing in the background](docs/agents.png)
 
-**Build your own agents.** An agent type is defined once and used for any number of agents: its instructions, up to four sub-agents (each a Claude Code or Codex session with its own job), the checks that mean it is done, and its limits.
-
-**Draft work for several projects at once.** **General Agent Chat** (`g`) turns one request into a task card per project, each with its destination session and the exact prompt. Nothing is sent until you approve a card, and a chain ("Codex reviews, then Claude implements") hands each answer to the next step. Agents and General Agent Chat are off until you turn them on in Settings › Agent.
+**Build your own agents.** An agent type is defined once and used for any number of agents: its instructions, up to four sub-agents (each a Claude Code or Codex session with its own job), the checks that mean it is done, and its limits. Agents (`g`) are off until you turn them on in Settings › Supervisor, where you also choose who supervises them.
 
 **Sign in with your own subscription.** Settings › Coding Agents shows each agent, the account and plan it is signed in with, and **Sign In…** or **Sign Out…** beside it. Signing in runs the agent's own sign-in in a terminal tab and finishes in your browser; terminALL never sees your password or token. When a chat or a step stops because an agent isn't signed in, **Sign In…** appears right there.
 
@@ -60,7 +58,7 @@ terminALL runs on macOS on Apple silicon.
 
 Claude Code and Codex come with terminALL, and chats and agents' steps use them. Sign in to each one with your own Claude or ChatGPT subscription in Settings › Coding Agents. terminALL has no API key option.
 
-To work with an agent in terminALL's terminals, or to draft task cards with Codex, install it yourself too: [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`). Both use the same sign-in.
+To work with an agent in terminALL's terminals, or to supervise agents with Codex, install it yourself too: [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`). Both use the same sign-in.
 
 `git` is used for the commit and diff panels.
 
@@ -78,7 +76,7 @@ Things to try: `y` for a session's replies, `d` for its git changes; **Agents** 
 
 - **Watching is local.** terminALL reads the files Claude Code and Codex keep under `~/.claude` and `~/.codex`, and doesn't change them. Watching sessions makes no network calls and doesn't use your plan.
 - **Chats and agents use your subscription.** A chat, an agent's step or a draft runs Claude Code or Codex on your own Claude or ChatGPT subscription, so it counts against your plan as using them directly does. The $ values in the overview estimate API-equivalent usage, to compare sessions; your charges depend on your plan.
-- **You approve what changes things.** Claude chats ask before a file change or a command that isn't read-only; Codex chats ask before every command and file change, and can't reach the network. Agent steps and task cards wait for your approval, except for an agent you put in Auto mode.
+- **You approve what changes things.** Claude chats ask before a file change or a command that isn't read-only; Codex chats ask before every command and file change, and can't reach the network. An agent's steps wait for your approval, except for an agent you put in Auto mode.
 - **macOS asks for permissions when they are first needed:** to reach the folders your projects are in, and for the microphone and speech recognition, only when you dictate.
 
 terminALL is an independent project. It is not affiliated with, endorsed by or supported by Anthropic or OpenAI. "Claude" and "Claude Code" are Anthropic's names, and "Codex" is OpenAI's name, for their own products; they are used here only to say what this app works with.
@@ -95,7 +93,7 @@ terminALL is an independent project. It is not affiliated with, endorsed by or s
 | ⌘0, ⌘, | The overview, Settings |
 | `q` | Answer the selected session |
 | `y`, `d`, `l`, `c` | Replies, git changes, timeline, compare two sessions |
-| `s`, `p`, `g` | Library, project presets, General Agent Chat |
+| `s`, `p`, `g` | Library, project presets, Agents |
 | ⌃⇧V | Dictate (press to start and again to stop, or hold it while you talk) |
 
 In a chat, Enter sends and Shift+Enter starts a new line. Settings › Keyboard shortcuts lists them all.
@@ -113,7 +111,7 @@ The app answers on the command line and quits, without opening a window:
 ## Privacy and local data
 
 - **Watching and the demo.** Session files and the screens of terminALL's own terminals are read on this Mac; Terminal.app's windows are never read or typed into. Use the demo for screenshots or recordings you plan to share.
-- **Chats, agents and drafting.** What you write in a chat, an agent's goal and its messages, and a drafting request go to the agent or provider you chose (Claude Code or Codex), which may read your project's files as it works, within the permissions you give it.
+- **Chats and agents.** What you write in a chat, and an agent's goal and its messages, go to the agent you chose (Claude Code or Codex), which may read your project's files as it works, within the permissions you give it.
 - **Local records.** terminALL keeps its settings, chats, agents and Library in `~/Library/Application Support/terminALL`. Reports and JSON output can include prompts, paths and commit messages: review them before sharing.
 
 ## Build from source

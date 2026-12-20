@@ -1,4 +1,4 @@
-// General Agent Chat in the main process: passes the window's calls to the dashboard's thread (where the chat and
+// Agents in the main process: passes the window's calls to the dashboard's thread (where the chat and
 // the agents run), and answers that thread when it types a task card into one of the app's terminals or reads its
 // screen. Only the app's own page may call, and only the app's own terminals are written to.
 import { dirname, join } from "node:path";
@@ -23,7 +23,7 @@ export interface AgentIpc {
   shutdown(): Promise<void>;
 }
 
-/** Where General Agent Chat keeps its cards and your agent types: next to the window's settings file. */
+/** Where the agents keep their steps and your agent types: next to the window's settings file. */
 export function agentPaths(windowSettings: string): { inboxPath: string; typesPath: string } {
   const folder = dirname(windowSettings);
   return { inboxPath: join(folder, "agent-inbox.json"), typesPath: join(folder, "agent-types.json") };
@@ -50,7 +50,7 @@ export function registerAgentIpc(deps: AgentIpcDeps, isOwnPage: (url: string) =>
   });
   ipcMain.handle(AgentChannel.action, (event, kind: unknown, args: unknown) => {
     if (!isOwnPage(event.senderFrame?.url ?? "") || typeof kind !== "string") {
-      return { error: "General Agent Chat only takes calls from terminALL's own window." };
+      return { error: "Agents only take calls from terminALL's own window." };
     }
     const id = next++;
     return new Promise((resolve) => {

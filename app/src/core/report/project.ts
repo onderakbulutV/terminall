@@ -1,5 +1,5 @@
 // The project report: one day's work on one repository by Claude Code and Codex. What was asked, what
-// failed, which files changed, the commits (each once), and the task cards still open now.
+// failed, which files changed, the commits (each once), and the agents' steps still open now.
 import { fmtTok, oneLine, shortPath } from "@shared/format";
 import type { Session } from "../claude/session";
 import { hm, longDate } from "../timeline/localTime";
@@ -10,7 +10,7 @@ export const MAX_FAILURES = 20;
 
 const LABEL: Record<string, string> = { claude: "Claude Code", codex: "Codex" };
 
-/** A task card for the project that isn't delivered yet. */
+/** An agent's step for the project that isn't delivered yet. */
 export interface PendingCard {
   step?: number;
   state: string;
@@ -87,8 +87,8 @@ function failureLines(work: Session[], start: number, end: number): string[] {
 
 function pendingLines(pending: PendingCard[], now: number): string[] {
   if (!pending.length) return [];
-  return [`## Task cards still open (now, ${hm(now)} — not part of that day)`, "",
-    ...pending.map((p) => `- ${p.step ? `step ${p.step} · ` : ""}${p.state} · ${oneLine(p.goal, 120)}` +
+  return [`## Agents' steps still open (now, ${hm(now)} — not part of that day)`, "",
+    ...pending.map((p) => `- ${p.step ? `round ${p.step} · ` : ""}${p.state} · ${oneLine(p.goal, 120)}` +
       (p.target ? ` → ${p.target}` : "")), ""];
 }
 

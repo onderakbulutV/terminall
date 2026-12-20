@@ -1,4 +1,4 @@
-// General Agent Chat over the dashboard's thread: the sessions it routes to (the dashboard's), and the app's own
+// The agents over the dashboard's thread: the sessions it routes to (the dashboard's), and the app's own
 // terminals it types into (through the main process, which owns their PTYs). Thin I/O only; the logic is in
 // chat*.ts and terminalWriter.ts.
 import { existsSync } from "node:fs";

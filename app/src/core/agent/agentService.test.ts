@@ -1,8 +1,11 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { signInNeeded } from "@shared/agentAccounts";
 import type { Json } from "../json";
 import { cliError } from "./cli";
-import { ProviderError, type Provider } from "./plan";
+import type { Provider } from "./plan";
 import type { Supervisor } from "./supervisorSystem";
 import { defaultAgent, type AgentSettings } from "../config/agentSettings";
 import { agentAction } from "./agentActions";
@@ -28,9 +31,8 @@ function service(settings: Partial<AgentSettings> = { enabled: true }, demo = fa
 }
 
 describe("the window's calls", () => {
-  it("are refused while General Agent Chat is off, and the view shows only the provider", async () => {
+  it("are refused while agents are off, and the view shows only the provider", async () => {
     const { s, act } = service({ enabled: false });
-    expect(await act("agentDraft", { request: "x" })).toEqual({ error: OFF });
     expect(await act("agentsCreate", { data: {} })).toEqual({ error: OFF });
     expect(await act("agentsDescribe", { text: "x" })).toEqual({ error: OFF });
     expect(s.view()).toEqual({ enabled: false, provider: "fake", providerLabel: "Built-in splitter (no AI)", model: "", demo: false });
@@ -41,19 +43,6 @@ describe("the window's calls", () => {
     const { s } = service({ enabled: true, provider: "grok", grok_model: "grok-4" });
     expect(s.view()).toMatchObject({ provider: "grok", providerLabel: "Grok (your subscription)", model: "grok-4",
       supervisor: "Grok (your subscription)" });
-  });
-
-  it("draft in the background, and the window matches how its request ended by the id", async () => {
-    const { s, act } = service();
-    expect(await act("agentDraft", { request: "  " })).toEqual({ error: "Write a request first." });
-    expect(await act("agentDraft", { request: REQUEST })).toEqual({ started: true, id: "r1" });
-    await s.idle();
-    const view = s.view();
-    if (!view.enabled) throw new Error("off");
-    expect(view.drafted).toEqual({ r1: { ok: true, error: "" } });
-    expect(view.cards.length).toBe(2);
-    expect(s.takeNotices()).toEqual([{ title: "Agent", message: "2 task cards drafted — review them before sending.",
-      severity: "information", timeout: 5 }]);
   });
 
   it("approve a card as shown and send it, telling where it got to", async () => {
@@ -68,31 +57,8 @@ describe("the window's calls", () => {
     expect(s.takeNotices()[0].message).toBe("[terminall] delivered: terminall-7 recorded the prompt.");
   });
 
-  it("approve all ready cards the page showed, and say why none went while a chain runs", async () => {
-    const { s, act, chat } = service();
-    await chat.draft(REQUEST);
-    const rows = chat.cards.map((c) => [c.id, c.prompt(), c.target!.sid]);
-    expect(await act("agentApproveReady", { shown: [...rows, "junk", [1]] })).toEqual({ approved: 2 });
-    await s.idle();
-    const { chat: other, s: s2, act: act2 } = service();
-    await other.draft(CHAIN_REQUEST);
-    const first = other.cards.find((c) => c.step === 1)!;
-    expect(await act2("agentApproveChain", { chain: first.chain, mode: "auto", revision: other.revision(first.chain) }))
-      .toEqual({ ok: true, sending: 1 });
-    await s2.idle();
-    await other.draft("Add a command palette to Terminall");
-    const card = other.cards.find((c) => !c.chain)!;
-    const r = await act2("agentApproveReady", { shown: [[card.id, card.prompt(), card.target!.sid]] }) as { approved: number; error: string };
-    expect(r.approved).toBe(0);
-    expect(r.error).toMatch(/^Approvals are paused/);
-  });
-
-  it("make cards from a chain template, and describe, create, steer and remove agents", async () => {
-    const { s, act, chat } = service();
-    expect(await act("agentLaunchChain", { steps: [{ agent: "codex", text: "Review it", after: -1 },
-      { agent: "claude", text: "Fix it", after: 0 }], root: `${CODE}/terminall`, source: "From the library: Review" }))
-      .toEqual({ cards: 2 });
-    expect(chat.cards.map((c) => [c.step, c.source])).toEqual([[1, "From the library: Review"], [2, "From the library: Review"]]);
+  it("describe, create, steer and remove agents", async () => {
+    const { s, act } = service();
     expect(await act("agentsDescribe", { text: "x".repeat(4001) })).toEqual({ error: "The description is 4,001 characters; the limit is 4,000." });
     expect(await act("agentsDescribe", { text: "In terminall, add a palette." })).toEqual({ started: true, id: "r1" });
     await s.idle();
@@ -123,31 +89,6 @@ describe("an agent whose sign-in expired", () => {
     });
   };
 
-  it("drafting says so, marked with the drafting agent, in the request, its result and the notice", async () => {
-    const provider = { name: "codex", label: "Codex", plan: async () => { throw cliError("codex", 1, "refresh token expired for ada@example.com"); } };
-    const { s, act } = service({ enabled: true }, false, { provider });
-    expect(await act("agentDraft", { request: REQUEST })).toEqual({ started: true, id: "r1" });
-    await s.idle();
-    const view = s.view();
-    if (!view.enabled) throw new Error("off");
-    const safe = "Codex sign-in expired. Sign in again.";
-    expect(view.drafted).toEqual({ r1: { ok: false, error: safe, signIn: signInNeeded("codex") } });
-    expect(view.requests.at(-1)).toMatchObject({ error: safe, signIn: signInNeeded("codex") });
-    expect(JSON.stringify(view)).not.toContain("ada@example.com");
-    expect(s.takeNotices()).toEqual([{ title: "Agent", message: safe, severity: "warning", timeout: 8, signIn: signInNeeded("codex") }]);
-  });
-
-  it("drafting that fails for another reason carries no marker", async () => {
-    const provider = { name: "codex", label: "Codex", plan: async () => { throw new ProviderError("Codex couldn't answer (exit code 1)."); } };
-    const { s, act } = service({ enabled: true }, false, { provider });
-    await act("agentDraft", { request: REQUEST });
-    await s.idle();
-    const view = s.view();
-    if (!view.enabled) throw new Error("off");
-    expect(view.drafted).toEqual({ r1: { ok: false, error: "Codex couldn't answer (exit code 1)." } });
-    expect(view.requests.at(-1)!.signIn).toBeNull();
-  });
-
   it("filling in the form and supervising say so, marked with the supervisor's agent, and a reply asks again", async () => {
     const { s, act } = service({ enabled: true }, false, { supervisor: signedOut(2) });
     await act("agentsDescribe", { text: "In terminall, add a palette." });
@@ -169,6 +110,19 @@ describe("an agent whose sign-in expired", () => {
     view = s.view();
     if (!view.enabled) throw new Error("off");
     expect([view.agents[0].state, view.agents[0].signIn]).toEqual(["waiting for you to approve the step", null]);
+  });
+});
+
+describe("cards General Agent Chat left behind", () => {
+  it("are dropped when the agents start, and agents' steps are kept", async () => {
+    const inboxPath = join(mkdtempSync(join(tmpdir(), "terminall-inbox-")), "agent-inbox.json");
+    const before = service({ enabled: true }, false, { chat: { inboxPath } });
+    await before.chat.draft(REQUEST);
+    before.chat.cards[0].owner = "agent-1";
+    before.chat.save();
+    const after = service({ enabled: true }, false, { chat: { inboxPath } });
+    expect(after.chat.cards.map((c) => c.owner)).toEqual(["agent-1"]);
+    expect(service({ enabled: true }, false, { chat: { inboxPath } }).chat.cards).toHaveLength(1);
   });
 });
 

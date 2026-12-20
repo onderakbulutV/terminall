@@ -18,7 +18,7 @@ export function DraftModelField({ list, loading, value, onChange }:
   { list: ProviderModels | undefined; loading: boolean; value: string; onChange(id: string): void }) {
   return (
     <>
-      <Field name="Model" help="Drafts task cards and supervises agents. Each run counts toward your plan.">
+      <Field name="Model" help="Supervises agents and reads each step's answer. Each run counts toward your plan.">
         <Select aria-label="Model" value={value} onChange={(e) => onChange(e.target.value)}>
           {draftChoices(list, value).map((c) => <option key={c.id || "default"} value={c.id}>{c.label}</option>)}
         </Select>

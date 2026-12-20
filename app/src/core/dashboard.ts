@@ -25,7 +25,7 @@ export class Dashboard {
   /** A Codex window's own tag owner -> its thread's, for windows whose thread became known for sure. */
   codexAdoptions = new Map<string, string>();
   readonly feed = new StatusFeed();
-  /** Sessions left out of the dashboard: General Agent Chat's own drafts (by their folder). */
+  /** Sessions left out of the dashboard: the agents' own drafts (by their folder). */
   hide: (cwd: string) => boolean = () => false;
   private readonly formatWatch = new FormatWatch(FORMAT_GRACE);
 

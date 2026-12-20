@@ -1,4 +1,4 @@
-// How an agent stands, without the page: which cards are agents' steps, whether an agent waits for you, where its
+// How an agent stands, without the page: whether an agent waits for you, where its
 // current step goes in the dock, and the line about a step under way. The core decides and checks everything; this
 // only sorts and words. DOM-free, so it is tested in node (the Python window's agentlog.js).
 import type { AgentCard, AgentMission } from "@shared/agent";
@@ -14,17 +14,9 @@ export const ASKING = "waiting for your answer";      // a card's background run
 const APPROVE_STEP = "waiting for you to approve the step";
 const NEEDS_YOU = "needs you";
 
-/** The cards of the chat (requests and chains) and the cards that are agents' steps, apart. */
-export function splitCards(cards: AgentCard[]): { chat: AgentCard[]; steps: AgentCard[] } {
-  return { chat: cards.filter((c) => !c.owner), steps: cards.filter((c) => c.owner) };
-}
-
 // A step waits for you while it is to approve, has no session, was blocked, failed or may not have arrived, and
 // while its background run asks to be allowed something. Once it is on its way the dock shows one line about it.
 const DECIDE = new Set(["awaiting approval", "needs input", "blocked", "failed", "delivery uncertain", ASKING]);
-
-/** Whether a card waits for you (to approve it, choose its session, or answer its run). */
-export const cardNeedsYou = (card: AgentCard): boolean => DECIDE.has(card.state);
 
 export type DockMode = "decide" | "working" | "";
 

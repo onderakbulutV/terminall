@@ -4,18 +4,17 @@ import { stagedNotice, stageFor } from "../../composer/staging";
 import { useComposer } from "../../store/composer";
 import { useDashboard } from "../../store/dashboard";
 import type { SheetProps } from "../registry";
-import { ChainDetail } from "./ChainDetail";
 import { EntryDetail, type EntryActions } from "./EntryDetail";
 import { EntryEditor } from "./EntryEditor";
-import { duplicateDraft, editDraft, missingParams, newDraft, rankEntries, toSave } from "./libraryModel";
+import { duplicateDraft, editDraft, missingParams, newDraft, rankEntries } from "./libraryModel";
 import { INPUT } from "./ui";
 import { tell, warn } from "../../feedback/feedback";
 
 const api = () => window.terminall.library;
 const selectedSid = () => useDashboard.getState().options.feedFor;
 
-/** Saved prompts (for Claude Code and Codex sessions), commands (for terminals) and chain templates. Using one only
- *  fills the message field; the usual two Enters send it. */
+/** Saved prompts (for Claude Code and Codex sessions) and commands (for terminals). Using one only fills the message
+ *  field; the usual two Enters send it. */
 export function LibrarySheet({ close }: SheetProps) {
   const [view, setView] = useState<LibraryView | null>(null);
   const [query, setQuery] = useState("");
@@ -62,7 +61,7 @@ export function LibrarySheet({ close }: SheetProps) {
   };
 
   const save = async (draft: EntryDraft) => {
-    const r = await api().save(toSave(draft));
+    const r = await api().save(draft);
     if (r.error) warn(r.error);
     if (!r.id) return;
     setEditing(null);
@@ -83,7 +82,7 @@ export function LibrarySheet({ close }: SheetProps) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       choose(Math.max(0, Math.min(ranked.length - 1, index + (e.key === "ArrowDown" ? 1 : -1))));
     } else if (e.key === "Enter" && !e.nativeEvent.isComposing && entry) {
-      if (entry.kind === "chain" || missingParams(entry, values).length) detail.current?.querySelector<HTMLElement>("[data-param], select")?.focus();
+      if (missingParams(entry, values).length) detail.current?.querySelector<HTMLElement>("[data-param], select")?.focus();
       else void stage(entry);
     } else return;
     e.preventDefault();
@@ -124,8 +123,6 @@ export function LibrarySheet({ close }: SheetProps) {
         <div ref={detail} className="min-h-0 overflow-y-auto p-4">
           {editing ? (
             <EntryEditor draft={editing} onChange={setEditing} onSave={() => void save(editing)} onCancel={() => setEditing(null)} />
-          ) : entry?.kind === "chain" ? (
-            <ChainDetail key={entry.id} entry={entry} values={values} onValues={setValues} actions={actionsFor(entry)} close={close} />
           ) : entry ? (
             <EntryDetail key={entry.id} entry={entry} values={values} onValues={setValues} target={targetName}
               onStage={() => void stage(entry)} actions={actionsFor(entry)} />

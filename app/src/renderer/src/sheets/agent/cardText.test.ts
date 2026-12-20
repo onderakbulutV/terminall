@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { makeCard } from "./agentTesting";
-import { approveLabel, changedSections, progressLine, runChangesText, runStatus, slotName, stepNeedsYou } from "./cardText";
+import { approvalDisabled, approveLabel, changedSections, progressLine, runChangesText, runStatus, slotName, stepNeedsYou } from "./cardText";
 
 describe("a task card's words", () => {
+  it("disable every approval while approvals are paused, and only those it alone held come back", () => {
+    const free = { clicked: false, waits: false }, clicked = { clicked: true, waits: false }, retargeting = { clicked: false, waits: true };
+    expect([free, clicked, retargeting].map((b) => approvalDisabled({ ...b, paused: true }))).toEqual([true, true, true]);
+    expect([free, clicked, retargeting].map((b) => approvalDisabled({ ...b, paused: false }))).toEqual([false, true, true]);
+  });
+
   it("names its approval by where it goes and whether it is the first", () => {
     expect(approveLabel(makeCard())).toBe("Approve and send");
     expect(approveLabel(makeCard({ state: "failed" }))).toBe("Approve again and send");

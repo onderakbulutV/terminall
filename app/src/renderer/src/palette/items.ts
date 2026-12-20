@@ -3,7 +3,7 @@
 import type { SessionRow } from "@shared/dashboard";
 import { showSession } from "../dashboard/showSession";
 import { openSettings } from "../settings/openSettings";
-import { openAgent } from "../sheets/agent/openAgent";
+import { openAgents } from "../sheets/agent/openAgent";
 import { openLibrary, openPresets, openWorktree } from "../sheets/openWorkViews";
 import { useDashboard } from "../store/dashboard";
 import { useLayout } from "../store/layout";
@@ -34,9 +34,7 @@ function actions(includeClosed: boolean, sessionsOpen: boolean): PaletteItem[] {
     { kind: "Action", label: "Library of prompts and commands", sub: "fill in, preview, then send with the usual two Enters",
       shortcut: "s", run: openLibrary },
     { kind: "Action", label: "Project presets", sub: "open a set of windows in one go", shortcut: "p", run: openPresets },
-    { kind: "Action", label: "General Agent Chat", sub: "one request → a reviewed prompt per project, sent to its session",
-      shortcut: "g", run: () => openAgent() },
-    { kind: "Action", label: "Agents", sub: "agents that work on a goal one step at a time", run: () => openAgent("agents") },
+    { kind: "Action", label: "Agents", sub: "agents that work on a goal one step at a time", shortcut: "g", run: openAgents },
     { kind: "Action", label: "Create worktree and open session",
       sub: "a new branch and folder from the selected row's checkout, with a terminal, Claude Code or Codex in it", run: openWorktree },
     { kind: "Action", label: includeClosed ? "Hide closed sessions" : "Show closed sessions", sub: "in the sessions table",

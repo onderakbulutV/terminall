@@ -1,6 +1,7 @@
-// General Agent Chat: drafts task cards from a request, lets the user edit, retarget and approve them, and sends
-// approved cards one by one. No UI code: the window calls these methods and draws view(). Drafting and editing
-// have no side effects on terminals; only send() types (through the Dispatcher), or starts a background run.
+// The agents' engine: the task cards that are agents' steps, which the user can edit, retarget and approve, and which
+// are sent one by one. It can still draft cards from a request and run chains (its tests use them). No UI code: the
+// window calls these methods and draws view(). Editing has no side effects on terminals; only send() types (through
+// the Dispatcher), or starts a background run.
 //
 // Python held one lock around each of these steps; here each step runs without an await in the middle, and where
 // Python let go of the lock (a provider call, a run starting or stopping, a card being typed) the state is checked
@@ -37,7 +38,7 @@ export interface ChatOptions {
   clock: () => number;
   sleep: (seconds: number) => Promise<void>;
   confirmWait?: number;
-  /** The text added to every new card's prompt (Settings › Agent). */
+  /** The text added to every new card's prompt (Settings › Supervisor). */
   rules?: () => string;
   /** Where the cards are kept across restarts (null: only until the window closes). */
   inboxPath?: string | null;
@@ -132,7 +133,7 @@ export class AgentChat {
       return result;
     } catch (e) {                                   // only its type is kept: requests are saved
       entry.error = `Drafting failed unexpectedly (${e instanceof Error ? e.name : typeof e}). Your request is still in `
-        + "the field: try again, or check the drafting settings in Settings › Agent.";
+        + "the field: try again, or check the drafting settings in Settings › Supervisor.";
       result = { error: entry.error as string };
       return result;
     } finally {

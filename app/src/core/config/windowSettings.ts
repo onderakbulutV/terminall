@@ -1,5 +1,5 @@
 // The window's own settings (desktop.json next to config.toml): panel layout, hidden columns, appearance,
-// notification and alert overrides, General Agent Chat and voice input. Everything read from the file or
+// notification and alert overrides, the agents and voice input. Everything read from the file or
 // sent by the page goes through cleanSettings, which keeps only known keys with valid values: bad parts
 // fall back to the defaults. The file keeps the Python app's format (snake_case keys), so it loads as is.
 import { dirname, join } from "node:path";

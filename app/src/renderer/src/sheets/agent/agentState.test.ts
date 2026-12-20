@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { activityFor, autoGoesOn, dockMode, heldLine, navRow, needsYou, pickSelected, slotsLine, splitCards, statusLabel,
+import { activityFor, autoGoesOn, dockMode, heldLine, navRow, needsYou, pickSelected, slotsLine, statusLabel,
   stepOf, waitingCount } from "./agentState";
 import { makeAgent, makeCard, makeTarget } from "./agentTesting";
 
 describe("how an agent stands", () => {
-  it("keeps an agent's steps out of the chat, and counts the agents that need you", () => {
-    const s = splitCards([makeCard({ id: "1" }), makeCard({ id: "2", owner: "agent-1" }), makeCard({ id: "3", owner: "" })]);
-    expect([s.chat.map((c) => c.id), s.steps.map((c) => c.id)]).toEqual([["1", "3"], ["2"]]);
+  it("counts the agents that need you", () => {
     expect(waitingCount([makeAgent({ state: "needs you" }), makeAgent({ state: "waiting for you to approve the step" }),
       makeAgent({ state: "needs you", paused: true }), makeAgent({ state: "done" })], [])).toBe(2);
     expect(slotsLine([{ label: "Planner", worker: "codex", session: "docs-site" },

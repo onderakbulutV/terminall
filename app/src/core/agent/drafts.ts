@@ -101,7 +101,7 @@ export class Card {
   acceptance: string[] = [];
   assumptions: string[] = [];
   source = "";                       // the part of the user's request it came from
-  rules = "";                        // added to every prompt (Settings › Agent), e.g. how to write commits
+  rules = "";                        // added to every prompt (Settings › Supervisor), e.g. how to write commits
   agent = "";                        // "claude" / "codex" / "grok" when the request said which; "" for either
   chain = "";                        // cards of one chain share it ("" for a card on its own)
   step = 0;                          // 1, 2, … in its chain

@@ -1,104 +1,27 @@
-// What the window shows of General Agent Chat: the cards, the chains, the requests and the header's summary, in the
-// shapes Python's window got (shared/agent.ts). Reads only.
-import { isSignInProvider, signInNeeded } from "@shared/agentAccounts";
+// What the window shows of the agents' steps: their cards and the status bar's summary, in the shapes of
+// shared/agent.ts. Reads only.
+import { signInNeeded } from "@shared/agentAccounts";
 import { oneLine, shortPath } from "@shared/format";
 import type {
-  AgentCard, AgentChain, AgentProgress, AgentRunChanges, AgentSummary, AgentTargetView, AgentViewOn,
+  AgentCard, AgentProgress, AgentRunChanges, AgentSummary, AgentTargetView, AgentViewOn,
 } from "@shared/agent";
 import type { AgentChat } from "./chat";
-import { endsOf, executing, isWhole } from "./chatChains";
-import { AMBIGUOUS, CLOSED, INTERRUPTED, SILENT } from "./chatTurns";
-import { hm, hms } from "./clockText";
-import { agentLabel, ASKING, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, NEEDS_INPUT, targetLabel,
-  UNCERTAIN, WAITING, type Card, type Target } from "./drafts";
-import { MAX_REQUEST } from "./chatRequest";
+import { executing } from "./chatChains";
+import { hms } from "./clockText";
+import { agentLabel, ASKING, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, targetLabel,
+  UNCERTAIN, type Card, type Target } from "./drafts";
 
-export type ChatViewPart = Pick<AgentViewOn, "cards" | "chains" | "drafting" | "drafted" | "paused" | "maxRequest" |
-  "requests" | "ready">;
+export type ChatViewPart = Pick<AgentViewOn, "cards" | "paused">;
 
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-
-/** The chat's part of the window's agent sheet. */
+/** The agents' steps for the window. */
 export function chatView(chat: AgentChat): ChatViewPart {
-  return {
-    cards: chat.cards.map((c) => cardJson(chat, c)),
-    chains: [...chat.chains()].map(([chain, steps]) => chainJson(chat, chain, steps)),
-    drafting: chat.drafting,
-    drafted: Object.fromEntries(chat.drafted),
-    paused: executing(chat),
-    maxRequest: MAX_REQUEST,
-    requests: chat.requests.slice(-8).map((r) => ({
-      ts: typeof r.ts === "number" ? r.ts : 0, time: hm(typeof r.ts === "number" ? r.ts : 0), text: str(r.text),
-      questions: strings(r.questions), error: str(r.error),
-      signIn: r.error && isSignInProvider(r.sign_in) ? signInNeeded(r.sign_in) : null,
-    })),
-    ready: chat.cards.filter((c) => c.state === AWAITING && !c.sentText && (!c.chain || c.chainMode)).length,
-  };
+  return { cards: chat.cards.map((c) => cardJson(chat, c)), paused: executing(chat) };
 }
 
-/** For the window's header: the chains still under way (each at its first step not delivered yet), how many cards
- *  wait for an approval, and the background runs. */
+/** For the status bar: the steps running in the background, and how many of them ask you something. */
 export function chatSummary(chat: AgentChat): Omit<AgentSummary, "waiting"> {
-  const chains: AgentSummary["chains"] = [];
-  for (const cards of chat.chains().values()) {
-    const current = cards.find((c) => c.state !== DELIVERED);
-    if (!current) continue;
-    const agent = current.agent || current.target?.agent || "";
-    chains.push({ project: cards[0].project, step: current.step, steps: cards.length, state: current.state,
-      agent: agentLabel(agent, "") });
-  }
-  const ready = chat.cards.filter((c) => c.state === AWAITING && !c.sentText
-    && (!c.chain || (c.chainMode && c.chainRev === chat.revision(c.chain)))).length;
   const runs = chat.cards.filter((c) => chat.runs.runs.has(c.id));
-  return { chains, ready, runs: runs.length, asking: runs.filter((c) => c.state === ASKING).length };
-}
-
-/** A chain for the page's Ongoing and Completed tabs: completed once the turn of each of its last steps was seen
- *  over; anything else is ongoing, with a short reason. */
-function chainJson(chat: AgentChat, chain: string, cards: Card[]): AgentChain {
-  const n = cards.length, ends = endsOf(cards);
-  const current = cards.find((c) => c.state !== DELIVERED);
-  const last = ends.find((c) => !c.finished) ?? ends[ends.length - 1];
-  const name = last.target ? (isBackground(last.target) ? targetLabel(last.target) : last.target.name) : "its session";
-  let status: AgentChain["status"] = "ongoing", reason: string;
-  if (ends.every((c) => c.finished)) {
-    status = "completed";
-    reason = `All ${n} steps delivered; the last one finished at ${hm(Math.max(...ends.map((c) => c.finished)))}.`;
-  } else if (!isWhole(cards)) {
-    reason = "Some of its steps are no longer kept, so terminALL can't confirm that it finished.";
-  } else if (!current) {
-    const why: Record<string, string> = {
-      [CLOSED]: `All ${n} steps delivered; ${name} closed before its last turn was seen finishing.`,
-      [INTERRUPTED]: `All ${n} steps delivered; the last one was interrupted in ${name}.`,
-      [AMBIGUOUS]: `All ${n} steps delivered; the last prompt appears more than once in ${name}'s record.`,
-      [SILENT]: `All ${n} steps delivered; ${name} hasn't written an answer to the last one.`,
-    };
-    reason = why[chat.lastTurn.get(last.id) ?? ""] ?? `All ${n} steps delivered; waiting for ${name} to finish the last one.`;
-  } else {
-    reason = `Step ${current.step} of ${n}: ${currentStep(chat, chain, current)}.`;
-  }
-  const route = cards.map((c) => {
-    const who = agentLabel(c.agent || c.target?.agent || "", "");
-    return (c.project || "?") + (who ? ` (${who})` : "");
-  });
-  const first = cards[0];
-  return { id: chain, title: oneLine(first.goal || first.source || "Chain", 120), route: route.join(" → "),
-    cards: cards.map((c) => c.id), steps: n, status, reason,
-    removable: !cards.some((c) => IN_FLIGHT.includes(c.state) || chat.runs.runs.has(c.id)),
-    step: current ? current.step : cards[cards.length - 1].step };
-}
-
-/** What a chain's first step not delivered yet waits for. */
-function currentStep(chat: AgentChat, chain: string, current: Card): string {
-  const k = current.step;
-  const approved = Boolean(current.chainMode) && current.chainRev === chat.revision(chain);
-  if (current.state === NEEDS_INPUT) return "needs input";
-  if (!approved && !current.sentText && (current.state === AWAITING || current.state === WAITING)) {
-    return k === 1 ? "drafted, approve the chain to start it" : "approve the chain again";
-  }
-  if (current.state === WAITING) return `waiting for step ${k - 1}'s answer`;
-  return current.state;
+  return { runs: runs.length, asking: runs.filter((c) => c.state === ASKING).length };
 }
 
 /** A session to show in a card's selector, with what tells two alike apart (window, folder). */

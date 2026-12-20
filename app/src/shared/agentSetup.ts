@@ -1,4 +1,4 @@
-// What Settings › General Agent Chat asks the main process besides the saved settings: which command-line
+// What Settings › Supervisor asks the main process besides the saved settings: which command-line
 // tools are installed, and the built-in instructions.
 
 export type CliProvider = "claude-code" | "codex" | "grok";

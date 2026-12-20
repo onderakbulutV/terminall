@@ -27,7 +27,7 @@ export interface OneOffDeps {
   sources: Sources;
   settings?: CoreSettings;
   prices?: PriceTable;
-  /** General Agent Chat's saved cards (the project report lists the open ones); null: none. */
+  /** The agents' saved steps (the project report lists the open ones); null: none. */
   inboxPath: string | null;
   now: number;
   /** A day's commits in a repository (git log); the tests give their own. */
@@ -112,12 +112,12 @@ export function findProject(sessions: Session[], wanted: string, git: GitRoots, 
   return { why: `no project called '${wanted}' — give its name as terminALL shows it, or its folder` };
 }
 
-/** The task cards for this project that aren't delivered, as the saved inbox holds them now. */
+/** The agents' steps for this project that aren't delivered, as the saved inbox holds them now. */
 export function pendingCards(inboxPath: string | null, root: string, now: number): PendingCard[] {
   if (!inboxPath || !existsSync(inboxPath)) return [];
   const { cards } = new Inbox({ path: inboxPath, ids: new CardIds(), clock: () => now }).load(now, true);
-  return cards.filter((c) => c.root === root && c.state !== DELIVERED)
-    .map((c) => ({ step: c.step, state: c.state, goal: c.goal, target: c.target ? targetLabel(c.target) : "" }));
+  return cards.filter((c) => c.owner && c.root === root && c.state !== DELIVERED)
+    .map((c) => ({ step: c.round, state: c.state, goal: c.goal, target: c.target ? targetLabel(c.target) : "" }));
 }
 
 function projectReport(day: string, project: string, deps: OneOffDeps): Printed {

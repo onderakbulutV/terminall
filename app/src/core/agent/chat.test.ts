@@ -183,10 +183,8 @@ describe("requests", () => {
     const { chat } = testChat();
     await chat.draft("Add a command palette to Terminall", "a");
     await chat.draft("Add a command palette to Terminall", "b");
-    const view = chat.view();
-    expect(view.requests.map((r) => r.text)).toEqual(["Add a command palette to Terminall", "Add a command palette to Terminall"]);
-    expect(view.drafted).toEqual({ a: { ok: true, error: "" }, b: { ok: true, error: "" } });
-    expect(view.requests[0].time).toMatch(/^\d\d:\d\d$/);
+    expect(chat.requests.map((r) => r.text)).toEqual(["Add a command palette to Terminall", "Add a command palette to Terminall"]);
+    expect(Object.fromEntries(chat.drafted)).toEqual({ a: { ok: true, error: "" }, b: { ok: true, error: "" } });
   });
 
   it("say why drafting failed, a provider's error as it is, anything else by its type only", async () => {
@@ -196,7 +194,7 @@ describe("requests", () => {
     const { chat } = testChat({ provider: broken });
     const result = await chat.draft("Fix terminall", "r");
     expect((result as { error: string }).error).toBe("Drafting failed unexpectedly (TypeError). Your request is still in the "
-      + "field: try again, or check the drafting settings in Settings › Agent.");
+      + "field: try again, or check the drafting settings in Settings › Supervisor.");
     expect(chat.drafting).toBe(false);
     expect(chat.requests[0].error).not.toContain("secret");
   });
@@ -335,7 +333,7 @@ describe("drafting while the provider is still answering", () => {
   it.each([
     ["a provider's error", new ProviderError("The model is busy."), "The model is busy."],
     ["anything else", new RangeError("secret detail"), "Drafting failed unexpectedly (RangeError). Your request is still "
-      + "in the field: try again, or check the drafting settings in Settings › Agent."],
+      + "in the field: try again, or check the drafting settings in Settings › Supervisor."],
   ])("settles %s while it waits: kept on its request, no card added, one save", async (_what, error, said) => {
     const provider = new WaitingProvider();
     const { chat } = testChat({ provider });

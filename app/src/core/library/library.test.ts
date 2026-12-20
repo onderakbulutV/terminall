@@ -4,8 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "../testing/fixtures";
 import { Library } from "./library";
 import { params, render } from "./params";
-import { REVIEW_CHAIN, STARTERS } from "./starters";
-import { entryParams } from "./entry";
+import { STARTERS } from "./starters";
 import { cleanCommand } from "./text";
 
 let dir: string;
@@ -88,34 +87,14 @@ describe("Library", () => {
 });
 
 describe("chain templates", () => {
-  it("keep only their steps", () => {
+  it("saved before they were removed are left out without a warning, and the rest loads", () => {
     const path = join(dir, "library.json");
+    writeFileSync(path, JSON.stringify({ entries: [{ id: "c1", name: "Review then fix", kind: "chain", steps: [
+      { agent: "codex", text: "Review it." }, { agent: "claude", text: "Fix it." }] },
+    { id: "p1", name: "Tests", kind: "prompt", text: "Run the tests" }] }));
     const lib = new Library(path);
-    const starter = lib.entries.find((e) => e.kind === "chain")!;
-    expect(starter.steps.map((s) => s.agent)).toEqual(["codex", "claude", "codex"]);
-    expect(starter.steps.map((s) => s.after)).toEqual([-1, 0, 1]);
-    expect(entryParams(starter)).toEqual([{ name: "area", default: "the uncommitted changes" }]);
-    const { entry: saved, error } = lib.put({ name: "Plan then build", kind: "chain", steps: [
-      { agent: "codex", text: "Plan {{feature}}. Don't change any files.", approved: "x", sid: "abc" },
-      { agent: "claude", text: "Build the plan attached below.", after: 7, input: "an old answer" }] });
-    expect(error).toBe("");
-    expect(saved!.steps).toEqual([{ agent: "codex", text: "Plan {{feature}}. Don't change any files.", after: -1 },
-      { agent: "claude", text: "Build the plan attached below.", after: 0 }]);
-    const again = new Library(path);                                          // survives a reload, and the others too
-    expect(again.find(saved!.id)!.steps).toEqual(saved!.steps);
-    expect(again.entries).toHaveLength(lib.entries.length);
-    expect(again.chainSteps(saved!.id, {}).missing).toEqual(["feature"]);
-    const filled = again.chainSteps(saved!.id, { feature: "CSV export" });
-    expect(filled.missing).toEqual([]);
-    expect(filled.steps![0].text).toBe("Plan CSV export. Don't change any files.");
-    expect(lib.put({ name: "One step", kind: "chain", steps: [{ agent: "codex", text: "x" }] }).error)
-      .toMatch(/^“One step”: a chain needs/);
-    expect(again.chainSteps(again.entries[0].id, {}).error).toBe("No such chain.");
-  });
-
-  it("render the review chain without missing values", () => {
-    const steps = REVIEW_CHAIN.map((s) => render(s.text, {}));
-    expect(steps.every((s) => s.missing.length === 0)).toBe(true);
-    expect(steps[0].text).toMatch(/^Review the uncommitted changes in this repository/);
+    expect(lib.entries.map((e) => e.id)).toEqual(["p1"]);
+    expect(lib.problems).toEqual([]);
+    expect(lib.put({ name: "Chain", kind: "chain", text: "x" }).error).toBe("“Chain”: kind must be prompt or command");
   });
 });

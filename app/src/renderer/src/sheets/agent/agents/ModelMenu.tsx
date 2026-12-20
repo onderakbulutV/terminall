@@ -7,8 +7,8 @@ import { useAgentModels } from "../../../settings/useAgentModels";
 import { useSettings } from "../../../store/settings";
 import { draftedByLabel } from "../requestRules";
 
-/** Who drafts, beside the microphone: the model's name, and a menu to choose another among those its CLI lists (or
- *  its CLI's default), or to change who drafts in Settings. Its tip says what drafting sends. */
+/** Who supervises, beside the microphone: the model's name, and a menu to choose another among those its CLI lists (or
+ *  its CLI's default), or to change who supervises in Settings. */
 export function ModelMenu({ provider, model, about }: { provider: string; model: string; about: string }) {
   const view = useSettings((s) => s.view);
   const change = useSettings((s) => s.change);
@@ -35,7 +35,7 @@ export function ModelMenu({ provider, model, about }: { provider: string; model:
       ))}
       {status && <p className="max-w-72 px-3 py-1 text-body text-muted">{status}</p>}
       {cli && <MenuSeparator />}
-      <MenuItem icon={<span className="size-4" />} onClick={() => openSettings("agent")}>Change who drafts…</MenuItem>
+      <MenuItem icon={<span className="size-4" />} onClick={() => openSettings("agent")}>Change who supervises…</MenuItem>
     </MenuButton>
   );
 }

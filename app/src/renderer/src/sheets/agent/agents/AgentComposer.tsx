@@ -4,7 +4,7 @@ import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
 import { clearAfter } from "../requestRules";
-import { ModelMenu } from "../requests/ModelMenu";
+import { ModelMenu } from "./ModelMenu";
 import { Button, useGrow } from "../ui";
 import { Composer } from "../../../components/Composer";
 import { agentField } from "../voiceFields";

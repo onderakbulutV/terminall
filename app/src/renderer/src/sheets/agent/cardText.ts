@@ -2,6 +2,12 @@
 // getting on, and what a run changed. DOM-free, so it is tested in node.
 import type { AgentCard, AgentRunChanges } from "@shared/agent";
 
+/** Why an approval button waits: approvals paused (`paused`, from the core), its own click still on its way, or a
+ *  session change of its card being saved (`waits`). Once the pause lifts only those it alone held come back. */
+export function approvalDisabled(b: { paused: boolean; clicked: boolean; waits: boolean }): boolean {
+  return b.paused || b.clicked || b.waits;
+}
+
 /** The editable sections of a card: [key, label, one per line]. */
 export const CARD_SECTIONS = [["goal", "Goal", false], ["changes", "Requested changes", true],
   ["constraints", "Constraints", true], ["acceptance", "Acceptance criteria", true]] as const;

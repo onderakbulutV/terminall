@@ -17,7 +17,7 @@ export interface DashboardInit {
   prices: PriceTable;
   tagsPath: string | null;
   demo?: DemoWorld | null;
-  /** General Agent Chat: its settings, and where its cards and agent types are kept. */
+  /** The agents: their settings, and where their steps and agent types are kept. */
   agent?: AgentInit;
 }
 
@@ -25,7 +25,7 @@ export interface DashboardInit {
 export type ToDashboard =
   | { type: "options"; options: DashboardOptions }
   | { type: "shells"; shells: ShellProcess[] }
-  /** The workspaces: their folders are General Agent Chat's projects, and with their worktrees the Git panel's. */
+  /** The workspaces: their folders are the agents' projects, and with their worktrees the Git panel's. */
   | { type: "workspaces"; workspaces: Workspace[] }
   /** What each of the app's terminals shows now, by terminal id. */
   | { type: "screens"; screens: Record<string, string> }
@@ -33,9 +33,9 @@ export type ToDashboard =
   | { type: "query"; id: number; kind: QueryKind; args: unknown }
   /** The settings changed in the window (they apply from the next refresh). */
   | { type: "settings"; settings: CoreSettings }
-  /** A General Agent Chat call from the window (shared/agent.ts), answered with the same id. */
+  /** An agent call from the window (shared/agent.ts), answered with the same id. */
   | { type: "agent"; id: number; kind: string; args: unknown }
-  /** Settings › Agent changed. */
+  /** Settings › Supervisor changed. */
   | { type: "agentSettings"; settings: AgentSettings }
   /** The main process's answer to a "terminal" request. */
   | { type: "terminalReply"; id: number; result: unknown }
@@ -49,6 +49,6 @@ export type FromDashboard =
   /** A session needs the user: post this macOS notification. */
   | { type: "notify"; notice: SessionNotice }
   | { type: "agentReply"; id: number; reply: unknown }
-  /** General Agent Chat types into one of the app's terminals, or reads its screen: answer with "terminalReply". */
+  /** An agent types into one of the app's terminals, or reads its screen: answer with "terminalReply". */
   | { type: "terminal"; id: number; op: TerminalOp }
   | { type: "shutdownDone" };

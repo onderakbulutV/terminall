@@ -1,8 +1,7 @@
-// What General Agent Chat and the agents tell the user: a message in the window for a few seconds and, for what
+// What the agents tell the user: a message in the window for a few seconds and, for what
 // can happen while you are elsewhere, a macOS notification. The texts are the Python window's.
 import type { AgentNotice } from "@shared/agent";
 import { signInNeeded, type SignInNeeded } from "@shared/agentAccounts";
-import type { DraftResult } from "./chat";
 import { cardSignIn } from "./chatView";
 import { DELIVERED, type Card } from "./drafts";
 import { APPROVAL, DONE, FAILED, type Mission } from "./missions";
@@ -24,17 +23,6 @@ export class AgentNotices {
     const out = this.queue;
     this.queue = [];
     return out;
-  }
-
-  /** How a request's drafting ended. */
-  drafted(result: DraftResult): void {
-    if ("error" in result) {
-      this.say(result.error, "warning", 8, "Agent", result.signIn ? signInNeeded(result.signIn) : null);
-      return;
-    }
-    const n = result.cards;
-    const asks = result.questions.length ? ` ${result.questions.length} question(s) need you.` : "";
-    this.say(`${n} task card${n !== 1 ? "s" : ""} drafted — review them before sending.${asks}`, "information", 5);
   }
 
   /** What a background run did that the user must hear about. */

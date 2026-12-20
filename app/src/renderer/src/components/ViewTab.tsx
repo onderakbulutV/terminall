@@ -1,7 +1,7 @@
 import { SHEETS } from "../sheets/registry";
 import { useTabs, type Tab } from "../store/tabs";
 
-/** A view (Settings, the timeline, General Agent Chat…) in its tab; its own close closes the tab. */
+/** A view (Settings, the timeline, Agents…) in its tab; its own close closes the tab. */
 export function ViewTab({ tab }: { tab: Tab }) {
   const remove = useTabs((s) => s.remove);
   const definition = tab.view ? SHEETS[tab.view.kind] : undefined;

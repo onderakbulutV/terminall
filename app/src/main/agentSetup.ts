@@ -1,4 +1,4 @@
-// Settings › General Agent Chat's questions to the main process: the installed command-line tools and the built-in
+// Settings › Supervisor's questions to the main process: the installed command-line tools and the built-in
 // instructions.
 import { tmpdir } from "node:os";
 import { ipcMain, type IpcMainInvokeEvent } from "electron";

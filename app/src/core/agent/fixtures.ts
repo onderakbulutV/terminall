@@ -1,4 +1,4 @@
-// Test helpers for General Agent Chat: two simulated sessions (Claude Code in "terminall", Codex in
+// Test helpers for the agents' engine: two simulated sessions (Claude Code in "terminall", Codex in
 // "mobile-app") with their records, and a terminal writer that records every keystroke. Synthetic data only;
 // nothing reaches a real terminal.
 import type { Activity, Status } from "../claude/session";
