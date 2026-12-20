@@ -42,7 +42,10 @@ export function draftChoices(list: ProviderModels | undefined, saved: string): M
   const models = list?.models ?? [];
   const out: ModelChoice[] = [{ id: CLI_DEFAULT, label: defaultLabel(models), listed: true },
     ...models.map((m) => ({ id: m.id, label: m.label, listed: true }))];
-  if (saved !== CLI_DEFAULT && !models.some((m) => m.id === saved)) out.push({ id: saved, label: `${saved} (${NOT_LISTED})`, listed: false });
+  if (saved !== CLI_DEFAULT && !models.some((m) => m.id === saved)) {
+    // marked only once the list has come: while it loads, nothing is known to be missing
+    out.push(list ? { id: saved, label: `${saved} (${NOT_LISTED})`, listed: false } : { id: saved, label: saved, listed: true });
+  }
   return out;
 }
 
@@ -52,9 +55,11 @@ export interface StepRow extends ModelChoice {
   isDefault: boolean;
 }
 
-/** A worker's step models: every listed one, then each saved id its CLI doesn't list now. */
+/** A worker's step models: every listed one, then each saved id its CLI doesn't list now (none before the list has
+ *  come, so nothing is switched before it is known). */
 export function stepRows(list: ProviderModels | undefined, saved: readonly string[]): StepRow[] {
-  const models = list?.models ?? [];
+  if (!list) return [];
+  const models = list.models;
   const rows: StepRow[] = models.map((m) => ({ id: m.id, label: m.label, listed: true, isDefault: m.isDefault,
     allowed: !saved.length || saved.includes(m.id) }));
   for (const id of saved) {

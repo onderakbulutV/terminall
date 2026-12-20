@@ -15,6 +15,9 @@ describe("a drafting model's choices", () => {
   it("keeps a saved model its CLI doesn't list now, marked", () => {
     expect(draftChoices(list("ready", ["m-a"]), "m-gone").at(-1)).toEqual({ id: "m-gone", label: "m-gone (not listed now)", listed: false });
     expect(draftChoices(list("unavailable"), "m-gone").map((c) => c.id)).toEqual(["", "m-gone"]);
+    // while the list loads, a saved model isn't marked, and no step model can be switched yet
+    expect(draftChoices(undefined, "m-saved")).toEqual([{ id: "", label: "CLI default", listed: true }, { id: "m-saved", label: "m-saved", listed: true }]);
+    expect(stepRows(undefined, ["m-saved"])).toEqual([]);
   });
 
   it("names a model by its CLI's list, else by its id", () => {
