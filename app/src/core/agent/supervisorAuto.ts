@@ -19,6 +19,8 @@ export interface Allow {
 export class AutoMode {
   /** (card, request) auto mode left for you -> why. */
   private readonly held = new Map<string, string>();
+  /** What auto mode just left for you, to be told once. */
+  private fresh: { mission: Mission; what: string; why: string }[] = [];
 
   constructor(private readonly chat: AgentChat, private readonly paths: PathEnv, private readonly clock: () => number) {}
 
@@ -35,11 +37,19 @@ export class AutoMode {
         allow.push({ mission: m, card: card.id, request: a.id, what: a.title });
       } else if (!this.held.has(key)) {
         this.held.set(key, why);
+        this.fresh.push({ mission: m, what: a.title, why });
         m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round,
           { text: `${AUTO_HELD} ${a.title} — ${why}. Allow or deny it yourself.` }, this.clock()));
       }
     }
     return allow;
+  }
+
+  /** The requests auto mode left for you since the last call. */
+  takeHeld(): { mission: Mission; what: string; why: string }[] {
+    const out = this.fresh;
+    this.fresh = [];
+    return out;
   }
 
   /** The requests of the agent's current step that auto mode left for you. */

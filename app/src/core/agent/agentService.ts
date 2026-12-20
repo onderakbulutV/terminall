@@ -12,7 +12,7 @@ import type { AgentChat } from "./chat";
 import type { ModelCatalog } from "./modelCatalog";
 import { shortPath } from "@shared/format";
 import { ASKING, RUNNING, type Card } from "./drafts";
-import { MAX_INSTRUCTIONS } from "./missions";
+import { MAX_INSTRUCTIONS, ON_ITS_OWN } from "./missions";
 import type { Agents } from "./supervisor";
 
 export const OFF = "General Agent Chat is off — turn it on in Settings › Agent.";
@@ -118,13 +118,14 @@ export class AgentService {
   }
 
   // ---- sending
-  /** Sends cards one after another in the background; each one's end is told (a run tells its own). */
+  /** Sends cards one after another in the background; each one's end is told (a run tells its own, and an agent's
+   *  step is told by its agent). */
   send(cards: Card[]): void {
     if (!cards.length) return;
     this.background(async () => {
       for (const card of cards) {
         const state = await this.chat.send(card);
-        if (state !== RUNNING && state !== ASKING) this.notices.sent(card, state);
+        if (state !== RUNNING && state !== ASKING && !card.owner) this.notices.sent(card, state);
       }
     }, (e) => `Sending stopped unexpectedly (${errorName(e)}).`);
   }
@@ -134,10 +135,10 @@ export class AgentService {
    *  step is sent; otherwise you are told it is ready), marks finished chains, and moves the agents on. */
   tick(): void {
     this.tellInboxProblems();
-    for (const [kind, card] of this.chat.takeNotices()) this.notices.run(kind, card);
+    for (const [kind, card] of this.chat.takeNotices()) if (this.tellsRun(kind, card)) this.notices.run(kind, card);
     if (!this.enabled) return;
     for (const card of this.chat.reconcile()) {
-      this.notices.say(`[${card.project}] delivered: ${card.note}`, "information", 6);
+      if (!card.owner) this.notices.say(`[${card.project}] delivered: ${card.note}`, "information", 6);
     }
     for (const [card, auto] of this.chat.advance()) {
       if (auto) this.send([card]);
@@ -157,6 +158,17 @@ export class AgentService {
 
   private tellAgents(): void {
     for (const [state, m] of this.agents.takeNotices()) this.notices.agent(state, m);
+    for (const h of this.agents.auto.takeHeld()) this.notices.held(h.mission, h.what, h.why);
+  }
+
+  /** A background run's question or end is told, except for an agent's step: its agent tells how the step went
+   *  (finished, failed, ready to approve, needs you). Only what the step's run asks is told, when the agent doesn't
+   *  answer it itself: one that asks each step, or one that is paused. */
+  private tellsRun(kind: "approval" | "finished", card: Card): boolean {
+    if (!card.owner) return true;
+    if (kind !== "approval") return false;
+    const m = this.agents.find(card.owner);
+    return !m || m.mode !== ON_ITS_OWN || m.paused;
   }
 
   private tellInboxProblems(): void {

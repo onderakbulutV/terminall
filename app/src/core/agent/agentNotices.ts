@@ -66,6 +66,13 @@ export class AgentNotices {
     if (state !== DELIVERED && card.chain) this.notify(`terminALL · Step ${card.step} ${state}`, `[${card.project}] ${card.note}`);
   }
 
+  /** A request of an agent's step that auto mode left for you. */
+  held(m: Mission, what: string, why: string): void {
+    const message = `[${m.name}] asks to ${what} — ${why}. Allow or deny it.`;
+    this.say(message, "warning", 10);
+    this.notify("terminALL · Agent needs you", message);
+  }
+
   /** An agent that now needs you, or that ended. */
   agent(state: string, m: Mission): void {
     const severity = state === DONE || state === APPROVAL ? "information" : "warning";

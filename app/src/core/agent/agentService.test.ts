@@ -7,21 +7,24 @@ import type { Supervisor } from "./supervisorSystem";
 import { defaultAgent, type AgentSettings } from "../config/agentSettings";
 import { agentAction } from "./agentActions";
 import { AgentService, OFF } from "./agentService";
-import { answers, CHAIN_REQUEST, testChat } from "./chatTesting";
-import { AWAITING, DELIVERED } from "./drafts";
+import { answers, approveAndSend, CHAIN_REQUEST, Runs, settle, testChat } from "./chatTesting";
+import { ASKING, AWAITING, DELIVERED, RUNNING } from "./drafts";
 import { CODE, REQUEST } from "./fixtures";
+import { APPROVAL } from "./missions";
+import { approval, finished, started } from "./runs";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { Agents } from "./supervisor";
 
 function service(settings: Partial<AgentSettings> = { enabled: true }, demo = false,
-  o: { provider?: Provider; supervisor?: Supervisor } = {}) {
-  const t = testChat(o.provider ? { provider: o.provider } : {});
-  const agents = new Agents({ chat: t.chat, supervisor: async () => o.supervisor ?? new ScriptedSupervisor() });
+  o: { provider?: Provider; supervisor?: Supervisor; chat?: Parameters<typeof testChat>[0] } = {}) {
+  const t = testChat({ ...(o.chat ?? {}), ...(o.provider ? { provider: o.provider } : {}) });
+  const agents = new Agents({ chat: t.chat, supervisor: async () => o.supervisor ?? new ScriptedSupervisor(),
+    paths: { home: "/Users/test", realpath: (p) => p } });
   const notified: [string, string][] = [];
   let n = 0;
   const s = new AgentService({ chat: t.chat, agents, settings: { ...defaultAgent(), ...settings }, demo,
     notify: (title, message) => notified.push([title, message]), newId: () => `r${++n}` });
-  return { ...t, s, notified, act: (kind: string, args: object) => agentAction(s, kind, args) };
+  return { ...t, s, agents, notified, act: (kind: string, args: object) => agentAction(s, kind, args) };
 }
 
 describe("the window's calls", () => {
@@ -201,5 +204,77 @@ describe("after every refresh", () => {
     const { s } = service({ enabled: false, provider: "claude-code" }, true);
     const view = s.view();
     expect(view).toMatchObject({ enabled: true, provider: "fake", demo: true, supervisor: "Built-in demo supervisor (no AI)" });
+  });
+});
+
+describe("an agent's steps", () => {
+  /** An agent in mobile-app, which has no window open, so its steps run in the background: its first step running. */
+  async function stepRunning(mode: "ask" | "auto") {
+    const runs = new Runs();
+    const t = service({ enabled: true }, false, { chat: { runner: runs.runner } });
+    t.world.codex.live = false;
+    const { id } = await t.act("agentsCreate", { data: { name: "Palette", goal: "Ship it in mobile-app", criteria: "Tests pass",
+      projects: [`${CODE}/mobile-app`], agents: ["claude"], mode } }) as { id: string };
+    t.s.tick();
+    await t.s.idle();
+    const m = t.agents.find(id)!;
+    if (mode === "ask") {
+      expect(m.state).toBe(APPROVAL);
+      expect(await approveAndSend(t.chat, t.chat.find(m.card)!)).toBe(RUNNING);
+    } else {
+      t.s.tick();
+      await t.s.idle();
+    }
+    const card = t.chat.find(m.card)!;
+    expect([card.owner, card.state]).toEqual([id, RUNNING]);
+    t.s.takeNotices();
+    t.notified.length = 0;
+    return { ...t, m, card, run: runs.made[0] };
+  }
+
+  it("in auto mode, tell nothing of what the run asks and allows, nor of its end: the agent tells how it went", async () => {
+    const { s, card, run, notified } = await stepRunning("auto");
+    run.emit(started("s-1"));
+    run.emit(approval("a1", "command", "run npm test", "$ npm test"));
+    expect(card.state).toBe(ASKING);
+    s.tick();
+    expect(run.answers).toEqual([["a1", true]]);
+    run.emit(finished(true, "Done."));
+    await settle();
+    s.tick();
+    expect(card.state).toBe(DELIVERED);
+    expect(s.takeNotices().map((n) => n.message).filter((m) => m.startsWith("[mobile-app]"))).toEqual([]);
+    expect(notified.filter(([title]) => /Finished|Waiting for your answer|stopped/.test(title))).toEqual([]);
+  });
+
+  it("in auto mode, tell once what the safety check left for you", async () => {
+    const { s, run, notified } = await stepRunning("auto");
+    run.emit(approval("a1", "command", "run git push origin main", "git push origin main"));
+    s.tick();
+    s.tick();
+    expect(run.answers).toEqual([]);
+    const message = "[Palette] asks to run git push origin main — it pushes to a remote. Allow or deny it.";
+    expect(s.takeNotices().map((n) => n.message)).toEqual([message]);
+    expect(notified).toEqual([["terminALL · Agent needs you", message]]);
+  });
+
+  it("asked step by step, tell what the run asks, as nobody else answers it", async () => {
+    const { s, run, notified } = await stepRunning("ask");
+    run.emit(approval("a1", "command", "run npm test", "$ npm test"));
+    s.tick();
+    expect(s.takeNotices().map((n) => n.message)).toEqual(["[mobile-app] asks to run npm test"]);
+    expect(notified).toEqual([["terminALL · Waiting for your answer", "[mobile-app] asks to run npm test"]]);
+  });
+
+  it("leave a card of General Agent Chat told as before", async () => {
+    const runs = new Runs();
+    const { s, chat, world, notified } = service({ enabled: true }, false, { chat: { runner: runs.runner } });
+    world.codex.live = false;
+    await chat.draft("In mobile-app fix the login bug");
+    expect(await approveAndSend(chat, chat.cards[0])).toBe(RUNNING);
+    runs.made[0].emit(finished(true, "Fixed."));
+    await settle();
+    s.tick();
+    expect(notified.map(([title]) => title)).toEqual(["terminALL · Finished"]);
   });
 });
