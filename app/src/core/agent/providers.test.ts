@@ -39,6 +39,18 @@ describe("the built-in splitter", () => {
     expect(tasks[0].constraints).toEqual(["Don't change any files; answer with a report"]);
   });
 
+  it("asks for Grok only by its capitalised name, not for the word grok", async () => {
+    const plan = await new FakeProvider().plan("Have Grok review it in mobile-app, then have Codex fix it in terminall", ["terminall", "mobile-app"]);
+    expect((plan.tasks as { agent: string }[]).map((t) => t.agent)).toEqual(["grok", "codex"]);
+    const cli = await new FakeProvider().plan("Have the Grok CLI review it in mobile-app, then have Claude fix it in terminall", ["terminall", "mobile-app"]);
+    expect((cli.tasks as { agent: string }[]).map((t) => t.agent)).toEqual(["grok", "claude"]);
+    // one agent named, so no chain: a single task, the word grok left in it
+    for (const request of ["Help me grok the parser in terminall, then have Codex fix it", "GROK the parser in terminall, then have Codex fix it"]) {
+      const word = await new FakeProvider().plan(request, ["terminall"]);
+      expect((word.tasks as { agent?: string; changes: string[] }[]).map((t) => [t.agent, t.changes.length])).toEqual([[undefined, 2]]);
+    }
+  });
+
   it("matches project names as whole words only", async () => {
     const plan = await new FakeProvider().plan("Fix the api-gateway and fix the api", ["api"]);
     expect((plan.tasks as { source: string }[]).map((t) => t.source)).toEqual(["fix the api"]);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cleanAgent, defaultAgent } from "../config/agentSettings";
 import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders";
 import { newMission, MissionIds } from "./missions";
+import { AGENT_DRAFT_SCHEMA } from "./protocol";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { slotProblem } from "./supervisorSteps";
 import { systemFor } from "./supervisorSystem";
@@ -50,5 +51,18 @@ describe("a sub-agent's slot", () => {
     const task = { project: "b", agent: "claude", slot: "developer", goal: "g", changes: [], constraints: [], acceptance: [] };
     expect(slotProblem(m, task)).toBe("The supervisor gave developer a task in b, but developer works in a-1, in another project.");
     expect(slotProblem(m, { ...task, project: "a" })).toBe("");
+  });
+});
+
+describe("the demo supervisor's draft of an agent", () => {
+  const draft = async (description: string) =>
+    (await new ScriptedSupervisor().ask("", `Open projects: ["terminall"]\n\nDescription:\n${description}`, AGENT_DRAFT_SCHEMA)) as
+      { name: string; agents: string[] };
+
+  it("takes Grok only by its capitalised name, so the word grok picks no agent", async () => {
+    expect((await draft("Help me grok the parser in terminall.")).agents).toEqual([]);
+    expect(await draft("Have Grok review the parser in terminall.")).toMatchObject({ agents: ["grok"], name: "Review the parser" });
+    expect((await draft("Use the Grok CLI and Codex on terminall.")).agents).toEqual(["codex", "grok"]);
+    expect((await draft("Have grok review the parser in terminall.")).name).toBe("Have grok review");
   });
 });

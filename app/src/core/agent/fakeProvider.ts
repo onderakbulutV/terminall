@@ -11,9 +11,12 @@ const names = (clause: string, project: string): boolean =>
 
 const mentions = (clause: string, word: string): boolean => new RegExp(`(?<!${WORD})${word}(?!${WORD})`, "iu").test(clause);
 
+/** Grok by its name: capitalised only, since "grok" is also a word ("help me grok the parser"). */
+const GROK = /(?<![\p{L}\p{N}_])Grok(?: CLI)?(?![\p{L}\p{N}_])/u;
+
 /** The agent a clause asks for by name ("" when it names none). */
 const agentOf = (clause: string): string =>
-  (mentions(clause, "codex") ? "codex" : mentions(clause, "claude") ? "claude" : mentions(clause, "grok") ? "grok" : "");
+  (mentions(clause, "codex") ? "codex" : mentions(clause, "claude") ? "claude" : GROK.test(clause) ? "grok" : "");
 
 /** The clause with its first character upper-cased. */
 function sentence(clause: string): string {
