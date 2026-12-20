@@ -59,7 +59,7 @@ export class ModelCatalog {
     const run = this.discover(provider, cli, entry).finally(() => this.running.delete(provider));
     this.running.set(provider, run);
     await run;
-    return this.view(provider, this.current(provider));
+    return this.view(provider, entry);   // what it found, also when the catalog was cleared meanwhile
   }
 
   /** Every provider's models. */

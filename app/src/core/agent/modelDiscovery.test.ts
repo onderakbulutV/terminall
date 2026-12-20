@@ -58,9 +58,11 @@ describe("discovering Grok's models", () => {
 
   it("falls back to the well-formed rows of grok models as the last resort", async () => {
     const cli = scripted(() => ({ protocolVersion: 1 }));
-    const table = "Available models:\nMODEL           NAME\n* grok-4        Grok 4\ngrok-code-fast-1  Grok Code Fast (default)\nNot signed in\nerror: x\n";
+    const table = "Available models:\nMODEL           NAME\ngrok-4        Grok 4\ngrok-code-fast-1  Grok Code Fast (default)\nNot signed in\n"
+      + "re-run grok login\nerror: x\n";
     const models = await discoverGrok({ open: cli.open, cwd: "/d", version: "1", runModels: ran(table) });
-    expect(models).toEqual([{ id: "grok-4", label: "Grok 4", isDefault: true }, { id: "grok-code-fast-1", label: "Grok Code Fast", isDefault: true }]);
+    expect(models).toEqual([{ id: "grok-4", label: "Grok 4", isDefault: false }, { id: "grok-code-fast-1", label: "Grok Code Fast", isDefault: true }]);
+    expect(parseGrokModels("* grok-4  Grok 4\ngrok-3\n").map((m) => m.isDefault)).toEqual([true, false]);   // "*" marks it too
   });
 
   it("drops malformed entries and lines, and fails when nothing well-formed is left", async () => {
@@ -123,14 +125,15 @@ describe("discovering Claude Code's models", () => {
 
   it("asks a query with no tools for its models and closes it without sending a turn", async () => {
     const { load, seen } = sdk(async () => [
-      { value: "default", displayName: "Default (recommended)", description: "", supportedEffortLevels: ["low", "high", "max"] },
-      { value: "opus", displayName: "Opus", description: "" },
+      { value: "default", displayName: "Default (recommended)", resolvedModel: "claude-opus-9", description: "" },
+      { value: "opus", displayName: "Opus", resolvedModel: "claude-opus-9", description: "", supportedEffortLevels: ["low", "high", "max"] },
+      { value: "claude-opus-9", displayName: "Opus 9", resolvedModel: "claude-opus-9", description: "" },
       { value: "sonnet[1m]", displayName: "Sonnet (1M context)", description: "" },
     ]);
     const models = await discoverClaude({ load, executable: "/app/claude", env: { HOME: "/h" }, cwd: "/drafts" });
-    expect(models).toEqual([
-      { id: "default", label: "Default (recommended)", isDefault: true, efforts: ["low", "high", "max"] },
-      { id: "opus", label: "Opus", isDefault: false }, { id: "sonnet[1m]", label: "Sonnet (1M context)", isDefault: false },
+    expect(models).toEqual([                                                 // "default" is what no model argument runs
+      { id: "opus", label: "Opus", isDefault: true, efforts: ["low", "high", "max"] },
+      { id: "claude-opus-9", label: "Opus 9", isDefault: false }, { id: "sonnet[1m]", label: "Sonnet (1M context)", isDefault: false },
     ]);
     expect(seen.options).toMatchObject({ tools: [], mcpServers: {}, settingSources: [], persistSession: false, cwd: "/drafts",
       pathToClaudeCodeExecutable: "/app/claude" });
