@@ -1,6 +1,7 @@
 // The line wire to `grok agent stdio`: Grok's agent speaks the Agent Client Protocol, JSON-RPC 2.0 with one message
-// per line each way. It runs without automatic approval, so it asks before each step.
-import { spawn, type ChildProcess } from "node:child_process";
+// per line each way. terminALL passes no flag that approves steps; what Grok asks about follows the user's own Grok
+// settings.
+import type { ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { LineWire } from "../rpc";
 import { firstLine } from "../toolText";
@@ -11,8 +12,6 @@ export type OpenWire = (cwd: string, model: string) => LineWire;
 /** Starts a process with its input and output as pipes. */
 export type StartProcess = (command: string, args: string[], cwd: string) => ChildProcess;
 
-const startProcess: StartProcess = (command, args, cwd) => spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
-
 /** The arguments Grok's agent runs with. */
 export const grokArgs = (model: string): string[] => ["agent", ...(model ? ["--model", model] : []), "stdio"];
 
@@ -20,7 +19,7 @@ export const grokArgs = (model: string): string[] => ["agent", ...(model ? ["--m
 const versioned = (line: string): string => (line.startsWith("{") ? `{"jsonrpc":"2.0",${line.slice(1)}` : line);
 
 /** A wire to `grok agent stdio` run from `executable` in `cwd`. */
-export function grokWire(executable: string, start: StartProcess = startProcess): OpenWire {
+export function grokWire(executable: string, start: StartProcess): OpenWire {
   return (cwd, model) => {
     const child = start(executable, grokArgs(model), cwd);
     const { stdin, stdout, stderr } = child;

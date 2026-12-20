@@ -1,7 +1,7 @@
 // The built-in splitter: drafts by splitting the request into clauses and giving each to the project it names.
 // For tests and the demo, and usable without any account.
 import type { Provider, RawPlan } from "./plan";
-import { escapeRegex } from "./text";
+import { escapeRegex, GROK_NAME } from "./text";
 
 const WORD = "[\\p{L}\\p{N}_]";        // Python's \w
 
@@ -11,12 +11,10 @@ const names = (clause: string, project: string): boolean =>
 
 const mentions = (clause: string, word: string): boolean => new RegExp(`(?<!${WORD})${word}(?!${WORD})`, "iu").test(clause);
 
-/** Grok by its name: capitalised only, since "grok" is also a word ("help me grok the parser"). */
-const GROK = /(?<![\p{L}\p{N}_])Grok(?: CLI)?(?![\p{L}\p{N}_])/u;
 
 /** The agent a clause asks for by name ("" when it names none). */
 const agentOf = (clause: string): string =>
-  (mentions(clause, "codex") ? "codex" : mentions(clause, "claude") ? "claude" : GROK.test(clause) ? "grok" : "");
+  (mentions(clause, "codex") ? "codex" : mentions(clause, "claude") ? "claude" : GROK_NAME.test(clause) ? "grok" : "");
 
 /** The clause with its first character upper-cased. */
 function sentence(clause: string): string {

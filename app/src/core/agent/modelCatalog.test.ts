@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentModel, ModelProvider } from "@shared/agentModels";
-import { offersModel } from "@shared/agentModels";
 import { cliSources, ModelCatalog, type CliIdentity } from "./modelCatalog";
 import { listed } from "./modelTesting";
 
@@ -34,7 +33,7 @@ function world() {
 }
 
 describe("the model catalog", () => {
-  it("discovers a list when first asked and keeps it for five minutes", async () => {
+  it("discovers a list when first asked, keeps it for five minutes, then gives it at once while a new one comes", async () => {
     const w = world();
     const first = w.catalog.list("codex");
     await w.answer([listed("gpt-7", true)]);
@@ -43,10 +42,11 @@ describe("the model catalog", () => {
     expect((await w.catalog.list("codex")).status).toBe("ready");
     expect(w.calls).toHaveLength(1);                                         // still good: not asked again
     w.pass(2);
-    const later = w.catalog.list("codex");
+    expect((await w.catalog.list("codex")).models.map((m) => m.id)).toEqual(["gpt-7"]);   // expired: not waited for
+    expect(w.calls).toHaveLength(2);                                         // ...but discovered again
     await w.answer([listed("gpt-8")]);
-    expect((await later).models.map((m) => m.id)).toEqual(["gpt-8"]);
-    expect(w.calls).toHaveLength(2);                                         // expired: discovered again
+    expect((await w.catalog.list("codex")).models.map((m) => m.id)).toEqual(["gpt-8"]);
+    expect(w.calls).toHaveLength(2);
   });
 
   it("runs one discovery at a time per provider, everyone waiting for the same one", async () => {
@@ -96,18 +96,18 @@ describe("the model catalog", () => {
     await w.answer([listed("opus"), listed("sonnet")]);
     await first;
     w.pass(301);
-    const offline = w.catalog.list("claude");
+    expect((await w.catalog.list("claude")).models).toHaveLength(2);       // the last list, at once
     await w.answer(new Error("Claude Code didn't list its models within 20 seconds."));
+    const offline = w.catalog.list("claude");
     expect(await offline).toMatchObject({ status: "stale", models: [{ id: "opus" }, { id: "sonnet" }],
       checkedAt: 1000, problem: "Claude Code didn't list its models within 20 seconds." });
-    expect(offersModel(await offline, "opus")).toBe(true);
     w.pass(30);
     expect((await w.catalog.list("claude")).status).toBe("stale");
     expect(w.calls).toHaveLength(2);                                         // a failure isn't retried at once
     w.pass(31);
-    const back = w.catalog.list("claude");
+    expect((await w.catalog.list("claude")).status).toBe("stale");         // tried again in the background
     await w.answer([listed("opus")]);
-    expect(await back).toMatchObject({ status: "ready", problem: "" });
+    expect(await w.catalog.list("claude")).toMatchObject({ status: "ready", problem: "" });
   });
 
   it("offers only the CLI default with no list at all, and nothing for a CLI that isn't installed", async () => {
@@ -116,7 +116,6 @@ describe("the model catalog", () => {
     await w.answer(new Error("not signed in"));
     const list = await none;
     expect(list).toMatchObject({ status: "default-only", models: [], problem: "not signed in" });
-    expect([offersModel(list, ""), offersModel(list, "gpt-7")]).toEqual([true, false]);
     const empty = world();
     const nothing = empty.catalog.list("codex");
     await empty.answer([]);                                                  // an empty list counts as a failure
@@ -124,7 +123,6 @@ describe("the model catalog", () => {
     w.where.grok = null;
     const missing = await w.catalog.list("grok");
     expect(missing).toMatchObject({ status: "unavailable", models: [] });
-    expect(offersModel(missing, "")).toBe(false);
     expect(w.calls.map((c) => c.provider)).toEqual(["codex"]);               // nothing started for a missing CLI
   });
 

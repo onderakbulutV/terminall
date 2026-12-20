@@ -38,17 +38,13 @@ const keyOf = (cli: CliIdentity): string => `${cli.path}\n${cli.version}`;
 
 export class ModelCatalog {
   private readonly entries = new Map<ModelProvider, Entry>();
-  private readonly running = new Map<ModelProvider, Promise<void>>();
+  private readonly running = new Map<ModelProvider, { key: string; run: Promise<void> }>();
 
   constructor(private readonly deps: CatalogDeps) {}
 
-  /** The provider's models, discovered when the list is older than the TTL. */
+  /** The provider's models. A list older than the TTL is given at once while a new one is discovered in the
+   *  background; only a caller with no list yet waits for discovery. */
   async list(provider: ModelProvider): Promise<ProviderModels> {
-    const before = this.running.get(provider);
-    if (before) {
-      await before;
-      return this.list(provider);        // looked at again: the executable may have changed meanwhile
-    }
     const cli = this.deps.locate(provider);
     const entry = this.current(provider, cli);
     if (!cli || !entry) return this.view(provider, null);
@@ -56,10 +52,20 @@ export class ModelCatalog {
     const fresh = entry.models && now - entry.at < (this.deps.ttl ?? MODELS_TTL);
     const resting = entry.failedAt && now - entry.failedAt < (this.deps.retryAfter ?? RETRY_AFTER);
     if (fresh || resting) return this.view(provider, entry);
-    const run = this.discover(provider, cli, entry).finally(() => this.running.delete(provider));
-    this.running.set(provider, run);
-    await run;
-    return this.view(provider, entry);   // what it found, also when the catalog was cleared meanwhile
+    const run = this.refresh(provider, cli, entry);
+    if (!entry.models) await run;
+    return this.view(provider, entry);
+  }
+
+  /** The discovery for this executable: the one already running, else a new one. */
+  private refresh(provider: ModelProvider, cli: CliIdentity, entry: Entry): Promise<void> {
+    const running = this.running.get(provider);
+    if (running && running.key === entry.key) return running.run;
+    const run = this.discover(provider, cli, entry).finally(() => {
+      if (this.running.get(provider)?.run === run) this.running.delete(provider);
+    });
+    this.running.set(provider, { key: entry.key, run });
+    return run;
   }
 
   /** Every provider's models. */

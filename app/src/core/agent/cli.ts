@@ -13,7 +13,8 @@ export const CLI_DIRS = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"];
 /** What the drafting commands may read from the environment to bill an API account instead of the plan, or to
  *  reach another host: removed, so "your plan" stays true whatever the shell exported. */
 export const CLI_ENV_DROP = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
-  "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY"];
+  "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "XAI_API_KEY",
+  "XAI_BASE_URL", "GROK_API_KEY", "GROK_BASE_URL"];
 
 /** The result of one run: exit code (124: timed out, 127: couldn't start), standard output and error. */
 export interface CliResult {

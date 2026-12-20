@@ -4,7 +4,7 @@
 import { arr, obj, str, type Json } from "../json";
 import { AGENT_DRAFT_SCHEMA, NOTE, REPORT, TERMINALL, YOU } from "./protocol";
 import type { Supervisor } from "./supervisorSystem";
-import { escapeRegex } from "./text";
+import { escapeRegex, GROK_NAME } from "./text";
 
 type Message = { type: string; from: string; round: number; body: Json };
 
@@ -15,8 +15,6 @@ const strip = (text: string, chars: string): string => {
   while (b > a && chars.includes(text[b - 1])) b--;
   return text.slice(a, b);
 };
-/** Grok by its name: capitalised only, since "grok" is also a word ("help me grok the parser"). */
-const GROK = /(?<![\p{L}\p{N}_])Grok(?: CLI)?(?![\p{L}\p{N}_])/u;
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
 
 export class ScriptedSupervisor implements Supervisor {
@@ -149,7 +147,7 @@ function describe(text: string): Json {
     else goal.push(s);
   }
   const agents = ["claude", "codex"].filter((a) => low.includes(a));
-  if (GROK.test(description)) agents.push("grok");
+  if (GROK_NAME.test(description)) agents.push("grok");
   // the name: the goal's first words, without "In <project>," and "have Claude/Codex/Grok"
   const words = goal.join(" ").replace(/^in [\p{L}\p{N}_-]+,?\s*|\b(?:have|use|with) (?:claude|codex)\b\s*/giu, "")
     .replace(/\b(?:[Hh]ave|[Uu]se|[Ww]ith) Grok(?: CLI)?(?![\p{L}\p{N}_])\s*/gu, "");
