@@ -10,7 +10,8 @@ import type { ModelProvider } from "@shared/agentModels";
 import type { AgentDescribed, AgentMission, AgentPlanText } from "@shared/agent";
 import { isObject, type Json } from "../json";
 import type { AgentChat, Result } from "./chat";
-import { ASKING, AWAITING, BLOCKED, DELIVERED, isBackground, FAILED as STEP_FAILED, IN_FLIGHT, NEEDS_INPUT, UNCERTAIN, type Card } from "./drafts";
+import { ASKING, AWAITING, BLOCKED, DELIVERED, isBackground, FAILED as STEP_FAILED, IN_FLIGHT, NEEDS_INPUT, SENDING, STAGED, UNCERTAIN,
+  type Card } from "./drafts";
 import { APPROVAL, DONE, FAILED, fallbackBranch, MODES, NEEDS_YOU, newMission, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED,
   type Mission } from "./missions";
 import { ProviderError } from "./plan";
@@ -269,13 +270,18 @@ export class Agents implements StepHost {
     return { ok: true };
   }
 
-  /** Takes an agent and its steps off the list, once none of its steps is on its way. */
-  remove(mid: string): Result<{ removed: number }> {
+  /** Takes an agent and its steps off the list. One still working is stopped first: its background run ends, and a
+   *  step already typed into a session goes on there. Only a step being typed right now holds it back. */
+  async remove(mid: string): Promise<Result<{ removed: number }>> {
     const m = this.find(mid);
     if (!m) return { error: "No such agent." };
+    if (!OVER.includes(m.state)) {
+      const stopped = await this.stop(mid);
+      if ("error" in stopped) return stopped;
+    }
     const owned = this.chat.cards.filter((c) => c.owner === mid);
-    if (this.thinking.has(mid) || owned.some((c) => IN_FLIGHT.includes(c.state) || this.chat.runs.runs.has(c.id))) {
-      return { error: "A step of this agent is on its way — stop the agent first, then remove it." };
+    if (owned.some((c) => [SENDING, STAGED].includes(c.state) || this.chat.runs.runs.has(c.id))) {
+      return { error: "A step of this agent is being sent right now. Try again in a moment." };
     }
     this.chat.cards = this.chat.cards.filter((c) => c.owner !== mid);
     this.chat.missions = this.missions.filter((x) => x.id !== mid);

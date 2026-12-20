@@ -1,15 +1,13 @@
 import type { AgentMission } from "@shared/agent";
 import { Button, IconOnlyButton } from "../../../components/Button";
 import { DotsIcon } from "../../../components/icons";
-import { askToConfirm } from "../../../dialogs/confirm";
 import { MenuButton, MenuItem } from "../../../components/Menu";
 import { StepMark } from "./StepMark";
-import { call, failed } from "../agentApi";
 import { statusLabel } from "../agentState";
 import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
 import { TONE_DOT } from "./toneDot";
-import { succeed, warn } from "../../../feedback/feedback";
+import { agentMenuItems } from "./agentCommands";
 
 /** The agent's one line: its name, its state, where it is in its phases, Details (the inspector) and a menu with the
  *  rest (pause, stop, remove, every message). Everything longer is behind Details. */
@@ -18,23 +16,6 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
   const showAll = useAgents((s) => Boolean(s.showAll[a.id]));
   const inspector = useAgents((s) => s.inspector);
   const status = statusLabel(a);
-
-  const say = (r: unknown, ok: string) => (failed(r) ? warn(r.error) : succeed(ok));
-  const pause = async () => {
-    const r = await call("agentsPause", { id: a.id, paused: !a.paused });
-    if (failed(r)) warn(r.error);
-    await reload();
-  };
-  const stop = async () => {
-    if (!(await askToConfirm({ title: `Stop ${a.name}?`, body: "It stops for good. A step already typed into a session goes on there.", confirm: "Stop", danger: true }))) return;
-    say(await call("agentsStop", { id: a.id }), "Agent stopped");
-    await reload();
-  };
-  const remove = async () => {
-    if (!(await askToConfirm({ title: `Remove ${a.name}?`, body: "It and its conversation leave the list.", confirm: "Remove", danger: true }))) return;
-    say(await call("agentsRemove", { id: a.id }), "Agent removed");
-    await reload();
-  };
 
   return (
     <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
@@ -56,12 +37,10 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
       <MenuButton button={({ toggle, props }) => (
         <IconOnlyButton label="More" {...props} onClick={toggle}><DotsIcon className="size-4" /></IconOnlyButton>
       )}>
-        {!a.over && <MenuItem onClick={() => void pause()}>{a.paused ? "Resume" : "Pause"}</MenuItem>}
         <MenuItem onClick={() => useAgents.getState().toggle("showAll", a.id)}>
           {showAll ? "Show the main messages only" : "Show every message"}
         </MenuItem>
-        {!a.over && <MenuItem danger onClick={() => void stop()}>Stop…</MenuItem>}
-        {a.removable && (a.over || a.state === "needs you") && <MenuItem danger onClick={() => void remove()}>Remove…</MenuItem>}
+        {agentMenuItems(a, reload)}
       </MenuButton>
     </header>
   );
