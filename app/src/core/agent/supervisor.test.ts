@@ -604,15 +604,15 @@ describe("a model chosen for a step", () => {
   it("runs that step in the background with it, says so in the conversation, and leaves the defaults alone", async () => {
     const runs = new Runs();
     const chosen = decision("send", { project: "terminall", agent: "claude", goal: "Add a command palette", changes: ["Open it with ⌘K"],
-      acceptance: ["Tests pass"], model: "claude-sonnet-5-5", model_reason: "a small, clear change" });
-    const sup = Object.assign(new TestSupervisor([chosen]), { models: { claude: [listed("claude-sonnet-5-5")], codex: [] } });
+      acceptance: ["Tests pass"], model: "claude-opus-5-5", model_reason: "a cross-cutting change" });
+    const sup = Object.assign(new TestSupervisor([chosen]), { models: { claude: [listed("claude-opus-5-5")], codex: [] } });
     const { agents, m, chat } = await setup(sup, { mode: "auto" }, { runner: runs.runner });
     await run(agents);
     const card = chat.find(m.card)!;
-    expect(card.model).toBe("claude-sonnet-5-5");
-    expect(m.messages.find((e) => e.type === BRIEF)!.body).toMatchObject({ model: "claude-sonnet-5-5", model_reason: "a small, clear change" });
+    expect(card.model).toBe("claude-opus-5-5");
+    expect(m.messages.find((e) => e.type === BRIEF)!.body).toMatchObject({ model: "claude-opus-5-5", model_reason: "a cross-cutting change" });
     await chat.send((await run(agents))[0]);                             // auto mode approves it on the next refresh
-    expect(runs.made.at(-1)!.model).toBe("claude-sonnet-5-5");
+    expect(runs.made.at(-1)!.model).toBe("claude-opus-5-5");
   });
 
   it("is left out when the agent may choose none", async () => {
@@ -621,6 +621,18 @@ describe("a model chosen for a step", () => {
     await run(agents);
     expect(chat.find(m.card)!.model).toBe("");
     expect(m.messages.find((e) => e.type === BRIEF)!.body).not.toHaveProperty("model");
+  });
+});
+
+describe("a model below its step's role", () => {
+  it("is refused for a building step, and the supervisor is told which models fit", async () => {
+    const small = decision("send", { project: "terminall", agent: "claude", goal: "Rename a variable", model: "claude-haiku-5-5" });
+    const sup = Object.assign(new TestSupervisor([small]), { models: { claude: [listed("claude-opus-5-5"), listed("claude-haiku-5-5")] } });
+    const { agents, m, chat } = await setup(sup, {}, { runner: new Runs().runner });
+    await run(agents);
+    expect(chat.cards.filter((c) => c.owner)).toEqual([]);
+    expect(m.note).toContain("“claude-haiku-5-5”, a fast model, for a build step, which runs only on the strongest models. "
+      + "Choose one of claude-opus-5-5, or \"\" for its default.");
   });
 });
 
@@ -640,13 +652,13 @@ describe("a step with no model chosen", () => {
 
   it("runs without an effort its model doesn't support", async () => {
     const runs = new Runs();
-    const step = decision("send", { project: "terminall", agent: "claude", goal: "Rename a variable", model: "haiku" });
-    const haiku = { ...listed("haiku"), efforts: ["low", "high"] };
-    const sup = Object.assign(new TestSupervisor([step]), { models: { claude: [haiku] }, listed: { claude: [haiku] }, effort: "max" });
+    const step = decision("send", { project: "terminall", agent: "claude", goal: "Rename a variable", model: "claude-fable-5-2" });
+    const fable = { ...listed("claude-fable-5-2"), efforts: ["low", "high"] };
+    const sup = Object.assign(new TestSupervisor([step]), { models: { claude: [fable] }, listed: { claude: [fable] }, effort: "max" });
     const { agents, m, chat } = await setup(sup, { mode: "auto" }, { runner: runs.runner });
     await run(agents);
     await chat.send((await run(agents))[0]);
-    expect([runs.made.at(-1)!.model, runs.made.at(-1)!.effort]).toEqual(["haiku", ""]);
+    expect([runs.made.at(-1)!.model, runs.made.at(-1)!.effort]).toEqual(["claude-fable-5-2", ""]);
     expect(m.messages.find((e) => e.type === BRIEF)!.body).not.toHaveProperty("effort");
   });
 });

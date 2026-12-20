@@ -99,7 +99,8 @@ describe("decisions", () => {
     expect(picked.ok?.task?.model).toBe("");                                        // none chosen: Grok's own default
     const grok = (model: string) => protocol.validateDecision(decision("send", { project: "terminall", agent: "grok", goal: "Do it", model }),
       ["terminall"], ["grok"], [], undefined, { grok: [listed("grok-4"), listed("grok-code-1")] });
-    expect(grok("grok-code-1").ok?.task?.model).toBe("grok-code-1");               // one Grok lists
+    expect(grok("grok-code-1").why).toContain("an unclassified model, for a build step");   // listed, but not yet in a tier
+    expect(grok("").ok?.task?.model).toBe("");                                       // Grok's own default always runs
     expect(grok("opus").why).toContain("which grok doesn't list (grok-4, grok-code-1)");
   });
 
@@ -164,15 +165,21 @@ describe("an agent described in your own words", () => {
 
   it("takes a model its worker's CLI lists, or its default, refuses any other, and lets a sub-agent's step go to the other worker only then", () => {
     const slots = { planner: "codex", "developer-1": "claude" };
-    const models = { claude: [listed("claude-sonnet-5-5")], codex: [listed("gpt-6.2-sol")] };
+    const roles = { planner: "plan", "developer-1": "build" } as const;
+    const models = { claude: [listed("claude-opus-5-5"), listed("claude-sonnet-5-5")], codex: [listed("gpt-6.3-astra"), listed("gpt-6.2-sol")] };
     const task = (over: Json) => decision("send", { project: "terminall", agent: "any", slot: "planner", goal: "Plan it", ...over });
     const ok = (over: Json, m: protocol.StepModels = models) =>
-      protocol.validateDecision(task(over), ["terminall"], ["claude", "codex"], [], slots, m);
-    expect(ok({ model: "gpt-6.2-sol", model_reason: "a long plan" }).ok!.task).toMatchObject({ agent: "codex", model: "gpt-6.2-sol", modelReason: "a long plan" });
-    expect(ok({ model: "gpt-9" }).why).toContain("“gpt-9”, which codex doesn't list (gpt-6.2-sol)");   // not listed: refused
+      protocol.validateDecision(task(over), ["terminall"], ["claude", "codex"], [], slots, m, roles);
+    expect(ok({ model: "gpt-6.3-astra", model_reason: "a long plan" }).ok!.task).toMatchObject({ agent: "codex", model: "gpt-6.3-astra", modelReason: "a long plan" });
+    expect(ok({ model: "gpt-9" }).why).toContain("“gpt-9”, which codex doesn't list (gpt-6.3-astra, gpt-6.2-sol)");   // not listed: refused
     expect(ok({ model: "" }).ok!.task).toMatchObject({ model: "", modelReason: "" });              // none: the CLI's default, not the first
-    expect(ok({ agent: "claude", model: "claude-sonnet-5-5", model_reason: "Claude plans this better" }).ok!.task)
-      .toMatchObject({ agent: "claude", slot: "planner", model: "claude-sonnet-5-5" });
+    const solDefault = { ...models, codex: [listed("gpt-6.3-astra"), listed("gpt-6.2-sol", true)] };
+    expect(ok({ model: "" }, solDefault).ok!.task).toMatchObject({ model: "gpt-6.3-astra",
+      modelReason: "its default, gpt-6.2-sol, is below a plan step's tier" });                      // a weaker default: the strongest instead
+    expect(ok({ model: "gpt-6.2-sol" }).why).toBe("The supervisor chose “gpt-6.2-sol”, a strong model, for a plan step, which "
+      + "runs only on the strongest models. Choose one of gpt-6.3-astra, or \"\" for its default.");   // planning: the strongest only
+    expect(ok({ agent: "claude", model: "claude-opus-5-5", model_reason: "Claude plans this better" }).ok!.task)
+      .toMatchObject({ agent: "claude", slot: "planner", model: "claude-opus-5-5" });
     expect(ok({ agent: "claude" }, null).why).toContain("planner is a codex sub-agent");             // no choosing: its own worker
     expect(ok({ model: "gpt-6.2-sol" }, null).ok!.task!.model).toBe("");                           // no choosing: no model
   });

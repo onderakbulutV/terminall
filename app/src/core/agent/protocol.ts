@@ -15,6 +15,7 @@
 // - report (worker → supervisor): the block the worker ends its answer with, read by parseReport(). A session
 //   can't be forced to write it, so an answer without a readable block is status "unknown", never "done".
 // - note (you or terminALL → supervisor): your reply to a question, or what terminALL saw happen.
+import { allowedFor, floorOf, tierOf, TIER_LABELS, type StepRole } from "@shared/modelTiers";
 import { CLI_DEFAULT, type AgentModel, type ModelProvider } from "@shared/agentModels";
 import { agentBranchName } from "@shared/git";
 import { arr, isObject, type Json } from "../json";
@@ -215,7 +216,7 @@ function readCriteria(value: unknown): Criterion[] {
 
 /** A send decision's task, checked against the agent's projects, workers and sub-agents. */
 function checkTask(value: unknown, projects: string[], agents: string[], slots?: Record<string, string>,
-  models: StepModels = null): Checked<Task> {
+  models: StepModels = null, roles: Record<string, StepRole> = {}): Checked<Task> {
   const task = isObject(value) ? value : null;
   if (!task || !line(task.goal, MAX_TEXT)) return { ok: null, why: "The supervisor asked to send a task without a goal." };
   const names = new Map(projects.map((p) => [fold(p), p]));
@@ -252,12 +253,30 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
       return { ok: null, why: `The supervisor chose the model “${asked}”, which ${agent} doesn't list`
         + (listed.length ? ` (${listed.map((m) => m.id).join(", ")}). Choose one of those, or "" for its default.` : `; use "" for its default.`) };
     }
+    const role = roles[slot] ?? "build";
+    if (!allowedFor(role, agent as ModelProvider, asked)) {
+      const fits = listed.filter((m) => allowedFor(role, agent as ModelProvider, m.id)).map((m) => m.id);
+      const tier = TIER_LABELS[tierOf(agent as ModelProvider, asked)].toLowerCase();
+      return { ok: null, why: `The supervisor chose “${asked}”, ${/^[aeiou]/.test(tier) ? "an" : "a"} ${tier} `
+        + `model, for a ${role} step, which runs only on the ${TIER_LABELS[floorOf(role)].toLowerCase()} models. Choose `
+        + `${fits.length ? `one of ${fits.join(", ")}, or ` : ""}"" for its default.` };
+    }
   }
-  const model = asked;
+  let model = asked, below = "";
+  if (!model && models && agent !== "any") {              // the CLI's own default, when it is below the step's tier
+    const listed = models[agent as ModelProvider] ?? [];
+    const own = listed.find((m) => m.isDefault);
+    const role = roles[slot] ?? "build";
+    const fits = listed.find((m) => allowedFor(role, agent as ModelProvider, m.id));
+    if (own && fits && !allowedFor(role, agent as ModelProvider, own.id)) {
+      model = fits.id;
+      below = `its default, ${own.id}, is below a ${role} step's tier`;
+    }
+  }
   const out: Task = {
     project, agent: agent === "any" ? "" : agent, slot, goal: line(task.goal, MAX_TEXT),
     changes: lines(task.changes, MAX_TEXT), constraints: lines(task.constraints, MAX_TEXT), acceptance: lines(task.acceptance, MAX_TEXT),
-    model, modelReason: model || (slots && slot && agent !== slots[slot]) ? line(task.model_reason, 160) : "",
+    model, modelReason: below || (model || (slots && slot && agent !== slots[slot]) ? line(task.model_reason, 160) : ""),
   };
   return { ok: out, why: "" };          // its size is checked by the caller against the step limit (never cut)
 }
@@ -267,7 +286,7 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
  *  agent's success criteria (`required`) marked met, each by its own text. slots: the agent's sub-agents (slot id
  *  → its kind of worker), when it has any: a task must name one, and the slot decides the worker. */
 export function validateDecision(data: unknown, projects: string[], agents: string[], required: string[] = [],
-  slots?: Record<string, string>, models: StepModels = null): Checked<Decision> {
+  slots?: Record<string, string>, models: StepModels = null, roles: Record<string, StepRole> = {}): Checked<Decision> {
   if (!isObject(data)) return { ok: null, why: "The supervisor's answer isn't a JSON object." };
   const action = data.action;
   if (!(ACTIONS as readonly unknown[]).includes(action)) return { ok: null, why: "The supervisor's answer has no known action." };
@@ -278,7 +297,7 @@ export function validateDecision(data: unknown, projects: string[], agents: stri
     branch: agentBranchName(data.branch),
   };
   if (action === SEND) {
-    const task = checkTask(data.task, projects, agents, slots, models);
+    const task = checkTask(data.task, projects, agents, slots, models, roles);
     if (!task.ok) return task;
     out.task = task.ok;
   } else if (action === DONE) {

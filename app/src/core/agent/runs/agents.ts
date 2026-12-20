@@ -13,6 +13,11 @@ interface SdkSpawn {
   env: Record<string, string | undefined>;
 }
 
+/** A step's own sub-agents run with the model chosen for the step, not a weaker one of their own ("" changes nothing). */
+export function pinSubagents(env: Record<string, string>, model: string): Record<string, string> {
+  return model ? { ...env, CLAUDE_CODE_SUBAGENT_MODEL: model, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" } : env;
+}
+
 /** Claude Code from `executable` ("" the SDK's own); a question goes in its answer, where the user sees it. */
 export function claudeAgent(system: RunSystem, executable: string, load: () => Promise<StartQuery> = loadClaudeSdk): RunAgent {
   return {
@@ -20,11 +25,11 @@ export function claudeAgent(system: RunSystem, executable: string, load: () => P
     binary: "claude",
     driver: (spawn) => claudeEngine(load, {
       executable,
-      extra: async () => ({
+      extra: async (_cwd, start) => ({
         permissionMode: undefined,                // the user's own default, as in a terminal
         disallowedTools: ["AskUserQuestion"],
         includePartialMessages: false,
-        env: system.env(),
+        env: pinSubagents(system.env(), start.model ?? ""),
         spawnClaudeCodeProcess: (o: SdkSpawn) => spawn(o.command, o.args, o.env),
       }),
     }),

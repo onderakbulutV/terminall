@@ -1,7 +1,7 @@
 // Claude Code through its SDK: one query per chat, fed your messages one after another, asking the window before
 // Claude uses a tool that needs it. The SDK is reached through `loadQuery`, so the tests run without it.
 import { randomUUID } from "node:crypto";
-import type { AgentDriver, DriverFactory, DriverHost } from "@shared/agentHost";
+import type { AgentDriver, DriverFactory, DriverHost, DriverStart } from "@shared/agentHost";
 import { permissionDetail, toolLabel, toolSummary } from "../toolText";
 import { ClaudeReader } from "./claudeReader";
 import { problemText } from "@shared/problems";
@@ -122,7 +122,7 @@ export interface ClaudeOptions {
   /** Claude Code's executable ("" the SDK's own). */
   executable?: string;
   /** More options for a session in this folder (terminALL's own tools, or a background run's limits). */
-  extra?: (cwd: string) => Promise<Record<string, unknown>>;
+  extra?: (cwd: string, start: DriverStart) => Promise<Record<string, unknown>>;
   label?: (tool: string) => string;
 }
 
@@ -130,7 +130,7 @@ export interface ClaudeOptions {
 export function claudeEngine(loadQuery: () => Promise<StartQuery>, { executable = "", extra = async () => ({}), label = toolLabel }: ClaudeOptions = {}): DriverFactory {
   return async (start, host) => {
     const run = await loadQuery();
-    const more = await extra(start.cwd);
+    const more = await extra(start.cwd, start);
     const engine = new ClaudeEngine(host, label);
     engine.run(run, {
       cwd: start.cwd,

@@ -1,4 +1,5 @@
 import type { ModelProvider, ProviderModels } from "@shared/agentModels";
+import { tierOf, TIER_LABELS } from "@shared/modelTiers";
 import { Field, Group, Select, Toggle, Wide } from "./controls";
 import { canSwitchOff, defaultLabel, draftChoices, listStatus, NOT_LISTED, stepRows, switchStepModel } from "./modelChoices";
 
@@ -33,9 +34,11 @@ export function StepModelsGroup({ provider, list, loading, saved, onChange }:
   const rows = stepRows(list, saved);
   const worker = WORKER_NAMES[provider];
   return (
-    <Group title={`${worker} steps`} about={`A step may always run with the ${defaultLabel(list?.models)}.`}>
+    <Group title={`${worker} steps`} about={`A step may always run with the ${defaultLabel(list?.models)}. Planning, reviewing and `
+      + "building steps use only the strongest models; any model may help with read-only work."}>
       {rows.map((r) => (
-        <Field key={r.id} name={r.listed ? r.label : <span>{r.label} <span className="text-muted">({NOT_LISTED})</span></span>}
+        <Field key={r.id} name={<span>{r.label} <span className="text-muted">· {TIER_LABELS[tierOf(provider, r.id)]}</span>
+          {!r.listed && <span className="text-muted"> ({NOT_LISTED})</span>}</span>}
           help={r.listed ? (r.isDefault ? `${worker}'s own default.` : undefined) : `Saved, but ${worker} doesn't list it now: a step can't run with it until it does.`}>
           <Toggle label={`Allow ${r.label}`} on={r.allowed} disabled={r.allowed && !canSwitchOff(rows, r.id)}
             onChange={(on) => onChange(switchStepModel(saved, rows, r.id, on))} />
