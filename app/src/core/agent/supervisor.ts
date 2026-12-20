@@ -328,7 +328,8 @@ export class Agents implements StepHost {
     const slots = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, sl.worker]));
     const roles = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, roleOf(sl)]));
     const ask = { definition: m.definition(), messages: [...m.messages] as unknown as Json[], plan: m.plan,
-      prompt: m.instructions, projects: m.projectNames(), agents: [...m.agents], criteria: [...m.criteria] };
+      prompt: m.instructions, projects: m.projectNames(), agents: [...m.agents], criteria: [...m.criteria],
+      auto: m.mode === ON_ITS_OWN };
     let decision: Decision | null = null, problem = "", label = "", limit = DEFAULT_STEP_LIMIT;
     let signIn: ModelProvider | "" = "";
     try {
@@ -336,11 +337,16 @@ export class Agents implements StepHost {
       if (!supervisor) throw new ProviderError(NO_SUPERVISOR);
       label = supervisor.label;
       limit = stepLimitOf(supervisor);
-      const system = systemFor(supervisor, kind, ask.prompt);
+      const system = systemFor(supervisor, kind, ask.prompt, ask.auto);
       const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
         supervisorInput(ask.definition, messages, 40000, ask.plan), DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
         supervisor.models ?? null, roles);
       let checked = await decide(ask.messages);
+      if (!checked.ok && ask.auto) {           // auto mode: asked once more, with why its answer was refused
+        const refused = envelope(NOTE, TERMINALL, SUPERVISOR, m.round, { text: `Your answer was refused: ${checked.why} `
+          + "Answer again." }, this.clock());
+        checked = await decide([...ask.messages, refused as unknown as Json]);
+      }
       const size = stepSize(checked.ok);
       if (size > limit) {                      // asked once to shorten it, in a note only that call sees
         const shorten = envelope(NOTE, TERMINALL, SUPERVISOR, m.round, { text: `Your step has ${size} characters, more `

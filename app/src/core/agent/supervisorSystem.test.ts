@@ -9,7 +9,7 @@ import { GrokProvider } from "./grokProvider";
 import { AGENT_DRAFT_SCHEMA, DECISION_SCHEMA } from "./protocol";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { slotProblem } from "./supervisorSteps";
-import { systemFor } from "./supervisorSystem";
+import { AUTO_DECIDES, systemFor } from "./supervisorSystem";
 import { builtin, CUSTOM, PRODUCT_MANAGER } from "./types";
 
 const DECISION = { action: "ask", assessment: "", criteria: [], task: { project: "", agent: "any", slot: "", goal: "", changes: [],
@@ -29,6 +29,12 @@ describe("the supervisor's instructions", () => {
     expect(text).toContain("German");
     expect(text.endsWith("unless the agent's definition says otherwise:\nKeep commits small.")).toBe(true);
     expect(systemFor({ language: "English", instructions: "" })).toContain(builtin(CUSTOM)!.instructions);
+  });
+
+  it("tell an agent in auto mode to decide by itself, keeping to the rules", () => {
+    const sup = { language: "English", instructions: "" };
+    expect(systemFor(sup, builtin(PRODUCT_MANAGER), "", true)).toContain(AUTO_DECIDES);
+    expect(systemFor(sup, builtin(PRODUCT_MANAGER))).not.toContain(AUTO_DECIDES);
   });
 });
 

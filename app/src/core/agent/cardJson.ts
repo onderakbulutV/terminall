@@ -22,6 +22,7 @@ const FIELDS: [Field, string, Kind][] = [
   ["avoid", "avoid", "strings"], ["finished", "finished", "float"], ["runSession", "run_session", "str"],
   ["runAnswer", "run_answer", "str"], ["runLog", "run_log", "runLog"], ["runApprovals", "run_approvals", "approvals"],
   ["runStart", "run_start", "dict"], ["runChanges", "run_changes", "dict"], ["signIn", "sign_in", "str"],
+  ["stoppedAt", "stopped_at", "float"],
 ];
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);

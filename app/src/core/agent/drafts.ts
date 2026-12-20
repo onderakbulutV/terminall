@@ -137,6 +137,7 @@ export class Card {
   // approvals it waits for
   runSession = "";
   runAnswer = "";
+  stoppedAt = 0;                     // when you stopped its run (0: you didn't): it waits for you, also in auto mode
   runLog: RunLogEntry[] = [];
   runApprovals: RunApproval[] = [];
   // what its run changed in the worktree: the snapshot taken before it started ({} when none was taken) and,

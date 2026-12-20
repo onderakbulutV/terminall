@@ -18,6 +18,16 @@ export const AUTO_ON = "Auto mode on: the agent approves its steps itself and al
 export const AUTO_OFF = "Auto mode off: every step waits for your approval again.";
 export const AUTO_ALLOWED = "Auto mode allowed:";
 export const AUTO_HELD = "Auto mode left this for you:";
+/** What the supervisor is told when a step of an agent in auto mode didn't go through. */
+export const AUTO_DECIDES_NEXT = "Auto mode is on: decide how to go on yourself. Send the step again, change it, or fail "
+  + "if the goal can't be reached.";
+/** What the supervisor of an agent in auto mode is told about deciding. */
+export const AUTO_DECIDES = `Auto mode is on: the developer chose to let you decide. Decide everything you can yourself
+and don't ask about it: how to do the work, which worker or sub-agent takes a step, how to go on after a step that
+failed or didn't go through, and whether a sub-agent's work passes its checks (send a short task that checks it when
+the reports don't show it). Ask only for what the developer alone can give or do (an account, a key, access they
+haven't given), never for a choice you can make. Keep to the agent's constraints and the developer's rules; when the
+goal can't be reached within them, fail with why.`;
 
 /** A provider that can supervise: it answers in a given JSON schema. */
 export interface Supervisor {
@@ -39,7 +49,7 @@ export interface Supervisor {
  *  its type's sub-agents work (always, whatever the instructions say), the draft language, and the developer's
  *  standing instructions. */
 export function systemFor(supervisor: Pick<Supervisor, "language" | "instructions" | "stepLimit" | "models">, agentType: AgentType | null = null,
-  instructions = ""): string {
+  instructions = "", auto = false): string {
   const t = agentType ?? builtin(CUSTOM)!;
   let text = SUPERVISOR_SYSTEM + `\nThe step limit: ${stepLimitOf(supervisor)} characters of a task's goal and lists together.`;
   const ownPrompt = (instructions || "").trim() || t.instructions;
@@ -47,6 +57,7 @@ export function systemFor(supervisor: Pick<Supervisor, "language" | "instruction
   if (t.mechanics()) text += "\n\n" + t.mechanics();
   const models = modelsLine(supervisor.models ?? null);
   if (models) text += "\n\n" + models;
+  if (auto) text += "\n\n" + AUTO_DECIDES;
   text += `\n${languageLine(supervisor.language || "English")}`;
   const own = (supervisor.instructions || "").trim();
   if (own) {
