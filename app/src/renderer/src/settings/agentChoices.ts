@@ -5,7 +5,7 @@ import type { AgentSettings } from "@shared/settings";
 export const PROVIDER_CHOICES: [AgentSettings["provider"], string, string][] = [
   ["claude-code", "Claude Code", "Uses your Claude plan."],
   ["codex", "Codex", "Uses your ChatGPT plan."],
-  ["grok", "Grok", "Uses your Grok plan. Until Grok can draft, the built-in splitter drafts for it."],
+  ["grok", "Grok", "Uses your Grok plan."],
   ["fake", "Built-in splitter", "Splits by project name. No AI; nothing leaves this Mac."],
 ];
 

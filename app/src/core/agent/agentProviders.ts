@@ -6,6 +6,7 @@ import type { CliTools } from "./cli";
 import { ClaudeCodeProvider, type ClaudeSdk } from "./claudeCodeProvider";
 import { CodexProvider } from "./codexProvider";
 import { FakeProvider } from "./fakeProvider";
+import { GrokProvider } from "./grokProvider";
 import type { Provider } from "./plan";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import type { Supervisor } from "./supervisorSystem";
@@ -17,6 +18,7 @@ export const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   fake: "Built-in splitter (no AI)",
   "claude-code": "Claude Code (your subscription)",
   codex: "Codex (your subscription)",
+  grok: "Grok (your subscription)",
 };
 
 export interface ProviderDeps {
@@ -34,7 +36,7 @@ export async function providerFor(s: AgentSettings, deps: ProviderDeps): Promise
   const { instructions, language } = s;
   if (s.provider === "claude-code") return new ClaudeCodeProvider({ sdk: deps.claude, model: s.claude_model, instructions, language });
   if (s.provider === "codex") return new CodexProvider({ tools: deps.tools, model: s.codex_model, instructions, language });
-  // Grok can't draft or supervise yet (it has no provider), so the built-in splitter drafts
+  if (s.provider === "grok") return new GrokProvider({ tools: deps.tools, model: s.grok_model, instructions, language });
   return new FakeProvider();
 }
 

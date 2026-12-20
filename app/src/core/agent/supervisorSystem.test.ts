@@ -5,11 +5,15 @@ import { cleanAgent, defaultAgent } from "../config/agentSettings";
 import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders";
 import { newMission, MissionIds } from "./missions";
 import { listed, providerList } from "./modelTesting";
-import { AGENT_DRAFT_SCHEMA } from "./protocol";
+import { GrokProvider } from "./grokProvider";
+import { AGENT_DRAFT_SCHEMA, DECISION_SCHEMA } from "./protocol";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { slotProblem } from "./supervisorSteps";
 import { systemFor } from "./supervisorSystem";
 import { builtin, CUSTOM, PRODUCT_MANAGER } from "./types";
+
+const DECISION = { action: "ask", assessment: "", criteria: [], task: { project: "", agent: "any", slot: "", goal: "", changes: [],
+  constraints: [], acceptance: [], model: "", model_reason: "" }, question: "Which?", summary: "", branch: "" };
 
 const deps = (demo = false): ProviderDeps => ({
   demo,
@@ -55,6 +59,9 @@ describe("who drafts and who supervises", () => {
     const sup = (await supervisorFor(s, { ...deps(), models }))!;
     expect(sup.models).toEqual({ claude: [listed("sonnet")], codex: [listed("gpt-7-nova")], grok: [listed("grok-4"), listed("grok-code-fast-1")] });
     expect(sup.listed?.claude).toEqual([listed("opus"), listed("sonnet")]);
+    const grok = (await supervisorFor({ ...s, provider: "grok", grok_models: ["grok-4"] }, { ...deps(), models }))!;
+    expect(grok.label).toBe("Grok (your subscription)");
+    expect(grok.models).toEqual({ claude: [listed("sonnet")], codex: [listed("gpt-7-nova")], grok: [listed("grok-4")] });
   });
 
   it("asks the catalog nothing when step models are off, and leaves each step's effort unchecked", async () => {
@@ -71,9 +78,17 @@ describe("who drafts and who supervises", () => {
     const asked: Record<string, unknown>[] = [];
     const runs: string[][] = [];
     const answer = { type: "result", subtype: "success", is_error: false, structured_output: { action: "ask", question: "Which?" } };
+    const grokRuns: string[][] = [];
+    const grokRun = async (args: string[]) => {
+      if (args[1] === "--help") return { code: 0, stdout: "--output-format <F>\n--tools <T>\n--disallowed-tools <T>\n--sandbox <P>\n", stderr: "" };
+      grokRuns.push(args);
+      const reply = args[2].includes('"action"') ? DECISION : { tasks: [], questions: [] };
+      return { code: 0, stdout: JSON.stringify({ text: JSON.stringify(reply), stopReason: "EndTurn" }), stderr: "" };
+    };
     const d: ProviderDeps = {
       demo: false,
       tools: { find: (name) => `/opt/fake/${name}`, draftsDir: tempDir(), run: async (args) => {
+        if (args[0] === "/opt/fake/grok") return grokRun(args);
         runs.push(args);
         writeFileSync(args[args.indexOf("-o") + 1], JSON.stringify(answer.structured_output));
         return { code: 0, stdout: "", stderr: "" };
@@ -94,9 +109,17 @@ describe("who drafts and who supervises", () => {
     await (await providerFor({ ...s, provider: "codex", codex_model: "" }, d)).plan("x", ["api"]).catch(() => null);
     expect(asked[1]).not.toHaveProperty("model");
     expect(runs[1]).not.toContain("--model");
-    // Grok can't draft yet: the built-in splitter drafts, and nothing supervises
-    expect((await providerFor({ ...s, provider: "grok" }, d)).name).toBe("fake");
-    expect(await supervisorFor({ ...s, provider: "grok" }, d)).toBeNull();
+    // Grok drafts and supervises itself, with its own model: the built-in splitter isn't used
+    const grokSupervisor = (await supervisorFor({ ...s, provider: "grok" }, d))!;
+    expect(grokSupervisor.label).toBe("Grok (your subscription)");
+    expect((await grokSupervisor.ask("S", "I", DECISION_SCHEMA)).question).toBe("Which?");
+    const grokDraft = await providerFor({ ...s, provider: "grok" }, d);
+    expect(grokDraft).toBeInstanceOf(GrokProvider);
+    expect((await grokDraft.plan("x", ["api"])).tasks).toEqual([]);
+    expect(await providerFor({ ...s, provider: "grok", grok_model: "" }, d)).toMatchObject({ name: "grok", model: "" });
+    await (await providerFor({ ...s, provider: "grok", grok_model: "" }, d)).plan("x", ["api"]);
+    expect(grokRuns.map((a) => a.includes("--model") ? a[a.indexOf("--model") + 1] : "")).toEqual(["grok-4", "grok-4", ""]);
+    expect(runs).toHaveLength(2);                                                    // Codex wasn't asked again
   });
 
   it("moves a saved API key choice to Claude Code on your plan", () => {

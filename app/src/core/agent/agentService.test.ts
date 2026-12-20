@@ -28,6 +28,12 @@ describe("the window's calls", () => {
     expect(s.summary()).toBeNull();
   });
 
+  it("show Grok as the provider and the supervisor, with its drafting model", () => {
+    const { s } = service({ enabled: true, provider: "grok", grok_model: "grok-4" });
+    expect(s.view()).toMatchObject({ provider: "grok", providerLabel: "Grok (your subscription)", model: "grok-4",
+      supervisor: "Grok (your subscription)" });
+  });
+
   it("draft in the background, and the window matches how its request ended by the id", async () => {
     const { s, act } = service();
     expect(await act("agentDraft", { request: "  " })).toEqual({ error: "Write a request first." });
