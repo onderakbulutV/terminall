@@ -55,7 +55,16 @@ describe("who drafts and who supervises", () => {
     const sup = (await supervisorFor(s, { ...deps(), models }))!;
     expect(sup.models).toEqual({ claude: [listed("sonnet")], codex: [listed("gpt-7-nova")], grok: [listed("grok-4"), listed("grok-code-fast-1")] });
     expect(sup.listed?.claude).toEqual([listed("opus"), listed("sonnet")]);
-    expect((await supervisorFor({ ...s, step_models: false }, { ...deps(), models }))!.listed?.claude).toHaveLength(2);
+  });
+
+  it("asks the catalog nothing when step models are off, and leaves each step's effort unchecked", async () => {
+    let asked = 0;
+    const models = { lists: async () => { asked += 1; throw new Error("the catalog isn't asked"); } };
+    const sup = (await supervisorFor({ ...defaultAgent(), provider: "claude-code", step_models: false, step_effort: "max" }, { ...deps(), models }))!;
+    expect(asked).toBe(0);
+    expect([sup.models, sup.listed, sup.effort]).toEqual([null, null, "max"]);
+    await supervisorFor({ ...defaultAgent(), provider: "claude-code" }, { ...deps(), models }).catch(() => null);
+    expect(asked).toBe(1);                                                          // on: asked
   });
 
   it("drafts and supervises with the chosen provider's own model, and passes none for its CLI's default", async () => {
