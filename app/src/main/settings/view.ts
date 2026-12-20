@@ -13,7 +13,6 @@ export const shortPath = (path: string, home: string): string =>
   home && (path === home || path.startsWith(home + "/")) ? "~" + path.slice(home.length) : path;
 
 export function settingsView(store: SettingsStore, home: string, soundsDir = SOUNDS_DIR): SettingsView {
-  const agent = store.current.agent;
   return {
     settings: store.current,
     defaults: { appearance: defaultAppearance() },
@@ -25,10 +24,9 @@ export function settingsView(store: SettingsStore, home: string, soundsDir = SOU
     sounds: listSounds(soundsDir),
     voice: voiceOptions(),
     agent: {
-      providers: [...AGENT_PROVIDERS], models: agent.claude_model ? [agent.claude_model] : [], languages: [...DRAFT_LANGUAGES],
+      providers: [...AGENT_PROVIDERS], languages: [...DRAFT_LANGUAGES],
       defaultRules: DEFAULT_RULES, maxRules: MAX_RULES, maxInstructions: MAX_INSTRUCTIONS, stepLimits: [...STEP_LIMITS],
-      claudeModels: [...agent.claude_models], codexDefault: "", codexModels: [...agent.codex_models],
-      stepEfforts: [...STEP_EFFORTS], planModels: [],
+      stepEfforts: [...STEP_EFFORTS],
     },
     problems: store.problems,
   };

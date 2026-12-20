@@ -28,7 +28,7 @@ export function AppearancePage({ view }: { view: SettingsView }) {
           <Select aria-label="Data font" value={a.data_font} onChange={(e) => set({ data_font: e.target.value })}>
             {view.dataFonts.map((f) => <option key={f} value={f}>{f}</option>)}
           </Select>
-          <span className="font-mono text-body text-muted" style={{ fontFamily: FONT_STACKS[a.data_font] }}>claude-opus  42.1k  $3.18</span>
+          <span className="font-mono text-body text-muted" style={{ fontFamily: FONT_STACKS[a.data_font] }}>api-server  42.1k  $3.18</span>
         </Field>
       </Group>
       <Actions>

@@ -82,22 +82,14 @@ export interface SettingsView {
   voice: { locales: { id: VoiceLocale; label: string }[]; modes: VoiceMode[] };
   agent: {
     providers: AgentSettings["provider"][];
-    /** Claude Code's saved drafting model, until Settings reads the model catalog ([] for its CLI default). */
-    models: string[];
     languages: string[];
     defaultRules: string;
     maxRules: number;
     maxInstructions: number;
     /** The step limits to choose from, the default first. */
     stepLimits: number[];
-    /** The saved step models of Claude Code and Codex, until Settings reads the model catalog; codexDefault and
-     *  planModels stay empty until then. */
-    claudeModels: string[];
-    codexDefault: string;
-    codexModels: string[];
-    /** The effort levels a step may run at, the default first. */
+    /** The effort levels a step may run at, the default first. The models come from the agentModels query. */
     stepEfforts: string[];
-    planModels: string[];
   };
   /** What was wrong in the settings or config file when they were read, for the user. */
   problems: string[];

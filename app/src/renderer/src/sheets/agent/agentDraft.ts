@@ -1,6 +1,7 @@
 // A new agent, from what you write: its draft, the checks before it starts, what the supervisor's reading of your
 // text adds, and what agentsCreate gets. The core checks everything again. DOM-free, so it is tested in node.
 import type { AgentDescribed, AgentForm, AgentProjectChoice } from "@shared/agent";
+import type { ProviderModels } from "@shared/agentModels";
 import type { AgentKind } from "./agentKinds";
 import { isWorker, WORKERS, workerName, type Worker } from "./agentState";
 
@@ -65,7 +66,7 @@ export function formProblem(p: Pick<AgentPayload, "name" | "goal" | "criteria" |
   if (!p.criteria.length) return "Add at least one check under Done when.";
   if (!p.projects.length) return "Choose the project it works in.";
   if (kind?.oneProject && p.projects.length !== 1) return `A ${kind.label.toLowerCase()} works in one project — choose only one.`;
-  if (!slotted && !p.agents.length) return "Choose Claude Code, Codex or both.";
+  if (!slotted && !p.agents.length) return "Choose at least one worker.";
   if (p.rounds < 1 || p.rounds > 30) return "Steps go from 1 to 30.";
   return "";
 }
@@ -78,9 +79,16 @@ export function fieldFor(problem: string): DraftField {
   if (/write what/i.test(problem)) return "text";
   if (/check/i.test(problem)) return "checks";
   if (/project/i.test(problem)) return "project";
-  if (/Claude Code, Codex/.test(problem)) return "workers";
+  if (/worker/.test(problem)) return "workers";
   if (/Steps/.test(problem)) return "steps";
   return "";
+}
+
+/** The workers a new agent may use: Claude Code and Codex, and Grok where its CLI is installed (or it is chosen
+ *  already, so it can be taken off). */
+export function workerChoices(grok: Pick<ProviderModels, "status"> | undefined, chosen: readonly Worker[]): [Worker, string][] {
+  const installed = grok !== undefined && grok.status !== "unavailable";
+  return installed || chosen.includes("grok") ? [...WORKERS, ["grok", workerName("grok")]] : [...WORKERS];
 }
 
 /** The result of the description `pending`, once the core has finished it (matched by its id only), else null. */

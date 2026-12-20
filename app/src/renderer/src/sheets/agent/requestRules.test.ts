@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clearAfter, counter, DRAFT_PATIENCE, draftSettlement, draftedByLabel, isSubmitKey, privacyText, projectChoices, requestProblem } from "./requestRules";
+import type { AgentModel } from "@shared/agentModels";
+import { clearAfter, counter, DRAFT_PATIENCE, draftSettlement, draftedByLabel, isSubmitKey, modelLabel, privacyText, projectChoices, requestProblem } from "./requestRules";
 
 describe("the request composer", () => {
   it("counts and limits the request as it will be sent (trimmed)", () => {
@@ -45,10 +46,20 @@ describe("the request composer", () => {
 });
 
 describe("who drafts, as the field shows it", () => {
-  it("shows only the model", () => {
-    expect(draftedByLabel("claude-code", "claude-opus-5-5")).toBe("Opus 5.5");
-    expect(draftedByLabel("codex", "gpt-5-codex")).toBe("gpt-5-codex");
+  it("shows the model by the name its CLI lists, else its id, and the provider for its CLI's default", () => {
+    const listed: AgentModel[] = [{ id: "model-a", label: "Model A", isDefault: true }, { id: "grok-x", label: "Grok X", isDefault: false }];
+    expect(draftedByLabel("claude-code", "model-a", listed)).toBe("Model A");
+    expect(draftedByLabel("claude-code", "model-a")).toBe("model-a");              // not discovered (yet): its id
+    expect(draftedByLabel("codex", "model-b", listed)).toBe("model-b");
     expect(draftedByLabel("codex", "")).toBe("Codex");
-    expect(draftedByLabel("fake", "")).toBe("Built-in splitter");
+    expect(draftedByLabel("fake", "model-a", listed)).toBe("Built-in splitter");
+    expect(modelLabel("model-a", [{ id: "model-a", label: "", isDefault: false }])).toBe("model-a");
+  });
+
+  it("names Grok and its listed models", () => {
+    const grok: AgentModel[] = [{ id: "grok-x", label: "Grok X", isDefault: true }];
+    expect(draftedByLabel("grok", "", grok)).toBe("Grok");
+    expect(draftedByLabel("grok", "grok-x", grok)).toBe("Grok X");
+    expect(draftedByLabel("grok", "grok-gone", grok)).toBe("grok-gone");
   });
 });

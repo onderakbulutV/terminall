@@ -1,6 +1,7 @@
 // The request composer's rules, without the page: its counter and limit, ⌘Enter, the Project picker's choices, and
 // how a request being drafted settles. DOM-free, so it is tested in node (the Python window's composer.js).
 import type { AgentDrafted } from "@shared/agent";
+import type { AgentModel } from "@shared/agentModels";
 
 const thousands = (n: number) => n.toLocaleString("en-US");
 
@@ -80,14 +81,15 @@ export function privacyText(provider: string): string {
     : "Drafted on this Mac by project name; nothing leaves it. Nothing is typed until you approve a card.";
 }
 
-const PROVIDER_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", fake: "Built-in splitter" };
-const MODEL_LABELS: Record<string, string> = { "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5" };
+const PROVIDER_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", grok: "Grok", fake: "Built-in splitter" };
 
-/** A model's short name ("Opus 5.5"), else its id. */
-export const modelLabel = (model: string): string => MODEL_LABELS[model] ?? model;
+/** A model's name as its CLI lists it (when `models` has it), else its id. */
+export const modelLabel = (model: string, models: readonly AgentModel[] = []): string =>
+  models.find((m) => m.id === model)?.label || model;
 
-/** Who drafts, as the request field shows it: the model's name, else the provider's. */
-export function draftedByLabel(provider: string, model: string): string {
+/** Who drafts, as the request field shows it: the model's name from its CLI's list, else the provider's (its CLI's
+ *  default). */
+export function draftedByLabel(provider: string, model: string, models: readonly AgentModel[] = []): string {
   if (provider === "fake") return PROVIDER_NAMES.fake;
-  return model ? modelLabel(model) : PROVIDER_NAMES[provider] || provider;
+  return model ? modelLabel(model, models) : PROVIDER_NAMES[provider] || provider;
 }

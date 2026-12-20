@@ -6,6 +6,7 @@ import type { AgentPlanText, AgentView } from "./agent";
 import type { ChangesArgs, ChangesView, ChangeView } from "./changes";
 import type { BranchList, GitReposView } from "./git";
 import type { AgentAccount } from "./agentAccounts";
+import type { ModelProvider, ProviderModels } from "./agentModels";
 import type { GitHubStatus, MergeMethod, NewPull, PullDetail, PullDiff, PullsView } from "./github";
 import type { OpenNow, RowInfo } from "./openNow";
 import type { AnswerOutcome, AnswerRequest, AskedQuestion, PreparedAnswer } from "./questions";
@@ -141,6 +142,8 @@ export interface Queries {
   agentPlan: { args: { id: string }; result: AgentPlanText };
   /** Whether an approved task card is being typed into this session now (a message typed by hand waits). */
   agentBusy: { args: { sid: string }; result: { busy: boolean } };
+  /** The models each coding agent's CLI lists, from the shared catalog (a first discovery can take a few seconds). */
+  agentModels: { args: Record<string, never>; result: Record<ModelProvider, ProviderModels> };
 }
 
 export type QueryKind = keyof Queries;

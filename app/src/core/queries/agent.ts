@@ -1,4 +1,5 @@
-// General Agent Chat's queries: the agent sheet's view (polled while it is open) and an agent's plan in full.
+// General Agent Chat's queries: the agent sheet's view (polled while it is open), an agent's plan in full, and the
+// models each agent's CLI lists.
 import type { QueryArgs, QueryResult } from "@shared/queries";
 import type { AgentService } from "../agent/agentService";
 
@@ -19,4 +20,5 @@ export const agentHandlers = {
   /** False where the chat isn't running: nothing of it can be typing then. */
   agentBusy: ({ sid }: QueryArgs<"agentBusy">, ctx: AgentQueryContext): QueryResult<"agentBusy"> =>
     ({ busy: Boolean(ctx.agent?.enabled && ctx.agent.chat.busyWith(typeof sid === "string" ? sid : "")) }),
+  agentModels: (_args: QueryArgs<"agentModels">, ctx: AgentQueryContext): Promise<QueryResult<"agentModels">> => agentOf(ctx).models(),
 };

@@ -4,7 +4,7 @@
 import type { AgentCard, AgentMission } from "@shared/agent";
 
 export type Worker = "claude" | "codex" | "grok";
-/** The workers the forms offer; Grok is taken from the core but not offered until it can run. */
+/** The workers the forms always offer; Grok is offered besides them where its CLI is installed. */
 export const WORKERS: [Worker, string][] = [["claude", "Claude Code"], ["codex", "Codex"]];
 const NAMES: Record<Worker, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
 export const isWorker = (w: unknown): w is Worker => typeof w === "string" && Object.hasOwn(NAMES, w);
