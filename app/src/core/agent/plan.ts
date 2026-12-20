@@ -2,6 +2,7 @@
 // of it: whatever a model answers is untrusted text.
 import { isObject, type Json } from "../json";
 import { fold } from "./text";
+import { isWorker, type Worker } from "./types";
 
 export const MAX_TASKS = 12;
 
@@ -14,7 +15,7 @@ export interface RawPlan {
 /** One task of a checked plan. */
 export interface DraftTask {
   project: string;           // one of the open projects' names, or the name as the provider wrote it
-  agent: "claude" | "codex" | "any";
+  agent: Worker | "any";
   after: number;             // the position of an earlier task whose answer this one needs, or -1
   goal: string;
   changes: string[];
@@ -58,7 +59,7 @@ export function validate(plan: RawPlan, projectNames: string[]): Plan {
       ? kept.get(t.after as number) ?? -1 : -1;
     kept.set(i, tasks.length);
     tasks.push({
-      agent: t.agent === "claude" || t.agent === "codex" ? t.agent : "any", after,
+      agent: isWorker(t.agent) ? t.agent : "any", after,
       project: names.get(fold(text(t.project))) ?? text(t.project),
       goal: text(t.goal), changes: strings(t.changes), constraints: strings(t.constraints),
       acceptance: strings(t.acceptance), assumptions: strings(t.assumptions), source: text(t.source),

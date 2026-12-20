@@ -86,6 +86,18 @@ describe("decisions", () => {
     expect(d.why).toContain(problem);
   });
 
+  it("sends a step to Grok only when the agent may use it, and without a model of its own", () => {
+    const ok = protocol.validateDecision(send("terminall", "grok"), ["terminall"], ["claude", "grok"]);
+    expect(ok.why).toBe("");
+    expect([ok.ok?.task?.agent, ok.ok?.task?.model]).toEqual(["grok", ""]);
+    expect(protocol.validateDecision(send("terminall", "grok"), ["terminall"], ["claude", "codex"]).why).toContain("may not use");
+    const only = protocol.validateDecision(send("terminall", "any"), ["terminall"], ["grok"]);
+    expect(only.ok?.task?.agent).toBe("grok");
+    const picked = protocol.validateDecision(send("terminall", "grok"), ["terminall"], ["claude", "grok"], [],
+      undefined, { claude: ["opus"], codex: ["astra"] });
+    expect(picked.ok?.task?.model).toBe("");
+  });
+
   it("lets the slot decide the worker, and leaves the slot out for an agent without sub-agents", () => {
     const d = protocol.validateDecision(decision("send", { project: "terminall", goal: "Plan it", slot: "planner" }),
       ["terminall"], ["claude", "codex"], [], slots);
@@ -142,6 +154,7 @@ describe("an agent described in your own words", () => {
     expect(fields).toBeNull();
     expect(questions[0]).toContain("didn't give the agent a goal");
     expect(protocol.validateAgentDraft({ goal: "g", agents: [] }, []).fields?.agents).toEqual(["claude", "codex"]);
+    expect(protocol.validateAgentDraft({ goal: "g", agents: ["grok", "codex"] }, []).fields?.agents).toEqual(["codex", "grok"]);
   });
 
   it("takes a model the developer allows for a step, drops one it doesn't, and lets a sub-agent's step go to the other worker only then", () => {

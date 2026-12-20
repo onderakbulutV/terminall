@@ -1,7 +1,7 @@
 // What Settings › General Agent Chat asks the main process besides the saved settings: which command-line
 // tools are installed, and the built-in instructions.
 
-export type CliProvider = "claude-code" | "codex";
+export type CliProvider = "claude-code" | "codex" | "grok";
 
 export const AgentSetupChannel = {
   tools: "agent-setup:tools",

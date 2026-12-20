@@ -18,6 +18,7 @@
 import { agentBranchName } from "@shared/git";
 import { arr, isObject, type Json } from "../json";
 import { cpLen, cpSlice, fold, pyDumps, squeeze } from "./text";
+import { isWorker, WORKERS } from "./types";
 
 export const PROTOCOL = "terminall-agents/1";
 export const BRIEF = "brief", REPORT = "report", DECISION = "decision", NOTE = "note";
@@ -128,7 +129,7 @@ export function parseReport(answer: string): Report {
 const TASK_SCHEMA = {
   type: "object",
   properties: {
-    project: { type: "string" }, agent: { type: "string", enum: ["claude", "codex", "any"] },
+    project: { type: "string" }, agent: { type: "string", enum: [...WORKERS, "any"] },
     slot: { type: "string" },
     goal: { type: "string" },
     changes: { type: "array", items: { type: "string" } },
@@ -166,7 +167,7 @@ export interface Criterion {
 
 export interface Task {
   project: string;
-  agent: string;       // "claude", "codex", or "" for either
+  agent: string;       // "claude", "codex", "grok", or "" for any
   slot: string;        // the agent's sub-agent ("" when it has none)
   goal: string;
   changes: string[];
@@ -226,7 +227,7 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
     return { ok: null, why: `The supervisor asked to send a task to “${line(task.project, 80) || "no project"}”, `
       + "which isn't one of this agent's projects." };
   }
-  let agent = task.agent === "claude" || task.agent === "codex" ? task.agent : "any";
+  let agent: string = isWorker(task.agent) ? task.agent : "any";
   let slot = line(task.slot, 40);
   if (slots && Object.keys(slots).length) {
     if (!Object.hasOwn(slots, slot)) {
@@ -302,7 +303,7 @@ You get the agent's definition (its role, goal, success criteria, constraints, p
 worker) and every message so far, as envelopes in the "${PROTOCOL}" format. Each round, answer with one
 decision:
 - send: give the next task to a worker. Choose project (exactly one of the agent's projects) and agent
-  ("claude", "codex", or "any" when it doesn't matter, and only from the agent's workers). Write goal,
+  ("claude", "codex", "grok", or "any" when it doesn't matter, and only from the agent's workers). Write goal,
   changes, constraints and acceptance for that one step, small enough for one turn of a coding session.
   Keep it short: about ${STEP_TARGET} characters together, never more than the step limit given below. The
   worker doesn't see the earlier messages: put every fact it needs from earlier reports in the task, in your
@@ -357,7 +358,7 @@ export const AGENT_DRAFT_SCHEMA = {
     criteria: { type: "array", items: { type: "string" } },
     constraints: { type: "array", items: { type: "string" } },
     projects: { type: "array", items: { type: "string" } },
-    agents: { type: "array", items: { type: "string", enum: ["claude", "codex"] } },
+    agents: { type: "array", items: { type: "string", enum: [...WORKERS] } },
     rounds: { type: "integer" },
     questions: { type: "array", items: { type: "string" } },
   },
@@ -375,7 +376,7 @@ tasks to those sessions, one at a time, until every success criterion is met. Wr
   goal plainly needs to be checked
 - constraints: what the description says must not happen or must be kept
 - projects: exactly the names, from the given open projects, that the description is about
-- agents: "claude" and/or "codex" when the description says which; otherwise both
+- agents: "claude", "codex" and/or "grok" when the description says which; otherwise "claude" and "codex"
 - rounds: how many steps the work may take (6 unless the description says otherwise; at most 30)
 - questions: anything the developer should decide that the description leaves open (a project that isn't open,
   say); [] when nothing is unclear
@@ -404,7 +405,7 @@ export function validateAgentDraft(data: unknown, projectNames: string[]): { fie
     if (found && !projects.includes(found)) projects.push(found);
     else if (!found && line(p, 80)) questions.push(`“${line(p, 80)}” isn't an open project — open a session there, or choose another.`);
   }
-  const agents = ["claude", "codex"].filter((a) => Array.isArray(data.agents) && data.agents.includes(a));
+  const agents: string[] = WORKERS.filter((a) => Array.isArray(data.agents) && data.agents.includes(a));
   const rounds = typeof data.rounds === "number" && Number.isInteger(data.rounds) && data.rounds >= 1 && data.rounds <= 30 ? data.rounds : 6;
   const fields: AgentDraft = {
     name: line(data.name, 80), role: line(data.role, MAX_TEXT), goal: line(data.goal, 2000),

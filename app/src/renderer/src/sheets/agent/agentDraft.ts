@@ -2,7 +2,7 @@
 // text adds, and what agentsCreate gets. The core checks everything again. DOM-free, so it is tested in node.
 import type { AgentDescribed, AgentForm, AgentProjectChoice } from "@shared/agent";
 import type { AgentKind } from "./agentKinds";
-import { WORKERS, workerName, type Worker } from "./agentState";
+import { isWorker, WORKERS, workerName, type Worker } from "./agentState";
 
 /** The agent being written, with what you set yourself marked (so the supervisor's reading never overwrites it). */
 export interface AgentDraft {
@@ -125,7 +125,7 @@ export function mergeDescribed(draft: AgentDraft, kind: Pick<AgentKind, "slots">
   if (!out.criteria.length) out.criteria = [...draft.criteria];
   out.constraints = [...draft.constraints, ...form.constraints.filter((c) => !draft.constraints.includes(c))];
   if (!draft.projectTouched && form.projects.length === 1) out.project = form.projects[0];
-  if (!slotted && form.agents.length) out.agents = form.agents.filter((a): a is Worker => a === "claude" || a === "codex");
+  if (!slotted && form.agents.length) out.agents = form.agents.filter(isWorker);
   if (form.rounds && !draft.roundsTouched) out.rounds = String(form.rounds);
   return out;
 }

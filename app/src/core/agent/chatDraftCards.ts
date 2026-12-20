@@ -3,6 +3,7 @@
 import { isObject } from "../json";
 import { newCard, type Card, type CardIds, type Project } from "./drafts";
 import type { DraftTask } from "./plan";
+import { isWorker } from "./types";
 import { place, route } from "./routing";
 
 /** What every new card is given: its id (in order), the rules line, and the time it is routed at. */
@@ -34,7 +35,7 @@ export function buildTemplateCards(steps: unknown, project: Project, source: str
   for (const s of Array.isArray(steps) ? steps.filter(isObject) : []) {
     const card = newCard(context.ids.next(), project.name, typeof s.text === "string" ? s.text : "", { source });
     card.rules = context.rules;
-    card.agent = s.agent === "claude" || s.agent === "codex" ? s.agent : "";
+    card.agent = isWorker(s.agent) ? s.agent : "";
     link(card, cards, s.after);
     place(card, project, context.now);
     cards.push(card);

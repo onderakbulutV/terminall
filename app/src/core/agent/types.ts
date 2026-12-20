@@ -14,9 +14,9 @@ import { rstrip, splitLines, strip } from "./runs/lines";
 
 export const CUSTOM = "custom";
 export const PRODUCT_MANAGER = "product-manager";
-export const WORKERS = ["claude", "codex"] as const;
+export const WORKERS = ["claude", "codex", "grok"] as const;
 export type Worker = (typeof WORKERS)[number];
-export const WORKER_NAMES: Record<Worker, string> = { claude: "Claude Code", codex: "Codex" };
+export const WORKER_NAMES: Record<Worker, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
 export const MAX_TYPES = 50;
 export const MAX_SUB_AGENTS = 4;
 export const MAX_NAME = 80, MAX_LABEL = 40, MAX_DESCRIPTION = 300, MAX_SUB_INSTRUCTIONS = 600, MAX_INSTRUCTIONS = 6000;
@@ -32,14 +32,14 @@ export const PROJECT_RULES_RULE = "Before you commit, read the project's rules f
   + "if there is one) and follow it and the Rules at the end of this prompt; they decide how a commit message is "
   + "written. Check each commit message against them before you report.";
 
-export const isWorker = (value: unknown): value is Worker => value === "claude" || value === "codex";
+export const isWorker = (value: unknown): value is Worker => (WORKERS as readonly unknown[]).includes(value);
 
 /** A part of an agent that takes steps: one kind of worker, one session. */
 export class SubAgent {
   constructor(
     public id: string,                 // from its label: "planner", "developer-1"
     public label: string,              // "Planner"
-    public worker: Worker,             // claude / codex: the only kind of session it takes
+    public worker: Worker,             // claude / codex / grok: the only kind of session it takes
     public instructions = "",          // added to every step it gets (one line, shown in the prompt you approve)
     public readOnly = false,           // its steps are told not to change files (an instruction, not a sandbox)
     public keepsPlan = false,          // its latest answer is kept whole as "the plan", which the supervisor reads

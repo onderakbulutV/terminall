@@ -95,6 +95,24 @@ describe("a new agent", () => {
   });
 });
 
+describe("an agent with Grok", () => {
+  it("takes Grok when it is chosen, and keeps Claude Code and Codex as they were", () => {
+    const { mission: m, problem } = create({ ...FORM, agents: ["grok", "claude", "gpt"] });
+    expect(problem).toBe("");
+    expect(m!.agents).toEqual(["claude", "grok"]);
+    expect(create({ ...FORM, agents: ["codex", "claude"] }).mission!.agents).toEqual(["claude", "codex"]);
+    expect(create({ ...FORM, agents: ["grok"] }).mission!.agents).toEqual(["grok"]);
+  });
+
+  it("comes back from its saved JSON with Grok among its workers", () => {
+    const { mission: m } = create({ ...FORM, agents: ["grok", "codex"] });
+    const back = fromJson(JSON.parse(JSON.stringify(toJson(m!))))!;
+    expect(back.agents).toEqual(["codex", "grok"]);
+    expect(toJson(back)).toEqual(toJson(m!));
+    expect(fromJson({ id: "agent-9", goal: "g", agents: ["grok", "gpt", "claude"] })!.agents).toEqual(["grok", "claude"]);
+  });
+});
+
 describe("a saved agent", () => {
   it("comes back as it was saved, unknown fields ignored", () => {
     const { mission: m } = create(FORM);

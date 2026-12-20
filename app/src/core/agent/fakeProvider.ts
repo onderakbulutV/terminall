@@ -12,7 +12,8 @@ const names = (clause: string, project: string): boolean =>
 const mentions = (clause: string, word: string): boolean => new RegExp(`(?<!${WORD})${word}(?!${WORD})`, "iu").test(clause);
 
 /** The agent a clause asks for by name ("" when it names none). */
-const agentOf = (clause: string): string => (mentions(clause, "codex") ? "codex" : mentions(clause, "claude") ? "claude" : "");
+const agentOf = (clause: string): string =>
+  (mentions(clause, "codex") ? "codex" : mentions(clause, "claude") ? "claude" : mentions(clause, "grok") ? "grok" : "");
 
 /** The clause with its first character upper-cased. */
 function sentence(clause: string): string {
