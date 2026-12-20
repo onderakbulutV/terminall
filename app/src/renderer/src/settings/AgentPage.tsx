@@ -10,8 +10,7 @@ import { useAgentModels } from "./useAgentModels";
 import { TextSetting } from "./TextSetting";
 import { succeed } from "../feedback/feedback";
 
-/** Settings › General Agent Chat: whether it is on, who drafts, with which of its CLI's models, the language and the
- *  instructions. */
+/** Settings › Supervisor: whether agents are on, who supervises them, the model, the language and the instructions. */
 export function AgentPage({ view }: { view: SettingsView }) {
   const change = useSettings((s) => s.change);
   const s = view.settings.agent;
@@ -21,12 +20,12 @@ export function AgentPage({ view }: { view: SettingsView }) {
   return (
     <>
       <Group>
-        <Field name="Turn on" help="Opens from the command palette.">
-          <Toggle label="Turn on General Agent Chat" on={s.enabled} onChange={(enabled) => void set({ enabled })} />
+        <Field name="Turn on" help="Agents open from the left bar, the command palette or g.">
+          <Toggle label="Turn on Agents" on={s.enabled} onChange={(enabled) => void set({ enabled })} />
         </Field>
       </Group>
       <section className="mb-5">
-        <h3 className="mb-2 px-1 text-title font-semibold text-bright">Drafted by</h3>
+        <h3 className="mb-2 px-1 text-title font-semibold text-bright">Supervised by</h3>
         <AgentProviders provider={s.provider} onChange={(provider) => void set({ provider })} />
       </section>
       {cli && (
@@ -35,21 +34,21 @@ export function AgentPage({ view }: { view: SettingsView }) {
             onChange={(id) => void set({ [DRAFT_MODEL_KEYS[cli]]: id })} />
         </Group>
       )}
-      <Group title="Drafts">
-        <Field name="Language" help="The language task cards are written in.">
-          <Select aria-label="Draft language" value={s.language} onChange={(e) => void set({ language: e.target.value })}>
+      <Group title="Steps">
+        <Field name="Language" help="The language the supervisor writes each step in.">
+          <Select aria-label="Step language" value={s.language} onChange={(e) => void set({ language: e.target.value })}>
             {view.agent.languages.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
           </Select>
         </Field>
       </Group>
-      <Group title="Added to every prompt" tip="Added to the end of every card. Clear it to add nothing.">
+      <Group title="Added to every prompt" tip="Added to the end of every step an agent sends. Clear it to add nothing.">
         <Wide>
           <TextSetting label="Added to every prompt" rows={3} max={view.agent.maxRules} saved={s.rules} saveLabel="Save"
             placeholder="Nothing is added" fallback={view.agent.defaultRules}
-            onSave={(rules) => void set({ rules }).then((ok) => ok && succeed("Saved", "New cards end with it."))} />
+            onSave={(rules) => void set({ rules }).then((ok) => ok && succeed("Saved", "New steps end with it."))} />
         </Wide>
       </Group>
-      <Group title="Instructions" tip="Added to every draft. They shape the prompts and aren't typed on their own.">
+      <Group title="Instructions" tip="Given to the supervisor of every agent. They shape its steps and aren't typed on their own.">
         <Wide>
           <TextSetting label="Your instructions" rows={4} max={view.agent.maxInstructions} saved={s.instructions} saveLabel="Save instructions"
             placeholder="For example: Add or update tests for every change. Keep code comments in English."
@@ -58,9 +57,9 @@ export function AgentPage({ view }: { view: SettingsView }) {
         <Wide><BuiltinInstructions language={s.language} /></Wide>
       </Group>
       <Note>
-        terminALL sends only your request, your instructions and the names of the open projects (each coding agent adds its
-        usual context of its own). Transcripts, terminal output and code aren't sent to whoever drafts; in a chain, a
-        session's answer goes only to the next session. Nothing is typed into a session until you approve its card or its chain.
+        The supervisor gets the agent's goal, your instructions, the names of its projects and the reports of its steps
+        (each coding agent adds its usual context of its own). It reads no code, transcripts or terminal output
+        itself. Nothing is typed into a session until you approve the step, or the agent is in auto mode.
       </Note>
     </>
   );

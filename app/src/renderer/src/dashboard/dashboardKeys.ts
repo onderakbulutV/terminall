@@ -1,4 +1,4 @@
-// The dashboard's single-letter keys (s Library, p presets, g General Agent Chat), as in the Python window: they work only while the dashboard is shown with no
+// The dashboard's single-letter keys (s Library, p presets, g Agents), as in the Python window: they work only while the dashboard is shown with no
 // view, list or text field taking the keys. DOM-free, so it is tested in node.
 
 export type DashboardKey = "library" | "presets" | "agent" | "command" | "cancel";

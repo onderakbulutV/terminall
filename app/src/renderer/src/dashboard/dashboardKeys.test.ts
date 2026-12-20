@@ -4,7 +4,7 @@ import { dashboardKey, isTypingTarget } from "./dashboardKeys";
 const free = { free: true, typing: false, modified: false };
 
 describe("the dashboard's keys", () => {
-  it("open the Library, the presets, General Agent Chat and the command field", () => {
+  it("open the Library, the presets, Agents and the command field", () => {
     expect(dashboardKey("s", free)).toBe("library");
     expect(dashboardKey("p", free)).toBe("presets");
     expect(dashboardKey("g", free)).toBe("agent");

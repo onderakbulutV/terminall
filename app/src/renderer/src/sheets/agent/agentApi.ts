@@ -1,4 +1,4 @@
-// General Agent Chat's calls from the page: each answers with its result or { error }, also when the call itself
+// Agents' calls from the page: each answers with its result or { error }, also when the call itself
 // couldn't be made, so a caller only ever shows the error it gets.
 import type { AgentActionArgs, AgentActionKind, AgentActionResult } from "@shared/agent";
 import { warn } from "../../feedback/feedback";

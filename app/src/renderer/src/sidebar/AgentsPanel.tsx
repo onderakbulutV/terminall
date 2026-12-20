@@ -2,7 +2,7 @@ import { PlusIcon } from "../components/icons";
 import { navRow } from "../sheets/agent/agentState";
 import { TONE_DOT } from "../sheets/agent/agents/toneDot";
 import { useAgents } from "../sheets/agent/agentsStore";
-import { openAgent } from "../sheets/agent/openAgent";
+import { openAgents } from "../sheets/agent/openAgent";
 import { useAgentView } from "../sheets/agent/useAgentView";
 import { activeTab, useTabs } from "../store/tabs";
 import { AgentOffNote } from "./AgentOffNote";
@@ -17,7 +17,7 @@ export function AgentsPanel() {
   const onAgents = shown?.kind === "view" && shown.view?.kind === "agents";
   const choose = (id: string) => {
     useAgents.getState().set({ selected: id });
-    openAgent("agents");
+    openAgents();
   };
   const row = (on: boolean) => `flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left ${on ? "bg-accent/15" : "hover:bg-row-hover"}`;
 

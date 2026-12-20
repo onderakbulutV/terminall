@@ -7,7 +7,7 @@ type Tools = Record<CliProvider, string | null> | null;
 
 const isCli = (id: string): id is CliProvider => id === "claude-code" || id === "codex" || id === "grok";
 
-/** Who drafts the prompts: one choice each, with whether its command is installed. */
+/** Who supervises agents: one choice each, with whether its command is installed. */
 export function AgentProviders({ provider, onChange }: { provider: AgentSettings["provider"]; onChange(p: AgentSettings["provider"]): void }) {
   const [tools, setTools] = useState<Tools>(null);
   useEffect(() => {
@@ -16,7 +16,7 @@ export function AgentProviders({ provider, onChange }: { provider: AgentSettings
     return () => { current = false; };
   }, []);
   return (
-    <div role="radiogroup" aria-label="Drafted by" className="flex flex-col gap-2">
+    <div role="radiogroup" aria-label="Supervised by" className="flex flex-col gap-2">
       {PROVIDER_CHOICES.map(([id, title, about]) => {
         const version = isCli(id) ? tools?.[id] : "available";
         const missing = isCli(id) && tools !== null && !version;

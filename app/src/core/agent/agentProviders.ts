@@ -1,4 +1,4 @@
-// Who drafts and who supervises, from Settings › Agent: asked again for every request and every round, so a
+// Who drafts and who supervises, from Settings › Supervisor: asked again for every request and every round, so a
 // changed setting or key applies at once. The demo always drafts with the built-in splitter and supervises with
 // the scripted supervisor.
 import { savedStepModels, type AgentSettings } from "../config/agentSettings";

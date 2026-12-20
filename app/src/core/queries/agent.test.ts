@@ -44,7 +44,7 @@ describe("the agentModels query", () => {
         grok: async () => [listed("grok-x")],
       },
     });
-    const chat = { inbox: { problems: [] } } as unknown as AgentChat;
+    const chat = { inbox: { problems: [] }, cards: [] } as unknown as AgentChat;
     const agents = { types: { problems: [] } } as unknown as Agents;
     const agent = new AgentService({ chat, agents, settings: defaultAgent(), models: catalog });
     return { agent, later: (s: number) => { now += s; }, failClaude: () => { claudeFails = true; } };
@@ -72,11 +72,11 @@ describe("the agentModels query", () => {
   });
 
   it("offers only each CLI's default where no catalog was given, and is refused where the chat isn't running", async () => {
-    const chat = { inbox: { problems: [] } } as unknown as AgentChat;
+    const chat = { inbox: { problems: [] }, cards: [] } as unknown as AgentChat;
     const agents = { types: { problems: [] } } as unknown as Agents;
     const lists = await agentHandlers.agentModels({}, { agent: new AgentService({ chat, agents, settings: defaultAgent() }) });
     expect(Object.values(lists).map((l) => [l.provider, l.status, l.models])).toEqual([
       ["claude", "default-only", []], ["codex", "default-only", []], ["grok", "default-only", []]]);
-    expect(() => agentHandlers.agentModels({}, {})).toThrow("isn't available here");
+    expect(() => agentHandlers.agentModels({}, {})).toThrow("Agents aren't available here.");
   });
 });

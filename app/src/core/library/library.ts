@@ -1,9 +1,8 @@
-// The library (library.json): saved prompts, commands and chain templates, with {{parameters}}. Using a
-// prompt or command only fills the message field; launching a chain only makes fresh, unapproved cards.
+// The library (library.json): saved prompts and commands, with {{parameters}}. Using one only fills the message
+// field.
 import { isObject, parseLine } from "../json";
 import { errorReason, readText, writeFileAtomic } from "../config/files";
-import { checkEntry, entryId, entryParams, MAX_ENTRIES, type ChainStep, type Entry } from "./entry";
-import { render } from "./params";
+import { checkEntry, entryId, entryParams, MAX_ENTRIES, type Entry } from "./entry";
 import { starterEntries } from "./starters";
 
 export interface EntryView extends Entry {
@@ -13,12 +12,6 @@ export interface EntryView extends Entry {
 /** The entry saved (it stays in the list even when writing the file failed), and an error or "". */
 export interface PutResult {
   entry: Entry | null;
-  error: string;
-}
-
-export interface FilledChain {
-  steps: ChainStep[] | null;
-  missing: string[];
   error: string;
 }
 
@@ -40,6 +33,7 @@ export class Library {
     if (!items) this.problems.push("library: no entry list in the file — starting empty");
     const ids = new Set<string>();
     for (const item of (items ?? []).slice(0, MAX_ENTRIES)) {
+      if (isObject(item) && item.kind === "chain") continue;      // chain templates went with General Agent Chat
       const checked = checkEntry(item, () => this.newId());
       if (!checked.value) {
         this.problems.push(`library: skipped an entry — ${checked.error}`);
@@ -107,19 +101,6 @@ export class Library {
 
   view(): EntryView[] {
     return this.entries.map((e) => ({ ...e, params: entryParams(e) }));
-  }
-
-  /** A chain template's steps with its parameters filled in. */
-  chainSteps(id: string, values: unknown): FilledChain {
-    const entry = this.find(id);
-    if (!entry || entry.kind !== "chain") return { steps: null, missing: [], error: "No such chain." };
-    const missing: string[] = [];
-    const steps = entry.steps.map((s) => {
-      const filled = render(s.text, values);
-      for (const name of filled.missing) if (!missing.includes(name)) missing.push(name);
-      return { ...s, text: filled.text };
-    });
-    return { steps, missing, error: "" };
   }
 
   private newId(): string {

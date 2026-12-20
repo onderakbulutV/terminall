@@ -31,7 +31,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ["f", "Live feed: all or the selected session's"],
     ["s", "Library"],
     ["p", "Project presets"],
-    ["g", "General Agent Chat"],
+    ["g", "Agents"],
   ] },
   { title: "Search", about: "In the search (⌘K).", keys: [
     ["↑ / ↓", "Choose"], ["Enter", "Open"], ["Esc", "Close"],

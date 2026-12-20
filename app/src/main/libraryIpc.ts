@@ -15,7 +15,6 @@ export function registerLibraryIpc(library: LibraryService, isOwnPage: (url: str
   handle(LibraryChannel.remove, (id: string) => library.remove(id));
   handle(LibraryChannel.preview, (id: string, values: unknown) => library.preview(id, values));
   handle(LibraryChannel.stage, (id: string, values: unknown, sid: string | null) => library.stage(id, values, sid));
-  handle(LibraryChannel.chain, (id: string, values: unknown) => library.chain(id, values));
   handle(LibraryChannel.presets, (tabs: TabLabel[]) => library.presetsView(tabs));
   handle(LibraryChannel.presetFromOpen, (name: string, tabs: TabLabel[]) => library.presetFromOpen(name, tabs));
   handle(LibraryChannel.presetDelete, (id: string) => library.presetDelete(id));

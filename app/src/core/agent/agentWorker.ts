@@ -1,4 +1,4 @@
-// Builds General Agent Chat and the agents for the dashboard's thread, from what it starts with: the agent
+// Builds the agents for the dashboard's thread, from what it starts with: the agent
 // settings, where the cards and agent types are kept, and whether this is the demo (the built-in splitter, the
 // scripted supervisor and scripted background runs; nothing reaches a real agent).
 import { tmpdir } from "node:os";

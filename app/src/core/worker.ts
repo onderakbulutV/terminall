@@ -73,7 +73,7 @@ const views: ViewServices = {
   get historyHours() { return settings.historyHours; },
 };
 
-// General Agent Chat and the agents: they type only into the app's own terminals, through the main process
+// The agents: they type only into the app's own terminals, through the main process
 const agents = startAgentWorker({
   init: init.agent, demo: Boolean(init.demo), home, dashboard, git, settings, terminalOnTty: () => terminalOnTty,
   ttyProcesses: sources.ttyProcesses, terminalFolders: () => sources.workingDirs(shells.map((t) => t.pid)), workspaceFolders: () => workspaceFolders, postTerminal: (id, op) => send({ type: "terminal", id, op }),
@@ -103,7 +103,7 @@ function refresh(): void {
   try {
     agents.service.tick();
   } catch (error) {                             // never stops the refresh: the next one tries again
-    console.warn("General Agent Chat:", error);
+    console.warn("Agents:", error);
   }
   post();
   recent.refresh(dashboard.sessions, now);      // git and the disk, when due: shown with the next refresh

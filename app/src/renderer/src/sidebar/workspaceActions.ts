@@ -3,7 +3,7 @@
 import type { Workspace } from "@shared/workspaces";
 import { freshDraft } from "../sheets/agent/agentDraft";
 import { useAgents } from "../sheets/agent/agentsStore";
-import { openAgent } from "../sheets/agent/openAgent";
+import { openAgents } from "../sheets/agent/openAgent";
 import { launchIn } from "../terminal/launch";
 import { terminals } from "../terminal/sessions";
 import { startChat } from "../store/chats";
@@ -24,5 +24,5 @@ export function createAgentIn(w: Workspace): void {
   const draft = agents.draft ?? freshDraft(undefined);
   agents.freshDraft({ ...draft, project: w.folders[0], projectTouched: true });
   agents.set({ selected: "new" });
-  openAgent("agents");
+  openAgents();
 }

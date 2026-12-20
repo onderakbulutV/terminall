@@ -1,7 +1,7 @@
 import type { AgentCard } from "@shared/agent";
 import { call, warnIf } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
-import { useRequests } from "../requestsStore";
+import { useCardUi } from "../cardUi";
 import { Select } from "../../../components/Select";
 
 /** Where a card goes: the project (when it has to be chosen) and the Session field, with the session routing chose,
@@ -9,7 +9,7 @@ import { Select } from "../../../components/Select";
  *  what would make one. Changing the session holds the card's approvals until it is saved. */
 export function RouteSection({ card }: { card: AgentCard }) {
   const { reload } = useAgentContext();
-  const saving = useRequests((s) => Boolean(s.retargeting[card.id]));
+  const saving = useCardUi((s) => Boolean(s.retargeting[card.id]));
   const target = card.target;
   if (!card.projects.length && !card.editable && !target) return null;
 
@@ -21,9 +21,9 @@ export function RouteSection({ card }: { card: AgentCard }) {
   const chooseSession = async (sid: string) => {
     if (!sid) return;
     const id = card.id;                       // the card this field was drawn for
-    useRequests.getState().setRetargeting(id, true);
+    useCardUi.getState().setRetargeting(id, true);
     const r = await call("agentTarget", { cardId: id, sid });
-    useRequests.getState().setRetargeting(id, false);
+    useCardUi.getState().setRetargeting(id, false);
     warnIf(r);
     await reload();
   };

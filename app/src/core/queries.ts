@@ -36,7 +36,7 @@ export interface QueryContext {
   views?: ViewServices;
   /** What closing a session does (absent: sessions can't be closed here). */
   closer?: SessionCloser;
-  /** General Agent Chat and the agents (absent where they aren't running). */
+  /** The agents (absent where they aren't running). */
   agent?: AgentService;
   /** The Git panel's repositories (absent where it isn't available). */
   gitPanel?: GitPanel;

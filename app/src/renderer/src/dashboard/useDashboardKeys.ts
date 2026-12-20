@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { cancelClose } from "../composer/cancelClose";
-import { openAgent } from "../sheets/agent/openAgent";
+import { openAgents } from "../sheets/agent/openAgent";
 import { openLibrary, openPresets } from "../sheets/openWorkViews";
 import { useComposer } from "../store/composer";
 import { usePalette } from "../store/palette";
@@ -10,7 +10,7 @@ import { dashboardKey, isTypingTarget, type DashboardKey } from "./dashboardKeys
 const RUN: Record<DashboardKey, () => void> = {
   library: openLibrary,
   presets: openPresets,
-  agent: () => openAgent(),
+  agent: () => openAgents(),
   command: () => {
     const composer = useComposer.getState();
     composer.setMode("command");
@@ -19,7 +19,7 @@ const RUN: Record<DashboardKey, () => void> = {
   cancel: () => void cancelClose(),
 };
 
-/** Listens for the dashboard's own keys (s: Library, p: presets, g: General Agent Chat, /: Terminall command, Esc: drop a waiting /close). */
+/** Listens for the dashboard's own keys (s: Library, p: presets, g: Agents, /: Terminall command, Esc: drop a waiting /close). */
 export function useDashboardKeys(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

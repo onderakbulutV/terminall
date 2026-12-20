@@ -29,43 +29,32 @@ describe("the Library service", () => {
   it("saves, previews and deletes entries", () => {
     const paths = { library: join(dir, "library.json"), presets: join(dir, "presets.json") };
     const lib = service(paths);
-    const saved = lib.save({ name: "Tests", kind: "prompt", text: "Run {{what:the tests}} in {{where}}", description: "", steps: [] });
+    const saved = lib.save({ name: "Tests", kind: "prompt", text: "Run {{what:the tests}} in {{where}}", description: "" });
     expect(saved.error).toBeUndefined();
     expect(JSON.parse(readFileSync(paths.library, "utf8")).entries.at(-1).name).toBe("Tests");
     const id = saved.id!;
     expect(lib.preview(id, { where: "api" })).toEqual({ text: "Run the tests in api", missing: [] });
     expect(lib.preview(id, {})).toEqual({ text: "Run the tests in {{where}}", missing: ["where"] });
-    expect(lib.save({ name: "", kind: "prompt", text: "x", description: "", steps: [] })).toEqual({ error: "it needs a name" });
+    expect(lib.save({ name: "", kind: "prompt", text: "x", description: "" })).toEqual({ error: "it needs a name" });
     expect(lib.remove(id)).toEqual({});
     expect(lib.remove(id)).toEqual({ error: "No such entry." });
   });
 
   it("puts a prompt in the message field only for an open session", async () => {
     const lib = service();
-    const id = lib.save({ name: "Fix", kind: "prompt", text: "Fix {{thing}}", description: "", steps: [] }).id!;
+    const id = lib.save({ name: "Fix", kind: "prompt", text: "Fix {{thing}}", description: "" }).id!;
     expect(await lib.stage(id, {}, "s-1")).toEqual({ error: "Fill in: thing" });
     expect(await lib.stage(id, { thing: "the login" }, "s-1")).toEqual({ text: "Fix the login", target: "api-refactor" });
     expect(await lib.stage(id, { thing: "x" }, "s-old")).toMatchObject({ error: expect.stringContaining("This is a prompt") });
     expect(await lib.stage(id, { thing: "x" }, null)).toMatchObject({ error: expect.stringContaining("This is a prompt") });
-    const cmd = lib.save({ name: "ls", kind: "command", text: "ls", description: "", steps: [] }).id!;
+    const cmd = lib.save({ name: "ls", kind: "command", text: "ls", description: "" }).id!;
     expect(await lib.stage(cmd, {}, "s-1")).toMatchObject({ error: expect.stringContaining("This is a shell command") });
   });
 
   it("says so when the selected row can't be checked", async () => {
     const lib = new LibraryService(null, HOME, { row: async () => { throw new Error("The dashboard isn't running."); }, openNow: async () => open });
-    const id = lib.save({ name: "Fix", kind: "prompt", text: "Fix it", description: "", steps: [] }).id!;
+    const id = lib.save({ name: "Fix", kind: "prompt", text: "Fix it", description: "" }).id!;
     expect(await lib.stage(id, {}, "s-1")).toEqual({ error: "Couldn't check the selected row: The dashboard isn't running." });
-  });
-
-  it("fills a chain's steps for General Agent Chat, and keeps chains out of the message field", async () => {
-    const lib = service();
-    const chain = lib.view().entries.find((e) => e.kind === "chain")!;
-    expect(lib.chain(chain.id, {})).toMatchObject({ steps: [{ agent: "codex", after: -1 }, { agent: "claude" }, { agent: "codex" }] });
-    const filled = lib.chain(chain.id, { area: "the parser" });
-    expect("steps" in filled && filled.steps[0].text).toContain("Review the parser");
-    expect(lib.chain("nope", {})).toEqual({ error: "No such chain." });
-    expect(lib.preview(chain.id, {})).toMatchObject({ error: expect.stringContaining("task cards") });
-    expect(await lib.stage(chain.id, {}, "s-1")).toMatchObject({ error: expect.stringContaining("task cards") });
   });
 
   it("tells the files' problems once", () => {

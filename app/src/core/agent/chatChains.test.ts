@@ -2,7 +2,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { AgentChat } from "./chat";
 import { answers, approveAndSend, byProject, CHAIN_REQUEST, RULES, testChat, type TestChat } from "./chatTesting";
 import { attach, AWAITING, CHAIN_AUTO, CHAIN_STEPS, DELIVERED, MAX_INPUT, SENDING, UNCERTAIN, WAITING, type Card } from "./drafts";
 import { CODE, CODEX_SID, FakeSession, REQUEST } from "./fixtures";
@@ -13,8 +12,6 @@ async function chain(options = {}): Promise<TestChat & { first: Card; second: Ca
   const [first, second] = [...t.chat.cards].sort((a, b) => a.step - b.step);
   return { ...t, first, second };
 }
-
-const ongoing = (chat: AgentChat) => chat.view().chains[0];
 
 describe("a chain", () => {
   it("waits for its approval, then for the earlier step's answer, which is attached before the rules", async () => {
@@ -103,21 +100,17 @@ describe("a chain", () => {
     expect(two.chat.removeChain(two.first.chain)).toEqual({ ok: true, removed: 2 });
   });
 
-  it("is ongoing until its last turn is over, then completed, and says why in between", async () => {
+  it("is ongoing until its last turn is over, then completed", async () => {
     const { chat, world, first, second } = await chain();
-    expect(ongoing(chat).reason).toBe("Step 1 of 2: drafted, approve the chain to start it.");
     chat.approveChain(first.chain, CHAIN_AUTO, null);
     await chat.send(first);
     answers(world, world.codex, "A report.");
     chat.advance();
     await chat.send(second);
-    expect(chat.complete()).toEqual([]);
-    expect(ongoing(chat).reason).toBe("All 2 steps delivered; waiting for terminall-7 to finish the last one.");
+    expect([chat.complete(), second.finished]).toEqual([[], 0]);
     answers(world, world.claude, "Implemented.");
     expect(chat.complete()).toEqual([second]);
-    const done = ongoing(chat);
-    expect([done.status, done.route, done.steps]).toEqual(["completed", "mobile-app (Codex) → terminall (Claude)", 2]);
-    expect(done.reason).toMatch(/^All 2 steps delivered; the last one finished at \d\d:\d\d\.$/);
+    expect(second.finished).toBeGreaterThan(0);
   });
 
   it("whose last turn was interrupted stays ongoing", async () => {
@@ -128,8 +121,7 @@ describe("a chain", () => {
     chat.advance();
     await chat.send(second);
     answers(world, world.claude, "Half", true);
-    expect(chat.complete()).toEqual([]);
-    expect(ongoing(chat).reason).toBe("All 2 steps delivered; the last one was interrupted in terminall-7.");
+    expect([chat.complete(), second.finished]).toEqual([[], 0]);
     expect(chat.paused()).toBeNull();                                    // it waits for you
   });
 
@@ -138,8 +130,7 @@ describe("a chain", () => {
     chat.cards = chat.cards.filter((c) => c.id !== first.id);
     second.state = DELIVERED;
     second.finished = 0;
-    expect(chat.complete()).toEqual([]);
-    expect(ongoing(chat).reason).toBe("Some of its steps are no longer kept, so terminALL can't confirm that it finished.");
+    expect([chat.complete(), second.finished]).toEqual([[], 0]);
   });
 
   it("pauses approvals while a step runs, and through an automatic hand-off", async () => {
@@ -204,7 +195,7 @@ describe("chains and approvals", () => {
   it("cards on their own are not chains", async () => {
     const { chat } = testChat();
     await chat.draft(REQUEST);
-    expect(chat.view().chains).toEqual([]);
+    expect(chat.chains().size).toBe(0);
   });
 
   it("takes the chain's approval back when a step's session changes", async () => {
@@ -228,7 +219,7 @@ describe("chains and approvals", () => {
     chat.complete();
     world.claude.live = false;
     const again = testChat({ inboxPath, world });
-    expect(ongoing(again.chat).status).toBe("completed");
+    expect(again.chat.find(second.id)!.finished).toBeGreaterThan(0);
   });
 });
 

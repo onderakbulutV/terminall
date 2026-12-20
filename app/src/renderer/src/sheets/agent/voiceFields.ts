@@ -1,10 +1,9 @@
-// The agent sheet's fields as voice input sees them: the request, the New agent text and each agent's message field.
+// The Agents fields as voice input sees them: the New agent text and each agent's message field.
 // Each is one handle for as long as the window is open (the microphone and the dictation ring know a field by it);
 // its text lives in a store, so words can go in while it isn't drawn, until its owner is gone.
 import { insertAtCursor, type TextBox } from "../../voice/insertAtCursor";
 import type { VoiceField } from "../../voice/target";
 import { useAgents } from "./agentsStore";
-import { useRequests } from "./requestsStore";
 
 type Box = { current: TextBox | null };
 const shown = (box: Box) => (box.current && box.current.isConnected ? box.current : null);
@@ -22,11 +21,8 @@ function field(name: () => string, key: string, box: Box, read: () => string, wr
 }
 
 let sheetOpen = false;
-/** The chat is open (its fields can take words) or closed (their words are offered back). */
+/** Agents is open (its fields can take words) or closed (their words are offered back). */
 export const setSheetOpen = (open: boolean): void => { sheetOpen = open; };
-
-export const requestField = field(() => "General Agent Chat's request", "agent-request", { current: null },
-  () => useRequests.getState().request, (v) => useRequests.getState().setRequest(v), () => !sheetOpen);
 
 export const newAgentField = field(() => "the New agent text", "agent-new", { current: null },
   () => useAgents.getState().draft?.text ?? "", (v) => useAgents.getState().update({ text: v }), () => !sheetOpen);

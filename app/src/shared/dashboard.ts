@@ -171,9 +171,9 @@ export interface DashboardState {
   files: FilesPanel;
   /** Recent commits across the sessions' repositories, newest first (rescanned every few seconds). */
   commits: CommitRow[];
-  /** General Agent Chat for the header: chains under way, cards ready, background runs (null while it is off). */
+  /** The agents for the status bar: their steps in the background, and the agents that wait for you (null while off). */
   agent?: AgentSummary | null;
-  /** What General Agent Chat and the agents tell since the last state, to show for a few seconds. */
+  /** What the agents tell since the last state, to show for a few seconds. */
   agentNotices?: AgentNotice[];
 }
 

@@ -26,8 +26,8 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
     { id: "alerts", title: "Alerts", about: "When the sessions table warns about a session.", keywords: "context stuck warning threshold" },
   ]],
   ["Agent", [
-    { id: "agent", title: "General Agent Chat", about: "Turns one request into a prompt per project.",
-      keywords: "ai claude codex subscription plan api key model instructions prompt provider" },
+    { id: "agent", title: "Supervisor", about: "Turns agents on, and chooses who supervises them.",
+      keywords: "ai agents supervisor claude codex subscription plan model instructions prompt provider language rules" },
     { id: "agents", title: "Agents", about: "How long a step may be, and the models an agent may choose for each step.",
       keywords: "agent agents step steps prompt length limit characters long short file model models claude codex sonnet opus haiku" },
   ]],

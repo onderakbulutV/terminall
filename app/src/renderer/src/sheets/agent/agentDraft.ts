@@ -164,7 +164,7 @@ export function draftSummary(d: AgentDraft, kind: AgentKind, projects: AgentProj
 /** Who reads what starting sends; or what an agent needs before one can start (warn). */
 export function startPrivacy(supervisor: string, ask: boolean): { text: string; warn: boolean } {
   if (!supervisor) {
-    return { text: "An agent needs an AI supervisor: in Settings › Agent, choose Claude Code or Codex with your plan.",
+    return { text: "An agent needs an AI supervisor: in Settings › Supervisor, choose Claude Code or Codex with your plan.",
       warn: true };
   }
   return { warn: false, text: `${supervisor} supervises it and reads each step's answer. `

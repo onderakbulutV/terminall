@@ -1,5 +1,5 @@
 // The window's one set of buttons: four looks, two sizes, one corner and one type size everywhere, so a button
-// looks the same in Settings, General Agent Chat, Agents and the dialogs.
+// looks the same in Settings, Agents and the dialogs.
 import type { ButtonHTMLAttributes } from "react";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";

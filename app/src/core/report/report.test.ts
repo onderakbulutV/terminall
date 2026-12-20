@@ -106,14 +106,14 @@ describe("the project report", () => {
     const shared: Commit = { hash: "abc1234ffff", ts: noon + 120, subject: "Add a health check.", claude: false };
     const commits = dedupeCommits(new Map([["/tmp/proj", [shared, { ...shared },
       { hash: "def5678aaaa", ts: noon, subject: "Fix login.", claude: false }]]]));
-    const pending = [{ step: 2, state: "waiting for the earlier step", goal: "Implement the review", target: "Claude · api (ttys001)" }];
+    const pending = [{ step: 2, state: "running in the background", goal: "Implement the review", target: "Claude · api (ttys001)" }];
     const text = renderProjectReport({ project: "proj", root: "/tmp/proj", sessions: mine, start, end,
       commits: commits.get("/tmp/proj")!, pending, home: HOME, now });
     for (const part of ["- **Claude Code**: 1 session", "≈$", "- **Codex**: 1 session", "counts toward your Codex plan",
       "## api (Claude Code)", "## login-fix (Codex)", "Fix the login bug", "add a health check endpoint",
       "## Failures (2)", "pytest -q tests/test_login.py", "· Write", "**Files changed (1)**", "- `health.py`",
-      "## Commits (2)", "Task cards still open (now",
-      "step 2 · waiting for the earlier step · Implement the review → Claude"]) {
+      "## Commits (2)", "Agents' steps still open (now",
+      "round 2 · running in the background · Implement the review → Claude"]) {
       expect(text).toContain(part);
     }
     expect(text).not.toContain("elsewhere");

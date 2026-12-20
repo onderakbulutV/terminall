@@ -44,7 +44,7 @@ export class DashboardService {
     registerOptionsIpc(isOwnPage, (options) => this.send({ type: "options", options }));
   }
 
-  /** Everything the dashboard's thread posts, for a service beside it (General Agent Chat). */
+  /** Everything the dashboard's thread posts, for a service beside it (the agents). */
   listen(listener: (message: FromDashboard) => void): void {
     this.listeners.push(listener);
   }
@@ -63,7 +63,7 @@ export class DashboardService {
     this.send({ type: "shells", shells });
   }
 
-  /** The workspaces' folders, so General Agent Chat counts them as projects. */
+  /** The workspaces' folders, so the agents count them as projects. */
   setWorkspaces(workspaces: Workspace[]): void {
     this.send({ type: "workspaces", workspaces });
   }

@@ -1,4 +1,4 @@
-// General Agent Chat's task cards, kept on disk so a restart doesn't lose them. No UI code.
+// The agents' task cards (their steps), kept on disk so a restart doesn't lose them. No UI code.
 //
 // One versioned JSON file next to the window's settings (agent-inbox.json). It is written whole and
 // atomically (a temporary file, fsync, rename) after every change, and before anything is typed into a

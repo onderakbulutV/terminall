@@ -137,7 +137,7 @@ export interface Queries {
   question: { args: { sid: string }; result: AskedQuestion };
   answerInput: { args: AnswerRequest; result: PreparedAnswer };
   answerResult: { args: AnswerRequest; result: AnswerOutcome };
-  /** General Agent Chat's sheet (polled while it is open), and an agent's plan in full (asked when opened). */
+  /** Agents' sheet (polled while it is open), and an agent's plan in full (asked when opened). */
   agentView: { args: Record<string, never>; result: AgentView };
   agentPlan: { args: { id: string }; result: AgentPlanText };
   /** Whether an approved task card is being typed into this session now (a message typed by hand waits). */

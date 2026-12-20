@@ -2,7 +2,7 @@
 // read once and saved after every change. Using an entry only returns text for the message field; opening a
 // preset only returns its plan: the window opens the tabs. What is open comes from the dashboard's thread.
 import { dirname, join } from "node:path";
-import type { ChainReply, EntryDraft, LibraryView, PreviewReply, SaveReply, StageReply } from "@shared/library";
+import type { EntryDraft, LibraryView, PreviewReply, SaveReply, StageReply } from "@shared/library";
 import type { OpenNow, RowInfo } from "@shared/openNow";
 import type { PlanRow, PresetsView, TabLabel } from "@shared/presets";
 import { defaultConfigPath } from "../core/config/configFile";
@@ -25,7 +25,6 @@ export interface OpenSource {
   openNow(): Promise<OpenNow>;
 }
 
-const CHAIN_ONLY = "A chain makes task cards in General Agent Chat; it doesn't go into the message field.";
 const values = (raw: unknown): Record<string, unknown> => (typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {});
 
 export class LibraryService {
@@ -61,7 +60,6 @@ export class LibraryService {
   preview(id: string, raw: unknown): PreviewReply {
     const entry = this.library.find(String(id));
     if (!entry) return { error: "No such entry." };
-    if (entry.kind === "chain") return { error: CHAIN_ONLY };
     return render(entry.text, values(raw));
   }
 
@@ -71,7 +69,6 @@ export class LibraryService {
     if (!entry) return { error: "No such entry." };
     const { text, missing } = render(entry.text, values(raw));
     if (missing.length) return { error: `Fill in: ${missing.join(", ")}` };
-    if (entry.kind === "chain") return { error: CHAIN_ONLY };
     if (entry.kind === "command") {
       // the sessions table lists Claude Code and Codex sessions only, so no row is a plain terminal yet
       return { error: "This is a shell command: select a terminal row for it (a Claude or Codex session would read it as a prompt)." };
@@ -86,14 +83,6 @@ export class LibraryService {
       return { error: "This is a prompt: select an open Claude Code or Codex session (a terminal would run it as a command)." };
     }
     return { text, target: session.name };
-  }
-
-  /** A chain template's steps with its parameters filled in (General Agent Chat makes the cards). */
-  chain(id: string, raw: unknown): ChainReply {
-    const { steps, missing, error } = this.library.chainSteps(String(id), values(raw));
-    if (!steps) return { error };
-    if (missing.length) return { error: `Fill in: ${missing.join(", ")}` };
-    return { steps };
   }
 
   async presetsView(tabs: TabLabel[]): Promise<PresetsView> {

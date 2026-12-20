@@ -30,7 +30,7 @@ declare global {
       answers: AnswerApi;
       library: LibraryApi;
       commandBar: CommandBarApi;
-      /** General Agent Chat and the agents (shared/agent.ts); their view is queries.query("agentView"). */
+      /** The agents (shared/agent.ts); their view is queries.query("agentView"). */
       agent: AgentApi;
       workspaces: WorkspacesApi;
       windowState: WindowApi;

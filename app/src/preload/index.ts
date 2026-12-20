@@ -80,7 +80,6 @@ const library: LibraryApi = {
   remove: (id) => ipcRenderer.invoke(LibraryChannel.remove, id),
   preview: (id, values) => ipcRenderer.invoke(LibraryChannel.preview, id, values),
   stage: (id, values, sid) => ipcRenderer.invoke(LibraryChannel.stage, id, values, sid),
-  chain: (id, values) => ipcRenderer.invoke(LibraryChannel.chain, id, values),
   presets: (tabs) => ipcRenderer.invoke(LibraryChannel.presets, tabs),
   presetFromOpen: (name, tabs) => ipcRenderer.invoke(LibraryChannel.presetFromOpen, name, tabs),
   presetDelete: (id) => ipcRenderer.invoke(LibraryChannel.presetDelete, id),
@@ -95,7 +94,7 @@ const commandBar: CommandBarApi = {
   restart: () => ipcRenderer.send(CommandBarChannel.restart),
 };
 
-/** General Agent Chat: one method per call, each answered by the dashboard's thread. */
+/** The agents: one method per call, each answered by the dashboard's thread. */
 const agent = Object.fromEntries(AGENT_ACTIONS.map((kind) =>
   [kind, (args: unknown) => ipcRenderer.invoke(AgentChannel.action, kind, args)])) as AgentApi;
 

@@ -1,5 +1,5 @@
-// General Agent Chat's queries: the agent sheet's view (polled while it is open), an agent's plan in full, and the
-// models each agent's CLI lists.
+// Agents' queries: the agent sheet's view (polled while it is open), an agent's plan in full, and the models each
+// agent's CLI lists.
 import type { QueryArgs, QueryResult } from "@shared/queries";
 import type { AgentService } from "../agent/agentService";
 
@@ -9,7 +9,7 @@ export interface AgentQueryContext {
 }
 
 function agentOf(ctx: AgentQueryContext): AgentService {
-  if (!ctx.agent) throw new Error("General Agent Chat isn't available here.");
+  if (!ctx.agent) throw new Error("Agents aren't available here.");
   return ctx.agent;
 }
 

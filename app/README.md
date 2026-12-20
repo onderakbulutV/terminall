@@ -64,7 +64,7 @@ demo's made-up world.
 | Folder | What it holds |
 |---|---|
 | `src/main` | the main process: the window, the menu, the terminals (`TerminalService` keeps each shell by id), the chats (`chat/`, through the agents' drivers) and the files kept between runs |
-| `src/core` | the dashboard's thread: reading Claude Code's and Codex's sessions, the timeline, git, the Library, the agents and General Agent Chat, each agent's driver (`drivers/`), and the demo's made-up world. No Electron and no UI |
+| `src/core` | the dashboard's thread: reading Claude Code's and Codex's sessions, the timeline, git, the Library, the agents, each agent's driver (`drivers/`), and the demo's made-up world. No Electron and no UI |
 | `src/preload` | the only bridge to the page: a small typed API (`window.terminall`) |
 | `src/shared` | what both sides agree on: channel names, API types, and plain helpers such as `problems.ts` (how an error reads) |
 | `src/renderer` | the page (React): the stores (zustand), the panes and the side panel, each terminal's xterm.js view, the chats, the agents, Settings, and `feedback/` (every message the window shows) |
