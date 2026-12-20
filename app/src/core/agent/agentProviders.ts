@@ -44,8 +44,9 @@ export async function supervisorFor(s: AgentSettings, deps: ProviderDeps): Promi
   const provider = await providerFor(s, deps);
   const ask = provider.ask?.bind(provider);
   if (!ask) return null;
-  const lists = deps.models ? await deps.models.lists() : null;
-  const models = s.step_models && lists ? stepModels(true, lists, savedStepModels(s)) : null;
+  // with step models off every step runs with its CLI's default: no catalog to ask, no effort to check against it
+  const lists = s.step_models && deps.models ? await deps.models.lists() : null;
+  const models = lists ? stepModels(true, lists, savedStepModels(s)) : null;
   const listed = lists ? stepModels(true, lists) : null;
   return { label: provider.label, language: s.language, instructions: s.instructions, stepLimit: s.step_limit, models,
     effort: s.step_effort, listed, ask };
