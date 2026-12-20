@@ -1,4 +1,4 @@
-// General Agent Chat's settings in the window's settings file: off until turned on.
+// The agents' settings in the window's settings file: off until turned on.
 import { isObject } from "../json";
 import { cut, length, type Cleaned } from "./cleaning";
 
@@ -14,7 +14,7 @@ export const STEP_EFFORTS = ["high", "xhigh", "max"] as const;
 /** A model's id as its CLI takes it ("opus", "gpt-6.2-sol", "grok-4"). */
 export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\-\[\]]{0,63}$/;
 
-/** Added to every prompt the agent sends (one line; the user can change or clear it in Settings › Agent). */
+/** Added to every prompt the agent sends (one line; the user can change or clear it in Settings › Supervisor). */
 export const DEFAULT_RULES = "When you commit, write each commit message as a single English sentence, add no Co-Authored-By "
   + "or other trailer lines, and make a separate commit for each feature. Create a new branch for each "
   + "development or new feature and do the work there, never directly on main.";
@@ -44,7 +44,7 @@ export interface AgentSettings {
 }
 
 export const DEFAULT_AGENT: Readonly<AgentSettings> = {
-  enabled: false, provider: "fake", claude_model: "", codex_model: "", grok_model: "", instructions: "", rules: DEFAULT_RULES,
+  enabled: false, provider: "claude-code", claude_model: "", codex_model: "", grok_model: "", instructions: "", rules: DEFAULT_RULES,
   language: "English",
   step_limit: STEP_LIMITS[0],
   step_models: true,
@@ -91,13 +91,14 @@ const oneOf =<T extends string | number>(list: readonly T[], value: unknown): va
 
 export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   const out = defaultAgent();
-  if (!isObject(value)) return { value: out, problems: ["agent is not an object — General Agent Chat stays off"] };
+  if (!isObject(value)) return { value: out, problems: ["agent is not an object — agents stay off"] };
   const problems: string[] = [];
   const has = (key: string) => Object.hasOwn(value, key);
   if (typeof value.enabled === "boolean") out.enabled = value.enabled;
-  if (oneOf(AGENT_PROVIDERS, value.provider)) out.provider = value.provider;
-  else if (value.provider === "anthropic") out.provider = "claude-code";      // the API key choice is gone: Claude on your plan
-  else if (has("provider")) problems.push("agent.provider: unknown provider — using the built-in splitter");
+  // the API key choice and the built-in splitter (it can't supervise) are gone: Claude Code on your plan
+  if (value.provider === "anthropic" || value.provider === "fake") out.provider = "claude-code";
+  else if (oneOf(AGENT_PROVIDERS, value.provider)) out.provider = value.provider;
+  else if (has("provider")) problems.push("agent.provider: unknown provider — using Claude Code");
   for (const key of Object.values(DRAFT_MODEL_KEYS)) {
     // an older file's one model was Claude Code's
     const from = key === "claude_model" && !has(key) && has("model") ? "model" : key;

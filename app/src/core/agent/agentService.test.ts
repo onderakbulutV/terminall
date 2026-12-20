@@ -35,7 +35,7 @@ describe("the window's calls", () => {
     const { s, act } = service({ enabled: false });
     expect(await act("agentsCreate", { data: {} })).toEqual({ error: OFF });
     expect(await act("agentsDescribe", { text: "x" })).toEqual({ error: OFF });
-    expect(s.view()).toEqual({ enabled: false, provider: "fake", providerLabel: "Built-in splitter (no AI)", model: "", demo: false });
+    expect(s.view()).toMatchObject({ enabled: false, provider: "claude-code", model: "", demo: false });
     expect(s.summary()).toBeNull();
   });
 

@@ -39,12 +39,13 @@ describe("the supervisor's instructions", () => {
 });
 
 describe("who drafts and who supervises", () => {
-  it("follows Settings › Agent, with Claude Code's model pinned to the setting", async () => {
+  it("follows Settings › Supervisor, with Claude Code's model pinned to the setting", async () => {
     const s = { ...defaultAgent(), provider: "claude-code" as const, claude_model: "claude-sonnet-5-5" };
     const p = await providerFor(s, deps());
     expect([p.name, (p as unknown as { model: string }).model]).toEqual(["claude-code", "claude-sonnet-5-5"]);
     expect((await supervisorFor(s, deps()))!.label).toBe("Claude Code (your subscription)");
-    expect(await supervisorFor(defaultAgent(), deps())).toBeNull();                 // the splitter can't supervise
+    expect(defaultAgent().provider).toBe("claude-code");                              // the default supervises
+    expect(await supervisorFor({ ...defaultAgent(), provider: "fake" }, deps())).toBeNull();   // the splitter can't
     expect((await providerFor({ ...defaultAgent(), provider: "claude-code" }, deps(true))).name).toBe("fake");   // the demo
     expect(await supervisorFor(s, deps(true))).toBeInstanceOf(ScriptedSupervisor);
   });
@@ -128,8 +129,10 @@ describe("who drafts and who supervises", () => {
     expect(runs).toHaveLength(2);                                                    // Codex wasn't asked again
   });
 
-  it("moves a saved API key choice to Claude Code on your plan", () => {
+  it("moves a saved API key choice, or the built-in splitter, to Claude Code on your plan", () => {
     expect(cleanAgent({ provider: "anthropic" })).toMatchObject({ value: { provider: "claude-code" }, problems: [] });
+    expect(cleanAgent({ provider: "fake" })).toMatchObject({ value: { provider: "claude-code" }, problems: [] });
+    expect(cleanAgent({ provider: "codex" })).toMatchObject({ value: { provider: "codex" }, problems: [] });
   });
 });
 
