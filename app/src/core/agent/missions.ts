@@ -241,7 +241,7 @@ export function newMission(data: unknown, known: ReadonlyMap<string, string>, no
   const chosen = arr(data.agents);
   const agents: string[] = kind.subAgents.length ? kind.workers()     // its workers are its sub-agents'
     : WORKERS.filter((a) => chosen.includes(a));
-  if (!agents.length) return refuse("Choose which workers the agent may use: Claude Code, Codex or both.");
+  if (!agents.length) return refuse("Choose which workers the agent may use: Claude Code, Codex, Grok, or more than one.");
   const mode = MODES.includes(data.mode as string) ? (data.mode as string) : ASK_EACH;
   const asked = isInt(data.rounds) ? data.rounds : kind.maxSteps || ROUNDS;
   const rounds = Math.max(1, Math.min(MAX_ROUNDS, asked));

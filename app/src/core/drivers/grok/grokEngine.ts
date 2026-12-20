@@ -157,6 +157,11 @@ class GrokEngine implements AgentDriver {
     const choice = { allow: option("allow_once"), deny: option("reject_once") };
     this.reader.finish();
     const asked = this.reader.asked(p.toolCall);
+    if (!choice.allow) {                       // it can't be allowed only this once: declined, and said so
+      this.host.emit({ type: "note", text: `Grok offered no way to allow “${asked.summary}” only once, so it was declined.`,
+        tone: "error" });
+      return Promise.resolve(choice.deny ? { outcome: { outcome: "selected", optionId: choice.deny } } : CANCELLED);
+    }
     const id = randomUUID();
     return new Promise((reply) => {
       this.pending.set(id, (answer) => {

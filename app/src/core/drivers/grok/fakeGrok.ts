@@ -65,7 +65,9 @@ export function fakeGrok(options: { version?: number; models?: { availableModels
           : { toolCallId: "t1", title: "Write notes.md", kind: "edit", status: "pending",
             locations: [{ path: `${cwd}/notes.md` }], content: [{ type: "diff", path: `${cwd}/notes.md`, oldText: null, newText: "hello" }] };
         update(sessionId, { sessionUpdate: "tool_call", ...call });
-        const answer = await ask({ sessionId, toolCall: { toolCallId: "t1" }, options: OPTIONS });
+        // "run always …": a Grok that offers no way to allow it just once
+        const offered = text.startsWith("run always") ? OPTIONS.filter((o) => o.kind !== "allow_once") : OPTIONS;
+        const answer = await ask({ sessionId, toolCall: { toolCallId: "t1" }, options: offered });
         const outcome = (answer.result?.outcome ?? {}) as { outcome?: string; optionId?: string };
         if (outcome.outcome === "cancelled") return done("cancelled");
         const ok = outcome.optionId === "yes";

@@ -35,10 +35,16 @@ const STATUS: Record<string, ToolStatus> = { completed: "done", failed: "error" 
 const STEP_MARK: Record<string, string> = { completed: "✓", in_progress: "›" };
 const FILES = new Set(["edit", "delete", "move"]);
 
-/** The command a call runs: its input's command (a string or its words), "" when it doesn't say. */
+const words = (v: unknown): string | null =>
+  (v === undefined ? "" : typeof v === "string" ? v : Array.isArray(v) ? v.map(String).join(" ") : null);
+
+/** The whole command a call runs: its command and its arguments, "" when it doesn't say or says it in a shape that
+ *  can't be read whole (then it is asked, never checked by its first word only). */
 const commandOf = (call: ToolCall): string => {
-  const command = obj(call.rawInput).command;
-  return Array.isArray(command) ? command.map(String).join(" ") : str(command);
+  const input = obj(call.rawInput);
+  const command = words(input.command), args = words(input.args ?? input.arguments);
+  if (command === null || args === null || !command) return "";
+  return args ? `${command} ${args}` : command;
 };
 
 const pathsOf = (call: ToolCall): string[] =>

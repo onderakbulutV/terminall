@@ -16,7 +16,7 @@ import { pythonRegex } from "./safetyRegex";
 /** A command's text, and why it is left for you. Read case-sensitively (`git branch -D` is not `-d`), except SQL.
  *  The patterns are Python's, exactly as terminALL's Python app has them (safetyRegex.ts reads them as Python does). */
 export const COMMAND_RULES: readonly [RegExp, string][] = ([
-  [String.raw`(^|[;&|(]\s*|\bxargs\s+(-\S+\s+)*)rm(\s|$)|\bgit\s+rm\b`, "deletes files"],
+  [String.raw`(^|[;&|(]\s*|\bxargs\s+(-\S+\s+)*|\b(ba|z|da|k)?sh\s+(-[A-Za-z]+\s+)*-[A-Za-z]*c[A-Za-z]*\s+["']?)rm(\s|$)|\bgit\s+rm\b`, "deletes files"],
   [String.raw`\b(rmdir|shred|unlink|srm)\b`, "deletes files"],
   [String.raw`\bfind\b.*\s-delete\b`, "deletes files"],
   [String.raw`\bgit\s+clean\b.*\s-\S*f`, "deletes files git doesn't track"],

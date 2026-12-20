@@ -91,7 +91,7 @@ describe("routing a card", () => {
     missing.agent = "grok";
     route(missing, projects(world, ["claude", "codex"]), world.now);
     expect([missing.target, missing.choices, missing.state]).toEqual([null, [], NEEDS_INPUT]);
-    expect(missing.note).toContain("No Grok session is open in terminall");
+    expect(missing.note).toBe("Grok isn't installed. Install it, sign in once with grok login, then retry.");
   });
 
   it("leaves several sessions to the user, and offers a background run beside them", () => {

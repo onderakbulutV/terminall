@@ -48,3 +48,6 @@ export function pyDumps(value: unknown): string {
 
 /** Plain text compared by code point, as Python's sorted() orders strings. */
 export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Grok by its name: capitalised only, since "grok" is also a word ("help me grok the parser"). */
+export const GROK_NAME = /(?<![\p{L}\p{N}_])Grok(?: CLI)?(?![\p{L}\p{N}_])/u;

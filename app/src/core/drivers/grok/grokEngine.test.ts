@@ -91,6 +91,15 @@ describe("the Grok driver", () => {
     expect(events.at(-1)).toMatchObject({ type: "turn.done", status: "completed" });
   });
 
+  it("declines at once what can't be allowed just once, and says so, instead of asking you", async () => {
+    const { driver, of, grok } = await open();
+    driver.send("run always the tests");
+    await settle();
+    expect(of("permission")).toEqual([]);
+    expect(of("note")).toEqual([{ type: "note", tone: "error", text: "Grok offered no way to allow “npm test” only once, so it was declined." }]);
+    expect(grok.received.filter((m) => !m.method)).toEqual([{ jsonrpc: "2.0", id: 100, result: { outcome: { outcome: "selected", optionId: "no" } } }]);
+  });
+
   it("asks about a file change with its paths and what goes into it", async () => {
     const { driver, of } = await open();
     driver.send("edit the notes");
@@ -184,6 +193,8 @@ describe("what auto mode reads from Grok's permission requests", () => {
     expect(verdict({ toolCallId: "b", kind: "execute", title: "Test", rawInput: { command: "npm test" } })).toBe("");
     expect(verdict({ toolCallId: "c", kind: "edit", title: "Edit", locations: [{ path: "/etc/hosts" }] })).toBe("it changes a file outside the project");
     expect(verdict({ toolCallId: "d", kind: "edit", title: "Edit", locations: [{ path: `${ROOT}/a.ts` }] })).toBe("");
+    expect(verdict({ toolCallId: "d2", kind: "execute", title: "Shell", rawInput: { command: "bash", args: ["-c", "rm -rf build"] } }))
+      .toBe("it deletes files");                                         // its arguments are checked with it
   });
 
   it("never lets through what it can't see: a command without its text, a change without its files, a tool named like a safe one", () => {
@@ -191,5 +202,8 @@ describe("what auto mode reads from Grok's permission requests", () => {
     expect(verdict({ toolCallId: "f", kind: "edit", title: "Tidy up" })).toContain("auto mode can't check");
     expect(verdict({ toolCallId: "g", title: "Read" })).toContain("auto mode can't check");
     expect(verdict({ toolCallId: "h", kind: "read", title: "Grep", rawInput: { pattern: "x" } })).toContain("auto mode can't check");
+    expect(verdict({ toolCallId: "i", kind: "execute", title: "Run", rawInput: { command: "bash", args: { script: "rm -rf /" } } }))
+      .toContain("auto mode can't check");                             // arguments it can't read whole
+    expect(verdict({ toolCallId: "j", kind: "execute", title: "Run", rawInput: { args: ["-rf", "/"] } })).toContain("auto mode can't check");
   });
 });

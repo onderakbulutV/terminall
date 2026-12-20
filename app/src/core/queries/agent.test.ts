@@ -63,6 +63,9 @@ describe("the agentModels query", () => {
     // past the list's lifetime, discovery fails: the last good list stays, marked stale
     failClaude();
     later(301);
+    const meanwhile = (await answer("agentModels", {}, ctx)) as { result: Record<string, ProviderModels> };
+    expect(meanwhile.result.claude).toMatchObject({ status: "ready", models: [{ id: "claude-model" }] });   // not waited for
+    await new Promise((r) => setTimeout(r, 0));
     const again = (await answer("agentModels", {}, ctx)) as { result: Record<string, ProviderModels> };
     expect(again.result.claude).toMatchObject({ status: "stale", models: [{ id: "claude-model" }], checkedAt: 1000,
       problem: "It isn't signed in." });

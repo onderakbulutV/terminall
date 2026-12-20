@@ -34,8 +34,3 @@ export interface ProviderModels {
   problem: string;
 }
 
-/** Whether a step may run with `id` on this provider: one of its listed models, or the CLI default. */
-export function offersModel(list: Pick<ProviderModels, "status" | "models">, id: string): boolean {
-  if (list.status === "unavailable") return false;
-  return id === CLI_DEFAULT || list.models.some((m) => m.id === id);
-}

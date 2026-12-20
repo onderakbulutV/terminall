@@ -139,6 +139,8 @@ export function place(card: Card, p: Project, now: number): void {
     card.setState(NEEDS_INPUT, `No ${who} session is open in ${p.name} itself. `
       + `${nearby.length === 1 ? "A session" : "Sessions"} working in a folder above it can take it — choose one if it `
       + "should do this.", now);
+  } else if (!own.length && card.agent === "grok") {      // Grok runs only in the background: it isn't installed
+    card.setState(NEEDS_INPUT, "Grok isn't installed. Install it, sign in once with grok login, then retry.", now);
   } else if (!own.length) {
     card.setState(NEEDS_INPUT, `No ${who} session is open in ${p.name}. Open one `
       + `(/create claude-session ${p.root}, or start codex there), then choose it.`, now);
