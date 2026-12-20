@@ -5,11 +5,12 @@ import type { ModelProvider } from "@shared/agentModels";
 import type { AgentChat } from "./chat";
 import { AMBIGUOUS, CLOSED, DONE as TURN_DONE, INTERRUPTED, joined, SILENT, UNSEEN } from "./chatTurns";
 import { agentLabel, ASKING, attach, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, MAX_INPUT, MAX_ITEMS,
-  BACKGROUND, NEEDS_INPUT, newCard, one, RUNNING, targetLabel, UNCERTAIN, WAITING, type Card } from "./drafts";
+  BACKGROUND, NEEDS_INPUT, newCard, one, RUNNING, targetLabel, UNCERTAIN, WAITING, type Card, type Project } from "./drafts";
 import { APPROVAL, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, type Mission } from "./missions";
 import { BRIEF, envelope, NOTE, parseReport, REPORT, SUPERVISOR, TERMINALL, WORKER, YOU, type Task } from "./protocol";
 import { place, toBackground } from "./routing";
 import { cleanCommand, cpLen, cpSlice } from "./text";
+import { AUTO_DECIDES_NEXT } from "./supervisorSystem";
 import { PROJECT_RULES_RULE, READ_ONLY_RULE } from "./types";
 
 /** What the steps need from the agents: the chat, the time, and how an agent's state changes (and is told). */
@@ -37,9 +38,15 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
     return false;
   }
   if ([BLOCKED, FAILED, UNCERTAIN].includes(card.state) || card.sentText) {
-    host.set(m, NEEDS_YOU, `Round ${n} didn't go through. ${card.note} Retry it, or reply with what to do instead.`,
-      card.state === FAILED ? card.signIn : "");
+    // a run you stopped, or a sign-in that ran out, waits for you: auto mode doesn't send it again
+    const signIn = card.state === FAILED ? card.signIn : "";
+    if (m.mode === ON_ITS_OWN && !card.stoppedAt && !signIn) return handBack(host, m, card, `Round ${n} didn't go through. ${card.note}`);
+    host.set(m, NEEDS_YOU, `Round ${n} didn't go through. ${card.note} Retry it, or reply with what to do instead.`, signIn);
     return false;
+  }
+  if (m.mode === ON_ITS_OWN && (card.state === NEEDS_INPUT || card.state === AWAITING) && !isBackground(card.target)) {
+    const project = host.chat.known().find((p) => p.root === card.root);   // auto mode turned on after it was made
+    if (project) toAutoRun(card, project, host.clock());
   }
   if (card.state === NEEDS_INPUT || card.state === WAITING) {
     host.set(m, APPROVAL, `Round ${n} needs you: ${card.note || "choose its session"}`);
@@ -90,8 +97,28 @@ function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
     [SILENT]: `${worker} finished round ${n} without writing an answer.`,
     [UNSEEN]: `Round ${n}'s prompt can't be found in ${worker}'s record any more.`,
   };
+  if (why[outcome] && m.mode === ON_ITS_OWN) return handBack(host, m, card, why[outcome]);
   if (why[outcome]) host.set(m, NEEDS_YOU, why[outcome] + " Check that session, then reply to tell the agent how to go on.");
   else host.set(m, STEP, `Round ${n}: ${worker} is working on it.`);
+  return false;
+}
+
+/** In auto mode, a step that didn't go through is the supervisor's to decide on, as you would: send it again, change
+ *  it, or give up. The round limit still holds. */
+function handBack(host: StepHost, m: Mission, card: Card, why: string): false {
+  m.reported = card.id;
+  m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round, { text: `${why} ${AUTO_DECIDES_NEXT}` }, host.clock()));
+  host.set(m, PLANNING, `Round ${m.round} didn't go through; the agent decides how to go on.`);
+  return false;
+}
+
+/** In auto mode every step goes to a background run, whose requests auto mode can answer, also a sub-agent's that had
+ *  its own session: no session is chosen or opened for you. False when the project has no background run. */
+function toAutoRun(card: Card, project: Project, now: number): boolean {
+  const only = card.only;
+  card.only = [];
+  if (toBackground(card, project, now)) return true;
+  card.only = only;
   return false;
 }
 
@@ -173,7 +200,7 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
   if (project) {
     place(card, project, now);
     // in auto mode a step goes to a background run, whose requests auto mode can answer (you can follow it there)
-    if (m.mode === ON_ITS_OWN && !bound) toBackground(card, project, now);
+    if (m.mode === ON_ITS_OWN) toAutoRun(card, project, now);
     if (bound && card.target === null) {
       card.setState(NEEDS_INPUT, `${slot!.label}'s session (${String(bound.name)}) isn't open any more. Open it again, or `
         + "reply to the agent to let another session take over.", now);

@@ -57,6 +57,7 @@ export class BackgroundRuns {
     const attempt = ++this.attempts;
     this.held.set(key, { card: card.id, attempt, run: null, leftover: false, unverified: false });
     this.stopping.delete(card.id);
+    card.stoppedAt = 0;
     card.sentText = card.prompt();
     card.sendingText = "";
     card.sentAt = host.clock();
@@ -119,6 +120,7 @@ export class BackgroundRuns {
     this.release(key, attempt);
     card.runStart = {};                                  // nothing ran: nothing to show
     card.runChanges = {};
+    card.stoppedAt = this.host.clock();
     card.setState(FAILED, "You stopped the background run before it started. Retry it or remove the card.", this.host.clock());
     this.host.save();
     return card.state;
@@ -224,6 +226,7 @@ export class BackgroundRuns {
       card.runAnswer = event.answer;
       card.setState(DELIVERED, left + `${name} finished in the background.`, now);
     } else if (stopped) {
+      card.stoppedAt = now;
       card.setState(FAILED, left + "You stopped the background run. Check the project, then retry it or remove the card.", now);
     } else {
       card.signIn = event.signIn ?? "";

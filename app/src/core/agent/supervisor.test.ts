@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Json } from "../json";
 import { answers, approveAndSend, RULES, Runs, testChat, type TestChat } from "./chatTesting";
-import { ASKING, AWAITING, BLOCKED, DELIVERED, RUNNING } from "./drafts";
+import { ASKING, AWAITING, BLOCKED, DELIVERED, FAILED, RUNNING } from "./drafts";
 import { CODE, FakeSession } from "./fixtures";
 import { APPROVAL, ASK_EACH, DONE, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED } from "./missions";
 import { ProviderError } from "./plan";
@@ -15,7 +15,7 @@ import { signInMessage, signInNeeded } from "@shared/agentAccounts";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
 import { Agents, nameBranch } from "./supervisor";
-import { AUTO_ALLOWED, AUTO_HELD, NO_SUPERVISOR, type Supervisor } from "./supervisorSystem";
+import { AUTO_ALLOWED, AUTO_DECIDES_NEXT, AUTO_HELD, NO_SUPERVISOR, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
 import { listed } from "./modelTesting";
 import { PRODUCT_MANAGER, PROJECT_RULES_RULE } from "./types";
@@ -598,6 +598,71 @@ describe("an agent in auto mode", () => {
     expect(chat.find(m.card)!.target!.sid).toBe("background:claude");
     expect(asked.chat.find(asked.m.card)!.target!.sid).not.toBe("background:claude");   // asking first: the open session
   });
+
+  it("moves a step made before auto mode was on from its session to a background run, and sends it", async () => {
+    const { agents, m, chat } = await setup(new TestSupervisor([send()]), { mode: "ask" }, { runner: new Runs().runner });
+    await run(agents);
+    const card = chat.find(m.card)!;
+    expect([card.target!.sid.startsWith("background:"), m.state]).toEqual([false, APPROVAL]);   // the open session
+    expect(agents.setMode(m.id, ON_ITS_OWN)).toEqual({ ok: true });
+    const sent = await run(agents);
+    expect([card.target!.sid, sent.map((c) => c.id), m.state]).toEqual(["background:claude", [card.id], STEP]);
+  });
+
+  it("decides by itself how to go on after a step that failed, instead of waiting for you", async () => {
+    const runs = new Runs();
+    const sup = new TestSupervisor([send(), send("terminall", "claude", "Try again, smaller")]);
+    const { agents, m, chat } = await setup(sup, { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    const [card] = await run(agents);
+    expect(await chat.send(card)).toBe(RUNNING);
+    runs.made[0].emit(finished(false, "", "The run hit its time limit."));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(card.state).toBe(FAILED);
+    await run(agents);
+    expect(m.state).not.toBe(NEEDS_YOU);
+    const note = m.messages.find((x) => String(x.body.text ?? "").includes(AUTO_DECIDES_NEXT))!;
+    expect(String(note.body.text)).toMatch(/^Round 1 didn't go through\. The background run didn't finish: The run hit its time limit\./);
+    expect([m.round, chat.find(m.card)!.goal]).toEqual([2, "Try again, smaller"]);
+  });
+
+  it("waits for you when its step's run needs a sign-in, instead of sending it again", async () => {
+    const runs = new Runs();
+    const { agents, m, chat } = await setup(new TestSupervisor([send(), send()]), { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    const [card] = await run(agents);
+    expect(await chat.send(card)).toBe(RUNNING);
+    runs.made[0].emit(finished(false, "", "Claude Code sign-in expired. Sign in again.", [], false, "claude"));
+    await new Promise((r) => setTimeout(r, 0));
+    await run(agents);
+    expect([m.state, m.round, m.signIn]).toEqual([NEEDS_YOU, 1, "claude"]);
+  });
+
+  it("waits for you when you stopped its step's run", async () => {
+    const runs = new Runs();
+    const { agents, m, chat } = await setup(new TestSupervisor([send(), send()]), { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    const [card] = await run(agents);
+    expect(await chat.send(card)).toBe(RUNNING);
+    const stopping = chat.stopRun(card.id);
+    runs.made[0].emit(finished(false, "", "Stopped."));
+    await stopping;
+    await new Promise((r) => setTimeout(r, 0));
+    expect([card.state, card.stoppedAt > 0]).toEqual([FAILED, true]);
+    await run(agents);
+    expect([m.state, m.round]).toEqual([NEEDS_YOU, 1]);
+    expect(m.note).toContain("You stopped the background run");
+  });
+
+  it("asks its supervisor once more when an answer is refused", async () => {
+    const sup = new TestSupervisor([send("mobile-app"), send()]);
+    const { agents, m } = await setup(sup, { mode: "auto" }, { runner: new Runs().runner });
+    await run(agents);
+    expect(sup.asked.length).toBe(2);
+    expect([m.state, m.round]).toEqual([STEP, 1]);
+    const again = (sup.asked[1] as { messages: { body: Json }[] }).messages.at(-1)!.body;
+    expect(String(again.text)).toMatch(/^Your answer was refused: .*isn't one of this agent's projects/);
+  });
 });
 
 describe("a model chosen for a step", () => {
@@ -666,7 +731,7 @@ describe("a step with no model chosen", () => {
 describe("a step with a model its CLI doesn't list", () => {
   it("is refused, and the supervisor is told which models there are", async () => {
     const unlisted = decision("send", { project: "terminall", agent: "claude", goal: "Rename a variable", model: "claude-haiku-5-5" });
-    const sup = Object.assign(new TestSupervisor([unlisted]), { models: { claude: [listed("opus")] } });
+    const sup = Object.assign(new TestSupervisor([unlisted, unlisted]), { models: { claude: [listed("opus")] } });   // auto mode asks once more
     const { agents, m } = await setup(sup, { mode: "auto" }, { runner: new Runs().runner });
     await run(agents);
     expect(m.card).toBeFalsy();
