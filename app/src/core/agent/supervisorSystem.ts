@@ -29,6 +29,8 @@ export interface Supervisor {
   readonly models?: StepModels;
   /** How hard each step thinks (Settings › Agents): "high", "xhigh" or "max"; missing: the run's own default. */
   readonly effort?: string;
+  /** Every model each CLI lists now, to leave out an effort the step's model doesn't support; missing: kept. */
+  readonly listed?: StepModels;
   ask(system: string, text: string, schema: Json): Promise<Json>;
 }
 

@@ -1,7 +1,7 @@
 // Who drafts and who supervises, from Settings › Agent: asked again for every request and every round, so a
 // changed setting or key applies at once. The demo always drafts with the built-in splitter and supervises with
 // the scripted supervisor.
-import type { AgentSettings } from "../config/agentSettings";
+import { savedStepModels, type AgentSettings } from "../config/agentSettings";
 import type { CliTools } from "./cli";
 import { ClaudeCodeProvider, type ClaudeSdk } from "./claudeCodeProvider";
 import { CodexProvider } from "./codexProvider";
@@ -27,12 +27,14 @@ export interface ProviderDeps {
   models?: Pick<ModelCatalog, "lists">;
 }
 
-/** The provider the settings choose. */
+/** The provider the settings choose, with its model ("" its CLI's default). Each draft and round asks again, so a
+ *  changed model applies to the next one only. */
 export async function providerFor(s: AgentSettings, deps: ProviderDeps): Promise<Provider> {
   if (deps.demo) return new FakeProvider();
   const { instructions, language } = s;
-  if (s.provider === "claude-code") return new ClaudeCodeProvider({ sdk: deps.claude, model: s.model, instructions, language });
-  if (s.provider === "codex") return new CodexProvider({ tools: deps.tools, instructions, language });
+  if (s.provider === "claude-code") return new ClaudeCodeProvider({ sdk: deps.claude, model: s.claude_model, instructions, language });
+  if (s.provider === "codex") return new CodexProvider({ tools: deps.tools, model: s.codex_model, instructions, language });
+  // Grok can't draft or supervise yet (it has no provider), so the built-in splitter drafts
   return new FakeProvider();
 }
 
@@ -42,6 +44,9 @@ export async function supervisorFor(s: AgentSettings, deps: ProviderDeps): Promi
   const provider = await providerFor(s, deps);
   const ask = provider.ask?.bind(provider);
   if (!ask) return null;
-  const models = s.step_models && deps.models ? stepModels(true, await deps.models.lists()) : null;
-  return { label: provider.label, language: s.language, instructions: s.instructions, stepLimit: s.step_limit, models, effort: s.step_effort, ask };
+  const lists = deps.models ? await deps.models.lists() : null;
+  const models = s.step_models && lists ? stepModels(true, lists, savedStepModels(s)) : null;
+  const listed = lists ? stepModels(true, lists) : null;
+  return { label: provider.label, language: s.language, instructions: s.instructions, stepLimit: s.step_limit, models,
+    effort: s.step_effort, listed, ask };
 }

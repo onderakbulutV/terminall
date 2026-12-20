@@ -18,6 +18,7 @@ import { AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, BRIEF, DECISION, DECISION_
 import { realPaths, type PathEnv } from "./safetyPaths";
 import { AutoMode } from "./supervisorAuto";
 import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepHost } from "./supervisorSteps";
+import { effortFor } from "./stepModelChoice";
 import { pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
 import { AUTO_OFF, AUTO_ON, MAX_REPLY, NO_SUPERVISOR, stepLimitOf, systemFor, type Supervisor } from "./supervisorSystem";
 import { missionsView } from "./supervisorView";
@@ -341,8 +342,12 @@ export class Agents implements StepHost {
           + "worker needs and nothing more, or split it and send the first part." }, this.clock());
         checked = await decide([...ask.messages, shorten as unknown as Json]);
       }
-      // every step thinks as hard as Settings › Agents says (high at least), whatever the supervisor wrote
-      decision = checked.ok?.task ? { ...checked.ok, task: { ...checked.ok.task, effort: supervisor.effort ?? "" } } : checked.ok;
+      // every step thinks as hard as Settings › Agents says (high at least), whatever the supervisor wrote, unless its
+      // model doesn't support that effort
+      const task = checked.ok?.task;
+      decision = task
+        ? { ...checked.ok!, task: { ...task, effort: effortFor(supervisor.listed ?? null, task.agent, task.model ?? "", supervisor.effort ?? "") } }
+        : checked.ok;
       problem = checked.why;
     } catch (e) {
       problem = e instanceof ProviderError ? e.message : `The supervisor failed unexpectedly (${errorName(e)}).`;

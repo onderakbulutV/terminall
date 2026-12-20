@@ -1,4 +1,6 @@
+import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { tempDir } from "../testing/fixtures";
 import { cleanAgent, defaultAgent } from "../config/agentSettings";
 import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders";
 import { newMission, MissionIds } from "./missions";
@@ -28,7 +30,7 @@ describe("the supervisor's instructions", () => {
 
 describe("who drafts and who supervises", () => {
   it("follows Settings › Agent, with Claude Code's model pinned to the setting", async () => {
-    const s = { ...defaultAgent(), provider: "claude-code" as const, model: "claude-sonnet-5-5" as const };
+    const s = { ...defaultAgent(), provider: "claude-code" as const, claude_model: "claude-sonnet-5-5" };
     const p = await providerFor(s, deps());
     expect([p.name, (p as unknown as { model: string }).model]).toEqual(["claude-code", "claude-sonnet-5-5"]);
     expect((await supervisorFor(s, deps()))!.label).toBe("Claude Code (your subscription)");
@@ -44,6 +46,48 @@ describe("who drafts and who supervises", () => {
     expect((await supervisorFor(s, { ...deps(), models }))!.models).toEqual({ claude: [listed("opus"), listed("sonnet")], codex: [] });
     expect((await supervisorFor({ ...s, step_models: false }, { ...deps(), models }))!.models).toBeNull();
     expect((await supervisorFor(s, deps()))!.models).toBeNull();                      // no catalog: each CLI's default
+  });
+
+  it("narrows the supervisor's models to each worker's saved ones, and keeps every listed one to check efforts against", async () => {
+    const s = { ...defaultAgent(), provider: "claude-code" as const, claude_models: ["sonnet", "claude-opus-5-5"], grok_models: [] };
+    const models = { lists: async () => ({ claude: providerList("claude", ["opus", "sonnet"]), codex: providerList("codex", ["gpt-7-nova"]),
+      grok: providerList("grok", ["grok-4", "grok-code-fast-1"]) }) };
+    const sup = (await supervisorFor(s, { ...deps(), models }))!;
+    expect(sup.models).toEqual({ claude: [listed("sonnet")], codex: [listed("gpt-7-nova")], grok: [listed("grok-4"), listed("grok-code-fast-1")] });
+    expect(sup.listed?.claude).toEqual([listed("opus"), listed("sonnet")]);
+    expect((await supervisorFor({ ...s, step_models: false }, { ...deps(), models }))!.listed?.claude).toHaveLength(2);
+  });
+
+  it("drafts and supervises with the chosen provider's own model, and passes none for its CLI's default", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const runs: string[][] = [];
+    const answer = { type: "result", subtype: "success", is_error: false, structured_output: { action: "ask", question: "Which?" } };
+    const d: ProviderDeps = {
+      demo: false,
+      tools: { find: (name) => `/opt/fake/${name}`, draftsDir: tempDir(), run: async (args) => {
+        runs.push(args);
+        writeFileSync(args[args.indexOf("-o") + 1], JSON.stringify(answer.structured_output));
+        return { code: 0, stdout: "", stderr: "" };
+      } },
+      claude: { executable: "", env: {}, draftsDir: tempDir(), load: async () => ({ options }) => {
+        asked.push(options);
+        return (async function* () { yield answer; })();
+      } },
+    };
+    const s = { ...defaultAgent(), claude_model: "opus", codex_model: "gpt-7-nova", grok_model: "grok-4" };
+    await (await supervisorFor({ ...s, provider: "claude-code" }, d))!.ask("S", "I", AGENT_DRAFT_SCHEMA);
+    await (await supervisorFor({ ...s, provider: "codex" }, d))!.ask("S", "I", AGENT_DRAFT_SCHEMA);
+    expect(asked.map((o) => o.model)).toEqual(["opus"]);
+    expect(runs).toHaveLength(1);
+    expect(runs[0][runs[0].indexOf("--model") + 1]).toBe("gpt-7-nova");
+    expect(runs[0].join(" ")).not.toContain("opus");
+    await (await providerFor({ ...s, provider: "claude-code", claude_model: "" }, d)).plan("x", ["api"]).catch(() => null);
+    await (await providerFor({ ...s, provider: "codex", codex_model: "" }, d)).plan("x", ["api"]).catch(() => null);
+    expect(asked[1]).not.toHaveProperty("model");
+    expect(runs[1]).not.toContain("--model");
+    // Grok can't draft yet: the built-in splitter drafts, and nothing supervises
+    expect((await providerFor({ ...s, provider: "grok" }, d)).name).toBe("fake");
+    expect(await supervisorFor({ ...s, provider: "grok" }, d)).toBeNull();
   });
 
   it("moves a saved API key choice to Claude Code on your plan", () => {

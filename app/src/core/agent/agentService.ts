@@ -4,7 +4,7 @@
 // notices; a call returns at once.
 import { randomUUID } from "node:crypto";
 import type { AgentNotice, AgentSummary, AgentTypeView, AgentView } from "@shared/agent";
-import type { AgentSettings } from "../config/agentSettings";
+import { draftModel, type AgentSettings } from "../config/agentSettings";
 import { PROVIDER_LABELS } from "./agentProviders";
 import { AgentNotices, type Notify } from "./agentNotices";
 import type { AgentChat } from "./chat";
@@ -90,14 +90,14 @@ export class AgentService {
   view(): AgentView {
     const s = this.settings();
     const base = { provider: s.provider, providerLabel: PROVIDER_LABELS[s.provider] ?? PROVIDER_LABELS.fake,
-      model: s.provider === "claude-code" ? s.model : "", demo: this.demo };
+      model: Object.hasOwn(PROVIDER_LABELS, s.provider) ? draftModel(s) : "", demo: this.demo };
     if (!s.enabled) return { enabled: false, ...base };
     const { types } = this.agents;
     return {
       enabled: true, ...base, ...this.chat.view(),
       agents: this.agents.view(),
       described: Object.fromEntries(this.agents.described),
-      supervisor: this.demo ? "Built-in demo supervisor (no AI)" : s.provider !== "fake" ? base.providerLabel : "",
+      supervisor: this.demo ? "Built-in demo supervisor (no AI)" : s.provider !== "fake" && Object.hasOwn(PROVIDER_LABELS, s.provider) ? base.providerLabel : "",
       agentTypes: types.view() as unknown as AgentTypeView[],
       maxInstructions: MAX_INSTRUCTIONS,
       agentTypesSaved: Boolean(types.path),
