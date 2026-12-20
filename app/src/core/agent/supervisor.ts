@@ -4,6 +4,7 @@
 // it returns, and sends the cards it returns, as it does for an automatic chain.
 //
 // Nothing here types into a terminal: AgentChat.send() does, and only for a card that was approved.
+import { roleOf } from "@shared/modelTiers";
 import { signInNeeded } from "@shared/agentAccounts";
 import type { ModelProvider } from "@shared/agentModels";
 import type { AgentDescribed, AgentMission, AgentPlanText } from "@shared/agent";
@@ -325,6 +326,7 @@ export class Agents implements StepHost {
     if (!m || this.thinking.get(mid) !== token || m.state !== PLANNING) return "";
     const kind = m.type();
     const slots = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, sl.worker]));
+    const roles = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, roleOf(sl)]));
     const ask = { definition: m.definition(), messages: [...m.messages] as unknown as Json[], plan: m.plan,
       prompt: m.instructions, projects: m.projectNames(), agents: [...m.agents], criteria: [...m.criteria] };
     let decision: Decision | null = null, problem = "", label = "", limit = DEFAULT_STEP_LIMIT;
@@ -337,7 +339,7 @@ export class Agents implements StepHost {
       const system = systemFor(supervisor, kind, ask.prompt);
       const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
         supervisorInput(ask.definition, messages, 40000, ask.plan), DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
-        supervisor.models ?? null);
+        supervisor.models ?? null, roles);
       let checked = await decide(ask.messages);
       const size = stepSize(checked.ok);
       if (size > limit) {                      // asked once to shorten it, in a note only that call sees

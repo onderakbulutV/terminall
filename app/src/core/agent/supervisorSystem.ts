@@ -1,5 +1,6 @@
 // Who supervises an agent, and what it is told: how agents work in terminALL, the agent's own instructions, how its
 // type's sub-agents work, the draft language and the developer's standing instructions.
+import { tierOf, TIER_LABELS } from "@shared/modelTiers";
 import { MODEL_PROVIDERS, type AgentModel, type ModelProvider } from "@shared/agentModels";
 import type { Json } from "../json";
 import { languageLine } from "./prompts";
@@ -63,16 +64,19 @@ const WORKER_NAMES: Record<ModelProvider, string> = { claude: "Claude Code", cod
 /** How the supervisor chooses a model for each step, from the ones each CLI lists now ("" when it may choose none). */
 export function modelsLine(models: StepModels): string {
   if (!models) return "";
-  const list = (listed: AgentModel[]) => (listed.length
-    ? listed.map((m) => `${m.id}${m.label !== m.id ? ` (${m.label})` : ""}${m.isDefault ? " [its default]" : ""}`).join(", ")
+  const list = (p: ModelProvider, listed: AgentModel[]) => (listed.length
+    ? listed.map((m) => `${m.id}${m.label !== m.id ? ` (${m.label})` : ""} [${TIER_LABELS[tierOf(p, m.id)].toLowerCase()}`
+      + `${m.isDefault ? ", its default" : ""}]`).join(", ")
     : "none listed: only its default");
   const workers = MODEL_PROVIDERS.filter((p) => models[p]);
   return [
     "Models for each step, as each worker's CLI lists them now. Set task.model to one of its worker's models, or \"\" to",
     "run the CLI's own default, and task.model_reason to why, in a few words. The choice is for that step only.",
-    ...workers.map((p) => `- ${WORKER_NAMES[p]}: ${list(models[p] ?? [])}`),
-    "Choose a strong model for real work; never choose a smaller or faster model to save time or cost. A model that",
-    "isn't listed for the step's worker is refused, and so is a model with task.agent \"any\".",
+    ...workers.map((p) => `- ${WORKER_NAMES[p]}: ${list(p, models[p] ?? [])}`),
+    "Each model's tier is in brackets. Planning, reviewing and building steps run only on the strongest models, or \"\"",
+    "for the CLI's default; a read-only helper step may use any listed model. Never choose a weaker model to save time",
+    "or cost. A model below the step's tier is refused, so is one that isn't listed for the step's worker, and so is a",
+    "model with task.agent \"any\".",
     "A sub-agent's step may also go to the other kind of worker when that suits it better: set task.agent to it and",
     "say why in task.model_reason; the sub-agent's part stays the same. A step that goes to a session already open",
     "keeps that session's model.",

@@ -20,11 +20,12 @@ describe("the models an agent may choose for a step", () => {
   it("are listed in the supervisor's instructions, as each CLI lists them, only when it may choose", () => {
     const models = { claude: [{ id: "opus", label: "Opus 5.5", isDefault: false }, listed("default", true)], codex: [] };
     expect(modelsLine(null)).toBe("");
-    expect(modelsLine(models)).toContain("- Claude Code: opus (Opus 5.5), default [its default]");
+    expect(modelsLine(models)).toContain("- Claude Code: opus (Opus 5.5) [strongest], default [unclassified, its default]");
     expect(modelsLine(models)).toContain("- Codex: none listed: only its default");
     expect(modelsLine(models)).not.toContain("- Grok");                          // not installed: not offered
     expect(modelsLine(models)).toContain('or "" to');
-    expect(modelsLine({ grok: [listed("grok-4")] })).toContain("- Grok: grok-4");
+    expect(modelsLine({ grok: [listed("grok-4")] })).toContain("- Grok: grok-4 [unclassified]");
+    expect(modelsLine(models)).toContain("Planning, reviewing and building steps run only on the strongest models");
     expect(systemFor({ language: "English", instructions: "", models })).toContain("Models for each step");
     expect(systemFor({ language: "English", instructions: "" })).not.toContain("Models for each step");
   });
