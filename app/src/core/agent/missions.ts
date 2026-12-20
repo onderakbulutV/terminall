@@ -7,6 +7,8 @@
 // to run on its own; even then it stays within its projects, its kinds of worker and its number of rounds, and it
 // stops for you whenever a step is blocked, uncertain, interrupted or unanswered. It never retries on its own, and
 // after a restart it comes back paused.
+import { isSignInProvider } from "@shared/agentAccounts";
+import type { ModelProvider } from "@shared/agentModels";
 import { arr, isObject, type Json } from "../json";
 import type { MissionCodec } from "./inbox";
 import { isEnvelope, type Envelope } from "./protocol";
@@ -74,6 +76,7 @@ export interface MissionFields {
   planCut: number;                     // characters of the plan's start that didn't fit
   branch: string;                      // the branch every developer step works on ("" for none)
   instructions: string;                // the agent's own instructions ("You are …"), from the form
+  signIn: ModelProvider | "";          // why it needs you is this agent's sign-in ("" for anything else)
 }
 
 export type MissionInit = Pick<MissionFields, "id" | "name" | "role" | "goal"> & Partial<MissionFields>;
@@ -108,6 +111,7 @@ export class Mission implements MissionFields {
   planCut = 0;
   branch = "";
   instructions = "";
+  signIn: ModelProvider | "" = "";
   #type: { source: Json; type: AgentType } | null = null;
 
   constructor(init: MissionInit) {
@@ -167,9 +171,11 @@ export class Mission implements MissionFields {
     this.messages = this.messages.slice(-MAX_MESSAGES);
   }
 
-  set(state: string, note = ""): void {
+  /** `signIn`: the agent whose sign-in this state waits for; any other change clears it. */
+  set(state: string, note = "", signIn: ModelProvider | "" = ""): void {
     this.state = state;
     this.note = note;
+    this.signIn = signIn;
   }
 }
 
@@ -278,7 +284,7 @@ function fits(value: unknown, kind: Kind): boolean {
 
 /** An agent as it is saved (Python's field names, in Python's order). */
 export function toJson(m: Mission): Json {
-  return Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]]));
+  return { ...Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]])), ...(m.signIn ? { sign_in: m.signIn } : {}) };
 }
 
 /** An agent as it was saved, or null when the record is unusable. Unknown fields are ignored, and a field of the
@@ -300,6 +306,7 @@ export function fromJson(d: unknown): Mission | null {
   m.slots = Object.fromEntries(Object.entries(m.slots)
     .filter(([, v]) => isObject(v) && typeof v.sid === "string")) as Record<string, SlotBinding>;
   if (!MODES.includes(m.mode)) m.mode = ASK_EACH;
+  m.signIn = isSignInProvider(d.sign_in) ? d.sign_in : "";
   if (![...ACTIVE, ...OVER, NEEDS_YOU].includes(m.state)) m.state = NEEDS_YOU;
   return m;
 }

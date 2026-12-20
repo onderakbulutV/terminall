@@ -5,7 +5,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isObject, parseLine, type Json } from "../json";
-import { CLI_TIMEOUT, cliProblem, workDir, type CliTools } from "./cli";
+import { CLI_TIMEOUT, cliError, workDir, type CliTools } from "./cli";
 import { ProviderError, type Provider, type RawPlan } from "./plan";
 import { draftMessage, SCHEMA, systemPrompt } from "./prompts";
 
@@ -60,7 +60,7 @@ export class CodexProvider implements Provider {
     try {
       writeFileSync(join(folder, "schema.json"), JSON.stringify(schema));
       const { code, stderr } = await tools.run(argsFor(binary, folder), folder, CLI_TIMEOUT);
-      if (code !== 0) throw new ProviderError(cliProblem("Codex", code, stderr));
+      if (code !== 0) throw cliError("codex", code, stderr);
       return readAnswer(join(folder, "answer.json"));
     } finally {
       rmSync(folder, { recursive: true, force: true });

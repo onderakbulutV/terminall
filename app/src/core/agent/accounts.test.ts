@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { needsSignIn } from "@shared/agentAccounts";
+import { needsSignIn, signInMessage, signInNeeded } from "@shared/agentAccounts";
 import { taskCommand } from "@shared/terminal";
-import { agentAccounts, readClaude, readCodex } from "./accounts";
-import type { RunCli } from "./cli";
+import { agentAccounts, authFailure, readClaude, readCodex, SignInRequired } from "./accounts";
+import { cliError, cliProblem, type RunCli } from "./cli";
+import { RpcError } from "../drivers/rpc";
 import { tempDir } from "../testing/fixtures";
 
 const claude = (status: object) => JSON.stringify(status);
@@ -43,9 +44,68 @@ describe("an agent's sign-in", () => {
     expect(needsSignIn("Codex stopped with an error.")).toBe(false);
   });
 
+  it("is asked for when Claude Code's, Codex's or Grok's sign-in expired, was revoked or refused", () => {
+    const signedOut = [
+      // Claude Code
+      "Invalid API key · Please run /login", "OAuth token has expired. Please obtain a new token or refresh your existing token.",
+      "OAuth token revoked · Please run /login", "Failed to authenticate. API Error: 401 {\"type\":\"authentication_error\"}",
+      "authentication_failed", "Failed to refresh the OAuth token",
+      // Codex
+      "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.",
+      "Your refresh token was already used. Please log out and sign in again.",
+      "Provided authentication token is expired. Please try signing in again.", "unexpected status 401 Unauthorized",
+      "Not logged in. Run `codex login`.",
+      // Grok
+      "Authentication required", "Not authenticated: run grok login", "Your Grok session has expired, please sign in again.",
+      "Invalid token", "Token revoked",
+      // what terminALL itself says
+      signInMessage("claude"), signInMessage("codex"), signInMessage("grok"),
+    ];
+    for (const text of signedOut) expect([text, needsSignIn(text)]).toEqual([text, true]);
+  });
+
+  it("isn't asked for by rate limits, the network, retries, a tool's or MCP server's sign-in, or a refused permission", () => {
+    const other = [
+      "429 Too Many Requests", "Rate limit reached: 401 requests per minute", "You've hit your usage limit.",
+      "ECONNRESET", "fetch failed", "Couldn't reach the network.", "Request timed out",
+      "401 Unauthorized — retrying in 2s", "Reconnecting... 2/5 (unexpected status 401)",
+      "MCP server \"github\": 401 Unauthorized", "The github MCP server needs you to log in again.",
+      "Tool call failed: 401 Unauthorized", "Permission denied", "EACCES: permission denied", "403 Forbidden",
+      "The user denied this. Ask them what to do instead.", "gh auth login", "npm login", "Run npm login first.",
+      "Grok reached its token limit.", "Unexpected token < in JSON at position 0", "Codex stopped with an error.",
+    ];
+    for (const text of other) expect([text, needsSignIn(text)]).toEqual([text, false]);
+  });
+
+  it("reads a sign-in from an error's code or status before its words", () => {
+    expect(authFailure(new RpcError("Authentication required", -32000))).toBe(true);              // Grok's agent
+    expect(authFailure({ message: "stream failed", codexErrorInfo: "unauthorized" })).toBe(true);
+    expect(authFailure({ message: "x", codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 401 } } })).toBe(true);
+    expect(authFailure(new RpcError("it failed", -32603, { codexErrorInfo: "unauthorized" }))).toBe(true);
+    expect(authFailure({ type: "assistant", error: "authentication_failed" })).toBe(true);           // Claude Code's SDK
+    expect(authFailure(new SignInRequired("grok"))).toBe(true);
+    expect(authFailure({ message: "401 Unauthorized", codexErrorInfo: "unauthorized", willRetry: true })).toBe(false);
+    expect(authFailure({ type: "system", subtype: "api_retry", error: "authentication_failed", error_status: 401 })).toBe(false);
+    expect(authFailure({ message: "You've hit your usage limit.", codexErrorInfo: "usageLimitExceeded" })).toBe(false);
+    expect(authFailure(new RpcError("Internal error", -32000))).toBe(false);
+    expect(authFailure(null)).toBe(false);
+  });
+
+  it("gives a drafting agent's failed run a safe message, marked with whose sign-in it needs", () => {
+    expect(cliProblem("codex", 1, "Error: refresh token expired for ada@example.com")).toBe("Codex sign-in expired. Sign in again.");
+    expect(cliProblem("grok", 1, "Not authenticated: run grok login")).toBe("Grok sign-in expired. Sign in again.");
+    expect(cliProblem("claude", 1, "Invalid API key · Please run /login")).toBe("Claude Code sign-in expired. Sign in again.");
+    expect(cliError("grok", 1, "401 Unauthorized")).toMatchObject({ message: signInMessage("grok"), signIn: "grok" });
+    expect(cliError("codex", 1, "rate limit reached").signIn).toBeUndefined();
+    expect(cliError("codex", 1, "rate limit reached").message).toBe("Your Codex plan's usage limit is reached — try again after it resets.");
+    expect(cliError("codex", 124, "").signIn).toBeUndefined();
+    expect(signInNeeded("codex")).toEqual({ kind: "sign-in-needed", provider: "codex", message: "Codex sign-in expired. Sign in again." });
+  });
+
   it("signs in and out with the agent's executable, quoted for the shell", () => {
-    const exe = { claude: "/Apps/My Studio/claude", codex: "/it's/codex" };
+    const exe = { claude: "/Apps/My Studio/claude", codex: "/it's/codex", grok: "/Users/x/.grok/bin/grok" };
     expect(taskCommand("claude-sign-in", exe)).toBe("'/Apps/My Studio/claude' auth login --claudeai");
+    expect(taskCommand("grok-sign-in", exe)).toBe("'/Users/x/.grok/bin/grok' login");
     expect(taskCommand("codex-sign-out", exe)).toBe("'/it'\\''s/codex' logout");
     expect(taskCommand("github-sign-out", exe)).toBe("gh auth logout --hostname github.com");
   });

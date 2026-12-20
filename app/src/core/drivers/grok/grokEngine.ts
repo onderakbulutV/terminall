@@ -4,6 +4,8 @@
 import { randomUUID } from "node:crypto";
 import type { AgentDriver, DriverFactory, DriverHost, DriverStart, TurnStatus } from "@shared/agentHost";
 import { problemText } from "@shared/problems";
+import { needsSignIn, signInMessage } from "@shared/agentAccounts";
+import { authFailure, SignInRequired } from "../../agent/accounts";
 import { RpcConnection, type RpcHandlers } from "../rpc";
 import { GrokReader } from "./grokReader";
 import type { OpenWire } from "./grokWire";
@@ -123,6 +125,11 @@ class GrokEngine implements AgentDriver {
       },
       (e: unknown) => {
         if (this.gone || this.closed) return;           // its end is told once, by stopped()
+        if (authFailure(e)) {
+          const error = signInMessage("grok");
+          this.host.emit({ type: "note", text: error, tone: "error", signIn: "grok" });
+          return this.turnOver("failed", error, true);
+        }
         const error = `Grok couldn't take that: ${problemText(e)}`;
         this.host.emit({ type: "note", text: error, tone: "error" });
         this.turnOver("failed", error);
@@ -130,10 +137,13 @@ class GrokEngine implements AgentDriver {
     );
   }
 
-  private turnOver(status: TurnStatus, error: string): void {
+  private turnOver(status: TurnStatus, error: string, signIn = false): void {
     const answer = this.reader.finish();
     this.busy = false;
-    if (!this.queue.length) this.host.emit({ type: "turn.done", status, ...(status === "completed" ? { answer: answer.trim() } : { error }) });
+    if (!this.queue.length) {
+      this.host.emit({ type: "turn.done", status, ...(status === "completed" ? { answer: answer.trim() } : { error }),
+        ...(signIn ? { signIn: "grok" as const } : {}) });
+    }
     this.next();
   }
 
@@ -162,7 +172,9 @@ class GrokEngine implements AgentDriver {
     if (!this.live) return;
     this.withdraw();
     this.reader.finish();
-    if (!this.closed) this.host.emit({ type: "note", text: why ? `Grok stopped: ${why}` : "Grok stopped.", tone: "error" });
+    if (this.closed) { /* closed by terminALL: nothing to tell */ }
+    else if (needsSignIn(why)) this.host.emit({ type: "note", text: signInMessage("grok"), tone: "error", signIn: "grok" });
+    else this.host.emit({ type: "note", text: why ? `Grok stopped: ${why}` : "Grok stopped.", tone: "error" });
     this.host.emit({ type: "ended" });
   }
 }
@@ -176,7 +188,7 @@ export function grokEngine(openWire: OpenWire, version = "0"): DriverFactory {
       await engine.begin(rpc, start, version);
     } catch (e) {
       rpc.close();
-      throw e;
+      throw authFailure(e) ? new SignInRequired("grok") : e;
     }
     return engine;
   };

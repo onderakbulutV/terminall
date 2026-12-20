@@ -27,7 +27,7 @@ export interface Launch {
 
 /** Jobs a terminal can be opened for, each one fixed command: signing GitHub CLI in to GitHub in the browser (then
  *  letting Git use that sign-in to push and pull), signing it out, and signing each agent in with its subscription
- *  or out ({claude} and {codex}: the agent's executable). */
+ *  or out ({claude}, {codex} and {grok}: the agent's executable). */
 export const TASKS = {
   "github-sign-in": "gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git",
   "github-sign-out": "gh auth logout --hostname github.com",
@@ -35,13 +35,17 @@ export const TASKS = {
   "claude-sign-out": "{claude} auth logout",
   "codex-sign-in": "{codex} login",
   "codex-sign-out": "{codex} logout",
+  "grok-sign-in": "{grok} login",
 } as const;
 export type Task = keyof typeof TASKS;
 
+/** The agents a task names by their executable: those a terminal starts, and Grok, which only runs in the background. */
+export type TaskAgent = Agent | "grok";
+
 /** A task's command, with each agent's executable quoted for the shell. */
-export function taskCommand(task: Task, executables: Record<Agent, string>): string {
+export function taskCommand(task: Task, executables: Record<TaskAgent, string>): string {
   const quoted = (path: string) => `'${path.replace(/'/g, `'\\''`)}'`;
-  return TASKS[task].replace(/\{(claude|codex)\}/g, (_m, agent: Agent) => quoted(executables[agent]));
+  return TASKS[task].replace(/\{(claude|codex|grok)\}/g, (_m, agent: TaskAgent) => quoted(executables[agent]));
 }
 
 /** What a session id to continue may look like: letters, digits and dashes only, as it is typed into the shell. */

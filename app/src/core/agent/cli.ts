@@ -4,6 +4,9 @@
 import { spawn } from "node:child_process";
 import { accessSync, constants, mkdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { needsSignIn, signInMessage, SIGN_IN_LABELS } from "@shared/agentAccounts";
+import type { ModelProvider } from "@shared/agentModels";
+import { ProviderError } from "./plan";
 
 export const CLI_TIMEOUT = 240;                 // seconds
 export const CLI_DIRS = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"];
@@ -117,15 +120,18 @@ export async function cliVersion(name: string, tools: CliTools): Promise<string 
 }
 
 /** A safe message for a failed run (never the tool's output: it may repeat the request). */
-export function cliProblem(tool: string, code: number, text: string): string {
+export function cliProblem(provider: ModelProvider, code: number, text: string): string {
+  const tool = SIGN_IN_LABELS[provider];
   const low = (text || "").toLowerCase();
   if (code === 124) return `${tool} took longer than ${Math.floor(CLI_TIMEOUT / 60)} minutes — try again, or make the request smaller.`;
-  if (low.includes("not logged in") || low.includes("please log in") || (low.includes("login") && low.includes("expired"))
-    || low.includes("unauthorized")) {
-    return `${tool} isn't signed in. Sign in under Settings › Coding Agents.`;
-  }
+  if (needsSignIn(text || "")) return signInMessage(provider);
   if (low.includes("usage limit") || low.includes("rate limit") || low.includes("limit reached")) {
     return `Your ${tool} plan's usage limit is reached — try again after it resets.`;
   }
   return `${tool} couldn't answer (exit code ${code}).`;
+}
+
+/** A failed run as a ProviderError: cliProblem's message, marked when the agent's sign-in is needed. */
+export function cliError(provider: ModelProvider, code: number, text: string): ProviderError {
+  return new ProviderError(cliProblem(provider, code, text), code !== 124 && needsSignIn(text || "") ? provider : undefined);
 }

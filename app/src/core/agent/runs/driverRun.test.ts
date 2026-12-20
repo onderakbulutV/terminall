@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { StartQuery } from "../../drivers/claude/claudeEngine";
 import type { LineWire } from "../../drivers/rpc";
 import { codexEngine } from "../../drivers/codex/codexEngine";
+import { grokEngine } from "../../drivers/grok/grokEngine";
 import { check } from "../safety";
 import { realpath } from "../safetyPaths";
 import { claudeAgent, codexAgent } from "./agents";
@@ -49,7 +50,7 @@ function claudeRun(script: Script, root = "/tmp", system: RunSystem = NO_SYSTEM)
 /** Codex's server answering the run's requests; the test says the rest. */
 function codexServer() {
   const sent: Record<string, any>[] = [];
-  const refuse = new Map<string, string>();
+  const refuse = new Map<string, string | Record<string, unknown>>();
   let hear: (line: string) => void = () => undefined;
   let gone: (why: string) => void = () => undefined;
   const results: Record<string, unknown> = { "thread/start": { thread: { id: "t-1" } }, "turn/start": { turn: { id: "turn-1" } } };
@@ -59,13 +60,15 @@ function codexServer() {
       sent.push(m);
       if (!m.method || m.id === undefined) return;
       const why = refuse.get(m.method);
-      queueMicrotask(() => hear(JSON.stringify(why ? { id: m.id, error: { code: 1, message: why } } : { id: m.id, result: results[m.method] ?? {} })));
+      const error = typeof why === "string" ? { code: 1, message: why } : why;
+      queueMicrotask(() => hear(JSON.stringify(error ? { id: m.id, error } : { id: m.id, result: results[m.method] ?? {} })));
     },
     onLine: (listener) => { hear = listener; },
     onClose: (listener) => { gone = listener; },
     close: () => gone(""),
   };
-  return { wire, sent, refuse, say: (m: unknown) => hear(JSON.stringify(m)), sentFor: (method: string) => sent.find((m) => m.method === method) };
+  return { wire, sent, refuse, results, say: (m: unknown) => hear(JSON.stringify(m)), gone: (why: string) => gone(why),
+    sentFor: (method: string) => sent.find((m) => m.method === method) };
 }
 
 function codexRun(root = "/code/app") {
@@ -222,8 +225,8 @@ describe("Codex in the background", () => {
 
   it("that refuses to start says why, and starts nothing", async () => {
     const { run, ev, server } = codexRun();
-    server.refuse.set("thread/start", "not logged in");
-    await expect(run.start("Do it")).rejects.toThrow("not logged in");
+    server.refuse.set("thread/start", "the folder is gone");
+    await expect(run.start("Do it")).rejects.toThrow("the folder is gone");
     expect(ev.events).toEqual([]);
   });
 
@@ -332,3 +335,116 @@ describe("a run's agent process", () => {
     expect(run.leftover()).toEqual([]);
   });
 });
+
+describe("a run whose agent needs signing in again", () => {
+  const SIGNED_OUT = { codex: "Codex sign-in expired. Sign in again.", claude: "Claude Code sign-in expired. Sign in again.",
+    grok: "Grok sign-in expired. Sign in again." };
+
+  function grokRun() {
+    const server = codexServer();
+    server.results.initialize = { protocolVersion: 1 };
+    server.results["session/new"] = { sessionId: "gs-1" };
+    const ev = new Recorder();
+    const run = new DriverRun("/code/app", ev.sink, NO_SYSTEM, { name: "grok", binary: "grok", driver: () => grokEngine(() => server.wire) });
+    return { run, ev, server };
+  }
+
+  it("refuses to start with Codex's sign-in marked, from its structured error, and starts nothing", async () => {
+    const { run, ev, server } = codexRun();
+    server.refuse.set("thread/start", { code: -32603, message: "unexpected status 401: token sk-abc123", data: { codexErrorInfo: "unauthorized" } });
+    const error = await run.start("Do it").then(() => null, (e: unknown) => e);
+    expect(error).toBeInstanceOf(RunError);
+    expect(error).toMatchObject({ message: SIGNED_OUT.codex, signIn: "codex" });
+    expect(String((error as Error).message)).not.toContain("sk-abc123");
+    expect(ev.events).toEqual([]);
+  });
+
+  it("refuses to start with Grok's sign-in marked when its agent asks to authenticate", async () => {
+    const { run, server } = grokRun();
+    server.refuse.set("session/new", { code: -32000, message: "Authentication required" });
+    await expect(run.start("Do it")).rejects.toMatchObject({ message: SIGNED_OUT.grok, signIn: "grok" });
+  });
+
+  it("keeps the marker when the turn then ends with a generic error", async () => {
+    const { run, ev, server } = codexRun();
+    await run.start("Do it");
+    await settle();
+    server.say({ method: "error", params: { error: { message: "Your refresh token has expired.", codexErrorInfo: "unauthorized" }, willRetry: false } });
+    server.say({ method: "turn/completed", params: { turn: { id: "turn-1", status: "failed", error: { message: "stream disconnected" } } } });
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("finished")).toEqual([finished(false, "", SIGNED_OUT.codex, [], false, "codex")]);
+  });
+
+  it("marks a turn whose own error is a 401", async () => {
+    const { run, ev, server } = codexRun();
+    await run.start("Do it");
+    await settle();
+    server.say({ method: "turn/completed", params: { turn: { id: "turn-1", status: "failed",
+      error: { message: "unexpected status 401 Unauthorized", codexErrorInfo: { responseStreamConnectionFailed: { httpStatusCode: 401 } } } } } });
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("finished")).toEqual([finished(false, "", SIGNED_OUT.codex, [], false, "codex")]);
+  });
+
+  it("marks a Grok turn its agent refused for its sign-in", async () => {
+    const { run, ev, server } = grokRun();
+    server.refuse.set("session/prompt", { code: -32000, message: "Authentication required" });
+    await run.start("Do it");
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("finished")).toEqual([finished(false, "", SIGNED_OUT.grok, [], false, "grok")]);
+  });
+
+  it("marks an agent that exits saying it isn't signed in, without its own words", async () => {
+    const { run, ev, server } = codexRun();
+    await run.start("Do it");
+    await settle();
+    server.gone("Error: not logged in for account ada@example.com, run codex login");
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("finished")).toEqual([finished(false, "", SIGNED_OUT.codex, [], false, "codex")]);
+  });
+
+  it("marks Claude Code's authentication failure and its expired token", async () => {
+    const turn = claudeRun(async function* () {
+      yield { ...assistant({ type: "text", text: "Invalid API key · Please run /login" }), error: "authentication_failed" };
+      yield { type: "result", subtype: "success", is_error: true, result: "Invalid API key · Please run /login" };
+    });
+    await turn.run.start("Do it");
+    await waitUntil(() => turn.ev.of("finished").length);
+    expect(turn.ev.of("finished")).toEqual([finished(false, "", SIGNED_OUT.claude, [], false, "claude")]);
+
+    // eslint-disable-next-line require-yield
+    const thrown = claudeRun(async function* () { throw new Error("OAuth token has expired. Please obtain a new token."); });
+    await thrown.run.start("Do it");
+    await waitUntil(() => thrown.ev.of("finished").length);
+    expect(thrown.ev.of("finished")).toEqual([finished(false, "", SIGNED_OUT.claude, [], false, "claude")]);
+  });
+
+  it("doesn't mark a retried 401, a usage limit or a tool's own sign-in", async () => {
+    const retried = codexRun();
+    await retried.run.start("Do it");
+    await settle();
+    retried.server.say({ method: "error", params: { error: { message: "401 Unauthorized", codexErrorInfo: "unauthorized" }, willRetry: true } });
+    retried.server.say({ method: "turn/completed", params: { turn: { id: "turn-1", status: "failed",
+      error: { message: "You've hit your usage limit (429).", codexErrorInfo: "usageLimitExceeded" } } } });
+    await waitUntil(() => retried.ev.of("finished").length);
+    expect(retried.ev.of("finished")[0]).not.toHaveProperty("signIn");
+    expect(retried.ev.of("finished")[0].error).toContain("usage limit");
+
+    const tool = claudeRun(async function* () {
+      yield { type: "result", subtype: "success", is_error: true, result: "The github MCP server failed: 401 Unauthorized" };
+    });
+    await tool.run.start("Do it");
+    await waitUntil(() => tool.ev.of("finished").length);
+    expect(tool.ev.of("finished")[0]).not.toHaveProperty("signIn");
+  });
+
+  it("isn't marked when you stop it, even after its sign-in failed", async () => {
+    const { run, ev, server } = codexRun();
+    await run.start("Do it");
+    await settle();
+    server.say({ method: "error", params: { error: { message: "Your session has expired" }, willRetry: false } });
+    await settle();
+    await run.stop();
+    expect(ev.of("finished")).toEqual([finished(false, "", "Stopped.")]);
+  });
+});
+

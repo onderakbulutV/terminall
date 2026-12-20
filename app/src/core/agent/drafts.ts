@@ -4,6 +4,7 @@
 // A card is approved for an exact prompt and an exact session. Changing either (an edit, another target) takes
 // the approval back; the dispatcher checks the binding again before anything is typed.
 import { createHash } from "node:crypto";
+import type { ModelProvider } from "@shared/agentModels";
 import type { Json } from "../json";
 import type { Turn } from "../claude/transcript";
 import { REPORT_INSTRUCTION } from "./protocol";
@@ -143,6 +144,7 @@ export class Card {
   // it runs)
   runStart: Json = {};
   runChanges: Json = {};
+  signIn: ModelProvider | "" = "";   // its run failed because this agent's sign-in is needed ("" for any other end)
   /** Why the chosen session can't take the card any more ("" while it can): it closed, or its id now names
    *  another process. Worked out again from the open sessions on every refresh, so it isn't saved. */
   targetLost = "";

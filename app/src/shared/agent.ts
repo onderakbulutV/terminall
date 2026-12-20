@@ -2,6 +2,7 @@
 // its bridge (agent_view, the state's "agent" summary, and every agent_* / agents_* call's answer). The core makes
 // them (core/agent/chatView.ts, supervisorView.ts); the window can't import the core, so the types live here.
 // Times are seconds since the epoch; "time" fields are already formatted ("14:05", "14:05:09", "13 Dec 14:05").
+import type { SignInNeeded } from "./agentAccounts";
 
 // ---------------------------------------------------------------------------- task cards
 /** A session shown in a card's selector, with what tells two alike apart. */
@@ -122,6 +123,8 @@ export interface AgentCard {
   answer: string;
   runChanges: AgentRunChanges | null;
   log: AgentCardLogLine[];
+  /** Its background run failed because that agent's sign-in is needed (null otherwise, and once it is retried). */
+  signIn: SignInNeeded | null;
 }
 
 /** A chain for the Ongoing and Completed tabs (Python's _chain_json). */
@@ -151,12 +154,15 @@ export interface AgentRequest {
   text: string;
   questions: string[];
   error: string;
+  /** Drafting failed because the drafting agent's sign-in is needed. */
+  signIn: SignInNeeded | null;
 }
 
 /** How a request the window sent (by its id) ended. */
 export interface AgentDrafted {
   ok: boolean;
   error: string;
+  signIn?: SignInNeeded;
 }
 
 // ---------------------------------------------------------------------------- agents
@@ -223,6 +229,8 @@ export interface AgentMission {
   phases: string[];
   phase: number;
   messages: AgentMessage[];
+  /** A sign-in is needed: the supervisor's (it couldn't decide), else the current step's worker's (its run failed). */
+  signIn: SignInNeeded | null;
 }
 
 /** The Create an agent form as the supervisor filled it in from a description. */
@@ -243,6 +251,7 @@ export interface AgentDescribed {
   form: AgentForm | null;
   questions: string[];
   error: string;
+  signIn?: SignInNeeded;
 }
 
 /** An agent type as saved and shown (snake_case, as Python saves it), with how many sessions of each kind. */
@@ -315,6 +324,8 @@ export interface AgentNotice {
   message: string;
   severity: "information" | "warning" | "error";
   timeout: number;             // seconds
+  /** What it tells is that this agent's sign-in is needed. */
+  signIn?: SignInNeeded;
 }
 
 // ---------------------------------------------------------------------------- the calls

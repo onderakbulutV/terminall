@@ -49,7 +49,7 @@ export class TerminalService {
     private readonly mirror: TerminalMirror = NO_MIRROR,
     private readonly batchMs = 0,
     /** What a task types into its terminal. */
-    private readonly taskText: (task: Task) => string = (task) => taskCommand(task, { claude: "claude", codex: "codex" }),
+    private readonly taskText: (task: Task) => string = (task) => taskCommand(task, { claude: "claude", codex: "codex", grok: "grok" }),
   ) {}
 
   /** Opens a shell; with an agent, it starts it there (as if typed, so its tab stays a shell after it quits). */

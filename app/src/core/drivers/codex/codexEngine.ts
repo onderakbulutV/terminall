@@ -9,6 +9,8 @@ import { firstLine } from "../toolText";
 import { CodexReader, commandText } from "./codexReader";
 import { RpcConnection, type LineWire, type RpcHandlers } from "../rpc";
 import { problemText } from "@shared/problems";
+import { needsSignIn, signInMessage } from "@shared/agentAccounts";
+import { authFailure, SignInRequired } from "../../agent/accounts";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
@@ -104,9 +106,11 @@ class CodexEngine implements AgentDriver {
     if (text === undefined) return;
     this.turn = "";
     this.last = "";
+    this.reader.signedOut = false;
     this.rpc.request("turn/start", { threadId: this.thread, input: [{ type: "text", text, text_elements: [] }], ...(this.effort ? { effort: this.effort } : {}) }).then(
       (reply) => { if (this.turn === "") this.turn = str(obj(obj(reply).turn).id); },
       (e: unknown) => {
+        if (authFailure(e)) return this.signedOut();
         const error = `Codex couldn't take that: ${problemText(e)}`;
         this.host.emit({ type: "note", text: error, tone: "error" });
         this.turnOver("failed", error);
@@ -114,10 +118,20 @@ class CodexEngine implements AgentDriver {
     );
   }
 
-  private turnOver(status: TurnStatus, error = ""): void {
+  private turnOver(status: TurnStatus, error = "", signIn = false): void {
     this.turn = null;
-    if (!this.queue.length) this.host.emit({ type: "turn.done", status, ...(status === "completed" ? { answer: this.last.trim() } : { error }) });
+    if (!this.queue.length) {
+      this.host.emit({ type: "turn.done", status, ...(status === "completed" ? { answer: this.last.trim() } : { error }),
+        ...(signIn ? { signIn: "codex" as const } : {}) });
+    }
     this.next();
+  }
+
+  /** The turn failed because Codex's sign-in is needed: said in safe words, never Codex's own. */
+  private signedOut(): void {
+    const error = signInMessage("codex");
+    this.host.emit({ type: "note", text: error, tone: "error", signIn: "codex" });
+    this.turnOver("failed", error, true);
   }
 
   private heard(method: string, params: unknown): void {
@@ -125,6 +139,7 @@ class CodexEngine implements AgentDriver {
     if (method === "turn/completed") {
       const turn = obj(p.turn);
       const status: TurnStatus = turn.status === "completed" ? "completed" : turn.status === "interrupted" ? "interrupted" : "failed";
+      if (status === "failed" && (this.reader.signedOut || authFailure(turn.error))) return this.signedOut();
       const error = str(obj(turn.error).message) || (status === "interrupted" ? "The turn was interrupted." : "Codex stopped with an error.");
       if (status === "failed") this.host.emit({ type: "note", text: error, tone: "error" });
       this.turnOver(status, error);
@@ -177,7 +192,9 @@ class CodexEngine implements AgentDriver {
   private stopped(why: string): void {
     if (!this.live) return;
     for (const id of [...this.pending.keys()]) this.decide(id, false, "cancel");
-    if (!this.closed) this.host.emit({ type: "note", text: why ? `Codex stopped: ${why}` : "Codex stopped.", tone: "error" });
+    if (this.closed) { /* closed by terminALL: nothing to tell */ }
+    else if (needsSignIn(why)) this.host.emit({ type: "note", text: signInMessage("codex"), tone: "error", signIn: "codex" });
+    else this.host.emit({ type: "note", text: why ? `Codex stopped: ${why}` : "Codex stopped.", tone: "error" });
     this.host.emit({ type: "ended" });
   }
 }
@@ -191,7 +208,7 @@ export function codexEngine(openWire: OpenWire, version = "0"): DriverFactory {
       await engine.begin(rpc, start, version);
     } catch (e) {
       rpc.close();
-      throw e;
+      throw authFailure(e) ? new SignInRequired("codex") : e;
     }
     if (!start.resume) host.emit({ type: "note", text: SANDBOX_NOTE, tone: "info" });
     return engine;

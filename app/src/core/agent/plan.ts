@@ -1,5 +1,6 @@
 // What a provider drafts from a request (tasks and questions), and the check that keeps only the usable part
 // of it: whatever a model answers is untrusted text.
+import type { ModelProvider } from "@shared/agentModels";
 import { isObject, type Json } from "../json";
 import { fold } from "./text";
 import { isWorker, type Worker } from "./types";
@@ -30,9 +31,13 @@ export interface Plan {
   questions: string[];       // what the provider couldn't decide
 }
 
-/** A request that couldn't be drafted; the message is safe to show (it never contains the key). */
+/** A request that couldn't be drafted; the message is safe to show (it never contains the key). `signIn`: because
+ *  this agent's sign-in is needed. */
 export class ProviderError extends Error {
   override name = "ProviderError";
+  constructor(message: string, readonly signIn?: ModelProvider) {
+    super(message);
+  }
 }
 
 /** Who turns a request into tasks, and (for an agent's supervisor) answers in a given JSON schema. */

@@ -1,8 +1,10 @@
 // Drafting (and supervising) with Claude Code on the user's own plan, through its SDK. It runs with no tools, no MCP
 // servers, no settings files and no saved session, so it can't read or change anything; terminALL passes in only
 // the request, the user's own instructions and the project names.
+import { signInMessage } from "@shared/agentAccounts";
 import { isObject, type Json } from "../json";
-import { CLI_TIMEOUT, cliProblem, workDir } from "./cli";
+import { authFailure } from "./accounts";
+import { CLI_TIMEOUT, cliError, workDir } from "./cli";
 import { ProviderError, type Provider, type RawPlan } from "./plan";
 import { draftMessage, SCHEMA, systemPrompt } from "./prompts";
 
@@ -57,20 +59,26 @@ export class ClaudeCodeProvider implements Provider {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), (this.options.timeout ?? CLI_TIMEOUT) * 1000);
     let result: Json | null = null;
+    let signedOut = false;
     try {
       const query = await this.options.sdk.load();
       for await (const m of query({ prompt: text, options: { ...this.askOptions(system, schema), abortController: stop } })) {
         if (isObject(m) && m.type === "result") result = m;
+        if (isObject(m) && m.type === "assistant" && m.error === "authentication_failed") signedOut = true;
       }
     } catch (e) {
-      if (!result) throw new ProviderError(cliProblem("Claude Code", stop.signal.aborted ? 124 : 1, e instanceof Error ? e.message : String(e)));
+      if (!result) {
+        if (!stop.signal.aborted && authFailure(e)) throw new ProviderError(signInMessage("claude"), "claude");
+        throw cliError("claude", stop.signal.aborted ? 124 : 1, e instanceof Error ? e.message : String(e));
+      }
     } finally {
       clearTimeout(timer);
     }
-    if (!result && stop.signal.aborted) throw new ProviderError(cliProblem("Claude Code", 124, ""));
+    if (!result && stop.signal.aborted) throw cliError("claude", 124, "");
     if (!result || result.is_error || result.subtype !== "success") {
+      if (signedOut) throw new ProviderError(signInMessage("claude"), "claude");
       const detail = result ? String(result.result ?? "") || (Array.isArray(result.errors) ? result.errors.join(" ") : "") : "";
-      throw new ProviderError(cliProblem("Claude Code", 1, detail));
+      throw cliError("claude", 1, detail);
     }
     if (!isObject(result.structured_output)) throw new ProviderError("Claude Code didn't answer in the expected shape.");
     return result.structured_output;

@@ -1,6 +1,8 @@
 // Turns what Codex's server tells about a turn (its items as they start, grow and finish, its plan and its errors)
 // into a chat's steps. The turn's end and the approval requests are the engine's.
 import type { AgentEvent, ToolStatus } from "@shared/agentHost";
+import { signInMessage } from "@shared/agentAccounts";
+import { authFailure } from "../../agent/accounts";
 import { clip, firstLine, shortPath } from "../toolText";
 
 type Obj = Record<string, unknown>;
@@ -30,6 +32,8 @@ const STEP_MARK: Record<string, string> = { completed: "✓", inProgress: "›" 
 export class CodexReader {
   /** The changes each file-change item makes (its approval request names only the item). */
   private readonly changes = new Map<string, Obj[]>();
+  /** This turn's error said Codex's sign-in is needed (the engine resets it for each turn). */
+  signedOut = false;
 
   constructor(private readonly emit: (event: AgentEvent) => void, private readonly root: string) {}
 
@@ -49,6 +53,11 @@ export class CodexReader {
       }
       case "error": {
         if (p.willRetry) return false;
+        if (authFailure(p.error)) {
+          this.signedOut = true;
+          this.emit({ type: "note", text: signInMessage("codex"), tone: "error", signIn: "codex" });
+          return true;
+        }
         this.emit({ type: "note", text: str(obj(p.error).message) || "Codex reported an error.", tone: "error" });
         return true;
       }

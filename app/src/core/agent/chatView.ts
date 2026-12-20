@@ -1,5 +1,6 @@
 // What the window shows of General Agent Chat: the cards, the chains, the requests and the header's summary, in the
 // shapes Python's window got (shared/agent.ts). Reads only.
+import { isSignInProvider, signInNeeded } from "@shared/agentAccounts";
 import { oneLine, shortPath } from "@shared/format";
 import type {
   AgentCard, AgentChain, AgentProgress, AgentRunChanges, AgentSummary, AgentTargetView, AgentViewOn,
@@ -30,6 +31,7 @@ export function chatView(chat: AgentChat): ChatViewPart {
     requests: chat.requests.slice(-8).map((r) => ({
       ts: typeof r.ts === "number" ? r.ts : 0, time: hm(typeof r.ts === "number" ? r.ts : 0), text: str(r.text),
       questions: strings(r.questions), error: str(r.error),
+      signIn: r.error && isSignInProvider(r.sign_in) ? signInNeeded(r.sign_in) : null,
     })),
     ready: chat.cards.filter((c) => c.state === AWAITING && !c.sentText && (!c.chain || c.chainMode)).length,
   };
@@ -170,5 +172,11 @@ export function cardJson(chat: AgentChat, c: Card): AgentCard {
     answer: c.runAnswer,
     runChanges: Object.keys(c.runChanges).length ? (c.runChanges as unknown as AgentRunChanges) : null,
     log: c.log.slice(-8).map(([ts, state, note]) => ({ time: hms(ts), state, note })),
+    signIn: cardSignIn(c),
   };
+}
+
+/** The sign-in a failed card's run needs, while it stays failed. */
+export function cardSignIn(c: Card): AgentCard["signIn"] {
+  return c.state === FAILED && c.signIn ? signInNeeded(c.signIn) : null;
 }

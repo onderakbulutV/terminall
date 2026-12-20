@@ -1,6 +1,8 @@
 // A background run through the same driver a chat uses, its events turned into a run's.
 import type { ChildProcess } from "node:child_process";
+import { isSignInProvider, needsSignIn, signInMessage } from "@shared/agentAccounts";
 import type { AgentDriver, AgentEvent, DriverFactory } from "@shared/agentHost";
+import { authFailure } from "../accounts";
 import { describe } from "./approvals";
 import { RunError, systemMessage } from "./errors";
 import { activity, approval, message, resolved, started, type EventSink } from "./events";
@@ -46,7 +48,11 @@ export class DriverRun extends ProcessRun {
         { root: this.root, emit: (event) => this.take(event) });
     } catch (e) {
       if (this.over) return;
-      if (!this.proc) throw e instanceof RunError ? e : new RunError(`${this.binary} couldn't be started: ${systemMessage(e)}`);
+      if (authFailure(e) || needsSignIn(this.lastWords())) this.signedOut();
+      if (!this.proc) {
+        if (this.awaitsSignIn && isSignInProvider(this.agent)) throw new RunError(signInMessage(this.agent), this.agent);
+        throw e instanceof RunError ? e : new RunError(`${this.binary} couldn't be started: ${systemMessage(e)}`);
+      }
       // a process runs already: the run ends like any, so its folder is free only once it has
       await this.finish(false, "", oneLine(`${this.binary} couldn't start: ${systemMessage(e)}`, LINE));
       return;
@@ -92,7 +98,9 @@ export class DriverRun extends ProcessRun {
         if (this.asked.delete(event.id)) this.onEvent(resolved(event.id));
         return;
       case "note":
-        if (event.tone === "error") this.error = event.text;
+        if (event.tone !== "error") return;
+        if (event.signIn) this.signedOut();
+        this.error = event.text;
         return;
       case "tasks":
         this.tasks = event.running;
@@ -101,6 +109,7 @@ export class DriverRun extends ProcessRun {
         return this.turnDone(event);
       case "ended": {
         const last = this.lastWords();
+        if (needsSignIn(last)) this.signedOut();
         const why = this.error || `${this.binary} ended.`;
         void this.finish(false, "", oneLine(last && !why.includes(last) ? `${why} (${last})` : why, LINE));
         return;
@@ -117,6 +126,8 @@ export class DriverRun extends ProcessRun {
       this.onEvent(activity(`waits for ${this.tasks} background task${this.tasks !== 1 ? "s" : ""} it started`));
       return;
     }
+    if (!ok && event.status === "failed" && (event.signIn || needsSignIn(event.error ?? ""))) this.signedOut();
+    // a sign-in already noticed stays the reason: finish() says it, whatever error the turn ends with
     const error = ok ? "" : oneLine(event.error || this.error || `the turn ${event.status}`, LINE);
     void this.finish(ok, ok ? strip(event.answer ?? "") : "", error);
   }

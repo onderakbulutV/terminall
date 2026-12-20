@@ -41,7 +41,7 @@ require("readline").createInterface({ input: process.stdin }).on("line", (line) 
 
 /** Echoes what it is told; finishes on "done", exits on "bye", says nothing on "hang". */
 class EchoRun extends ProcessRun {
-  readonly agent = "echo";
+  readonly agent: string = "echo";
   binary = "node";
 
   argv(): string[] {
@@ -184,6 +184,21 @@ describe("a run's process", () => {
     await waitUntil(() => ev.of("finished").length);
     expect(ev.of("message")).toEqual([message("done")]);
     expect(ev.of("finished")).toEqual([finished(true, "the answer", "")]);
+    await waitUntil(() => exited(run));
+  });
+
+  it("that exits saying its sign-in expired says so in safe words, marked, and its processes still end", async () => {
+    class SignedOut extends EchoRun {
+      override readonly agent = "codex";
+      override argv(): string[] {
+        return [NODE, "-e", `process.stderr.write("Error: refresh token expired for ada@example.com. Run codex login\\n"); setTimeout(() => process.exit(1), 50)`];
+      }
+    }
+    const ev = new Recorder();
+    const run = new SignedOut(root, ev.sink, system());
+    await run.start("hello");
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("finished")).toEqual([finished(false, "", "Codex sign-in expired. Sign in again.", [], false, "codex")]);
     await waitUntil(() => exited(run));
   });
 

@@ -57,10 +57,10 @@ describe("Claude Code", () => {
   it("gives a safe message for a failed run", async () => {
     const failed = claudeSdk(answers({ type: "result", subtype: "error", is_error: true, result: "Not logged in. Please log in: Add a rate limiter" }));
     const error = await new ClaudeCodeProvider({ sdk: failed.sdk }).plan("Add a rate limiter", ["api"]).then(() => new Error("no error"), (e: Error) => e);
-    expect(error.message).toContain("isn't signed in");
-    expect(error.message).not.toContain("rate limiter");
+    expect(error.message).toBe("Claude Code sign-in expired. Sign in again.");
+    expect((error as ProviderError).signIn).toBe("claude");
     const thrown = claudeSdk(() => (async function* () { throw new Error("Claude Code process exited: not logged in"); })());
-    await expect(new ClaudeCodeProvider({ sdk: thrown.sdk }).plan("x", [])).rejects.toThrow("isn't signed in");
+    await expect(new ClaudeCodeProvider({ sdk: thrown.sdk }).plan("x", [])).rejects.toMatchObject({ message: "Claude Code sign-in expired. Sign in again.", signIn: "claude" });
     const slow = claudeSdk(({ options }) => (async function* () {
       const stop = (options.abortController as AbortController).signal;
       await new Promise((resolve) => stop.addEventListener("abort", resolve));

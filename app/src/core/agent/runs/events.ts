@@ -5,6 +5,7 @@
 // A run is a coding agent working without a window, started by terminALL in a project folder with one prompt. It
 // asks terminALL (and so the user) before anything its own settings don't already allow, and it ends by itself
 // when its turn is over.
+import type { ModelProvider } from "@shared/agentModels";
 
 /** The agent's own id for this conversation (its record on disk). */
 export interface Started {
@@ -50,6 +51,8 @@ export interface Finished {
   error: string;
   leftover: number[];
   unverified: boolean;
+  /** It failed because this agent's sign-in is needed (`error` is then the safe message). */
+  signIn?: ModelProvider;
 }
 
 export type RunEvent = Started | Activity | Message | Approval | Resolved | Finished;
@@ -63,12 +66,13 @@ export const message = (text: string): Message => ({ type: "message", text });
 export const approval = (id: string, kind: string, title: string, detail = ""): Approval =>
   ({ type: "approval", id, kind, title, detail });
 export const resolved = (id: string): Resolved => ({ type: "resolved", id });
-export const finished = (ok: boolean, answer: string, error = "", leftover: number[] = [], unverified = false): Finished =>
-  ({ type: "finished", ok, answer, error, leftover, unverified });
+export const finished = (ok: boolean, answer: string, error = "", leftover: number[] = [], unverified = false,
+  signIn?: ModelProvider): Finished =>
+  ({ type: "finished", ok, answer, error, leftover, unverified, ...(signIn ? { signIn } : {}) });
 
 /** A run of one coding agent on one prompt. */
 export interface BackgroundRun {
-  readonly agent: string;      // "claude" / "codex"
+  readonly agent: string;      // "claude" / "codex" / "grok"
   readonly root: string;       // the project folder it works in
   /** The model it runs with, for this run only ("" its own default); set before start(). */
   model?: string;

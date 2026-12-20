@@ -46,6 +46,9 @@ export function startApp(): void {
   // demo mode: made-up sessions in a temporary folder that stands in for the home folder (removed at quit)
   const demo = startDemo(process.argv, process.env);
 
+  /** The user's own grok command ("" when it isn't installed). */
+  const grokExecutable = (): string => findCli("grok", cliEnv(process.env).PATH ?? "", home) ?? "";
+
   const spawnShell: SpawnPty = ({ cols, rows }, cwd) => {
     const shell = loginShell();
     return spawn(shell.file, shell.args,
@@ -98,7 +101,7 @@ export function startApp(): void {
     changed: () => dashboard.setShells(terminals.shells()),
   }, screens, 5, (task) => (demo                  // output is gathered for 5 ms and sent as one
     ? "echo 'The demo signs nothing in or out.'"
-    : taskCommand(task, { claude: claudeExecutable(), codex: codexExecutable() })));
+    : taskCommand(task, { claude: claudeExecutable(), codex: codexExecutable(), grok: grokExecutable() || "grok" })));
 
   let chats: ChatService | null = null;
   const tabLayout = new TabLayoutStore(join(configHome, "tabs.json"));
@@ -166,8 +169,8 @@ export function startApp(): void {
     registerPageServices();
     dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
       tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window),
-        executables: { claude: claudeExecutable(), codex: codexExecutable(),
-          grok: findCli("grok", cliEnv(process.env).PATH ?? "", home) ?? "" }, version: app.getVersion() } });
+        executables: { claude: claudeExecutable(), codex: codexExecutable(), grok: grokExecutable() },
+        version: app.getVersion() } });
     // after the dashboard's thread is up: it gets the folders at once
     registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage,
       (workspaces) => dashboard.setWorkspaces(workspaces));

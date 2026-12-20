@@ -2,6 +2,7 @@ import type { AgentMission } from "@shared/agent";
 import { autoGoesOn, dockMode, heldLine, stepOf } from "../agentState";
 import { useAgentContext } from "../AgentContext";
 import { TaskCard } from "../card/TaskCard";
+import { SignInLink } from "../../../settings/SignInLink";
 import { ActivityLine } from "./ActivityLine";
 import { AgentComposer } from "./AgentComposer";
 
@@ -16,6 +17,9 @@ export function AgentDock({ agent, labels }: { agent: AgentMission; labels: Reco
   const slotLabel = card ? labels[card.slot] ?? "" : "";
   return (
     <div className="mx-auto flex max-h-[60%] w-full max-w-3xl shrink-0 flex-col gap-2 overflow-y-auto px-4 pt-2 pb-4">
+      {agent.signIn && (
+        <p role="alert" className="text-body text-warn">{agent.signIn.message}<SignInLink signIn={agent.signIn} /></p>
+      )}
       {card && mode === "decide" && (
         <div aria-label="The step that waits for you" className="flex flex-col gap-1.5">
           {held && <p role="alert" className="text-body text-warn">{held}</p>}

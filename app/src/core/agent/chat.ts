@@ -5,6 +5,8 @@
 // Python held one lock around each of these steps; here each step runs without an await in the middle, and where
 // Python let go of the lock (a provider call, a run starting or stopping, a card being typed) the state is checked
 // again after the await, as Python did.
+import { isSignInProvider, signInNeeded } from "@shared/agentAccounts";
+import type { ModelProvider } from "@shared/agentModels";
 import type { Json } from "../json";
 import { isObject } from "../json";
 import { chainRevision, CardIds, check, DELIVERED, edit, IN_FLIGHT, isBackground, NEEDS_INPUT, one, unapprove,
@@ -46,6 +48,9 @@ export interface ChatOptions {
   /** Seconds a step's session must stay idle before its answer is taken (chatTurns.ts SETTLED). */
   settled?: number;
 }
+
+/** How drafting a request ended. `signIn`: it failed because the drafting agent's sign-in is needed. */
+export type DraftResult = { cards: number; questions: string[] } | { error: string; signIn?: ModelProvider };
 
 export type Result<T extends Json = Record<never, never>> = ({ ok: true } & T) | { error: string };
 export interface Approved {
@@ -110,7 +115,7 @@ export class AgentChat {
   // ---- drafting (no side effects on terminals)
   /** Asks the provider for tasks and adds a card per task. rid: the window's id for this request; how it ended is
    *  kept under it in `drafted`, set before `drafting` turns off, whatever ended it. */
-  async draft(text: string, rid = ""): Promise<{ cards: number; questions: string[] } | { error: string }> {
+  async draft(text: string, rid = ""): Promise<DraftResult> {
     const request = tidyRequest(text);
     if (!request) return this.recordDraftResult(rid, { error: "Write a request first." });
     if (cpLen(request) > MAX_REQUEST) {
@@ -121,7 +126,7 @@ export class AgentChat {
     this.drafting = true;
     const entry: Json = { ts: this.clock(), text: request, questions: [], error: "" };
     this.requests.push(entry);
-    let result: { cards: number; questions: string[] } | { error: string } = { error: "Drafting stopped unexpectedly." };
+    let result: DraftResult = { error: "Drafting stopped unexpectedly." };
     try {
       result = await this.draftCards(request, entry);
       return result;
@@ -137,7 +142,7 @@ export class AgentChat {
     }
   }
 
-  private async draftCards(request: string, entry: Json): Promise<{ cards: number; questions: string[] } | { error: string }> {
+  private async draftCards(request: string, entry: Json): Promise<DraftResult> {
     const known = this.known();
     const names = [...new Set(known.map((p) => p.name))].sort();
     let plan;
@@ -146,7 +151,8 @@ export class AgentChat {
     } catch (e) {
       if (!(e instanceof ProviderError)) throw e;
       entry.error = e.message;
-      return { error: e.message };
+      if (e.signIn) entry.sign_in = e.signIn;
+      return { error: e.message, ...(e.signIn ? { signIn: e.signIn } : {}) };
     }
     const now = this.clock();
     const rules = this.rules();
@@ -160,7 +166,8 @@ export class AgentChat {
   private recordDraftResult<T extends object>(rid: string, result: T): T {
     if (rid) {
       const error = "error" in result && typeof result.error === "string" ? result.error : "";
-      this.drafted.set(rid, { ok: !error, error });
+      const signIn = "signIn" in result && isSignInProvider(result.signIn) ? result.signIn : null;
+      this.drafted.set(rid, { ok: !error, error, ...(error && signIn ? { signIn: signInNeeded(signIn) } : {}) });
       for (const old of [...this.drafted.keys()].slice(0, -DRAFTED_KEPT)) this.drafted.delete(old);
     }
     return result;

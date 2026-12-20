@@ -1,5 +1,6 @@
 // Whether each coding agent is signed in, asked of the agent's own command; nothing is read from its files.
-import type { AccountState, AgentAccount } from "@shared/agentAccounts";
+import { needsSignIn, signInMessage, type AccountState, type AgentAccount } from "@shared/agentAccounts";
+import type { ModelProvider } from "@shared/agentModels";
 import type { Agent } from "@shared/terminal";
 import { isObject, parseLine } from "../json";
 import { workDir, type RunCli } from "./cli";
@@ -43,3 +44,35 @@ export function agentAccounts(exe: Executables, run: RunCli, dir: string): () =>
 /** The demo's made-up accounts: nothing on this Mac is asked. */
 export const demoAccounts = async (): Promise<AgentAccount[]> =>
   [account("claude", "subscription", "ada@example.com", "Max"), account("codex", "signed-out")];
+
+/** An agent that can't start or go on until it is signed in again. The message is the safe one for the window. */
+export class SignInRequired extends Error {
+  override name = "SignInRequired";
+  constructor(readonly provider: ModelProvider) {
+    super(signInMessage(provider));
+  }
+}
+
+const AUTH_RPC = -32000;       // the Agent Client Protocol's "authentication required"
+
+/** Whether an agent's error (its words, an RPC error with its code and data, an SDK message, a turn's error) says
+ *  its sign-in is needed: by its code or status first, else by its words (needsSignIn). Something it will retry is
+ *  not. Only ever given what came on an error channel, never a reply or a tool's output. */
+export function authFailure(error: unknown, depth = 0): boolean {
+  if (error instanceof SignInRequired) return true;
+  if (typeof error === "string") return needsSignIn(error);
+  if (typeof error !== "object" || error === null || depth > 3) return false;
+  const e = error as Record<string, unknown>;
+  if (e.willRetry === true || e.subtype === "api_retry") return false;
+  if (e.error === "authentication_failed" || e.type === "authentication_error") return true;
+  const info = e.codexErrorInfo;
+  if (info === "unauthorized" || (typeof info === "object" && info !== null && "unauthorized" in info)) return true;
+  if ([e.httpStatusCode, e.statusCode, e.status, e.error_status].includes(401)) return true;
+  const message = typeof e.message === "string" ? e.message : "";
+  if (e.code === AUTH_RPC && /auth/i.test(message)) return true;
+  if (needsSignIn(message)) return true;
+  const infoParts = typeof info === "object" && info !== null ? Object.values(info) : [];   // { httpConnectionFailed: {...} }
+  return [e.error, e.data, info, ...infoParts, e.additionalDetails, e.cause].some((inner) => inner !== error && typeof inner === "object"
+    && inner !== null && authFailure(inner, depth + 1)) || (typeof e.error === "string" && needsSignIn(e.error));
+}
+

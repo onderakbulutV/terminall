@@ -3,6 +3,8 @@ import type { AgentCriterion, AgentMessage, AgentMission } from "@shared/agent";
 import { isObject } from "../json";
 import type { AgentChat } from "./chat";
 import { dayTime, hms } from "./clockText";
+import { signInNeeded } from "@shared/agentAccounts";
+import { cardSignIn } from "./chatView";
 import { DELIVERED, IN_FLIGHT, type Card } from "./drafts";
 import { ACTIVE, DONE, OVER, PLANNING, STEP, type Mission } from "./missions";
 import { BRIEF, DECISION, NOTE, REPORT, type Envelope } from "./protocol";
@@ -71,6 +73,7 @@ function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined)
     phases: t.planKeeper() ? [...PHASES] : [],
     phase: t.planKeeper() ? phase(m) : -1,
     messages: shownMessages(m.messages).map(messageJson),
+    signIn: m.signIn ? signInNeeded(m.signIn) : card ? cardSignIn(card) : null,
   };
 }
 

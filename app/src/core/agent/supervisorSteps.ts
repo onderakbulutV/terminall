@@ -1,6 +1,7 @@
 // An agent's steps: the task card a decision becomes, and how the agent follows its current step (sent, answered,
 // stopped) until the worker's answer is read as a report. Every step is an ordinary card owned by the agent, so it
 // has the same checks before typing as any card. Nothing here types.
+import type { ModelProvider } from "@shared/agentModels";
 import type { AgentChat } from "./chat";
 import { AMBIGUOUS, CLOSED, DONE as TURN_DONE, INTERRUPTED, joined, SILENT, UNSEEN } from "./chatTurns";
 import { agentLabel, ASKING, attach, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, MAX_INPUT, MAX_ITEMS,
@@ -15,7 +16,7 @@ import { PROJECT_RULES_RULE, READ_ONLY_RULE } from "./types";
 export interface StepHost {
   readonly chat: AgentChat;
   clock(): number;
-  set(m: Mission, state: string, note?: string): void;
+  set(m: Mission, state: string, note?: string, signIn?: ModelProvider | ""): void;
 }
 
 /** Who works on a card: its session's name, or how its background run is shown. */
@@ -36,7 +37,8 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
     return false;
   }
   if ([BLOCKED, FAILED, UNCERTAIN].includes(card.state) || card.sentText) {
-    host.set(m, NEEDS_YOU, `Round ${n} didn't go through. ${card.note} Retry it, or reply with what to do instead.`);
+    host.set(m, NEEDS_YOU, `Round ${n} didn't go through. ${card.note} Retry it, or reply with what to do instead.`,
+      card.state === FAILED ? card.signIn : "");
     return false;
   }
   if (card.state === NEEDS_INPUT || card.state === WAITING) {

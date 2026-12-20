@@ -9,6 +9,7 @@ export function makeCard(over: Partial<AgentCard> = {}): AgentCard {
     chainMode: "", chainRevision: "", input: "", inputFrom: "", inputCut: 0, approvable: false, retry: false, editable: true,
     removable: true, owner: "", round: 0, slot: "", progress: null, background: false, running: false, stopping: false,
     cleanupIncomplete: false, cleanupUnverified: false, approvals: [], runLog: [], answer: "", runChanges: null, log: [],
+    signIn: null,
     ...over,
   };
 }
@@ -23,7 +24,7 @@ export function makeAgent(over: Partial<AgentMission> = {}): AgentMission {
     id: "a1", name: "Retry", role: "", goal: "", criteria: [], constraints: [], projects: [], agents: [], mode: "ask",
     rounds: 6, limit: 6, round: 0, state: "planning the next step", note: "", paused: false, thinking: false, supervisor: "",
     card: "", held: [], created: "", over: false, active: true, canReply: true, removable: false, criteriaMet: [], kind: "custom",
-    kindLabel: "Custom agent", branch: "", instructions: "", slots: [], plan: null, phases: [], phase: 0, messages: [],
+    kindLabel: "Custom agent", branch: "", instructions: "", slots: [], plan: null, phases: [], phase: 0, messages: [], signIn: null,
     ...over,
   };
 }
