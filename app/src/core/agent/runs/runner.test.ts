@@ -2,13 +2,14 @@
 import { describe, expect, it } from "vitest";
 import { READ_ONLY_RULE } from "../types";
 import { DriverRun } from "./driverRun";
-import { approval, finished, type EventSink } from "./events";
+import { approval, finished, message, resolved, started, type EventSink } from "./events";
 import { REPORT_CLOSE, REPORT_OPEN } from "../protocol";
 import { DemoRun, FakeRun, simReport, type Schedule } from "./fake";
-import { GROK_NOT_YET } from "./agents";
-import { RunError } from "./errors";
+import { fakeGrok } from "../../drivers/grok/fakeGrok";
+import { grokEngine } from "../../drivers/grok/grokEngine";
+import { grokWire } from "../../drivers/grok/grokWire";
 import { agentRunner, BINARIES, demoRunner, Runner } from "./runner";
-import { NO_SYSTEM, Recorder } from "./testing";
+import { NO_SYSTEM, Recorder, waitUntil } from "./testing";
 
 describe("the runner", () => {
   it("offers only installed agents, and creates only the ones it knows", () => {
@@ -24,12 +25,32 @@ describe("the runner", () => {
       .toEqual(["codex"]);
   });
 
-  it("offers an installed Grok after Claude Code and Codex, and refuses to run it until it has a driver", () => {
+  it("offers an installed Grok after Claude Code and Codex, and runs it like them", () => {
     const r = agentRunner(NO_SYSTEM, { executables: { claude: "", codex: process.execPath, grok: process.execPath } });
     expect(r.available()).toEqual(["claude", "codex", "grok"]);
-    const create = () => r.create("grok", "/tmp", new Recorder().sink);
-    expect(create).toThrow(RunError);
-    expect(create).toThrow(GROK_NOT_YET);
+    const run = r.create("grok", "/tmp", new Recorder().sink, "grok-code-fast-1");
+    expect(run).toBeInstanceOf(DriverRun);
+    expect([run.agent, run.model]).toEqual(["grok", "grok-code-fast-1"]);
+  });
+
+  it("runs a Grok card in the background: its steps, an approval, and its answer", async () => {
+    const grok = fakeGrok();
+    const ev = new Recorder();
+    const run = new DriverRun("/code/app", ev.sink, NO_SYSTEM, { name: "grok", binary: "grok", driver: () => grokEngine(grokWire("grok", grok.start)) });
+    run.model = "grok-code-fast-1";
+    await run.start("run the tests");
+    await waitUntil(() => ev.of("approval").length === 1);
+    expect(grok.started[0]).toEqual({ command: "grok", args: ["agent", "--model", "grok-code-fast-1", "stdio"], cwd: "/code/app" });
+    expect(ev.of("started")).toEqual([started("gs-1")]);
+    expect(ev.of("activity").map((e) => e.text)).toEqual(["Command: npm test"]);
+    const a = ev.of("approval")[0];
+    expect([a.kind, a.title]).toEqual(["command", "run npm test"]);
+    expect(run.answer(a.id, true)).toBe(true);
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("resolved")).toEqual([resolved(a.id)]);
+    expect(ev.of("message")).toEqual([message("Let me check."), message("grok: run the tests")]);
+    expect(ev.of("finished")).toEqual([finished(true, "grok: run the tests", "")]);
+    expect(grok.killed()).toBe(1);                       // its process ends with the run
   });
 
   it("leaves a missing Grok out, whether Codex is there or not", () => {
