@@ -1,22 +1,23 @@
 import { useEffect, useState } from "react";
 import type { AgentSettings, SettingsView } from "@shared/settings";
 import { useSettings } from "../store/settings";
-import { languageName, MODEL_NAMES } from "./agentChoices";
+import { languageName, PROVIDER_NAMES } from "./agentChoices";
 import { AgentProviders } from "./AgentProviders";
 import { Field, Group, Note, Select, Toggle, Wide } from "./controls";
+import { DRAFT_LISTS, DRAFT_MODEL_KEYS, isDraftingCli } from "./modelChoices";
+import { DraftModelField } from "./ModelPickers";
+import { useAgentModels } from "./useAgentModels";
 import { TextSetting } from "./TextSetting";
 import { succeed } from "../feedback/feedback";
 
-/** Settings › General Agent Chat: whether it is on, who drafts, the model, the language and the instructions. */
+/** Settings › General Agent Chat: whether it is on, who drafts, with which of its CLI's models, the language and the
+ *  instructions. */
 export function AgentPage({ view }: { view: SettingsView }) {
   const change = useSettings((s) => s.change);
   const s = view.settings.agent;
   const set = (part: Partial<AgentSettings>) => change({ agent: { ...s, ...part } });
-  const models = (
-    <Select aria-label="Model" value={s.claude_model} onChange={(e) => void set({ claude_model: e.target.value })}>
-      {view.agent.models.map((m) => <option key={m} value={m}>{MODEL_NAMES[m] ?? m}</option>)}
-    </Select>
-  );
+  const cli = isDraftingCli(s.provider) ? s.provider : null;
+  const { lists, loading } = useAgentModels(cli !== null);
   return (
     <>
       <Group>
@@ -28,11 +29,10 @@ export function AgentPage({ view }: { view: SettingsView }) {
         <h3 className="mb-2 px-1 text-title font-semibold text-bright">Drafted by</h3>
         <AgentProviders provider={s.provider} onChange={(provider) => void set({ provider })} />
       </section>
-      {s.provider === "claude-code" && (
-        <Group title="Claude Code">
-          <Field name="Model" help="Drafts task cards and supervises agents. Each run counts toward your plan.">
-            {models}
-          </Field>
+      {cli && (
+        <Group title={PROVIDER_NAMES[cli]}>
+          <DraftModelField list={lists[DRAFT_LISTS[cli]]} loading={loading} value={s[DRAFT_MODEL_KEYS[cli]]}
+            onChange={(id) => void set({ [DRAFT_MODEL_KEYS[cli]]: id })} />
         </Group>
       )}
       <Group title="Drafts">
@@ -58,8 +58,8 @@ export function AgentPage({ view }: { view: SettingsView }) {
         <Wide><BuiltinInstructions language={s.language} /></Wide>
       </Group>
       <Note>
-        terminALL sends only your request, your instructions and the names of the open projects (Claude Code and Codex add
-        their usual context of their own). Transcripts, terminal output and code aren't sent to whoever drafts; in a chain, a
+        terminALL sends only your request, your instructions and the names of the open projects (each coding agent adds its
+        usual context of its own). Transcripts, terminal output and code aren't sent to whoever drafts; in a chain, a
         session's answer goes only to the next session. Nothing is typed into a session until you approve its card or its chain.
       </Note>
     </>

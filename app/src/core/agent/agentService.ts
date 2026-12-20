@@ -4,10 +4,12 @@
 // notices; a call returns at once.
 import { randomUUID } from "node:crypto";
 import type { AgentNotice, AgentSummary, AgentTypeView, AgentView } from "@shared/agent";
+import { MODEL_PROVIDERS, type ModelProvider, type ProviderModels } from "@shared/agentModels";
 import { draftModel, type AgentSettings } from "../config/agentSettings";
 import { PROVIDER_LABELS } from "./agentProviders";
 import { AgentNotices, type Notify } from "./agentNotices";
 import type { AgentChat } from "./chat";
+import type { ModelCatalog } from "./modelCatalog";
 import { shortPath } from "@shared/format";
 import { ASKING, RUNNING, type Card } from "./drafts";
 import { MAX_INSTRUCTIONS } from "./missions";
@@ -24,6 +26,8 @@ export interface AgentServiceOptions {
   notify?: Notify;
   /** The window's id for a request (random by default). */
   newId?: () => string;
+  /** The models each CLI lists; missing: only each CLI's default. */
+  models?: Pick<ModelCatalog, "lists">;
 }
 
 const errorName = (e: unknown): string => (e instanceof Error ? e.name : typeof e);
@@ -55,6 +59,13 @@ export class AgentService {
   /** The settings in effect (the demo always has the chat on, with the built-in splitter). */
   settings(): AgentSettings {
     return this.demo ? { ...this.current, enabled: true, provider: "fake" } : this.current;
+  }
+
+  /** The models each agent's CLI lists, for Settings and the model menus (asked whether or not the chat is on). */
+  async models(): Promise<Record<ModelProvider, ProviderModels>> {
+    if (this.options.models) return this.options.models.lists();
+    const only = (provider: ModelProvider): ProviderModels => ({ provider, status: "default-only", models: [], checkedAt: 0, problem: "" });
+    return Object.fromEntries(MODEL_PROVIDERS.map((p) => [p, only(p)])) as Record<ModelProvider, ProviderModels>;
   }
 
   get enabled(): boolean {

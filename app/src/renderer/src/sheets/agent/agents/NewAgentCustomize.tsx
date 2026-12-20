@@ -1,7 +1,8 @@
 import type { AgentDraft } from "../agentDraft";
-import { nameFrom } from "../agentDraft";
+import { nameFrom, workerChoices } from "../agentDraft";
 import type { AgentKind } from "../agentKinds";
-import { WORKERS, workerName } from "../agentState";
+import { workerName } from "../agentState";
+import { useAgentModels } from "../../../settings/useAgentModels";
 import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
 import { Button, INPUT } from "../ui";
@@ -15,6 +16,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
   const update = useAgents((s) => s.update);
   const describing = useAgents((s) => s.describing);
   const slotted = kind.slots.length > 0;
+  const { lists } = useAgentModels(!slotted);       // Grok is offered where its CLI is installed
 
   return (
     <div className="flex flex-col gap-1.5 pt-2">
@@ -41,7 +43,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
         ) : (
           <Row label="Workers" help="Which kinds of session can take a step.">
             <div className="flex gap-1" data-field="workers">
-              {WORKERS.map(([id, label]) => {
+              {workerChoices(lists.grok, d.agents).map(([id, label]) => {
                 const on = d.agents.includes(id);
                 return (
                   <button key={id} type="button" aria-pressed={on}

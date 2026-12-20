@@ -1,7 +1,10 @@
+import { MODEL_PROVIDERS } from "@shared/agentModels";
 import type { AgentSettings, SettingsView } from "@shared/settings";
 import { useSettings } from "../store/settings";
-import { modelName } from "../sheets/agent/agentTalk";
-import { Field, Group, Note, Select, Toggle, Wide } from "./controls";
+import { Field, Group, Note, Select, Toggle } from "./controls";
+import { STEP_MODEL_KEYS } from "./modelChoices";
+import { StepModelsGroup } from "./ModelPickers";
+import { useAgentModels } from "./useAgentModels";
 
 const EFFORT_NAMES: Record<string, string> = { high: "High", xhigh: "Extra high", max: "Max" };
 
@@ -10,6 +13,7 @@ export function AgentsPage({ view }: { view: SettingsView }) {
   const change = useSettings((s) => s.change);
   const s = view.settings.agent;
   const set = (part: Partial<AgentSettings>) => change({ agent: { ...s, ...part } });
+  const { lists, loading } = useAgentModels(s.step_models);
   return (
     <>
       <Group title="Steps">
@@ -25,44 +29,24 @@ export function AgentsPage({ view }: { view: SettingsView }) {
         session gets a short prompt that points to it.
       </Note>
       <Group title="Models">
-        <Field name="Choose a model for each step" help="Every step runs with a strong model, for that step only: your default models don't change. The agent may give a sub-agent's step to the other kind of worker.">
+        <Field name="Choose a model for each step" help="The agent chooses each step's model among those each worker's CLI lists and you allow, for that step only: your default models don't change.">
           <Toggle label="Choose a model for each step" on={s.step_models} onChange={(step_models) => void set({ step_models })} />
         </Field>
-        <Field name="Effort for each step" help="How hard each step thinks, with Claude Code and with Codex. High at least: Codex's own default is low.">
+        <Field name="Effort for each step" help="How hard each step thinks, high at least. A step whose model doesn't support it runs at that model's own effort.">
           <Select aria-label="Effort for each step" value={s.step_effort} onChange={(e) => void set({ step_effort: e.target.value })}>
             {view.agent.stepEfforts.map((e) => <option key={e} value={e}>{EFFORT_NAMES[e] ?? e}</option>)}
           </Select>
         </Field>
-        {s.step_models && view.agent.claudeModels.map((m) => (
-          <Field key={m} name={`Claude Code · ${modelName(m)}`} help={m === view.agent.claudeModels[0] ? "Every Claude Code step runs with it." : "Only for the hardest problems."}>
-            <Toggle label={`Allow ${modelName(m)}`} on={s.claude_models.includes(m)}
-              onChange={(on) => void set({ claude_models: on ? [...s.claude_models, m] : s.claude_models.filter((x) => x !== m) })} />
-          </Field>
-        ))}
-        {s.step_models && view.agent.codexModels.map((m, i) => (
-          <Field key={m} name={`Codex · ${m}`} help={i === 0 ? "Codex's newest astra: every Codex step runs with it." : "Allow the agent to choose it for a step."}>
-            {/* the newest astra is always allowed: it is the one a Codex step runs with */}
-            <Toggle label={`Allow ${m}`} on={i === 0 || s.codex_models.includes(m)} disabled={i === 0}
-              onChange={(on) => void set({ codex_models: on ? [...s.codex_models, m] : s.codex_models.filter((x) => x !== m) })} />
-          </Field>
-        ))}
-        {s.step_models && (
-          <Wide>
-            <p className="text-body text-muted">
-              {`Planning steps may also run with ${view.agent.planModels.map(modelName).join(" or ")}`}
-              {view.agent.codexDefault ? `, or Codex's own default, ${view.agent.codexDefault}, which plans first.` : "."}
-            </p>
-          </Wide>
-        )}
-        {s.step_models && !view.agent.codexModels.length && (
-          <Wide><p className="text-body text-muted">Codex hasn't listed its models on this Mac yet: its steps run with its own default until it does.</p></Wide>
-        )}
       </Group>
+      {s.step_models && MODEL_PROVIDERS.map((p) => (
+        <StepModelsGroup key={p} provider={p} list={lists[p]} loading={loading} saved={s[STEP_MODEL_KEYS[p]]}
+          onChange={(ids) => void set({ [STEP_MODEL_KEYS[p]]: ids })} />
+      ))}
       <Note>
-        Agents never choose a smaller or faster model for a step. A step with no model chosen runs with the first one
-        allowed, not the agent's own default. A chosen model is used when a step runs in the background (as in auto
-        mode); a step sent to a session that is already open keeps that session's model. Each step in the agent's
-        conversation says which model it ran with and why.
+        The models are the ones each worker's CLI lists on this Mac, asked again every few minutes. A step with no model
+        chosen runs with its CLI's default. A chosen model is used when a step runs in the background (as in auto mode); a
+        step sent to a session that is already open keeps that session's model. Each step in the agent's conversation says
+        which model it ran with and why.
       </Note>
     </>
   );

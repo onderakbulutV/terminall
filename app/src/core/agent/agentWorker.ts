@@ -108,7 +108,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
     // a step longer than the limit goes whole to a file next to the settings, outside every project
     stepFiles: deps.init?.inboxPath ? diskStepFiles(join(dirname(deps.init.inboxPath), "agent-steps")) : undefined });
   service = new AgentService({
-    chat, agents, demo, settings: deps.init?.settings ?? defaultAgent(),
+    chat, agents, demo, models, settings: deps.init?.settings ?? defaultAgent(),
     notify: (title, message) => {
       if (deps.settings.notify && !demo) {
         deps.notify({ title, message, sound: deps.settings.notifySound, tty: "", group: "terminall-agent" });   // no session

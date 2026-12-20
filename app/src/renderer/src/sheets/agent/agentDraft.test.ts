@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentForm } from "@shared/agent";
 import { describeSettlement, draftPayload, draftSummary, fieldFor, formProblem, freshDraft, mergeDescribed, nameFrom,
-  projectIn, startPrivacy, withKind, type AgentDraft } from "./agentDraft";
+  projectIn, startPrivacy, withKind, workerChoices, type AgentDraft } from "./agentDraft";
 import type { AgentKind } from "./agentKinds";
 import { isWorker, workerName } from "./agentState";
 
@@ -32,6 +32,20 @@ describe("a new agent's draft", () => {
     expect([isWorker("grok"), isWorker("toString"), isWorker(1)]).toEqual([true, false, false]);
   });
 
+  it("offers Grok as a worker where its CLI is installed, and lets an agent start with Grok alone", () => {
+    const names = (choices: [string, string][]) => choices.map(([, label]) => label);
+    expect(names(workerChoices(undefined, ["claude", "codex"]))).toEqual(["Claude Code", "Codex"]);        // not known yet
+    expect(names(workerChoices({ status: "unavailable" }, ["claude"]))).toEqual(["Claude Code", "Codex"]);
+    for (const status of ["ready", "stale", "default-only"] as const) {
+      expect(names(workerChoices({ status }, []))).toEqual(["Claude Code", "Codex", "Grok"]);
+    }
+    expect(names(workerChoices({ status: "unavailable" }, ["grok"]))).toEqual(["Claude Code", "Codex", "Grok"]);   // can be taken off
+    const p = { name: "N", goal: "G", criteria: ["c"], projects: ["/a"], agents: ["grok" as const], rounds: 6 };
+    expect(formProblem(p, CUSTOM)).toBe("");
+    expect(draftPayload({ ...freshDraft(CUSTOM), text: "Review it", agents: ["grok"] }, CUSTOM).agents).toEqual(["grok"]);
+    expect(draftSummary({ ...freshDraft(CUSTOM), text: "Review it", agents: ["grok", "codex"] }, CUSTOM, [])).toContain("Grok or Codex");
+  });
+
   it("adds what the supervisor prepared, never over what you set", () => {
     const draft: AgentDraft = { ...freshDraft(PM), text: "Add ⌘K", name: "Mine", nameTouched: true, project: "/r/m", projectTouched: true,
       agents: ["claude", "codex"], rounds: "12" };
@@ -52,7 +66,7 @@ describe("a new agent's draft", () => {
   it("says what it still needs before it can start, and where", () => {
     const p = { name: "N", goal: "G", criteria: ["c"], projects: ["/a"], agents: [], rounds: 12 };
     expect(formProblem(p, PM)).toBe("");
-    expect(formProblem(p, CUSTOM)).toBe("Choose Claude Code, Codex or both.");
+    expect(formProblem(p, CUSTOM)).toBe("Choose at least one worker.");
     expect(formProblem({ ...p, projects: ["/a", "/b"] }, PM)).toBe("A product manager works in one project — choose only one.");
     expect(formProblem({ ...p, goal: "" }, PM)).toBe("Write what you want done.");
     expect(formProblem({ ...p, criteria: [] }, PM)).toBe("Add at least one check under Done when.");

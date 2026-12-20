@@ -80,9 +80,9 @@ describe("a step with a chosen model", () => {
   it("names the model in its line and says why first", () => {
     const b = bubbleFor(makeMessage({ type: "brief", body: { slot: "planner", worker: "Claude Code · in the background", goal: "Plan it",
       model: "claude-fable-5-2", model_reason: "a hard migration", effort: "xhigh" } }), "Agent", { planner: "Planner" });
-    expect(b.title).toBe("To Planner · Claude Code · in the background · Claude Fable 5.2, extra high effort: Plan it");
-    expect(b.lines[0]).toBe("Model: Claude Fable 5.2, a hard migration");
-    expect(modelName("claude-opus-5-5")).toBe("Claude Opus 5.5");
-    expect(modelName("gpt-6.2-sol")).toBe("gpt-6.2-sol");
+    expect(b.title).toBe("To Planner · Claude Code · in the background · claude-fable-5-2, extra high effort: Plan it");
+    expect(b.lines[0]).toBe("Model: claude-fable-5-2, a hard migration");
+    expect(modelName("gpt-6.2-sol")).toBe("gpt-6.2-sol");            // as its worker took it: no fixed names
+    expect(modelName("")).toBe("");
   });
 });

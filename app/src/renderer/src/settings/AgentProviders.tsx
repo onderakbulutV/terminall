@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { CliProvider } from "@shared/agentSetup";
 import type { AgentSettings } from "@shared/settings";
-import { PROVIDER_CHOICES } from "./agentChoices";
+import { PROVIDER_CHOICES, PROVIDER_COMMANDS } from "./agentChoices";
 
 type Tools = Record<CliProvider, string | null> | null;
 
-const isCli = (id: string): id is CliProvider => id === "claude-code" || id === "codex";
+const isCli = (id: string): id is CliProvider => id === "claude-code" || id === "codex" || id === "grok";
 
 /** Who drafts the prompts: one choice each, with whether its command is installed. */
 export function AgentProviders({ provider, onChange }: { provider: AgentSettings["provider"]; onChange(p: AgentSettings["provider"]): void }) {
@@ -37,7 +37,7 @@ export function AgentProviders({ provider, onChange }: { provider: AgentSettings
               <span className="mt-0.5 block text-body text-muted">{about}</span>
               {missing && (
                 <span className="mt-0.5 block text-body text-muted">
-                  Install it and sign in once with codex in a terminal.
+                  {`Install it and sign in once with ${PROVIDER_COMMANDS[id]} in a terminal.`}
                 </span>
               )}
             </span>

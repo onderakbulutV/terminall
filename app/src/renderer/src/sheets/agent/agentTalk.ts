@@ -1,6 +1,5 @@
 // An agent's messages as a conversation: each one as a chat bubble, a divider at each new round, and which ones are
 // routine (shown only with All messages). Every word comes from the message. DOM-free, so it is tested in node.
-import { MODEL_NAMES } from "../../settings/agentChoices";
 import type { AgentMessage } from "@shared/agent";
 
 export interface Bubble {
@@ -113,8 +112,8 @@ export function unseenOf(added: AgentMessage[], showAll: boolean): number {
 /** The avatar's letter. */
 export const initial = (who: string): string => who.trim().charAt(0).toUpperCase();
 
-/** A model's name for a step ("Claude Sonnet 5.5"; a Codex model as Codex names it); "" for none. */
-export const modelName = (id: string): string => (MODEL_NAMES[id] ?? id).replace(/ \(default\)$/, "");
+/** A model's name for a step: its id, as the step's worker took it; "" for none. */
+export const modelName = (id: string): string => id;
 
 /** An effort level as the conversation says it ("xhigh": "extra high"). */
 export const effortName = (effort: string): string => (effort === "xhigh" ? "extra high" : effort);
