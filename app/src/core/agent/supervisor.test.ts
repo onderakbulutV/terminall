@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Json } from "../json";
 import { answers, approveAndSend, RULES, Runs, testChat, type TestChat } from "./chatTesting";
-import { ASKING, AWAITING, BLOCKED, DELIVERED, FAILED, RUNNING } from "./drafts";
+import { ASKING, AWAITING, BLOCKED, DELIVERED, FAILED, RUNNING, SENDING } from "./drafts";
 import { CODE, FakeSession } from "./fixtures";
 import { APPROVAL, ASK_EACH, DONE, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED } from "./missions";
 import { ProviderError } from "./plan";
@@ -337,7 +337,32 @@ describe("stopping, pausing, restarting", () => {
     expect(m.state).toBe(STOPPED);
     for (const [mid, token] of think) expect(await agents.think(mid, token)).toBe("");
     expect([chat.cards.filter((c) => c.owner), m.state]).toEqual([[], STOPPED]);
-    expect(agents.remove(m.id)).toEqual({ ok: true, removed: 0 });
+    expect(await agents.remove(m.id)).toEqual({ ok: true, removed: 0 });
+    expect(chat.missions).toEqual([]);
+  });
+
+  it("removes an agent still at work: it is stopped first, its background run ends, and its steps go", async () => {
+    const runs = new Runs();
+    const { agents, m, chat } = await setup(new TestSupervisor([send()]), { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    const [card] = await run(agents);
+    expect(await chat.send(card)).toBe(RUNNING);
+    const removing = agents.remove(m.id);
+    runs.made[0].emit(finished(false, "", "Stopped."));
+    expect(await removing).toEqual({ ok: true, removed: 1 });
+    expect([chat.missions, chat.cards.filter((c) => c.owner), chat.runs.runs.size]).toEqual([[], [], 0]);
+    expect(await agents.remove(m.id)).toEqual({ error: "No such agent." });
+  });
+
+  it("removes an agent waiting for you with its steps, and one whose step is being typed only after", async () => {
+    const { agents, m, chat } = await setup(new TestSupervisor([send()]));
+    await run(agents);
+    expect(m.state).toBe(APPROVAL);
+    const card = chat.find(m.card)!;
+    card.state = SENDING;
+    expect(await agents.remove(m.id)).toEqual({ error: "A step of this agent is being sent right now. Try again in a moment." });
+    card.state = FAILED;
+    expect(await agents.remove(m.id)).toEqual({ ok: true, removed: 1 });
     expect(chat.missions).toEqual([]);
   });
 
