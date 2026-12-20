@@ -73,6 +73,27 @@ describe("routing a card", () => {
       + "or start codex there), then choose it.");
   });
 
+  it("offers an installed Grok in the background, and only when it is installed", () => {
+    world.claude.live = false;
+    const known = projects(world, ["claude", "codex", "grok"]);
+    expect(known[0].background.map((t) => [t.sid, t.agent])).toEqual([["background:claude", "claude"],
+      ["background:codex", "codex"], ["background:grok", "grok"]]);
+    const grok = newCard(ids.next(), "terminall", "Review it");
+    grok.agent = "grok";
+    route(grok, known, world.now);
+    expect(grok.target?.sid).toBe("background:grok");
+    expect(grok.choices.map((t) => t.sid)).toEqual(["background:grok"]);
+    expect(grok.state).toBe(AWAITING);
+    const any = newCard(ids.next(), "terminall", "Fix it");
+    route(any, known, world.now);
+    expect(any.target?.sid).toBe("background:claude");
+    const missing = newCard(ids.next(), "terminall", "Review it");
+    missing.agent = "grok";
+    route(missing, projects(world, ["claude", "codex"]), world.now);
+    expect([missing.target, missing.choices, missing.state]).toEqual([null, [], NEEDS_INPUT]);
+    expect(missing.note).toContain("No Grok session is open in terminall");
+  });
+
   it("leaves several sessions to the user, and offers a background run beside them", () => {
     world.sessions.push(claude2());
     const card = newCard(ids.next(), "terminall", "Fix it");

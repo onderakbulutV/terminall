@@ -31,7 +31,7 @@ describe("an agent's sign-in", () => {
       return args.includes("auth") ? { code: 0, stdout: claude({ loggedIn: false }), stderr: "" } : { code: 1, stdout: "", stderr: "Not logged in" };
     };
     const dir = tempDir();
-    const accounts = await agentAccounts({ claude: "/app/claude", codex: "/app/codex" }, run, dir)();
+    const accounts = await agentAccounts({ claude: "/app/claude", codex: "/app/codex", grok: "" }, run, dir)();
     expect(accounts.map((a) => [a.agent, a.state])).toEqual([["claude", "signed-out"], ["codex", "signed-out"]]);
     expect(asked).toEqual([[["/app/claude", "auth", "status", "--json"], dir], [["/app/codex", "login", "status"], dir]]);
   });

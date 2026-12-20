@@ -13,7 +13,7 @@ export interface AgentSetupDeps {
   language: () => string;
 }
 
-/** The Claude Code terminALL ships and the user's own codex command. */
+/** The Claude Code terminALL ships and the user's own codex and grok commands. */
 export function defaultAgentSetup(home: string, language: () => string): AgentSetupDeps {
   const env = cliEnv(process.env);
   const claude = claudeExecutable();
@@ -28,9 +28,10 @@ export function registerAgentSetupIpc(isOwnPage: (url: string) => boolean, deps:
   const fromPage = (event: IpcMainInvokeEvent) => isOwnPage(event.senderFrame?.url ?? "");
 
   ipcMain.handle(AgentSetupChannel.tools, async (event): Promise<Record<CliProvider, string | null>> => {
-    if (!fromPage(event)) return { "claude-code": null, codex: null };
-    const [claude, codex] = await Promise.all([cliVersion("claude", deps.tools), cliVersion("codex", deps.tools)]);
-    return { "claude-code": claude, codex };
+    if (!fromPage(event)) return { "claude-code": null, codex: null, grok: null };
+    const [claude, codex, grok] = await Promise.all([cliVersion("claude", deps.tools), cliVersion("codex", deps.tools),
+      cliVersion("grok", deps.tools)]);
+    return { "claude-code": claude, codex, grok };
   });
   ipcMain.handle(AgentSetupChannel.builtin, (event) => (fromPage(event) ? systemPrompt("", deps.language()) : ""));
 }

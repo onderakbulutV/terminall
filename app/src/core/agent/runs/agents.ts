@@ -2,6 +2,7 @@
 import { claudeEngine, loadClaudeSdk, type StartQuery } from "../../drivers/claude/claudeEngine";
 import { codexEngine, serverWire } from "../../drivers/codex/codexEngine";
 import type { RunAgent } from "./driverRun";
+import { RunError } from "./errors";
 import type { RunSystem } from "./processRun";
 
 /** What the SDK hands a custom spawn. */
@@ -32,4 +33,12 @@ export function claudeAgent(system: RunSystem, executable: string, load: () => P
 /** Codex's server from `executable`. */
 export function codexAgent(executable: string): RunAgent {
   return { name: "codex", binary: "codex", driver: (spawn) => codexEngine(serverWire(executable, (command, args) => spawn(command, args))) };
+}
+
+/** Why a Grok run stops before it starts: terminALL doesn't have its driver yet. */
+export const GROK_NOT_YET = "Grok can't run in the background yet: this version of terminALL can't drive it.";
+
+/** The Grok CLI: known and found on this Mac, but without a driver yet, so a run of it is refused. */
+export function grokAgent(): RunAgent {
+  return { name: "grok", binary: "grok", driver: () => { throw new RunError(GROK_NOT_YET); } };
 }

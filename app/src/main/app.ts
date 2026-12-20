@@ -14,6 +14,7 @@ import { claudeExecutable, codexExecutable, registerChatIpc } from "./chat/chatI
 import { registerTabLayoutIpc, TabLayoutStore } from "./tabLayout";
 import type { ChatService } from "./chat/chatService";
 import { windowBackground } from "../core/config/windowSettings";
+import { cliEnv, findCli } from "../core/agent/cli";
 import { defaultAgentSetup, registerAgentSetupIpc } from "./agentSetup";
 import { registerAnswerIpc } from "./answerIpc";
 import { taskCommand, TerminalChannel } from "@shared/terminal";
@@ -165,7 +166,8 @@ export function startApp(): void {
     registerPageServices();
     dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
       tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window),
-        executables: { claude: claudeExecutable(), codex: codexExecutable() } } });
+        executables: { claude: claudeExecutable(), codex: codexExecutable(),
+          grok: findCli("grok", cliEnv(process.env).PATH ?? "", home) ?? "" } } });
     // after the dashboard's thread is up: it gets the folders at once
     registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage,
       (workspaces) => dashboard.setWorkspaces(workspaces));

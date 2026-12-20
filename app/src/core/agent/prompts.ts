@@ -8,7 +8,7 @@ You get the request and the names of the projects that are open on the developer
 is typed into a Claude Code or Codex session working in that project. For each project the request
 mentions, write one task with:
 - project: exactly one of the given names, or "" when the request names a project that isn't listed
-- agent: "codex" or "claude" when the request says which one should do the task, otherwise "any"
+- agent: "codex", "claude" or "grok" when the request says which one should do the task, otherwise "any"
 - after: -1, or the position (from 0) of an earlier task whose result this task needs (see steps below)
 - goal: one sentence
 - changes: the requested changes, one per item
@@ -50,7 +50,7 @@ export const SCHEMA = {
     tasks: { type: "array", items: {
       type: "object",
       properties: {
-        project: { type: "string" }, agent: { type: "string", enum: ["claude", "codex", "any"] },
+        project: { type: "string" }, agent: { type: "string", enum: ["claude", "codex", "grok", "any"] },
         after: { type: "integer" }, goal: { type: "string" },
         changes: { type: "array", items: { type: "string" } },
         constraints: { type: "array", items: { type: "string" } },

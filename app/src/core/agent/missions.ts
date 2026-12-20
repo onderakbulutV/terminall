@@ -12,7 +12,7 @@ import type { MissionCodec } from "./inbox";
 import { isEnvelope, type Envelope } from "./protocol";
 import { rstrip, splitLines, strip } from "./runs/lines";
 import { cpSlice, fold } from "./text";
-import { AgentType, builtin, CUSTOM, fromJson as typeFromJson, isInt, line, toJson as typeToJson } from "./types";
+import { AgentType, builtin, CUSTOM, fromJson as typeFromJson, isInt, isWorker, line, toJson as typeToJson, WORKERS } from "./types";
 
 // What an agent is doing
 export const PLANNING = "planning the next step";      // the supervisor is (or is about to be) asked what to do next
@@ -52,7 +52,7 @@ export interface MissionFields {
   criteria: string[];                  // success criteria: when the goal counts as reached
   constraints: string[];
   projects: Project[];                 // the projects it may give tasks in
-  agents: string[];                    // "claude" / "codex": the workers it may use
+  agents: string[];                    // "claude" / "codex" / "grok": the workers it may use
   mode: string;
   rounds: number;                      // rounds it may use before it asks you for more
   limit: number;                       // the current limit (grows by `rounds` when you allow more)
@@ -234,7 +234,7 @@ export function newMission(data: unknown, known: ReadonlyMap<string, string>, no
   if (kind.oneProject && projects.length !== 1) return refuse(`A ${kind.name.toLowerCase()} works in one project — choose only one.`);
   const chosen = arr(data.agents);
   const agents: string[] = kind.subAgents.length ? kind.workers()     // its workers are its sub-agents'
-    : ["claude", "codex"].filter((a) => chosen.includes(a));
+    : WORKERS.filter((a) => chosen.includes(a));
   if (!agents.length) return refuse("Choose which workers the agent may use: Claude Code, Codex or both.");
   const mode = MODES.includes(data.mode as string) ? (data.mode as string) : ASK_EACH;
   const asked = isInt(data.rounds) ? data.rounds : kind.maxSteps || ROUNDS;
@@ -295,7 +295,7 @@ export function fromJson(d: unknown): Mission | null {
   m.criteria = m.criteria.filter((x) => typeof x === "string");
   m.constraints = m.constraints.filter((x) => typeof x === "string");
   m.projects = m.projects.filter((p) => isObject(p) && typeof p.name === "string" && typeof p.root === "string");
-  m.agents = m.agents.filter((a) => a === "claude" || a === "codex");
+  m.agents = m.agents.filter(isWorker);
   m.messages = m.messages.filter(isEnvelope).slice(-MAX_MESSAGES);
   m.slots = Object.fromEntries(Object.entries(m.slots)
     .filter(([, v]) => isObject(v) && typeof v.sid === "string")) as Record<string, SlotBinding>;

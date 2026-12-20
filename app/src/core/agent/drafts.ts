@@ -41,14 +41,14 @@ export const CHAIN_AUTO = "auto";     // every step is sent as soon as the earli
 export const BACKGROUND = "background:";   // the id of a "session" that is a background run (no window): background:claude
 
 /** The agents' short names, as cards and notes write them. */
-export const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex" };
+export const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", grok: "Grok" };
 export const agentLabel = (agent: string, fallback = agent): string => AGENT_LABEL[agent] ?? fallback;
 
 /** A live session a card can go to, and what must still be true when it is sent. */
 export interface Target {
   sid: string;
   name: string;
-  agent: string;         // claude / codex
+  agent: string;         // claude / codex / grok
   pid: number | null;
   tty: string;           // the terminal it runs in
   root: string;          // the repository (or folder) it works in
@@ -101,7 +101,7 @@ export class Card {
   assumptions: string[] = [];
   source = "";                       // the part of the user's request it came from
   rules = "";                        // added to every prompt (Settings › Agent), e.g. how to write commits
-  agent = "";                        // "claude" / "codex" when the request said which; "" for either
+  agent = "";                        // "claude" / "codex" / "grok" when the request said which; "" for either
   chain = "";                        // cards of one chain share it ("" for a card on its own)
   step = 0;                          // 1, 2, … in its chain
   after = "";                        // the card whose answer this one needs

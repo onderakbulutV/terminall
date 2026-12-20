@@ -65,7 +65,8 @@ const ghPath = [process.env.PATH ?? "", ...CLI_DIRS.map((d) => d.replace(/^~/, h
 const github = new GitHubService((id) => gitPanel.repo(id),
   init.demo ? demoGitHub() : ghClient(findCli("gh", ghPath, home), spawnCli({ ...cliEnv(process.env), PATH: ghPath }), home));
 const gitActions = new GitActions();
-const executables = init.agent?.executables ?? { claude: findCli("claude", ghPath, home) ?? "claude", codex: findCli("codex", ghPath, home) ?? "codex" };
+const executables = init.agent?.executables ?? { claude: findCli("claude", ghPath, home) ?? "claude", codex: findCli("codex", ghPath, home) ?? "codex",
+  grok: findCli("grok", ghPath, home) ?? "" };
 const accounts = init.demo ? demoAccounts : agentAccounts(executables, spawnCli(cliEnv(process.env)), draftsDir(tmpdir()));
 const views: ViewServices = {
   git, questions, recent, pending, changes: new ChangeLists(), screens: () => screens,

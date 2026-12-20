@@ -146,9 +146,9 @@ function describe(text: string): Json {
     else if (/^(?:don't|do not|never)\b/i.test(s)) constraints.push(s.replace(/\.+$/, ""));
     else goal.push(s);
   }
-  const agents = ["claude", "codex"].filter((a) => low.includes(a));
-  // the name: the goal's first words, without "In <project>," and "have Claude/Codex"
-  const words = goal.join(" ").replace(/^in [\p{L}\p{N}_-]+,?\s*|\b(?:have|use|with) (?:claude|codex)\b\s*/giu, "");
+  const agents = ["claude", "codex", "grok"].filter((a) => low.includes(a));
+  // the name: the goal's first words, without "In <project>," and "have Claude/Codex/Grok"
+  const words = goal.join(" ").replace(/^in [\p{L}\p{N}_-]+,?\s*|\b(?:have|use|with) (?:claude|codex|grok)\b\s*/giu, "");
   return {
     name: capitalize((words.match(WORD) ?? []).slice(0, 3).join(" ")) || "New agent", role: "",
     goal: goal.join(" ") || description.trim(), criteria: criteria.length ? criteria : ["The goal is reached"],

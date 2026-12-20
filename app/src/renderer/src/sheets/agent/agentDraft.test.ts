@@ -3,6 +3,7 @@ import type { AgentForm } from "@shared/agent";
 import { describeSettlement, draftPayload, draftSummary, fieldFor, formProblem, freshDraft, mergeDescribed, nameFrom,
   projectIn, startPrivacy, withKind, type AgentDraft } from "./agentDraft";
 import type { AgentKind } from "./agentKinds";
+import { isWorker, workerName } from "./agentState";
 
 const kind = (over: Partial<AgentKind>): AgentKind => ({ id: "custom", label: "Custom agent", about: "", prompt: "", slots: [],
   criteria: [], rounds: 6, oneProject: false, oneBranch: false, builtin: true, sessions: {}, maxPrompt: 6000, ...over });
@@ -20,6 +21,15 @@ describe("a new agent's draft", () => {
     expect(projectIn("In mobile-app, add retries", projects)).toBe("/r/m");
     expect(projectIn("acme-api only", projects)).toBe("/r/aa");
     expect(projectIn("mobile-app and api", projects)).toBe("");
+  });
+
+  it("takes Grok from what the supervisor prepared, and still starts with Claude Code and Codex", () => {
+    expect(freshDraft(CUSTOM).agents).toEqual(["claude", "codex"]);
+    const form: AgentForm = { name: "Review", role: "", goal: "Review it", criteria: ["c"], constraints: [], projects: [],
+      agents: ["grok", "gpt", "codex"], rounds: 6 };
+    expect(mergeDescribed(freshDraft(CUSTOM), CUSTOM, form).agents).toEqual(["grok", "codex"]);
+    expect([workerName("grok"), workerName("codex"), workerName("gpt")]).toEqual(["Grok", "Codex", "gpt"]);
+    expect([isWorker("grok"), isWorker("toString"), isWorker(1)]).toEqual([true, false, false]);
   });
 
   it("adds what the supervisor prepared, never over what you set", () => {

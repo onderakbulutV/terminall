@@ -3,9 +3,12 @@
 // only sorts and words. DOM-free, so it is tested in node (the Python window's agentlog.js).
 import type { AgentCard, AgentMission } from "@shared/agent";
 
-export type Worker = "claude" | "codex";
+export type Worker = "claude" | "codex" | "grok";
+/** The workers the forms offer; Grok is taken from the core but not offered until it can run. */
 export const WORKERS: [Worker, string][] = [["claude", "Claude Code"], ["codex", "Codex"]];
-export const workerName = (w: string): string => WORKERS.find(([id]) => id === w)?.[1] ?? w;
+const NAMES: Record<Worker, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
+export const isWorker = (w: unknown): w is Worker => typeof w === "string" && Object.hasOwn(NAMES, w);
+export const workerName = (w: string): string => (isWorker(w) ? NAMES[w] : w);
 
 export const ASKING = "waiting for your answer";      // a card's background run asks to run a command or change a file
 const APPROVE_STEP = "waiting for you to approve the step";

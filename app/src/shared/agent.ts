@@ -181,7 +181,7 @@ export interface AgentCriterion {
 export interface AgentSlotView {
   id: string;
   label: string;
-  worker: "claude" | "codex";
+  worker: "claude" | "codex" | "grok";
   readOnly: boolean;
   keepsPlan: boolean;
   session: string;             // the session it is bound to ("" for none yet)
@@ -251,14 +251,14 @@ export interface AgentTypeView {
   name: string;
   description: string;
   instructions: string;
-  sub_agents: { id: string; label: string; worker: "claude" | "codex"; instructions: string; read_only: boolean;
+  sub_agents: { id: string; label: string; worker: "claude" | "codex" | "grok"; instructions: string; read_only: boolean;
     keeps_plan: boolean }[];
   checks: string[];
   max_steps: number;
   one_project: boolean;
   one_branch: boolean;
   builtin: boolean;
-  sessions: Partial<Record<"claude" | "codex", number>>;
+  sessions: Partial<Record<"claude" | "codex" | "grok", number>>;
 }
 
 export interface AgentProjectChoice {

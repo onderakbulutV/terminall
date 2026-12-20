@@ -3,7 +3,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BUILTIN, builtin, check, CUSTOM_INSTRUCTIONS, fromJson, PM_INSTRUCTIONS, PRODUCT_MANAGER, toJson } from "./types";
+import {
+  BUILTIN, builtin, check, CUSTOM_INSTRUCTIONS, fromJson, isWorker, PM_INSTRUCTIONS, PRODUCT_MANAGER, toJson, WORKER_NAMES, WORKERS,
+} from "./types";
 import { PYTHON, REVIEWER } from "./typesReference";
 import { AgentTypes } from "./typesStore";
 
@@ -64,6 +66,22 @@ describe("agent types", () => {
     const types = new AgentTypes(path);
     expect(types.problems).toEqual(["An agent type was left out: Write its instructions: who the agent is and what it is responsible for."]);
     expect(types.own.map((t) => t.id)).toEqual(["type-1", "mine", "type-2"]);   // ids already taken get new ones
+  });
+
+  it("take Grok as a third kind of worker, kept and restored like the others", () => {
+    expect(WORKERS).toEqual(["claude", "codex", "grok"]);
+    expect(WORKER_NAMES.grok).toBe("Grok");
+    expect([isWorker("grok"), isWorker("claude"), isWorker("codex"), isWorker("gpt"), isWorker(undefined)])
+      .toEqual([true, true, true, false, false]);
+    const { type: t, problem } = check({ ...REVIEWER, sub_agents: [{ label: "Reviewer", worker: "grok", read_only: true },
+      { label: "Fixer", worker: "claude" }] });
+    expect(problem).toBe("");
+    expect(t!.subAgents.map((s) => [s.id, s.worker])).toEqual([["reviewer", "grok"], ["fixer", "claude"]]);
+    expect(t!.workers()).toEqual(["claude", "grok"]);
+    expect(t!.sessions()).toEqual({ grok: 1, claude: 1 });
+    expect(t!.mechanics()).toContain("reviewer (Grok)");
+    const back = fromJson(JSON.parse(JSON.stringify(toJson(t!))));
+    expect(back && toJson(back)).toEqual(toJson(t!));
   });
 
   it("keep a running agent's copy as it was, and refuse what can't be used", () => {
