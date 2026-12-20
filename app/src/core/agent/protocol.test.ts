@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Json } from "../json";
+import { listed } from "./modelTesting";
 import * as protocol from "./protocol";
 
 function report(status = "done", summary = "All done", extra: Json = {}): string {
@@ -94,8 +95,12 @@ describe("decisions", () => {
     const only = protocol.validateDecision(send("terminall", "any"), ["terminall"], ["grok"]);
     expect(only.ok?.task?.agent).toBe("grok");
     const picked = protocol.validateDecision(send("terminall", "grok"), ["terminall"], ["claude", "grok"], [],
-      undefined, { claude: ["opus"], codex: ["astra"] });
-    expect(picked.ok?.task?.model).toBe("");
+      undefined, { claude: [listed("opus")], codex: [listed("astra")] });
+    expect(picked.ok?.task?.model).toBe("");                                        // none chosen: Grok's own default
+    const grok = (model: string) => protocol.validateDecision(decision("send", { project: "terminall", agent: "grok", goal: "Do it", model }),
+      ["terminall"], ["grok"], [], undefined, { grok: [listed("grok-4"), listed("grok-code-1")] });
+    expect(grok("grok-code-1").ok?.task?.model).toBe("grok-code-1");               // one Grok lists
+    expect(grok("opus").why).toContain("which grok doesn't list (grok-4, grok-code-1)");
   });
 
   it("lets the slot decide the worker, and leaves the slot out for an agent without sub-agents", () => {
@@ -157,30 +162,28 @@ describe("an agent described in your own words", () => {
     expect(protocol.validateAgentDraft({ goal: "g", agents: ["grok", "codex"] }, []).fields?.agents).toEqual(["codex", "grok"]);
   });
 
-  it("takes a model the developer allows for a step, drops one it doesn't, and lets a sub-agent's step go to the other worker only then", () => {
+  it("takes a model its worker's CLI lists, or its default, refuses any other, and lets a sub-agent's step go to the other worker only then", () => {
     const slots = { planner: "codex", "developer-1": "claude" };
-    const models = { claude: ["claude-sonnet-5-5"], codex: ["gpt-6.2-sol"] };
+    const models = { claude: [listed("claude-sonnet-5-5")], codex: [listed("gpt-6.2-sol")] };
     const task = (over: Json) => decision("send", { project: "terminall", agent: "any", slot: "planner", goal: "Plan it", ...over });
-    const ok = (over: Json, m: typeof models | null = models) =>
+    const ok = (over: Json, m: protocol.StepModels = models) =>
       protocol.validateDecision(task(over), ["terminall"], ["claude", "codex"], [], slots, m);
     expect(ok({ model: "gpt-6.2-sol", model_reason: "a long plan" }).ok!.task).toMatchObject({ agent: "codex", model: "gpt-6.2-sol", modelReason: "a long plan" });
-    expect(ok({ model: "gpt-9" }).ok!.task).toMatchObject({ model: "gpt-6.2-sol", modelReason: "" });  // not allowed: the first one
-    expect(ok({ model: "" }).ok!.task!.model).toBe("gpt-6.2-sol");                                   // none: the first one too
+    expect(ok({ model: "gpt-9" }).why).toContain("“gpt-9”, which codex doesn't list (gpt-6.2-sol)");   // not listed: refused
+    expect(ok({ model: "" }).ok!.task).toMatchObject({ model: "", modelReason: "" });              // none: the CLI's default, not the first
     expect(ok({ agent: "claude", model: "claude-sonnet-5-5", model_reason: "Claude plans this better" }).ok!.task)
       .toMatchObject({ agent: "claude", slot: "planner", model: "claude-sonnet-5-5" });
     expect(ok({ agent: "claude" }, null).why).toContain("planner is a codex sub-agent");             // no choosing: its own worker
-    expect(ok({ model: "gpt-6.2-sol" }, null).ok!.task!.model).toBe("");
+    expect(ok({ model: "gpt-6.2-sol" }, null).ok!.task!.model).toBe("");                           // no choosing: no model
   });
 
-  it("lets a planning step run with Sonnet or Codex's own default, and a coding step only with the strong ones", () => {
-    const slots = { planner: "codex", "developer-1": "claude" };
-    const models = { claude: ["claude-opus-5-5", "claude-fable-5-2"], codex: ["gpt-6.3-astra"],
-      plan: { claude: ["claude-opus-5-5", "claude-sonnet-5-5"], codex: ["gpt-6.2-sol", "gpt-6.3-astra"] } };
-    const step = (slot: string, over: Json) => protocol.validateDecision(decision("send", { project: "terminall", agent: "any", slot, goal: "Do it", ...over }),
-      ["terminall"], ["claude", "codex"], [], slots, models, ["planner"]).ok!.task!;
-    expect(step("planner", { model: "" }).model).toBe("gpt-6.2-sol");                              // plans as it always did
-    expect(step("planner", { agent: "claude", model: "claude-sonnet-5-5" }).model).toBe("claude-sonnet-5-5");
-    expect(step("developer-1", { model: "claude-sonnet-5-5" }).model).toBe("claude-opus-5-5");      // coding: never Sonnet
-    expect(step("developer-1", { agent: "codex", model: "gpt-6.2-sol" }).model).toBe("gpt-6.3-astra");
+  it("offers only the CLI default for a worker with no list, and refuses a model with no worker named", () => {
+    const send = (agent: string, model: string, models: protocol.StepModels) => protocol.validateDecision(
+      decision("send", { project: "terminall", agent, goal: "Do it", model }), ["terminall"], ["claude", "codex"], [], undefined, models);
+    expect(send("codex", "", { claude: [listed("opus")], codex: [] }).ok!.task!.model).toBe("");
+    expect(send("codex", "gpt-6.2-sol", { codex: [] }).why).toContain("which codex doesn't list; use \"\" for its default");
+    expect(send("codex", "gpt-6.2-sol", { claude: [listed("opus")] }).why).toContain("doesn't list");   // not installed
+    expect(send("any", "opus", { claude: [listed("opus")] }).why).toContain("without saying which kind of worker");
+    expect(send("any", "", { claude: [listed("opus")] }).ok!.task!.model).toBe("");
   });
 });

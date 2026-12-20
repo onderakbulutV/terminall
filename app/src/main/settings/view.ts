@@ -1,7 +1,7 @@
 // What Settings shows: the saved settings with their defaults, and the choices and limits of each page.
 import type { SettingsView } from "@shared/settings";
 import { AGENT_MODELS, AGENT_PROVIDERS, DEFAULT_RULES, DRAFT_LANGUAGES, MAX_INSTRUCTIONS, MAX_RULES, STEP_CLAUDE_MODELS, STEP_EFFORTS, STEP_LIMITS } from "../../core/config/agentSettings";
-import { codexChoices, codexDefaultModel, codexModelNames, PLAN_CLAUDE_MODELS } from "../../core/agent/stepModelChoice";
+import { codexChoices, codexDefaultModel, codexModelNames, PLAN_CLAUDE_MODELS } from "./modelChoices";
 import { DATA_FONTS, defaultAppearance, FONT_SIZES, THEMES } from "../../core/config/appearance";
 import { describeOptions, listSounds } from "../../core/config/overrides";
 import { voiceOptions } from "../../core/voice/options";

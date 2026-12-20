@@ -15,7 +15,8 @@ const OPTIONS = [
   { optionId: "no", name: "Reject", kind: "reject_once" }, { optionId: "never", name: "Always reject", kind: "reject_always" },
 ];
 
-export function fakeGrok(options: { version?: number } = {}) {
+/** models: the model state its initialize answer carries (ACP's _meta.modelState), when given. */
+export function fakeGrok(options: { version?: number; models?: { availableModels: unknown[]; currentModelId?: string } } = {}) {
   const started: { command: string; args: string[]; cwd: string }[] = [];
   const received: Message[] = [];
   const answers = new Map<number, (m: Message) => void>();
@@ -80,7 +81,8 @@ export function fakeGrok(options: { version?: number } = {}) {
     const reply = (m: Message): Record<string, unknown> | null => {
       const p = m.params ?? {};
       switch (m.method) {
-        case "initialize": return { protocolVersion: options.version ?? 1, agentCapabilities: { loadSession: false }, authMethods: [] };
+        case "initialize": return { protocolVersion: options.version ?? 1, agentCapabilities: { loadSession: false }, authMethods: [],
+          ...(options.models ? { _meta: { modelState: options.models } } : {}) };
         case "session/new": return { sessionId: "gs-1" };
         case "session/prompt": {
           const text = (p.prompt as { text: string }[])[0].text;

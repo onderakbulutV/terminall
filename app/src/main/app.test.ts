@@ -36,6 +36,7 @@ interface FakeWindow {
 vi.mock("electron", () => ({
   app: {
     isPackaged: true,
+    getVersion: () => "2.2.0",
     whenReady: () => Promise.resolve(),
     on: (event: string, listener: (event?: unknown) => void) => {
       fake.log.push(`app.on ${event}`);

@@ -332,7 +332,7 @@ export class Agents implements StepHost {
       const system = systemFor(supervisor, kind, ask.prompt);
       const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
         supervisorInput(ask.definition, messages, 40000, ask.plan), DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
-        supervisor.models ?? null, kind.subAgents.filter((sl) => sl.keepsPlan).map((sl) => sl.id));
+        supervisor.models ?? null);
       let checked = await decide(ask.messages);
       const size = stepSize(checked.ok);
       if (size > limit) {                      // asked once to shorten it, in a note only that call sees

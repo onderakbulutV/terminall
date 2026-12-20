@@ -167,7 +167,7 @@ export function startApp(): void {
     dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
       tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window),
         executables: { claude: claudeExecutable(), codex: codexExecutable(),
-          grok: findCli("grok", cliEnv(process.env).PATH ?? "", home) ?? "" } } });
+          grok: findCli("grok", cliEnv(process.env).PATH ?? "", home) ?? "" }, version: app.getVersion() } });
     // after the dashboard's thread is up: it gets the folders at once
     registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage,
       (workspaces) => dashboard.setWorkspaces(workspaces));
