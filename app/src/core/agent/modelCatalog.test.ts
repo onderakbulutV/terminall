@@ -81,7 +81,13 @@ describe("the model catalog", () => {
     const cleared = w.catalog.list("grok");
     await w.answer([listed("grok-6")]);
     expect((await cleared).models[0].id).toBe("grok-6");
-    expect(w.calls).toHaveLength(4);
+    w.catalog.clear();                                                       // all
+    const during = w.catalog.list("grok");
+    await w.settle();
+    w.catalog.clear("grok");                                                 // while it is being discovered
+    await w.answer([listed("grok-7")]);
+    expect(await during).toMatchObject({ status: "ready", models: [{ id: "grok-7" }] });   // still installed, not unavailable
+    expect(w.calls).toHaveLength(5);
   });
 
   it("keeps the last good list, marked stale, when discovery fails or goes offline", async () => {

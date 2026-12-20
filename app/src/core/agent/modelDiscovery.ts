@@ -110,10 +110,10 @@ export async function discoverGrok(d: GrokDiscovery): Promise<AgentModel[]> {
   throw new DiscoveryError(problem || "Grok listed no models.");
 }
 
-const GROK_ROW = /^(\*\s*)?([a-z][a-z0-9.]*(?:-[a-z0-9.]+)+)(?:\s+(.*))?$/;
+const GROK_ROW = /^(\*\s*)?(grok(?:-[a-z0-9.]+)+)(?:\s+(.*))?$/;
 const DEFAULT_MARK = /\s*[([](?:default|current)[)\]]\s*/i;
 
-/** The well-formed rows of `grok models`: an id like "grok-4" first (a leading "*" or a "(default)" marks the default),
+/** The well-formed rows of `grok models`: a Grok model's id ("grok-4", "grok-code-fast-1") first (a leading "*" or a "(default)" marks the default),
  *  then its name. Headers and any other line are left out. */
 export function parseGrokModels(text: string): AgentModel[] {
   const rows: (AgentModel | null)[] = [];
@@ -179,9 +179,13 @@ export async function discoverClaude(d: ClaudeDiscovery): Promise<AgentModel[]> 
   };
   const rows = await bounded("Claude Code", d.timeout ?? DISCOVERY_TIMEOUT, close, () => query.supportedModels());
   if (!Array.isArray(rows)) throw new DiscoveryError("Claude Code's model list wasn't readable.");
-  return listed("Claude Code", rows.map((r) => {
-    const m = obj(r);
-    return model(m.value, m.displayName, m.value === "default", m.supportedEffortLevels);
+  // its "default" row is what no model argument runs (CLI_DEFAULT): left out, the model it stands for marked instead
+  const standsFor = str(rows.map(obj).find((m) => m.value === "default")?.resolvedModel);
+  let marked = false;
+  return listed("Claude Code", rows.map(obj).filter((m) => m.value !== "default").map((m) => {
+    const isDefault = !marked && !!standsFor && str(m.resolvedModel) === standsFor;
+    marked ||= isDefault;
+    return model(m.value, m.displayName, isDefault, m.supportedEffortLevels);
   }));
 }
 
