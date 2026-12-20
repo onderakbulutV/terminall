@@ -128,6 +128,23 @@ describe("Codex", () => {
     expect(answers.map((a) => a.summary)).toEqual(["No way", "No way"]);
     expect(new Set(folders).size).toBe(2);
   });
+
+  it("drafts and supervises with the chosen model, and with its own default for none", async () => {
+    const seen: string[][] = [];
+    const run: RunCli = async (args) => {
+      seen.push(args);
+      writeFileSync(args[args.indexOf("-o") + 1], JSON.stringify(TASKS));
+      return { code: 0, stdout: "", stderr: "" };
+    };
+    await new CodexProvider({ tools: tools(run), model: "gpt-7-nova" }).plan("x", ["api"]);
+    await new CodexProvider({ tools: tools(run), model: "gpt-7-nova" }).ask("S", "I", DECISION_SCHEMA);
+    await new CodexProvider({ tools: tools(run), model: "" }).plan("x", ["api"]);
+    for (const args of seen.slice(0, 2)) {
+      expect(args[args.indexOf("--model") + 1]).toBe("gpt-7-nova");
+      expect(args[args.length - 1]).toContain("Answer only with the JSON");       // the prompt stays last
+    }
+    expect(seen[2]).not.toContain("--model");
+  });
 });
 
 describe("the tools themselves", () => {

@@ -1,7 +1,6 @@
 // What Settings shows: the saved settings with their defaults, and the choices and limits of each page.
 import type { SettingsView } from "@shared/settings";
-import { AGENT_MODELS, AGENT_PROVIDERS, DEFAULT_RULES, DRAFT_LANGUAGES, MAX_INSTRUCTIONS, MAX_RULES, STEP_CLAUDE_MODELS, STEP_EFFORTS, STEP_LIMITS } from "../../core/config/agentSettings";
-import { codexChoices, codexDefaultModel, codexModelNames, PLAN_CLAUDE_MODELS } from "./modelChoices";
+import { AGENT_PROVIDERS, DEFAULT_RULES, DRAFT_LANGUAGES, MAX_INSTRUCTIONS, MAX_RULES, STEP_EFFORTS, STEP_LIMITS } from "../../core/config/agentSettings";
 import { DATA_FONTS, defaultAppearance, FONT_SIZES, THEMES } from "../../core/config/appearance";
 import { describeOptions, listSounds } from "../../core/config/overrides";
 import { voiceOptions } from "../../core/voice/options";
@@ -14,6 +13,7 @@ export const shortPath = (path: string, home: string): string =>
   home && (path === home || path.startsWith(home + "/")) ? "~" + path.slice(home.length) : path;
 
 export function settingsView(store: SettingsStore, home: string, soundsDir = SOUNDS_DIR): SettingsView {
+  const agent = store.current.agent;
   return {
     settings: store.current,
     defaults: { appearance: defaultAppearance() },
@@ -25,13 +25,11 @@ export function settingsView(store: SettingsStore, home: string, soundsDir = SOU
     sounds: listSounds(soundsDir),
     voice: voiceOptions(),
     agent: {
-      providers: [...AGENT_PROVIDERS], models: [...AGENT_MODELS], languages: [...DRAFT_LANGUAGES],
+      providers: [...AGENT_PROVIDERS], models: agent.claude_model ? [agent.claude_model] : [], languages: [...DRAFT_LANGUAGES],
       defaultRules: DEFAULT_RULES, maxRules: MAX_RULES, maxInstructions: MAX_INSTRUCTIONS, stepLimits: [...STEP_LIMITS],
-      claudeModels: [...STEP_CLAUDE_MODELS], codexDefault: codexDefaultModel(home),
-      codexModels: codexChoices(codexModelNames(home)), stepEfforts: [...STEP_EFFORTS], planModels: [...PLAN_CLAUDE_MODELS],
+      claudeModels: [...agent.claude_models], codexDefault: "", codexModels: [...agent.codex_models],
+      stepEfforts: [...STEP_EFFORTS], planModels: [],
     },
     problems: store.problems,
   };
 }
-
-export { codexDefaultModel };

@@ -152,11 +152,43 @@ describe("window settings", () => {
   });
 
   it("keeps the agent's settings checked, and moves an unedited old rule to the new default", () => {
-    const { settings, problems } = cleanSettings({ agent: { enabled: true, provider: "codex", model: "gpt", language: "Klingon",
+    const { settings, problems } = cleanSettings({ agent: { enabled: true, provider: "codex", codex_model: "bad name", language: "Klingon",
       rules: "When you commit, write each commit message as a single English sentence, add no\n  Co-Authored-By or other "
         + "trailer lines, and make a separate commit for each feature." } });
-    expect(settings.agent).toMatchObject({ enabled: true, provider: "codex", model: "claude-opus-5-5", language: "English" });
+    expect(settings.agent).toMatchObject({ enabled: true, provider: "codex", codex_model: "", language: "English" });
     expect(settings.agent.rules).toContain("never directly on main");
     expect(problems).toHaveLength(2);
+  });
+
+  it("moves an older file's one model to Claude Code's, keeps its step models, and starts Grok on its CLI's default", () => {
+    const path = join(dir, "desktop.json");
+    const old = { enabled: true, provider: "claude-code", model: "claude-sonnet-5-5", instructions: "Add tests.", rules: "Be brief.",
+      language: "German", step_limit: 3000, step_models: false, claude_models: ["claude-opus-5-5", "claude-fable-5-2"],
+      codex_models: ["gpt-6.2-sol"], step_effort: "max" };
+    writeFileSync(path, JSON.stringify({ agent: old }));
+    const loaded = loadWindowSettings(path);
+    expect(loaded.problems).toEqual([]);
+    expect(loaded.settings.agent).toEqual({ ...old, model: undefined, claude_model: "claude-sonnet-5-5", codex_model: "", grok_model: "",
+      grok_models: [] });
+    expect(loaded.settings.agent).not.toHaveProperty("model");
+    // saved again as the page sends it back, nothing changes
+    expect(saveWindowSettings(path, loaded.settings).settings).toEqual(loaded.settings);
+    expect(JSON.parse(readFileSync(path, "utf8")).agent).not.toHaveProperty("model");
+    // the new setting wins over an older one left beside it; a bad older one is reported
+    expect(cleanSettings({ agent: { model: "claude-x", claude_model: "" } }).settings.agent.claude_model).toBe("");
+    const bad = cleanSettings({ agent: { model: 7 } });
+    expect([bad.settings.agent.claude_model, bad.problems]).toEqual(["", ["agent.model: not a model id — using the CLI's default"]]);
+  });
+
+  it("saves and loads each agent's models, keeping ids its CLI doesn't list now", () => {
+    const path = join(dir, "desktop.json");
+    const agent = { ...defaultWindowSettings().agent, provider: "grok", grok_model: "grok-4", grok_models: ["grok-4", " grok-code-fast-1 ", "grok-4"],
+      codex_model: "gpt-9-unlisted", claude_models: Array.from({ length: 12 }, (_, i) => `model-${i}`) };
+    const saved = saveWindowSettings(path, { agent }).settings.agent;
+    expect(saved).toMatchObject({ provider: "grok", grok_model: "grok-4", grok_models: ["grok-4", "grok-code-fast-1"], codex_model: "gpt-9-unlisted" });
+    expect(saved.claude_models).toHaveLength(12);                                 // no cap
+    expect(loadWindowSettings(path).settings.agent).toEqual(saved);
+    expect(defaultWindowSettings().agent).toMatchObject({ claude_model: "", codex_model: "", grok_model: "", claude_models: [],
+      codex_models: [], grok_models: [] });
   });
 });

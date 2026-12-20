@@ -13,7 +13,7 @@ export function AgentPage({ view }: { view: SettingsView }) {
   const s = view.settings.agent;
   const set = (part: Partial<AgentSettings>) => change({ agent: { ...s, ...part } });
   const models = (
-    <Select aria-label="Model" value={s.model} onChange={(e) => void set({ model: e.target.value })}>
+    <Select aria-label="Model" value={s.claude_model} onChange={(e) => void set({ claude_model: e.target.value })}>
       {view.agent.models.map((m) => <option key={m} value={m}>{MODEL_NAMES[m] ?? m}</option>)}
     </Select>
   );

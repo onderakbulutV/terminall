@@ -13,6 +13,7 @@ const NO_COMMANDS = "Answer only with the JSON. Don't run commands or read files
 
 export interface CodexOptions {
   tools: CliTools;
+  model?: string;            // "": Codex's own default
   instructions?: string;
   language?: string;
 }
@@ -21,11 +22,16 @@ export class CodexProvider implements Provider {
   readonly name = "codex";
   readonly label = "Codex (your subscription)";
 
-  constructor(private readonly options: CodexOptions) {}
+  readonly model: string;
+
+  constructor(private readonly options: CodexOptions) {
+    this.model = options.model ?? "";
+  }
 
   /** The read-only, ephemeral run: the schema and answer files are in `folder`. */
   askArgs(binary: string, folder: string, prompt: string): string[] {
     return [binary, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "-C", folder,
+      ...(this.model ? ["--model", this.model] : []),
       "--output-schema", join(folder, "schema.json"), "-o", join(folder, "answer.json"), prompt];
   }
 

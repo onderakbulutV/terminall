@@ -20,8 +20,12 @@ export type Overrides = Record<OverrideSection, Record<string, OverrideValue>>;
 
 export interface AgentSettings {
   enabled: boolean;
-  provider: "fake" | "claude-code" | "codex";
-  model: string;
+  provider: "fake" | "claude-code" | "codex" | "grok";
+  /** The model each agent drafts and supervises with ("" its CLI's own default), kept even when its CLI doesn't list
+   *  it right now. */
+  claude_model: string;
+  codex_model: string;
+  grok_model: string;
   instructions: string;
   rules: string;
   language: string;
@@ -30,8 +34,10 @@ export interface AgentSettings {
   /** Whether an agent chooses the model of each step, from these (Settings › Agents); its choice is for that step
    *  only, the default models don't change. */
   step_models: boolean;
+  /** Each kind of worker's allowed step models, among those its CLI lists; [] allows every listed one. */
   claude_models: string[];
   codex_models: string[];
+  grok_models: string[];
   /** How hard each step thinks: high, xhigh or max (never lower). */
   step_effort: string;
 }
@@ -76,6 +82,7 @@ export interface SettingsView {
   voice: { locales: { id: VoiceLocale; label: string }[]; modes: VoiceMode[] };
   agent: {
     providers: AgentSettings["provider"][];
+    /** Claude Code's saved drafting model, until Settings reads the model catalog ([] for its CLI default). */
     models: string[];
     languages: string[];
     defaultRules: string;
@@ -83,15 +90,13 @@ export interface SettingsView {
     maxInstructions: number;
     /** The step limits to choose from, the default first. */
     stepLimits: number[];
-    /** The Claude models an agent may be allowed, and Codex's own default model ("" when unknown). */
+    /** The saved step models of Claude Code and Codex, until Settings reads the model catalog; codexDefault and
+     *  planModels stay empty until then. */
     claudeModels: string[];
     codexDefault: string;
-    /** The models Codex lists on this Mac, its newest astra first (the one its steps always may run with); [] when
-     *  it lists none. */
     codexModels: string[];
     /** The effort levels a step may run at, the default first. */
     stepEfforts: string[];
-    /** The Claude models a planning step may run with (with Codex's own default and its newest astra). */
     planModels: string[];
   };
   /** What was wrong in the settings or config file when they were read, for the user. */

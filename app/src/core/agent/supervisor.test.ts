@@ -609,6 +609,18 @@ describe("a step with no model chosen", () => {
     expect(runs.made.at(-1)!.effort).toBe("high");
     expect(m.messages.find((e) => e.type === BRIEF)!.body).toMatchObject({ effort: "high" });
   });
+
+  it("runs without an effort its model doesn't support", async () => {
+    const runs = new Runs();
+    const step = decision("send", { project: "terminall", agent: "claude", goal: "Rename a variable", model: "haiku" });
+    const haiku = { ...listed("haiku"), efforts: ["low", "high"] };
+    const sup = Object.assign(new TestSupervisor([step]), { models: { claude: [haiku] }, listed: { claude: [haiku] }, effort: "max" });
+    const { agents, m, chat } = await setup(sup, { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    await chat.send((await run(agents))[0]);
+    expect([runs.made.at(-1)!.model, runs.made.at(-1)!.effort]).toEqual(["haiku", ""]);
+    expect(m.messages.find((e) => e.type === BRIEF)!.body).not.toHaveProperty("effort");
+  });
 });
 
 describe("a step with a model its CLI doesn't list", () => {

@@ -11,9 +11,9 @@ export function ModelMenu({ provider, model, about }: { provider: string; model:
   const view = useSettings((s) => s.view);
   const change = useSettings((s) => s.change);
   const choosable = provider === "claude-code";
-  const current = view?.settings.agent.model ?? model;
+  const current = view?.settings.agent.claude_model ?? model;
   const choose = (m: string) => {
-    if (view) void change({ agent: { ...view.settings.agent, model: m } });
+    if (view) void change({ agent: { ...view.settings.agent, claude_model: m } });
   };
   return (
     <MenuButton up align="right" button={({ toggle, props }) => (
