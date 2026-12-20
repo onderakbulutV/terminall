@@ -25,13 +25,14 @@ export class RpcConnection {
   private readonly waiting = new Map<string | number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   private ended = false;
 
-  constructor(private readonly wire: LineWire, private readonly handlers: RpcHandlers) {
+  /** `agent`: who is at the other end, as its errors name it. */
+  constructor(private readonly wire: LineWire, private readonly handlers: RpcHandlers, private readonly agent = "Codex") {
     wire.onLine((line) => this.take(line));
     wire.onClose((why) => this.end(why));
   }
 
   request(method: string, params: unknown): Promise<unknown> {
-    if (this.ended) return Promise.reject(new Error("Codex isn't running."));
+    if (this.ended) return Promise.reject(new Error(`${this.agent} isn't running.`));
     const id = this.next++;
     return new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject });
@@ -58,7 +59,7 @@ export class RpcConnection {
     const waiting = this.waiting.get(m.id);
     if (!waiting) return;
     this.waiting.delete(m.id);
-    if (m.error) waiting.reject(new Error(m.error.message || "Codex refused it."));
+    if (m.error) waiting.reject(new Error(m.error.message || `${this.agent} refused it.`));
     else waiting.resolve(m.result);
   }
 
@@ -72,7 +73,7 @@ export class RpcConnection {
   private end(why: string): void {
     if (this.ended) return;
     this.ended = true;
-    for (const { reject } of this.waiting.values()) reject(new Error(why || "Codex stopped."));
+    for (const { reject } of this.waiting.values()) reject(new Error(why || `${this.agent} stopped.`));
     this.waiting.clear();
     this.handlers.closed(why);
   }

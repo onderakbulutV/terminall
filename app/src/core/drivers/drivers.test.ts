@@ -6,11 +6,15 @@ import { claudeEngine } from "./claude/claudeEngine";
 import { fakeClaude } from "./claude/fakeClaude";
 import { codexEngine } from "./codex/codexEngine";
 import { fakeCodexServer } from "./codex/fakeCodexServer";
+import { fakeGrok } from "./grok/fakeGrok";
+import { grokEngine } from "./grok/grokEngine";
+import { grokWire } from "./grok/grokWire";
 
 // Every driver passes the same checks: a new agent is a new driver that passes them too.
 const DRIVERS: [string, () => DriverFactory][] = [
   ["Claude Code", () => claudeEngine(async () => fakeClaude().start)],
   ["Codex", () => codexEngine(fakeCodexServer().open)],
+  ["Grok", () => grokEngine(grokWire("grok", fakeGrok().start))],
 ];
 
 const settle = () => new Promise((r) => setTimeout(r, 20));

@@ -1,7 +1,7 @@
 // Background runs: a coding agent working on one card without a window. A Runner picks the agent by name, so adding
 // an agent is adding its driver here.
 import { existsSync } from "node:fs";
-import { claudeAgent, codexAgent, GROK_NOT_YET, grokAgent } from "./agents";
+import { claudeAgent, codexAgent, grokAgent } from "./agents";
 import { DriverRun } from "./driverRun";
 import { RunError } from "./errors";
 import type { BackgroundRun, EventSink } from "./events";
@@ -57,20 +57,14 @@ export interface Executables {
   grok: string;
 }
 
-/** The agents that are known and may be found, but can't run yet: why a run of each is refused. */
-const NOT_YET: Readonly<Record<string, string>> = { grok: GROK_NOT_YET };
-
 /** The real agents: Claude Code, Codex and Grok, offered when their executable is there. */
 export function agentRunner(system: RunSystem, options: { executables?: Executables; installed?: (agent: string) => boolean;
   timing?: Timing } = {}): Runner {
   const timing = options.timing ?? TIMING;
   const exe = options.executables ?? { claude: "", codex: system.findCli("codex") ?? "", grok: system.findCli("grok") ?? "" };
-  const agents = [claudeAgent(system, exe.claude), codexAgent(exe.codex), grokAgent()];
+  const agents = [claudeAgent(system, exe.claude), codexAgent(exe.codex), grokAgent(exe.grok)];
   const adapters = new Map<string, RunFactory>(agents.map((agent) =>
-    [agent.name, (root: string, sink: EventSink) => {
-      if (NOT_YET[agent.name]) throw new RunError(NOT_YET[agent.name]);
-      return new DriverRun(root, sink, system, agent, timing);
-    }]));
+    [agent.name, (root: string, sink: EventSink) => new DriverRun(root, sink, system, agent, timing)]));
   const paths: Record<string, string | undefined> = { claude: exe.claude, codex: exe.codex, grok: exe.grok };
   const there = (path: string, own: boolean): boolean => (path ? existsSync(path) : own);
   const installed = options.installed ?? ((agent: string) => there(paths[agent] ?? "", agent === "claude"));

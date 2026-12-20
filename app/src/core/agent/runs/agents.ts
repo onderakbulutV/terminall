@@ -1,8 +1,9 @@
 // The agents a background run can be, through the same drivers a chat uses.
 import { claudeEngine, loadClaudeSdk, type StartQuery } from "../../drivers/claude/claudeEngine";
 import { codexEngine, serverWire } from "../../drivers/codex/codexEngine";
+import { grokEngine } from "../../drivers/grok/grokEngine";
+import { grokWire } from "../../drivers/grok/grokWire";
 import type { RunAgent } from "./driverRun";
-import { RunError } from "./errors";
 import type { RunSystem } from "./processRun";
 
 /** What the SDK hands a custom spawn. */
@@ -35,10 +36,7 @@ export function codexAgent(executable: string): RunAgent {
   return { name: "codex", binary: "codex", driver: (spawn) => codexEngine(serverWire(executable, (command, args) => spawn(command, args))) };
 }
 
-/** Why a Grok run stops before it starts: terminALL doesn't have its driver yet. */
-export const GROK_NOT_YET = "Grok can't run in the background yet: this version of terminALL can't drive it.";
-
-/** The Grok CLI: known and found on this Mac, but without a driver yet, so a run of it is refused. */
-export function grokAgent(): RunAgent {
-  return { name: "grok", binary: "grok", driver: () => { throw new RunError(GROK_NOT_YET); } };
+/** The Grok CLI from `executable`, through its agent: it asks before each step. */
+export function grokAgent(executable: string): RunAgent {
+  return { name: "grok", binary: "grok", driver: (spawn) => grokEngine(grokWire(executable, (command, args) => spawn(command, args))) };
 }
