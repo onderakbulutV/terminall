@@ -15,7 +15,7 @@ import { signInMessage, signInNeeded } from "@shared/agentAccounts";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import type { CheckResult } from "./doneChecks";
 import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
-import { Agents, CHECK_TRIES, nameBranch, type AgentsOptions } from "./supervisor";
+import { Agents, CHECK_TRIES, nameBranch, REPLANS, STALL_ROUNDS, type AgentsOptions } from "./supervisor";
 import { AUTO_ALLOWED, AUTO_DECIDES_NEXT, AUTO_HELD, NO_SUPERVISOR, PLAN_APPROVED, PLAN_FIRST_ON, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
 import { listed } from "./modelTesting";
@@ -48,8 +48,8 @@ class TestSupervisor implements Supervisor {
   }
 }
 
-const decision = (action: string, task: Json = {}, o: { question?: string; summary?: string; criteria?: Json[] } = {}): Json => ({
-  action, assessment: "", criteria: o.criteria ?? [], question: o.question ?? "", summary: o.summary ?? "",
+const decision = (action: string, task: Json = {}, o: { question?: string; summary?: string; criteria?: Json[]; progress?: string } = {}): Json => ({
+  action, assessment: "", criteria: o.criteria ?? [], question: o.question ?? "", summary: o.summary ?? "", progress: o.progress ?? "made",
   task: { project: "", agent: "any", slot: "", goal: "", changes: [], constraints: [], acceptance: [], ...task },
 });
 const send = (project = "terminall", agent = "claude", goal = "Add a command palette"): Json =>
@@ -656,6 +656,56 @@ describe("a reviewer", () => {
     expect(told).toContain(REVIEW_FILTER);
     const second = chat.find(m.card)!;
     expect([second.slot, second.only]).toEqual(["reviewer", []]);
+  });
+});
+
+describe("an agent that makes no progress", () => {
+  it(`plans again after ${STALL_ROUNDS} rounds without progress, and waits for you after ${REPLANS} new plans`, async () => {
+    const none = (i: number) => decision("send", { project: "terminall", agent: "claude", goal: `Fix the retry, try ${i}`,
+      changes: ["Change it"], acceptance: ["Tests pass"] }, { progress: i % 2 ? "none" : "looping" });
+    const sup = new TestSupervisor(Array.from({ length: 9 }, (_, i) => none(i + 1)));
+    const { agents, m, chat, world } = await setup(sup, { rounds: 12 });
+    const deliver = async () => {
+      expect(await approveAndSend(chat, chat.find(m.card)!)).toBe(DELIVERED);
+      await run(agents);                                                       // the worker is on it
+      answers(world, world.claude, report("partial", "The retry still fails"));
+      await run(agents);
+    };
+    await run(agents);
+    await deliver();
+    await deliver();                                                           // the third round's step isn't sent
+    expect([m.state, m.round, m.note]).toEqual([PLANNING, 2, "No progress in 3 rounds: the supervisor plans again (1 of 2)."]);
+    expect(JSON.stringify(m.messages.at(-1))).toContain("made no progress, so this step wasn't sent");
+    await run(agents);
+    await deliver();
+    await deliver();
+    expect(m.note).toBe("No progress in 3 rounds: the supervisor plans again (2 of 2).");
+    await run(agents);
+    await deliver();
+    await deliver();
+    expect([m.state, m.note]).toEqual([NEEDS_YOU, "No progress in 3 rounds, also after 2 new plans. Reply with how to go on, "
+      + "or stop the agent."]);
+  });
+
+  it("counts its checks failing the same way twice as a round without progress, whatever the supervisor says", async () => {
+    const fail = { code: 1, output: "FAIL retry.test.ts", timedOut: false };
+    const shipped = decision("done", {}, { summary: "Shipped", criteria: [
+      { criterion: "The palette opens with ⌘K", met: true, evidence: "added" }, { criterion: "Tests pass", met: true, evidence: "ran" }] });
+    const step = (i: number, progress: string) => decision("send", { project: "terminall", agent: "claude", goal: `Fix it, try ${i}`,
+      changes: ["Change it"], acceptance: ["Tests pass"] }, { progress });
+    const sup = new TestSupervisor([shipped, shipped, step(1, "made"), step(2, "none"), step(3, "none")]);
+    const { agents, m, chat, world } = await setup(sup, { rounds: 12 }, {},
+      { checks: { commands: () => ({ [TERMINALL]: "npm test" }), runner: { run: async () => fail } } });
+    await run(agents);
+    await run(agents);                                                         // the same failure twice
+    await run(agents);
+    for (let i = 0; i < 2; i += 1) {
+      expect(await approveAndSend(chat, chat.find(m.card)!)).toBe(DELIVERED);
+      await run(agents);
+      answers(world, world.claude, report("partial", "Still failing"));
+      await run(agents);
+    }
+    expect(m.note).toBe("No progress in 3 rounds: the supervisor plans again (1 of 2).");
   });
 });
 

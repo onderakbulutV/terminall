@@ -52,6 +52,9 @@ export interface AgentsOptions {
 
 /** How often the checks may fail after the supervisor said done before the agent waits for you. */
 export const CHECK_TRIES = 3;
+/** Rounds in a row without progress before the supervisor has to plan again, and how often it may before the agent
+ *  waits for you. */
+export const STALL_ROUNDS = 3, REPLANS = 2;
 
 /** A supervisor call to start: the agent, and the token that tells an answer for an earlier call apart. */
 export type Think = [mid: string, token: number];
@@ -63,6 +66,10 @@ export class Agents implements StepHost {
   readonly types: AgentTypes;
   readonly thinking = new Map<string, number>();      // agent id -> the supervisor call in flight for it
   private readonly checkFails = new Map<string, number>();   // agent id -> how often its checks failed after a done
+  private readonly lastFail = new Map<string, string>();     // agent id -> what its checks said when they last failed
+  private readonly stalls = new Map<string, number>();       // agent id -> rounds in a row without progress
+  private readonly replans = new Map<string, number>();      // agent id -> times it had to plan again
+  private readonly noProgress = new Set<string>();            // agents whose checks failed the same way twice
   readonly auto: AutoMode;
   notices: [string, Mission][] = [];                   // (state, agent) for the window to tell
   described = new Map<string, AgentDescribed>();       // request id -> how filling in a form from a description ended
@@ -195,7 +202,7 @@ export class Agents implements StepHost {
     if (!m) return { error: "No such agent." };
     const card = m.card ? this.chat.find(m.card) : undefined;
     if (m.state === PLANNING) return { error: "The supervisor is already working on the next step — wait for it." };
-    this.checkFails.delete(m.id);                        // you answered: the checks may fail again before it waits
+    for (const counts of [this.checkFails, this.stalls, this.replans]) counts.delete(m.id);   // you answered: counted anew
     if (card && m.reported !== card.id && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP))) {
       return { error: "Its current step is still under way — wait until the worker has answered, or stop the agent." };
     }
@@ -423,6 +430,8 @@ export class Agents implements StepHost {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
       const times = (this.checkFails.get(m.id) ?? 0) + 1;
       this.checkFails.set(m.id, times);
+      if (this.lastFail.get(m.id) === failed.join("\n")) this.noProgress.add(m.id);   // the same failure again
+      this.lastFail.set(m.id, failed.join("\n"));
       this.note(m, `terminALL ran the checks before taking the goal as reached, and ${failed.length === 1 ? "one" : failed.length} `
         + `failed.\n\n${failed.join("\n\n")}\n\nThe goal isn't reached yet: decide the next step.`);
       if (times >= CHECK_TRIES) {
@@ -430,6 +439,20 @@ export class Agents implements StepHost {
           + "what to do, or stop the agent.");
       } else {
         this.set(m, PLANNING, "The checks failed: the supervisor decides the next step.");
+      }
+    } else if (decision.action === SEND && this.stalled(m, decision)) {
+      m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
+      const times = this.replans.get(m.id) ?? 0;
+      if (times >= REPLANS) {
+        this.set(m, NEEDS_YOU, `No progress in ${STALL_ROUNDS} rounds, also after ${REPLANS} new plans. Reply with how to `
+          + "go on, or stop the agent.");
+      } else {
+        this.replans.set(m.id, times + 1);
+        if (m.mode === PLAN_FIRST) m.planApproved = -1;   // a new plan waits for you again
+        this.note(m, `${STALL_ROUNDS} rounds in a row made no progress, so this step wasn't sent. Step back first: say in `
+          + "your assessment what keeps failing and why, then take a different approach. If the agent has a planner, ask "
+          + "it for a new plan.");
+        this.set(m, PLANNING, `No progress in ${STALL_ROUNDS} rounds: the supervisor plans again (${times + 1} of ${REPLANS}).`);
       }
     } else {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
@@ -462,6 +485,16 @@ export class Agents implements StepHost {
     } catch {
       return null;
     }
+  }
+
+  /** Counts a round without progress (the supervisor's word, or its checks failing the same way twice); true once
+   *  there were STALL_ROUNDS in a row, and the count starts again. */
+  private stalled(m: Mission, d: Decision): boolean {
+    const failedAgain = this.noProgress.delete(m.id);         // used up by this round, whatever the supervisor says
+    const none = d.progress !== "made" || failedAgain;
+    const rounds = none ? (this.stalls.get(m.id) ?? 0) + 1 : 0;
+    this.stalls.set(m.id, rounds >= STALL_ROUNDS ? 0 : rounds);
+    return rounds >= STALL_ROUNDS;
   }
 
   /** Each of the agent's projects with a check command; null when terminALL doesn't check (no checks given). */

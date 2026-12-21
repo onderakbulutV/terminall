@@ -28,6 +28,9 @@ export const SUPERVISOR = "supervisor", WORKER = "worker", YOU = "you", TERMINAL
 export type EnvelopeType = typeof BRIEF | typeof REPORT | typeof DECISION | typeof NOTE;
 
 export const SEND = "send", DONE = "done", ASK = "ask", FAIL = "fail";
+/** Whether the last round moved the goal forward, as the supervisor judges it. */
+export const PROGRESS = ["made", "none", "looping"] as const;
+export type Progress = (typeof PROGRESS)[number];
 export const ACTIONS = [SEND, DONE, ASK, FAIL] as const;
 export type Action = (typeof ACTIONS)[number];
 export const REPORT_STATUSES = ["done", "partial", "blocked", "failed"] as const;
@@ -156,8 +159,9 @@ export const DECISION_SCHEMA = {
     question: { type: "string" },
     summary: { type: "string" },
     branch: { type: "string" },
+    progress: { type: "string", enum: [...PROGRESS] },
   },
-  required: ["action", "assessment", "criteria", "task", "question", "summary", "branch"],
+  required: ["action", "assessment", "criteria", "task", "question", "summary", "branch", "progress"],
   additionalProperties: false,
 };
 
@@ -198,6 +202,7 @@ export interface Decision {
   /** The branch the agent names for its work, when its definition says it isn't named yet ("" otherwise, or when
    *  the name isn't one an agent may give: agentBranchName). */
   branch: string;
+  progress: Progress;
 }
 
 export type Checked<T> = { ok: T; why: "" } | { ok: null; why: string };
@@ -295,6 +300,7 @@ export function validateDecision(data: unknown, projects: string[], agents: stri
     action: action as Action, assessment: line(data.assessment, MAX_FIELD), criteria: criteria.slice(0, MAX_ITEMS),
     task: null, question: line(data.question, MAX_FIELD), summary: line(data.summary, MAX_FIELD),
     branch: agentBranchName(data.branch),
+    progress: (PROGRESS as readonly unknown[]).includes(data.progress) ? data.progress as Progress : "made",
   };
   if (action === SEND) {
     const task = checkTask(data.task, projects, agents, slots, models, roles);
@@ -338,7 +344,9 @@ decision:
 - ask: you need the developer to decide or do something. Put the question.
 - fail: the goal can't be reached within the constraints. Put why in the summary.
 Always fill assessment (what the last report shows, in one or two sentences) and criteria (each success
-criterion, its text copied exactly, whether it is met, and the evidence from a report). Fill the fields the action doesn't use
+criterion, its text copied exactly, whether it is met, and the evidence from a report). Always fill progress:
+"made" when the last report moved the goal forward (or there is none yet), "none" when it didn't, "looping" when
+the same problem or the same task came back again. Fill the fields the action doesn't use
 with "" and an empty task (project "", agent "any", slot "", goal "", empty lists, model "", model_reason "").
 An agent without "slots" in its definition has no sub-agents: its tasks have slot "".
 Leave model and model_reason "" unless the instructions below list models you may choose.

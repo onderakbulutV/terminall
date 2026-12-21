@@ -13,7 +13,7 @@ import { fitsSchema } from "./schemaCheck";
 const TASKS = { tasks: [{ project: "api", agent: "any", after: -1, goal: "Add a rate limiter", changes: [], constraints: [],
   acceptance: [], assumptions: [], source: "rate limiter" }], questions: [] };
 const DECISION = { action: "ask", assessment: "", criteria: [], task: { project: "", agent: "any", slot: "", goal: "", changes: [],
-  constraints: [], acceptance: [], model: "", model_reason: "" }, question: "Which one?", summary: "", branch: "" };
+  constraints: [], acceptance: [], model: "", model_reason: "" }, question: "Which one?", summary: "", branch: "", progress: "made" };
 const HELP = `Usage: grok [OPTIONS] [COMMAND]
 
 Options:
