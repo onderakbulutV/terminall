@@ -23,6 +23,7 @@ import { realPaths, type PathEnv } from "./safetyPaths";
 import { AutoMode } from "./supervisorAuto";
 import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepHost } from "./supervisorSteps";
 import { effortFor } from "./stepModelChoice";
+import { escalate, type Level } from "./escalation";
 import { runChecks, type CheckRunner, type ProjectCheck } from "./doneChecks";
 import { planFileName, planFileText, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
 import { AUTO_OFF, AUTO_ON, MAX_REPLY, PLAN_APPROVED, PLAN_FIRST_ON, NO_SUPERVISOR, stepLimitOf, systemFor, type Supervisor } from "./supervisorSystem";
@@ -70,6 +71,8 @@ export class Agents implements StepHost {
   private readonly stalls = new Map<string, number>();       // agent id -> rounds in a row without progress
   private readonly replans = new Map<string, number>();      // agent id -> times it had to plan again
   private readonly noProgress = new Set<string>();            // agents whose checks failed the same way twice
+  /** agent id -> how far its next steps go up after a failure, why, and whether a step went up since */
+  private readonly boost = new Map<string, { level: Level; why: string; used: boolean }>();
   readonly auto: AutoMode;
   notices: [string, Mission][] = [];                   // (state, agent) for the window to tell
   described = new Map<string, AgentDescribed>();       // request id -> how filling in a form from a description ended
@@ -392,6 +395,18 @@ export class Agents implements StepHost {
       decision = task
         ? { ...checked.ok!, task: { ...task, effort: effortFor(supervisor.listed ?? null, task.agent, task.model ?? "", supervisor.effort ?? "") } }
         : checked.ok;
+      // after a failure the next steps go one tier up, until a step that went up made progress
+      const boost = this.boost.get(mid);
+      if (boost?.used && decision?.progress === "made" && decision.action !== DONE) this.boost.delete(mid);   // a done is judged by its checks
+      else if (boost && decision?.task) {
+        const up = escalate(decision.task, boost.level, supervisor.models ?? null, supervisor.listed ?? null);
+        if (up.changed) {
+          decision = { ...decision, task: { ...up.task, escalated: `${up.changed}, after ${boost.why}` } };
+          boost.used = true;
+        } else {
+          this.boost.delete(mid);                          // already as high as it goes
+        }
+      }
       problem = checked.why;
     } catch (e) {
       problem = e instanceof ProviderError ? e.message : `The supervisor failed unexpectedly (${errorName(e)}).`;
@@ -431,6 +446,7 @@ export class Agents implements StepHost {
       const times = (this.checkFails.get(m.id) ?? 0) + 1;
       this.checkFails.set(m.id, times);
       if (this.lastFail.get(m.id) === failed.join("\n")) this.noProgress.add(m.id);   // the same failure again
+      this.escalate(m, "its checks failed");
       this.lastFail.set(m.id, failed.join("\n"));
       this.note(m, `terminALL ran the checks before taking the goal as reached, and ${failed.length === 1 ? "one" : failed.length} `
         + `failed.\n\n${failed.join("\n\n")}\n\nThe goal isn't reached yet: decide the next step.`);
@@ -449,6 +465,7 @@ export class Agents implements StepHost {
       } else {
         this.replans.set(m.id, times + 1);
         if (m.mode === PLAN_FIRST) m.planApproved = -1;   // a new plan waits for you again
+        this.escalate(m, "rounds without progress");
         this.note(m, `${STALL_ROUNDS} rounds in a row made no progress, so this step wasn't sent. Step back first: say in `
           + "your assessment what keeps failing and why, then take a different approach. If the agent has a planner, ask "
           + "it for a new plan.");
@@ -487,6 +504,12 @@ export class Agents implements StepHost {
     }
   }
 
+  /** The agent's next steps go one tier up after a failure (`why`): more effort first, then the strongest model. */
+  escalate(m: Mission, why: string): void {
+    const now = this.boost.get(m.id);
+    this.boost.set(m.id, { level: now ? 2 : 1, why, used: false });
+  }
+
   /** Counts a round without progress (the supervisor's word, or its checks failing the same way twice); true once
    *  there were STALL_ROUNDS in a row, and the count starts again. */
   private stalled(m: Mission, d: Decision): boolean {
@@ -523,6 +546,7 @@ export class Agents implements StepHost {
         // the model it chose, which only a background run can take (a session keeps its own)
         ...(card.model && isBackground(card.target) ? { model: card.model, model_reason: d.task.modelReason ?? "" } : {}),
         ...(card.effort && isBackground(card.target) ? { effort: card.effort } : {}),
+        ...(d.task.escalated && isBackground(card.target) ? { escalated: d.task.escalated } : {}),
       }, this.clock()));
       if (m.autoFor(card.slot)) this.set(m, STEP, `Round ${m.round}: about to be sent.`);   // approved on the next refresh
       else if (m.planPending()) this.set(m, APPROVAL, `Round ${m.round} is ready. Approving it approves the plan`

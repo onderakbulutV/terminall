@@ -709,6 +709,33 @@ describe("an agent that makes no progress", () => {
   });
 });
 
+describe("a step after a failure", () => {
+  it("runs one tier up, higher again after another failure, and back to normal once a step made progress", async () => {
+    const fail = { code: 1, output: "FAIL retry.test.ts", timedOut: false };
+    const shipped = () => decision("done", {}, { summary: "Shipped", criteria: [
+      { criterion: "The palette opens with ⌘K", met: true, evidence: "added" }, { criterion: "Tests pass", met: true, evidence: "ran" }] });
+    const step = (i: number, progress: string) => decision("send", { project: "terminall", agent: "claude", goal: `Fix it, try ${i}`,
+      changes: ["Change it"], acceptance: ["Tests pass"] }, { progress });
+    const sup = new TestSupervisor([shipped(), step(1, "none"), shipped(), step(2, "none"), step(3, "made")]);
+    const { agents, m, chat, world } = await setup(sup, { rounds: 12 }, {},
+      { checks: { commands: () => ({ [TERMINALL]: "npm test" }), runner: { run: async () => fail } } });
+    const deliver = async () => {
+      expect(await approveAndSend(chat, chat.find(m.card)!)).toBe(DELIVERED);
+      await run(agents);
+      answers(world, world.claude, report("partial", "Still failing"));
+      await run(agents);
+    };
+    await run(agents);                                                         // done, but its checks fail
+    await run(agents);
+    expect(chat.find(m.card)!.effort).toBe("xhigh");
+    await deliver();                                                           // done again, failing again
+    await run(agents);
+    expect(chat.find(m.card)!.effort).toBe("max");
+    await deliver();
+    expect(chat.find(m.card)!.effort).toBe("");                                // that step made progress
+  });
+});
+
 describe("the supervisor's instructions", () => {
   it("are kept with the decision log as sent", async () => {
     const sup = new TestSupervisor([send()]);

@@ -26,7 +26,8 @@ export function bubbleFor(m: Pick<AgentMessage, "type" | "from" | "body">, agent
     const name = modelName(str(b.model));
     const effort = str(b.effort) ? `${effortName(str(b.effort))} effort` : "";
     const model = name || effort ? ` · ${[name, effort].filter(Boolean).join(", ")}` : "";
-    const why = name && str(b.model_reason) ? [`Model: ${name}, ${str(b.model_reason)}`] : [];
+    const why = [...(name && str(b.model_reason) ? [`Model: ${name}, ${str(b.model_reason)}`] : []),
+      ...(str(b.escalated) ? [`Raised: ${str(b.escalated)}`] : [])];
     return { side: "agent", who: agentName, tone: "", detail: false,
       title: `To ${worker(b.slot, str(b.worker) || str(b.project))}${model}: ${str(b.goal)}`,
       lines: [...why, ...strs(b.changes), ...strs(b.acceptance).map((a) => "Done when: " + a)] };

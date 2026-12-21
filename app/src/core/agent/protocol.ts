@@ -183,6 +183,8 @@ export interface Task {
   model?: string;
   /** Why that model (or, for a sub-agent's step, the other kind of worker), in a few words. */
   modelReason?: string;
+  /** What terminALL raised for this step after a failure, and why ("max effort, after its checks failed"). */
+  escalated?: string;
   /** How hard the step thinks (Settings › Agents), set by terminALL, not the supervisor; "" the run's default. */
   effort?: string;
 }
