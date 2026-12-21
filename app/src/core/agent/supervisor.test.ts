@@ -679,6 +679,26 @@ describe("an agent in auto mode", () => {
     expect(m.note).toContain("You stopped the background run");
   });
 
+  it("waits for you when terminALL stopped its step's run for denied requests, and tells the supervisor once", async () => {
+    const runs = new Runs();
+    const { agents, m, chat } = await setup(new TestSupervisor([send(), send()]), { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    const [card] = await run(agents);
+    expect(await chat.send(card)).toBe(RUNNING);
+    for (const id of ["p1", "p2", "p3"]) {
+      runs.made[0].emit(approval(id, "command", "run git push", "git push"));
+      await run(agents);                                                   // auto mode leaves a push for you
+      expect(chat.answerRun(card.id, id, false)).toEqual({ ok: true });
+    }
+    await new Promise((r) => setTimeout(r, 0));
+    expect([card.state, card.stoppedAt > 0]).toEqual([FAILED, true]);
+    await run(agents);
+    await run(agents);
+    expect([m.state, m.round]).toEqual([NEEDS_YOU, 1]);
+    expect(m.note).toContain("3 of its requests in a row were denied");
+    expect(m.messages.filter((e) => JSON.stringify(e).includes("in a row were denied"))).toHaveLength(1);
+  });
+
   it("asks its supervisor once more when an answer is refused", async () => {
     const sup = new TestSupervisor([send("mobile-app"), send()]);
     const { agents, m } = await setup(sup, { mode: "auto" }, { runner: new Runs().runner });

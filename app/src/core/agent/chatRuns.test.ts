@@ -103,6 +103,49 @@ describe("a card in the background", () => {
     expect(card.note).toContain("the turn failed");
   });
 
+  it("is stopped when its requests are denied 3 times in a row or 10 times in all, and counts again when retried", async () => {
+    const t = background();
+    await t.chat.draft(REQUEST);
+    const card = byProject(t.chat)["mobile-app"];
+    await approveAndSend(t.chat, card);
+    const run = t.runs.made[0];
+    const ask = (id: string, allow: boolean) => {
+      run.emit(approval(id, "command", `run step ${id}`, `$ step ${id}`));
+      expect(t.chat.answerRun(card.id, id, allow)).toEqual({ ok: true });
+    };
+    ask("a1", false);
+    ask("a2", false);
+    ask("a3", true);                                                      // an allowed one ends the row
+    ask("a4", false);
+    ask("a5", false);
+    await settle();
+    expect([run.stopped, card.state]).toEqual([false, RUNNING]);
+    ask("a6", false);
+    await settle();
+    expect(run.stopped).toBe(true);
+    expect([card.state, card.stoppedAt > 0]).toEqual([FAILED, true]);
+    expect(card.note).toBe("terminALL stopped the background run: 3 of its requests in a row were denied. Check the project, "
+      + "then retry it or remove the card.");
+    expect(card.stopWhy).toBe("terminALL stopped the background run: 3 of its requests in a row were denied.");
+
+    expect(await approveAndSend(t.chat, card, true)).toBe(RUNNING);      // a retry counts from nothing
+    expect([card.deniedInRow, card.deniedInRun, card.stopWhy]).toEqual([0, 0, ""]);
+    const again = t.runs.made[1];
+    for (let i = 0; i < 10; i += 1) {
+      again.emit(approval(`b${i}`, "command", `run b${i}`, `$ b${i}`));
+      t.chat.answerRun(card.id, `b${i}`, i % 2 === 0);
+    }
+    await settle();
+    expect(again.stopped).toBe(false);                                   // 5 denied, never 3 in a row
+    for (let i = 10; i < 20; i += 1) {
+      again.emit(approval(`b${i}`, "command", `run b${i}`, `$ b${i}`));
+      t.chat.answerRun(card.id, `b${i}`, i % 2 === 0);
+    }
+    await settle();
+    expect(again.stopped).toBe(true);
+    expect(card.note).toContain("10 of its requests were denied");
+  });
+
   it("closing terminALL stops every run", async () => {
     const t = background();
     await t.chat.draft(REQUEST);
