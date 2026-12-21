@@ -38,6 +38,11 @@ export class DriverRun extends ProcessRun {
     this.binary = kind.binary;
   }
 
+  override async steer(text: string): Promise<boolean> {
+    if (this.over || !this.driver?.steer) return false;
+    return this.driver.steer(text);
+  }
+
   async start(prompt: string): Promise<void> {
     if (!this.system.isDir(this.root)) throw new RunError(`The project folder ${this.root} doesn't exist any more.`);
     if (this.over) return;                    // stopped before it started: nothing to start

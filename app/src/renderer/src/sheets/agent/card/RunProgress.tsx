@@ -3,7 +3,8 @@ import { cleanupLine, progressLine, runChangesText, runStatus } from "../cardTex
 import { LABEL, PRE } from "../ui";
 import { InfoTip } from "../../../components/InfoTip";
 
-const LOG_TONE: Record<string, string> = { asks: "text-warn", allowed: "text-ok", denied: "text-err", message: "text-text" };
+const LOG_TONE: Record<string, string> = { asks: "text-warn", allowed: "text-ok", denied: "text-err", message: "text-text",
+  steered: "text-accent" };
 
 /** How a card's session is getting on, or a background run as it goes: what it does and writes, its answer once it
  *  is done, and what it changed. */

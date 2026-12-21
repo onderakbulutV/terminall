@@ -90,6 +90,9 @@ export interface BackgroundRun {
   /** The user's decision on an Approval. False when nothing waits under that id. */
   answer(approvalId: string, allow: boolean): boolean;
 
+  /** The developer's words for the turn under way; false when it can't take them. */
+  steer(text: string): Promise<boolean>;
+
   /** Ends the run now and resolves once its processes have ended or were forced to (the Finished event, ok=false,
    *  comes before it resolves unless the run was already ending by itself). Safe to call during start(): the
    *  process is then never started, or ended at once. */

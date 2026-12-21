@@ -226,6 +226,8 @@ export interface AgentMission {
   over: boolean;
   active: boolean;
   canReply: boolean;
+  /** Its step runs in the background now: your words go into it while it works (agentsSteer). */
+  steerable: boolean;
   removable: boolean;
   criteriaMet: AgentCriterion[];
   kind: string;
@@ -344,6 +346,7 @@ export interface AgentActions {
   agentsDescribe: { args: { text: string }; result: { started: true; id: string } | Failed };
   agentsCreate: { args: { data: Record<string, unknown> }; result: { ok: true; id: string } | Failed };
   agentsReply: { args: { id: string; text: string }; result: Ok | Failed };
+  agentsSteer: { args: { id: string; text: string }; result: Ok | Failed };
   agentsPause: { args: { id: string; paused: boolean }; result: Ok | Failed };
   agentsMode: { args: { id: string; mode: AgentMode }; result: Ok | Failed };
   agentsStop: { args: { id: string }; result: Ok | Failed };
@@ -364,7 +367,7 @@ export const AgentChannel = { action: "agent:action" } as const;
 /** Every call's name, for the preload to make one method each. */
 export const AGENT_ACTIONS: readonly AgentActionKind[] = [
   "agentEdit", "agentProject", "agentTarget", "agentRemove", "agentApprove", "agentRunAnswer", "agentRunStop",
-  "agentsDescribe", "agentsCreate", "agentsReply", "agentsPause", "agentsMode", "agentsStop", "agentsRemove", "agentTypeSave",
+  "agentsDescribe", "agentsCreate", "agentsReply", "agentsSteer", "agentsPause", "agentsMode", "agentsStop", "agentsRemove", "agentTypeSave",
   "agentTypeDelete",
 ];
 

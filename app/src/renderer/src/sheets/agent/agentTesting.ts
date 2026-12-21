@@ -21,7 +21,7 @@ export function makeTarget(over: Partial<AgentChosenTarget> = {}): AgentChosenTa
 
 export function makeAgent(over: Partial<AgentMission> = {}): AgentMission {
   return {
-    id: "a1", name: "Retry", role: "", goal: "", criteria: [], constraints: [], projects: [], agents: [], mode: "ask", auto: false, planPending: false,
+    id: "a1", name: "Retry", role: "", goal: "", criteria: [], constraints: [], projects: [], agents: [], mode: "ask", auto: false, planPending: false, steerable: false,
     rounds: 6, limit: 6, round: 0, state: "planning the next step", note: "", paused: false, thinking: false, supervisor: "",
     card: "", held: [], created: "", over: false, active: true, canReply: true, removable: false, criteriaMet: [], kind: "custom",
     kindLabel: "Custom agent", branch: "", instructions: "", slots: [], plan: null, phases: [], phase: 0, messages: [], signIn: null,

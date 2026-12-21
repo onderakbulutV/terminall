@@ -63,6 +63,7 @@ function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined)
     created: m.created ? dayTime(m.created) : "",
     over: OVER.includes(m.state), active: ACTIVE.includes(m.state),
     canReply: m.state !== PLANNING && !underWay,
+    steerable: Boolean(card && underWay && chat.runs.runs.has(card.id)),
     removable: !thinking.has(m.id) && !chat.cards.some((c) => c.owner === m.id
       && (IN_FLIGHT.includes(c.state) || chat.runs.runs.has(c.id))),
     criteriaMet: criteriaMet(m),

@@ -74,6 +74,18 @@ class CodexEngine implements AgentDriver {
     this.next();
   }
 
+  /** turn/steer: the words join the turn under way (Codex refuses them for another turn, or one that can't take them). */
+  async steer(text: string): Promise<boolean> {
+    if (!this.turn) return false;
+    try {
+      await this.rpc.request("turn/steer", { threadId: this.thread, expectedTurnId: this.turn,
+        input: [{ type: "text", text, text_elements: [] }] });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   answer(permissionId: string, allow: boolean): void {
     this.decide(permissionId, allow, allow ? "accept" : "decline");
   }

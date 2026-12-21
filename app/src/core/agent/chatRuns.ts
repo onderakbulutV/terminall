@@ -276,6 +276,17 @@ export class BackgroundRuns {
     return { ok: true };
   }
 
+  /** The developer's words for a card's run while it works: they join its turn under way. */
+  async steer(cardId: string, text: string): Promise<{ ok: true } | { error: string }> {
+    const card = this.host.find(cardId);
+    const run = this.runs.get(cardId);
+    if (!card || !run || this.stopping.has(cardId)) return { error: "That step isn't running in the background any more." };
+    if (!(await run.steer(text))) return { error: "The step can't take words right now. Try again in a moment, or reply once it has answered." };
+    this.log(card, "steered", text);
+    this.host.save();
+    return { ok: true };
+  }
+
   /** Stops a card's run; resolves once its processes have ended (or were forced to) and its end is recorded. Until
    *  then the card says it is stopping, and its folder stays held. */
   async stop(cardId: string, why = ""): Promise<{ ok: true } | { error: string }> {

@@ -92,6 +92,23 @@ describe("Claude Code in the background", () => {
     expect(sdk.options[1]).not.toHaveProperty("additionalDirectories");
   });
 
+  it("takes the developer's words while its turn is under way, and none after it", async () => {
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((r) => { open = r; });
+    const seen: string[] = [];
+    const { run, ev } = claudeRun(async function* (text) {
+      seen.push(text);
+      if (seen.length === 1) await gate;
+      yield result("Done.");
+    });
+    await run.start("Build it");
+    await waitUntil(() => seen.length === 1);
+    expect(await run.steer("Use the retry helper")).toBe(true);
+    open();
+    await waitUntil(() => ev.of("finished").length);
+    expect(await run.steer("Too late")).toBe(false);
+  });
+
   it("turns its messages into a run's events", async () => {
     const said: string[] = [];
     const { run, ev } = claudeRun(async function* (_text, can) {
@@ -181,6 +198,17 @@ describe("Claude Code in the background", () => {
 });
 
 describe("Codex in the background", () => {
+  it("adds the developer's words to the turn under way, and to no other", async () => {
+    const { run, server } = codexRun();
+    await run.start("x");
+    await settle();
+    expect(await run.steer("Use the retry helper")).toBe(true);
+    expect(server.sentFor("turn/steer")!.params).toEqual({ threadId: "t-1", expectedTurnId: "turn-1",
+      input: [{ type: "text", text: "Use the retry helper", text_elements: [] }] });
+    server.refuse.set("turn/steer", "this turn can't be steered");
+    expect(await run.steer("And log it")).toBe(false);
+  });
+
   it("starts its thread with the model an agent chose, and its turn with the effort, for that run only", async () => {
     const { run, server } = codexRun();
     run.model = "gpt-6.3-astra";

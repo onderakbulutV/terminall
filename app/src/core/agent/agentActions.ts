@@ -39,6 +39,7 @@ const handlers: Handlers = {
   },
   agentsCreate: (s, { data }) => (s.enabled ? s.agents.create(isObject(data) ? data : {}) : { error: OFF }),
   agentsReply: (s, { id, text: reply }) => s.agents.reply(text(id), text(reply)),
+  agentsSteer: (s, { id, text: words }) => s.agents.steer(text(id), text(words)),
   agentsPause: (s, { id, paused }) => s.agents.pause(text(id), paused === true),
   agentsMode: (s, { id, mode }) => s.agents.setMode(text(id), text(mode)),
   agentsStop: (s, { id }) => s.agents.stop(text(id)),
