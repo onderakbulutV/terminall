@@ -251,7 +251,7 @@ describe("what auto mode reads from a run's approvals", () => {
     await run.start("x");
     await waitUntil(() => ev.of("approval").length);
     const a = ev.of("approval")[0];
-    return check(a.kind, a.title, a.detail, ROOT, PATHS);
+    return check(a.kind, a.title, a.detail, ROOT, PATHS, a);
   }
 
   async function codexAsks(request: Record<string, unknown>, change?: Record<string, unknown>): Promise<string> {
@@ -261,16 +261,22 @@ describe("what auto mode reads from a run's approvals", () => {
     if (change) server.say({ method: "item/started", params: { item: change } });
     server.say(request);
     const a = ev.of("approval")[0];
-    return check(a.kind, a.title, a.detail, ROOT, PATHS);
+    return check(a.kind, a.title, a.detail, ROOT, PATHS, a);
   }
 
   it("stops what is risky and allows the rest, whichever agent asks", async () => {
-    expect(await claudeAsks("Bash", { command: "rm -rf build" })).toBe("it deletes files");
+    expect(await claudeAsks("Bash", { command: "rm -rf ../shared" })).toBe("it deletes files");
+    expect(await claudeAsks("Bash", { command: "rm -rf build" })).toBe("");                  // inside the project
     expect(await claudeAsks("Bash", { command: "npm test" })).toBe("");
     expect(await claudeAsks("Write", { file_path: `${ROOT}/.env`, content: "X=1" })).toBe("it changes a file that may hold secrets");
     expect(await claudeAsks("Edit", { file_path: `${ROOT}/src/a.ts`, old_string: "a", new_string: "b" })).toBe("");
     expect(await codexAsks({ id: 1, method: "item/commandExecution/requestApproval", params: { command: "/bin/zsh -lc 'git push origin main'" } }))
       .toBe("it pushes to a remote");
+    const rm = (cwd: string) => ({ id: 3, method: "item/commandExecution/requestApproval", params: { command: "rm -rf build", cwd } });
+    expect(await codexAsks(rm(`${ROOT}/src`))).toBe("");
+    expect(await codexAsks(rm("/Users/me/other"))).toBe("it deletes files");     // placed in the folder it runs in
+    const long = `rm -rf build && ${"echo checking; ".repeat(400)}rm -rf /`;
+    expect(await claudeAsks("Bash", { command: long })).toBe("it deletes files");  // read whole, not as the card shows it
     const change = (path: string) => ({ type: "fileChange", id: "f1", changes: [{ path, kind: { type: "update" } }] });
     const fileRequest = { id: 2, method: "item/fileChange/requestApproval", params: { itemId: "f1" } };
     expect(await codexAsks(fileRequest, change("/etc/hosts"))).toBe("it changes a file outside the project");

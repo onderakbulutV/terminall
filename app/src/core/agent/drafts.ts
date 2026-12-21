@@ -91,6 +91,8 @@ export interface RunApproval {
   kind: string;
   title: string;
   detail: string;
+  command?: string;                  // the whole command, when the detail had to be cut (for the safety check)
+  cwd?: string;                      // the folder the agent said the command runs in
 }
 
 export class Card {

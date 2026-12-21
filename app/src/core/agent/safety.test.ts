@@ -13,17 +13,13 @@ const run = (kind: string, title: string, detail: string, root = ROOT): string =
 
 describe("auto mode's safety check", () => {
   it.each([
-    ["rm -rf build", "deletes files"],
-    ["rm -f old.log", "deletes files"],
-    ["rm src/old.ts", "deletes files"],
-    ["cd src && rm old.ts", "deletes files"],
+    ["rm -rf /", "deletes files"],
+    ["rm -rf ~/notes", "deletes files"],
+    ["cd /etc && rm hosts", "deletes files"],
     ["find . -name '*.log' | xargs rm", "deletes files"],
     ["bash -c rm -rf build", "deletes files"],
-    ["bash -lc 'rm -rf build'", "deletes files"],
-    ["sh -c \"rm old.log\"", "deletes files"],
-    ["zsh -c 'cd src && rm old.ts'", "deletes files"],
+    ["zsh -c 'cd ~ && rm notes.txt'", "deletes files"],
     ["git rm src/old.ts", "deletes files"],
-    ["find . -name '*.tmp' -delete", "deletes files"],
     ["git clean -fd", "deletes files git doesn't track"],
     ["git push origin main", "pushes to a remote"],
     ["npm test && git push", "pushes to a remote"],

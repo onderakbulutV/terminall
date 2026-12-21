@@ -91,7 +91,7 @@ export class DriverRun extends ProcessRun {
       case "permission": {
         this.asked.add(event.id);
         const asked = describe(event.action, this.system.home);
-        this.onEvent(approval(event.id, asked.kind, asked.title, asked.detail));
+        this.onEvent(approval(event.id, asked.kind, asked.title, asked.detail, asked));
         return;
       }
       case "permission.answered":

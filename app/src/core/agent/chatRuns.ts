@@ -188,7 +188,8 @@ export class BackgroundRuns {
     } else if (event.type === "approval") {
       if (this.stopping.has(card.id)) return;           // it is being stopped: nobody is asked any more
       card.runApprovals = [...card.runApprovals.filter((a) => a.id !== event.id),
-        { id: event.id, kind: event.kind, title: event.title, detail: event.detail }];
+        { id: event.id, kind: event.kind, title: event.title, detail: event.detail,
+          ...(event.command ? { command: event.command } : {}), ...(event.cwd ? { cwd: event.cwd } : {}) }];
       this.log(card, "asks", event.title);
       card.setState(ASKING, `${name} asks to ${event.title} — allow or deny it here.`, now);
       host.notice("approval", card);

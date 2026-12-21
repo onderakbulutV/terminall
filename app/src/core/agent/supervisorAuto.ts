@@ -31,7 +31,7 @@ export class AutoMode {
     if (!card || card.state !== ASKING || !this.chat.runs.runs.has(card.id)) return [];
     const allow: Allow[] = [];
     for (const a of card.runApprovals) {
-      const why = check(a.kind ?? "", a.title, a.detail ?? "", card.root, this.paths);
+      const why = check(a.kind ?? "", a.title, a.detail ?? "", card.root, this.paths, a);
       const key = keyOf(card.id, a.id);
       if (!why) {
         allow.push({ mission: m, card: card.id, request: a.id, what: a.title });

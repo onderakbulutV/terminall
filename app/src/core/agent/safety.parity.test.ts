@@ -405,6 +405,17 @@ const ROWS: [string, string, string, string, string][] = [
   ["Edit", "t", "/var/tmp/../tmp/x", "/private/var/tmp", ""],
 ];
 
+/** Rows the check answers otherwise on purpose, by kind, title and detail: a deletion inside the project is allowed,
+ *  and one it can't place (xargs rm, whatever its options) is held (safetyDeletes.ts). */
+const key = (kind: string, title: string, detail: string) => JSON.stringify([kind, title, detail]);
+const CHANGED = new Map<string, string>([
+  ...["(rm x)", "a|rm x", "a&rm x", "\trm x", " rm x", "unlink x"].flatMap((c) =>
+    [[key("command", `run ${c}`, c), ""], [key("Bash", "Run it", `$ ${c}\n# what it does`), ""]] as [string, string][]),
+  [key("command", "rm -rf x", ""), ""], [key("mcp__x", "t", "$ rm -rf x"), ""],
+  [key("command", "run find . | xargs -n 1 rm -f", "find . | xargs -n 1 rm -f"), "it deletes files"],
+  [key("Bash", "Run it", "$ find . | xargs -n 1 rm -f\n# what it does"), "it deletes files"],
+]);
+
 describe("the safety check answers as Python's does", () => {
   // the disk as it was when the rows were recorded: on macOS, /tmp and /var are links into /private
   const links: LinkReader = {
@@ -413,6 +424,6 @@ describe("the safety check answers as Python's does", () => {
   };
   const paths = { home: "/Users/me", realpath: (p: string) => realpath(p, links) };
   it.each(ROWS)("%s %j %j in %j", (kind, title, detail, root, why) => {
-    expect(check(kind, title, detail, root, paths)).toBe(why);
+    expect(check(kind, title, detail, root, paths)).toBe(CHANGED.get(key(kind, title, detail)) ?? why);
   });
 });

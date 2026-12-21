@@ -8,18 +8,29 @@ import { oneLine, splitLines } from "./lines";
 const TITLE = 200;             // characters of an approval's title
 export const DETAIL = 4000;    // characters of an approval's detail
 
-export interface Asked {
+export interface Asked extends Checked {
   kind: string;
   title: string;
   detail: string;
 }
+
+/** What the safety check reads besides the detail: the whole command when the detail had to be cut, and the folder
+ *  the agent said it runs in. */
+export interface Checked {
+  command?: string;
+  cwd?: string;
+}
+
+/** The end capped() gives a detail it shortened. */
+export const CAPPED = /\n… \([\d,]+ more characters not shown\)$/;
 
 /** An approval for what the agent asks to do. `home` shortens the paths a title shows. */
 export function describe(action: Action, home: string): Asked {
   const why = action.kind !== "tool" && action.reason ? `\n\nWhy: ${action.reason}` : "";
   switch (action.kind) {
     case "command":
-      return { kind: "command", title: oneLine(`run ${action.command}`, TITLE), detail: capped(action.command + why) };
+      return { kind: "command", title: oneLine(`run ${action.command}`, TITLE), detail: capped(action.command + why),
+        ...(cpLen(action.command + why) > DETAIL ? { command: action.command } : {}), ...(action.cwd ? { cwd: action.cwd } : {}) };
     case "files": {
       const paths = action.paths.join(", ");
       return { kind: "file change", title: oneLine(paths ? `change files: ${paths}` : "change files", TITLE), detail: capped(paths + why) };
@@ -27,7 +38,10 @@ export function describe(action: Action, home: string): Asked {
     case "tool": {
       const input = obj(action.input as Json);
       const title = oneLine(action.description || `${action.name} ${toolSummary(action.name, input, home)}`, TITLE);
-      return { kind: action.name, title, detail: changeDetail(action.name, input) };   // the tool's own name: what auto mode checks
+      const detail = changeDetail(action.name, input);
+      const command = str(input.command);
+      // the tool's own name is what auto mode checks; a long command is cut in the detail, so it is kept whole
+      return { kind: action.name, title, detail, ...(command && !detail.includes(command) ? { command } : {}) };
     }
   }
 }

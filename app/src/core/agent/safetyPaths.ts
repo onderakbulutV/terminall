@@ -3,7 +3,7 @@
 // fails on a file that doesn't exist yet (a file a run is about to create).
 import { execFileSync } from "node:child_process";
 import { lstatSync, readlinkSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 
 /** What the safety check needs to know about paths: the home folder and how to resolve links. */
 export interface PathEnv {
@@ -11,6 +11,9 @@ export interface PathEnv {
   realpath: (path: string) => string;
   /** The folders of every worktree of the repository `root` is in (real paths), or [] when it is in none. */
   worktrees?: (root: string) => string[];
+  /** The temporary folders a run may delete inside (real paths), and $TMPDIR among them. */
+  temps?: string[];
+  temp?: string;
 }
 
 /** Reads symbolic links, injected so tests can stand in for the file system. */
@@ -121,7 +124,11 @@ function normalize(path: string): string {
 }
 
 /** The real path environment: this user's home and the file system's links. */
-export const realPaths = (home = homedir()): PathEnv => ({ home, realpath: (path) => realpath(path), worktrees: gitWorktrees() });
+export function realPaths(home = homedir()): PathEnv {
+  const temp = realpath(tmpdir());
+  return { home, realpath: (path) => realpath(path), worktrees: gitWorktrees(), temp,
+    temps: [...new Set([temp, realpath("/tmp"), realpath("/var/tmp")])] };
+}
 
 /** Asks git for a repository's worktrees, kept for a few seconds: a run asks one request after another. */
 export function gitWorktrees(list = listWorktrees, now: () => number = Date.now, keepMs = 5000): (root: string) => string[] {

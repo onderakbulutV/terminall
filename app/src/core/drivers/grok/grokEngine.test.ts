@@ -189,11 +189,11 @@ describe("what auto mode reads from Grok's permission requests", () => {
   };
 
   it("checks a command or a change it can see, like any agent's", () => {
-    expect(verdict({ toolCallId: "a", kind: "execute", title: "Clean", rawInput: { command: ["rm", "-rf", "build"] } })).toBe("it deletes files");
+    expect(verdict({ toolCallId: "a", kind: "execute", title: "Clean", rawInput: { command: ["rm", "-rf", "/etc"] } })).toBe("it deletes files");
     expect(verdict({ toolCallId: "b", kind: "execute", title: "Test", rawInput: { command: "npm test" } })).toBe("");
     expect(verdict({ toolCallId: "c", kind: "edit", title: "Edit", locations: [{ path: "/etc/hosts" }] })).toBe("it changes a file outside the project");
     expect(verdict({ toolCallId: "d", kind: "edit", title: "Edit", locations: [{ path: `${ROOT}/a.ts` }] })).toBe("");
-    expect(verdict({ toolCallId: "d2", kind: "execute", title: "Shell", rawInput: { command: "bash", args: ["-c", "rm -rf build"] } }))
+    expect(verdict({ toolCallId: "d2", kind: "execute", title: "Shell", rawInput: { command: "bash", args: ["-c", "rm -rf ~/notes"] } }))
       .toBe("it deletes files");                                         // its arguments are checked with it
   });
 

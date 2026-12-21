@@ -164,7 +164,8 @@ class CodexEngine implements AgentDriver {
     switch (method) {
       case "item/commandExecution/requestApproval": {
         const command = commandText(Array.isArray(p.command) ? p.command.map(String).join(" ") : str(p.command));
-        return this.ask(request, "Command", firstLine(command), `${command}${why}`, { kind: "command", command, ...reason })
+        return this.ask(request, "Command", firstLine(command), `${command}${why}`, { kind: "command", command, ...reason,
+          ...(str(p.cwd) ? { cwd: str(p.cwd) } : {}) })
           .then((decision) => ({ decision }));
       }
       case "item/fileChange/requestApproval": {

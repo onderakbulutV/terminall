@@ -6,6 +6,7 @@
 // asks terminALL (and so the user) before anything its own settings don't already allow, and it ends by itself
 // when its turn is over.
 import type { ModelProvider } from "@shared/agentModels";
+import type { Checked } from "./approvals";
 
 /** The agent's own id for this conversation (its record on disk). */
 export interface Started {
@@ -32,6 +33,8 @@ export interface Approval {
   kind: string;                // "command", "file change", or the tool's name
   title: string;               // one line: what it wants to do
   detail: string;              // the full command or change, shown before the user decides
+  command?: string;            // the whole command, when the detail had to be cut
+  cwd?: string;                // the folder the agent said the command runs in
 }
 
 /** An approval that no longer waits (answered, or withdrawn by the agent). */
@@ -63,8 +66,8 @@ export type EventSink = (event: RunEvent) => void;
 export const started = (session: string): Started => ({ type: "started", session });
 export const activity = (text: string): Activity => ({ type: "activity", text });
 export const message = (text: string): Message => ({ type: "message", text });
-export const approval = (id: string, kind: string, title: string, detail = ""): Approval =>
-  ({ type: "approval", id, kind, title, detail });
+export const approval = (id: string, kind: string, title: string, detail = "", more: Checked = {}): Approval =>
+  ({ type: "approval", id, kind, title, detail, ...(more.command ? { command: more.command } : {}), ...(more.cwd ? { cwd: more.cwd } : {}) });
 export const resolved = (id: string): Resolved => ({ type: "resolved", id });
 export const finished = (ok: boolean, answer: string, error = "", leftover: number[] = [], unverified = false,
   signIn?: ModelProvider): Finished =>
