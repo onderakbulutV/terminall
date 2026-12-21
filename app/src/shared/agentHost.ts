@@ -9,7 +9,7 @@ export type TurnStatus = "completed" | "failed" | "interrupted";
 
 /** What a permission request asks to do, in the agent's own terms: a host can check it without reading display text. */
 export type Action =
-  | { kind: "command"; command: string; reason?: string }
+  | { kind: "command"; command: string; reason?: string; cwd?: string }
   | { kind: "files"; paths: string[]; reason?: string }
   | { kind: "tool"; name: string; input: Record<string, unknown>; description?: string };
 

@@ -2,23 +2,29 @@
 // which it leaves for you. No UI and no side effects: it only reads the request.
 //
 // A request is left for you when it could do harm that is hard to undo or reaches beyond the project: deleting
-// files, discarding work or rewriting git history, pushing or publishing, acting on GitHub, running as another user,
-// acting on the system or on other processes, running a script straight from the internet, touching secrets or your
-// shell's setup, or writing outside the project. A tool the check doesn't know is left for you too. Everything else
-// (building, testing, reading, editing files inside the project) is allowed.
+// files outside the project and the temporary folder (safetyDeletes.ts), discarding work or rewriting git history,
+// pushing or publishing, acting on GitHub, running as another user, acting on the system or on other processes,
+// running a script straight from the internet, touching secrets or your shell's setup, or writing outside the
+// project and the temporary folder. A tool the check doesn't know is left for you too. Everything else (building, testing, reading, editing
+// files inside the project) is allowed.
 //
 // The check reads the command as text. It can't see inside a script the command runs, so it is a guard against the
 // usual ways to do damage, not a sandbox.
+import { CAPPED, type Checked } from "./runs/approvals";
 import { splitLines, strip } from "./runs/lines";
+import { deletions } from "./safetyDeletes";
 import { expandUser, join, type PathEnv } from "./safetyPaths";
 import { pythonRegex } from "./safetyRegex";
 
 /** A command's text, and why it is left for you. Read case-sensitively (`git branch -D` is not `-d`), except SQL.
- *  The patterns are Python's, exactly as terminALL's Python app has them (safetyRegex.ts reads them as Python does). */
+ *  The patterns are written in Python's syntax (safetyRegex.ts reads them as Python does), as terminALL's Python app had
+ *  them; the first three hold a deletion only when it reaches beyond the project or the temporary folder. */
 export const COMMAND_RULES: readonly [RegExp, string][] = ([
-  [String.raw`(^|[;&|(]\s*|\bxargs\s+(-\S+\s+)*|\b(ba|z|da|k)?sh\s+(-[A-Za-z]+\s+)*-[A-Za-z]*c[A-Za-z]*\s+["']?)rm(\s|$)|\bgit\s+rm\b`, "deletes files"],
-  [String.raw`\b(rmdir|shred|unlink|srm)\b`, "deletes files"],
+  [String.raw`(^|[;&|(]\s*|\bxargs\s+(-\S+\s+)*|\b(ba|z|da|k)?sh\s+(-[A-Za-z]+\s+)*-[A-Za-z]*c[A-Za-z]*\s+["']?)rm(\s|$)`, "deletes files"],
+  [String.raw`\b(rmdir|unlink)\b`, "deletes files"],
   [String.raw`\bfind\b.*\s-delete\b`, "deletes files"],
+  [String.raw`\b(shred|srm)\b`, "deletes files"],
+  [String.raw`\bgit\s+rm\b`, "deletes files"],
   [String.raw`\bgit\s+clean\b.*\s-\S*f`, "deletes files git doesn't track"],
   [String.raw`\bgit\s+push\b`, "pushes to a remote"],
   [String.raw`\bgit\s+reset\b.*--hard`, "discards uncommitted work"],
@@ -51,9 +57,12 @@ export const SECRET_FILE = pythonRegex(
 
 /** Why auto mode leaves this request for you, in a few words ("it pushes to a remote"), or "" when it may allow
  *  it. `root` is the project folder the run works in; `paths` resolves its files (safetyPaths.ts realPaths()). */
-export function check(kind: string, title: string, detail: string, root: string, paths: PathEnv): string {
+export function check(kind: string, title: string, detail: string, root: string, paths: PathEnv,
+  asked: Checked = {}): string {
   if (COMMAND_KINDS.has(kind) || (!FILE_KINDS.has(kind) && !READ_ONLY.has(kind) && detail.startsWith("$ "))) {
-    return command(commandText(detail) || title);
+    if (asked.command) return command(asked.command, root, paths, asked.cwd);
+    if (CAPPED.test(detail)) return "it is too long to read in full";
+    return command(commandText(detail) || title, root, paths, asked.cwd);
   }
   if (FILE_KINDS.has(kind)) return files(changedPaths(kind, detail), root, paths);
   if (READ_ONLY.has(kind)) return "";
@@ -67,11 +76,19 @@ function commandText(detail: string): string {
   return strip(text.startsWith("$ ") ? text.slice(2) : text);
 }
 
-function command(text: string): string {
+/** The rules a deletion inside the project or the temporary folder passes (safetyDeletes.ts). */
+const PATH_AWARE = new Set(COMMAND_RULES.slice(0, 3).map(([rule]) => rule));
+/** A deletion's words, in a command that can't be read word by word. */
+const MENTIONS_DELETE = /(^|[^\w-])(rm|unlink|rmdir)(\s|$)|\s-delete\b/;
+
+function command(text: string, root: string, paths: PathEnv, cwd?: string): string {
+  let deletes: ReturnType<typeof deletions> | undefined;
+  const read = () => (deletes ??= deletions(text, root, paths, cwd));
   for (const [rule, why] of COMMAND_RULES) {
-    if (rule.test(text)) return "it " + why;
+    if (rule.test(text) && !(PATH_AWARE.has(rule) && read() === "scratch")) return "it " + why;
   }
-  return "";
+  const found = read();
+  return found === "elsewhere" || (found === "unreadable" && MENTIONS_DELETE.test(text)) ? "it deletes files" : "";
 }
 
 /** The files a change touches: the first line of Claude's change, or Codex's list of paths. */
@@ -96,7 +113,8 @@ function files(paths: string[], root: string, env: PathEnv): string {
   let others: string[] | null = null;      // the repository's other worktrees count as the project: asked only if needed
   for (const path of paths) {
     const full = env.realpath(join(base || env.home, expandUser(path, env.home)));
-    if (base && !inside(full, base) && !(others ??= otherWorktrees(base, env)).some((w) => inside(full, w))) {
+    const temporary = (env.temps ?? []).some((t) => full.startsWith(t + "/"));
+    if (base && !temporary && !inside(full, base) && !(others ??= otherWorktrees(base, env)).some((w) => inside(full, w))) {
       return "it changes a file outside the project";
     }
     if ((full + "/").includes("/.git/")) return "it changes git's own files";
