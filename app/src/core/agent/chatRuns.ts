@@ -80,6 +80,7 @@ export class BackgroundRuns {
       // an agent's step may run with the model it chose, when it goes to that kind of worker
       const run = host.runner.create(t.agent, t.root, (event) => this.onEvent(card, event, attempt),
         card.model && (!card.agent || card.agent === t.agent) ? card.model : "", card.effort);
+      if (card.resume) run.resume = card.resume;        // its sub-agent's last session goes on
       if (this.stopping.has(card.id)) return this.stoppedBeforeStart(card, key, attempt);   // stopped while set up
       this.runs.set(card.id, run);
       this.held.get(key)!.run = run;
@@ -235,6 +236,7 @@ export class BackgroundRuns {
       card.setState(FAILED, left + `${card.stopWhy || "You stopped the background run."} Check the project, then retry it or `
         + "remove the card.", now);
     } else {
+      card.resume = "";                                 // a retry starts fresh
       card.signIn = event.signIn ?? "";
       card.setState(FAILED, left + `The background run didn't finish: ${event.error || "unknown error"}`, now);
     }

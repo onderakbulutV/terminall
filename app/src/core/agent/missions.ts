@@ -49,6 +49,12 @@ export interface Project {
 /** The session a sub-agent's slot is bound to: {sid, name, root}. */
 export type SlotBinding = Json & { sid: string };
 
+/** A sub-agent's last background session: its next background step to the same worker in the same project continues
+ *  it, for at most MAX_RESUMES steps in a row, so it doesn't gather its context again. */
+export type Resume = Json & { session: string; agent: string; root: string; steps: number };
+
+export const MAX_RESUMES = 4;
+
 export interface MissionFields {
   id: string;
   name: string;
@@ -75,6 +81,7 @@ export interface MissionFields {
   kind: string;                        // the id of its agent type (types.ts)
   agentType: Json;                     // a copy of that type as it was when it started: all it reads
   slots: Record<string, SlotBinding>;  // slot id -> the session it is bound to
+  resumes: Record<string, Resume>;     // slot id -> the background session its next background step continues
   plan: string;                        // the planner's latest answer, in full (capped)
   planRound: number;
   planCut: number;                     // characters of the plan's start that didn't fit
@@ -113,6 +120,7 @@ export class Mission implements MissionFields {
   kind = CUSTOM;
   agentType: Json = {};
   slots: Record<string, SlotBinding> = {};
+  resumes: Record<string, Resume> = {};
   plan = "";
   planRound = 0;
   planCut = 0;
@@ -290,7 +298,7 @@ const FIELDS: readonly [string, keyof MissionFields, Kind][] = [
   ["state", "state", "str"], ["note", "note", "str"], ["round", "round", "int"], ["card", "card", "str"],
   ["reported", "reported", "str"], ["paused", "paused", "bool"], ["messages", "messages", "list"],
   ["created", "created", "float"], ["since", "since", "float"], ["finished", "finished", "float"], ["supervisor", "supervisor", "str"],
-  ["kind", "kind", "str"], ["agent_type", "agentType", "dict"], ["slots", "slots", "dict"], ["plan", "plan", "str"],
+  ["kind", "kind", "str"], ["agent_type", "agentType", "dict"], ["slots", "slots", "dict"], ["resumes", "resumes", "dict"], ["plan", "plan", "str"],
   ["plan_file", "planFile", "str"], ["plan_approved", "planApproved", "int"], ["plan_round", "planRound", "int"], ["plan_cut", "planCut", "int"], ["branch", "branch", "str"],
   ["instructions", "instructions", "str"],
 ];

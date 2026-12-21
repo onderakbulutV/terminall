@@ -139,6 +139,7 @@ export class Card {
   // a background run's (target isBackground): its own session id, its final answer, what it did and the
   // approvals it waits for
   runSession = "";
+  resume = "";                       // the background session its run continues ("" a new one)
   runAnswer = "";
   stoppedAt = 0;                     // when you stopped its run (0: you didn't): it waits for you, also in auto mode
   // its run's requests denied in a row and in all, and why terminALL stopped the run ("" when it didn't; told to the

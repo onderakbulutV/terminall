@@ -7,10 +7,10 @@ import type { Json } from "../json";
 import { answers, approveAndSend, RULES, Runs, testChat, type TestChat } from "./chatTesting";
 import { ASKING, AWAITING, BLOCKED, DELIVERED, FAILED, RUNNING, SENDING } from "./drafts";
 import { CODE, FakeSession } from "./fixtures";
-import { APPROVAL, ASK_EACH, DONE, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED } from "./missions";
+import { APPROVAL, ASK_EACH, DONE, MAX_RESUMES, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED } from "./missions";
 import { ProviderError } from "./plan";
 import { AGENT_DRAFT_SCHEMA, BRIEF, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REPORT_INSTRUCTION, REPORT_OPEN, UNKNOWN } from "./protocol";
-import { approval, finished } from "./runs";
+import { approval, finished, started } from "./runs";
 import { signInMessage, signInNeeded } from "@shared/agentAccounts";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { hm } from "./clockText";
@@ -804,6 +804,34 @@ describe("an agent's limits", () => {
     expect([card.state, m.state]).toEqual([FAILED, NEEDS_YOU]);
     expect(card.note).toContain("terminALL stopped the background run: it ran longer than 15 minutes, the step time limit in "
       + "Settings › Agents.");
+  });
+});
+
+describe("a sub-agent's background steps", () => {
+  it(`continue its last session, for ${MAX_RESUMES} steps in a row, and start fresh after a failed run`, async () => {
+    const runs = new Runs();
+    const build = (i: number): Json => decision("send", { project: "terminall", agent: "claude", slot: "developer-1",
+      goal: `Build part ${i}`, changes: ["Do it"], acceptance: ["Tests pass"] });
+    const sup = new TestSupervisor(Array.from({ length: 8 }, (_, i) => build(i + 1)));
+    const { agents, chat } = await setup(sup, { kind: PRODUCT_MANAGER, mode: "auto", rounds: 12 }, { runner: runs.runner });
+    const step = async (ok = true) => {
+      await run(agents);
+      const [card] = await run(agents);
+      expect(await chat.send(card)).toBe(RUNNING);
+      const made = runs.made.at(-1)!;
+      made.emit(started(made.resume || `s-${runs.made.length}`));
+      made.emit(ok ? finished(true, report("done", "Built")) : finished(false, "", "the turn failed"));
+      await new Promise((r) => setTimeout(r, 0));
+      return { card, made };
+    };
+    const first = await step();
+    expect([first.card.resume, first.made.resume]).toEqual(["", ""]);
+    const sessions = [];
+    for (let i = 0; i < MAX_RESUMES; i += 1) sessions.push((await step()).made.resume);
+    expect(sessions).toEqual(["s-1", "s-1", "s-1", ""]);                      // fresh after 4 steps in one session
+    const failed = await step(false);
+    expect([failed.made.resume, failed.card.resume]).toEqual(["s-5", ""]);   // a retry of it starts fresh
+    expect((await step()).made.resume).toBe("");                               // and so does the slot's next step
   });
 });
 

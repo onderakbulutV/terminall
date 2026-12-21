@@ -44,7 +44,8 @@ export class DriverRun extends ProcessRun {
     let driver: AgentDriver;
     try {
       driver = await this.kind.driver((command, args, env) => this.spawnChild(command, args, env))(
-        { cwd: this.root, ...(this.model ? { model: this.model } : {}), ...(this.effort ? { effort: this.effort } : {}) },
+        { cwd: this.root, ...(this.model ? { model: this.model } : {}), ...(this.effort ? { effort: this.effort } : {}),
+          ...(this.resume ? { resume: this.resume } : {}) },
         { root: this.root, emit: (event) => this.take(event) });
     } catch (e) {
       if (this.over) return;

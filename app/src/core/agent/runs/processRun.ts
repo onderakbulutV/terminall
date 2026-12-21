@@ -77,6 +77,8 @@ export abstract class ProcessRun implements BackgroundRun {
   model = "";
   /** How hard it thinks, for this run only ("" the agent's own default); set before start(). */
   effort = "";
+  /** The session it continues ("" a new one): only a driver's run can. */
+  resume = "";
 
   // ---- for subclasses
   /** Starts the agent in `root` with this prompt. Rejects with a RunError only when no process was started. */

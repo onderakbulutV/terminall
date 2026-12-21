@@ -68,8 +68,8 @@ export const PYTHON = {
       "builtin": true
     }
   ],
-  "pmMechanics": "This agent works through these sub-agents, one step at a time; each keeps its own session:\n- planner (Codex): Writes and revises the implementation plan. It is told not to change files. Its latest answer is kept in full as the plan.\n- developer-1 (Claude Code): Builds the feature.\n- developer-2 (Claude Code): Builds a separate part of the feature, in its own session.\nSet task.slot to the sub-agent that should do the step; its kind of worker is fixed.\nThe latest plan is given to you in full as \"plan\". Only you and planner see it: no other sub-agent ever does. When a step builds on the plan, review the plan and write that sub-agent's part of it yourself, in your own words: the goal; in changes, the concrete steps in order, naming the files they touch; in constraints, what it must keep to or leave alone; in acceptance, the tests and checks that prove the step. Leave out what you found wrong in the plan and what isn't that sub-agent's part, and don't refer to \"the plan\" as if they had it. A step to planner gets its own latest plan attached by terminALL, so a revision only needs to say what to change.\nA sub-agent remembers its own earlier steps in its session, but a background run starts fresh: put what a step needs from other sub-agents' reports into its task.",
-  "reviewerMechanics": "This agent works through these sub-agents, one step at a time; each keeps its own session:\n- reviewer (Codex): Reviews the code and lists problems. It is told not to change files. Its latest answer is kept in full as the plan. It starts fresh for every review, without its earlier sessions: give it what to check.\n- fixer (Claude Code): Fixes the problems the review lists.\nSet task.slot to the sub-agent that should do the step; its kind of worker is fixed.\nThe latest plan is given to you in full as \"plan\". Only you and reviewer see it: no other sub-agent ever does. When a step builds on the plan, review the plan and write that sub-agent's part of it yourself, in your own words: the goal; in changes, the concrete steps in order, naming the files they touch; in constraints, what it must keep to or leave alone; in acceptance, the tests and checks that prove the step. Leave out what you found wrong in the plan and what isn't that sub-agent's part, and don't refer to \"the plan\" as if they had it. A step to reviewer gets its own latest plan attached by terminALL, so a revision only needs to say what to change.\nA sub-agent remembers its own earlier steps in its session, but a background run starts fresh: put what a step needs from other sub-agents' reports into its task.",
+  "pmMechanics": "This agent works through these sub-agents, one step at a time; each keeps its own session:\n- planner (Codex): Writes and revises the implementation plan. It is told not to change files. Its latest answer is kept in full as the plan.\n- developer-1 (Claude Code): Builds the feature.\n- developer-2 (Claude Code): Builds a separate part of the feature, in its own session.\nSet task.slot to the sub-agent that should do the step; its kind of worker is fixed.\nThe latest plan is given to you in full as \"plan\". Only you and planner see it: no other sub-agent ever does. When a step builds on the plan, review the plan and write that sub-agent's part of it yourself, in your own words: the goal; in changes, the concrete steps in order, naming the files they touch; in constraints, what it must keep to or leave alone; in acceptance, the tests and checks that prove the step. Leave out what you found wrong in the plan and what isn't that sub-agent's part, and don't refer to \"the plan\" as if they had it. A step to planner gets its own latest plan attached by terminALL, so a revision only needs to say what to change.\nA sub-agent remembers its own earlier steps in its session, also in the background for a few steps in a row, but never what other sub-agents did, and a background step may start fresh: put what a step needs from earlier reports into its task.",
+  "reviewerMechanics": "This agent works through these sub-agents, one step at a time; each keeps its own session:\n- reviewer (Codex): Reviews the code and lists problems. It is told not to change files. Its latest answer is kept in full as the plan. It starts fresh for every review, without its earlier sessions: give it what to check.\n- fixer (Claude Code): Fixes the problems the review lists.\nSet task.slot to the sub-agent that should do the step; its kind of worker is fixed.\nThe latest plan is given to you in full as \"plan\". Only you and reviewer see it: no other sub-agent ever does. When a step builds on the plan, review the plan and write that sub-agent's part of it yourself, in your own words: the goal; in changes, the concrete steps in order, naming the files they touch; in constraints, what it must keep to or leave alone; in acceptance, the tests and checks that prove the step. Leave out what you found wrong in the plan and what isn't that sub-agent's part, and don't refer to \"the plan\" as if they had it. A step to reviewer gets its own latest plan attached by terminALL, so a revision only needs to say what to change.\nA sub-agent remembers its own earlier steps in its session, also in the background for a few steps in a row, but never what other sub-agents did, and a background step may start fresh: put what a step needs from earlier reports into its task.",
   "view": [
     {
       "id": "product-manager",
@@ -224,6 +224,7 @@ export const PYTHON = {
         "root": "/p/a"
       }
     },
+    "resumes": {},
     "plan": "",
     "plan_file": "",
     "plan_approved": -1,
@@ -334,6 +335,7 @@ export const PYTHON = {
       "builtin": true
     },
     "slots": {},
+    "resumes": {},
     "plan": "",
     "plan_file": "",
     "plan_approved": -1,
@@ -466,6 +468,7 @@ export const PYTHON = {
         "root": "/p/a"
       }
     },
+    "resumes": {},
     "plan": "",
     "plan_file": "",
     "plan_approved": -1,

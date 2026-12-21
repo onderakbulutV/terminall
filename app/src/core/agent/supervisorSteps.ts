@@ -6,7 +6,7 @@ import type { AgentChat } from "./chat";
 import { AMBIGUOUS, CLOSED, DONE as TURN_DONE, INTERRUPTED, joined, SILENT, UNSEEN } from "./chatTurns";
 import { agentLabel, ASKING, attach, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, MAX_ITEMS,
   BACKGROUND, NEEDS_INPUT, newCard, one, RUNNING, targetLabel, UNCERTAIN, WAITING, type Card, type Project } from "./drafts";
-import { APPROVAL, NEEDS_YOU, PLANNING, STEP, type Mission } from "./missions";
+import { APPROVAL, MAX_RESUMES, NEEDS_YOU, PLANNING, STEP, type Mission } from "./missions";
 import { BRIEF, envelope, NOTE, parseReport, REPORT, SUPERVISOR, TERMINALL, WORKER, YOU, type Task } from "./protocol";
 import { place, toBackground } from "./routing";
 import { cleanCommand, cpLen, cpSlice } from "./text";
@@ -46,6 +46,7 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
   if ([BLOCKED, FAILED, UNCERTAIN].includes(card.state) || card.sentText) {
     // a run you stopped, or a sign-in that ran out, waits for you: auto mode doesn't send it again
     const signIn = card.state === FAILED ? card.signIn : "";
+    if (card.state === FAILED && card.slot) delete m.resumes[card.slot];   // its session may be gone: the next step starts fresh
     if (m.autoFor(card.slot) && !card.stoppedAt && !signIn) return handBack(host, m, card, `Round ${n} didn't go through. ${card.note}`);
     if (card.stopWhy) {
       if (/requests .*were denied/.test(card.stopWhy)) host.escalate?.(m, "its requests were denied too often");   // not a run out of time
@@ -89,6 +90,12 @@ function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
     m.slots[card.slot] = { sid: card.target.sid, name: worker, root: card.root };
   }
   const { outcome, texts } = host.chat.turns.turn(card);
+  if (outcome === TURN_DONE && card.slot && keeps && ownWorker && isBackground(card.target) && card.runSession) {
+    // its next background step continues this session
+    const last = m.resumes[card.slot];
+    m.resumes[card.slot] = { session: card.runSession, agent: card.target!.agent, root: card.root,
+      steps: last && last.session === card.runSession ? last.steps + 1 : 1 };
+  }
   if (outcome === TURN_DONE) {
     noteEdits(host, m, card);
     const answer = joined(texts);
@@ -226,6 +233,10 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
     place(card, project, now);
     // in auto mode a step goes to a background run, whose requests auto mode can answer (you can follow it there)
     if (m.autoFor(card.slot)) toAutoRun(card, project, now);
+    const last = slot && own && !fresh ? m.resumes[slot.id] : undefined;
+    if (last && typeof last.session === "string" && isBackground(card.target) && last.agent === card.target!.agent && last.root === card.root && last.steps < MAX_RESUMES) {
+      card.resume = last.session;
+    }
     if (bound && card.target === null) {
       card.setState(NEEDS_INPUT, `${slot!.label}'s session (${String(bound.name)}) isn't open any more. Open it again, or `
         + "reply to the agent to let another session take over.", now);
