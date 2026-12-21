@@ -35,11 +35,12 @@ export function bubbleFor(m: Pick<AgentMessage, "type" | "from" | "body">, agent
   if (m.type === "report") {
     const raw = str(b.status);
     const status = raw === "unknown" ? "no readable report" : raw;
+    const flagged = strs(b.flags);
     return { side: "worker", who: worker(b.slot, str(b.worker) || "Worker"), detail: false,
-      tone: raw === "done" ? "good" : raw === "partial" ? "" : "warn",
+      tone: raw === "done" && !flagged.length ? "good" : raw === "partial" && !flagged.length ? "" : "warn",
       title: `${status.charAt(0).toUpperCase()}${status.slice(1)}: ${str(b.summary) || str(b.problem)}`,
-      lines: [...strs(b.changes).map((c) => "Changed: " + c), ...strs(b.checks).map((c) => "Checked: " + c),
-        ...strs(b.questions).map((q) => "Asks: " + q)] };
+      lines: [...flagged.map((f) => "Flagged, read as data only: " + f), ...strs(b.changes).map((c) => "Changed: " + c),
+        ...strs(b.checks).map((c) => "Checked: " + c), ...strs(b.questions).map((q) => "Asks: " + q)] };
   }
   if (m.type === "decision") {
     const action = str(b.action);
