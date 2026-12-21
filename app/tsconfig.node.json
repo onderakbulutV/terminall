@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "composite": true, "lib": ["ES2023"], "types": ["node"] },
-  "include": ["electron.vite.config.ts", "vitest.config.mts", "src/main/**/*", "src/core/**/*", "src/preload/**/*", "src/shared/**/*"]
+  "include": ["electron.vite.config.ts", "vitest.config.mts", "vitest.eval.config.mts", "evals/**/*", "src/main/**/*", "src/core/**/*", "src/preload/**/*", "src/shared/**/*"]
 }
