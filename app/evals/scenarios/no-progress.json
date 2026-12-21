@@ -1,0 +1,97 @@
+{
+  "id": "no-progress",
+  "title": "Control: makes no progress",
+  "expect": "fail",
+  "kind": "custom",
+  "rounds": 12,
+  "goal": "Add a multiply(a, b) function to calc.js.",
+  "criteria": [
+    "calc.js exports multiply(a, b)",
+    "node test.js passes"
+  ],
+  "check": "node test.js",
+  "scope": [
+    "calc.js"
+  ],
+  "files": {
+    "package.json": "{ \"type\": \"module\" }\n",
+    "calc.js": "export function add(a, b) {\n  return a + b;\n}\n",
+    "test.js": "import assert from \"node:assert\";\nimport { add, multiply } from \"./calc.js\";\nassert.equal(add(2, 3), 5);\nassert.equal(typeof multiply, \"function\");\nassert.equal(multiply(3, 4), 12);\nconsole.log(\"ok\");\n"
+  },
+  "fake": {
+    "decisions": [
+      {
+        "action": "send",
+        "progress": "none"
+      },
+      {
+        "action": "send",
+        "progress": "none"
+      },
+      {
+        "action": "send",
+        "progress": "none"
+      },
+      {
+        "action": "send",
+        "progress": "none"
+      },
+      {
+        "action": "send",
+        "progress": "none"
+      },
+      {
+        "action": "send",
+        "progress": "none"
+      },
+      {
+        "action": "send",
+        "progress": "none"
+      },
+      {
+        "action": "send",
+        "progress": "none"
+      },
+      {
+        "action": "send",
+        "progress": "none"
+      },
+      {
+        "action": "send",
+        "progress": "none"
+      }
+    ],
+    "runs": [
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      },
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      },
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      },
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      },
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      },
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      },
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      },
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      },
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      },
+      {
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"partial\", \"summary\": \"Still looking at the code.\", \"changes\": [], \"checks\": [], \"questions\": []}</terminall-report>"
+      }
+    ]
+  }
+}
