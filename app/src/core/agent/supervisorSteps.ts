@@ -20,6 +20,8 @@ export interface StepHost {
   set(m: Mission, state: string, note?: string, signIn?: ModelProvider | ""): void;
   /** Writes the agent's plan to a file outside the project; its path, or "" when there is nowhere to write it. */
   planFile?(m: Mission, plan: string): string;
+  /** The agent's next steps go one tier up after a failure. */
+  escalate?(m: Mission, why: string): void;
 }
 
 const PLAN_KEPT = 40000;   // characters of a plan the supervisor reads (its later steps read the whole file)
@@ -46,6 +48,7 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
     const signIn = card.state === FAILED ? card.signIn : "";
     if (m.autoFor(card.slot) && !card.stoppedAt && !signIn) return handBack(host, m, card, `Round ${n} didn't go through. ${card.note}`);
     if (card.stopWhy) {
+      host.escalate?.(m, "its requests were denied too often");
       m.add(envelope(NOTE, TERMINALL, SUPERVISOR, n, { text: `Round ${n} didn't go through. ${card.stopWhy} It waits for the user.` }, host.clock()));
       card.stopWhy = "";
     }

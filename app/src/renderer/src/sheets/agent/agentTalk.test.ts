@@ -85,4 +85,10 @@ describe("a step with a chosen model", () => {
     expect(modelName("gpt-6.2-sol")).toBe("gpt-6.2-sol");            // as its worker took it: no fixed names
     expect(modelName("")).toBe("");
   });
+  it("says what terminALL raised for it after a failure", () => {
+    const b = bubbleFor(makeMessage({ type: "brief", body: { worker: "Codex · in the background", goal: "Fix it", effort: "max",
+      escalated: "max effort, after its checks failed" } }), "Agent");
+    expect(b.title).toBe("To Codex · in the background · max effort: Fix it");
+    expect(b.lines[0]).toBe("Raised: max effort, after its checks failed");
+  });
 });
