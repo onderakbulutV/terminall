@@ -15,6 +15,7 @@ export class FakeRun implements BackgroundRun {
   prompt: string | null = null;
   model = "";
   effort = "";
+  resume = "";
   answers: [string, boolean][] = [];
   stopped = false;
   over = false;

@@ -221,6 +221,7 @@ export class AgentChat {
     }
     card.target = target;
     card.targetLost = "";
+    card.resume = "";                                 // another worker: it starts fresh
     card.approved = "";
     card.state = NEEDS_INPUT;
     check(card, now);

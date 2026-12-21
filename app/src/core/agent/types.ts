@@ -143,8 +143,9 @@ export class AgentType {
         `had it. A step to ${keeper.id} gets its own latest plan attached by terminALL, so a revision ` +
         "only needs to say what to change.");
     }
-    lines.push("A sub-agent remembers its own earlier steps in its session, but a background run starts fresh: " +
-      "put what a step needs from other sub-agents' reports into its task.");
+    lines.push("A sub-agent remembers its own earlier steps in its session, also in the background for a few steps in a " +
+      "row, but never what other sub-agents did, and a background step may start fresh: put what a step needs from " +
+      "earlier reports into its task.");
     return lines.join("\n");
   }
 }

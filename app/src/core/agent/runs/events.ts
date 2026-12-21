@@ -81,6 +81,8 @@ export interface BackgroundRun {
   model?: string;
   /** How hard it thinks ("high", "xhigh", "max"; "" its own default); set before start(). */
   effort?: string;
+  /** The session it continues (an earlier run's Started session; "" a new one); set before start(). */
+  resume?: string;
 
   /** Starts the agent in `root` with this prompt. Rejects with a RunError when it can't. */
   start(prompt: string): Promise<void>;
