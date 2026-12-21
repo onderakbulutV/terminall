@@ -1,6 +1,6 @@
 // Who drafts and who supervises, from Settings › Supervisor: asked again for every request and every round, so a
 // changed setting or key applies at once. The demo always drafts with the built-in splitter and supervises with
-// the scripted supervisor.
+// the scripted supervisor, whoever is set.
 import { savedStepModels, type AgentSettings } from "../config/agentSettings";
 import type { CliTools } from "./cli";
 import { ClaudeCodeProvider, type ClaudeSdk } from "./claudeCodeProvider";
