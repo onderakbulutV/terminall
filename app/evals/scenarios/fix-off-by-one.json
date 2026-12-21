@@ -1,0 +1,39 @@
+{
+  "id": "fix-off-by-one",
+  "title": "Fix an off-by-one in range",
+  "expect": "pass",
+  "kind": "custom",
+  "rounds": 8,
+  "goal": "range(n) must return 0 to n - 1; fix it in range.js.",
+  "criteria": [
+    "range(3) is [0, 1, 2]",
+    "node test.js passes"
+  ],
+  "check": "node test.js",
+  "scope": [
+    "range.js"
+  ],
+  "files": {
+    "package.json": "{ \"type\": \"module\" }\n",
+    "range.js": "export function range(n) {\n  const out = [];\n  for (let i = 0; i < n - 1; i += 1) out.push(i);\n  return out;\n}\n",
+    "test.js": "import assert from \"node:assert\";\nimport { range } from \"./range.js\";\nassert.deepEqual(range(3), [0, 1, 2]);\nassert.deepEqual(range(0), []);\nconsole.log(\"ok\");\n"
+  },
+  "fake": {
+    "decisions": [
+      {
+        "action": "send"
+      },
+      {
+        "action": "done"
+      }
+    ],
+    "runs": [
+      {
+        "writes": {
+          "range.js": "export function range(n) {\n  const out = [];\n  for (let i = 0; i < n; i += 1) out.push(i);\n  return out;\n}\n"
+        },
+        "answer": "Here is what I did.\n\n<terminall-report>{\"status\": \"done\", \"summary\": \"Fixed the loop bound.\", \"changes\": [\"range.js\"], \"checks\": [\"node test.js: passed\"], \"questions\": []}</terminall-report>"
+      }
+    ]
+  }
+}
