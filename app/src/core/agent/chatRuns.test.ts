@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Snapshot } from "../git/snapshot";
 import { approveAndSend, byProject, FakeGit, Runs, settle, testChat } from "./chatTesting";
-import { ASKING, AWAITING, BLOCKED, CHAIN_AUTO, DELIVERED, FAILED, RUNNING, WAITING, type Card } from "./drafts";
+import { ASKING, AWAITING, BLOCKED, CHAIN_AUTO, DELIVERED, FAILED, newCard, RUNNING, SUB_AGENTS, WAITING, type Card } from "./drafts";
+import { noteSubAgent } from "./chatRuns";
 import { CODE, REQUEST } from "./fixtures";
 import { signInNeeded } from "@shared/agentAccounts";
 import { AgentNotices } from "./agentNotices";
@@ -439,5 +440,22 @@ describe("what a run changed", () => {
     t.runs.made[0].emit(finished(true, "done"));
     await settle();
     expect((viewOf(t, t.second).runChanges as { mixed: string[] }).mixed.some((m) => m.includes("terminall-7"))).toBe(true);
+  });
+});
+
+describe("a run's own sub-agents", () => {
+  it("are kept on its card with their last steps, the newest ones, and saved with it", () => {
+    const card = newCard("c1", "app", "Build it");
+    noteSubAgent(card, { type: "subagent.step", id: "x", text: "Read a.ts" });            // one it never saw start
+    expect(card.runSubs).toEqual([]);
+    noteSubAgent(card, { type: "subagent", id: "t1", task: "Explore", model: "", status: "running" });
+    for (let i = 1; i <= 6; i += 1) noteSubAgent(card, { type: "subagent.step", id: "t1", text: `Read f${i}.ts` });
+    noteSubAgent(card, { type: "subagent", id: "t1", task: "", model: "claude-haiku-5-5", effort: "low", status: "done" });
+    expect(card.runSubs).toEqual([{ id: "t1", task: "Explore", model: "claude-haiku-5-5", effort: "low", status: "done",
+      steps: ["Read f3.ts", "Read f4.ts", "Read f5.ts", "Read f6.ts"], count: 6 }]);
+    for (let i = 0; i < SUB_AGENTS + 2; i += 1) noteSubAgent(card, { type: "subagent", id: `s${i}`, task: `Part ${i}`, model: "", status: "running" });
+    expect(card.runSubs).toHaveLength(SUB_AGENTS);
+    expect(card.runSubs[0].id).toBe("s2");
+    expect(cardFromJson(JSON.parse(JSON.stringify(cardToJson(card))))!.runSubs).toEqual(card.runSubs);
   });
 });

@@ -1,5 +1,5 @@
 import type { AgentCard, AgentRunChanges } from "@shared/agent";
-import { cleanupLine, progressLine, runChangesText, runStatus } from "../cardText";
+import { cleanupLine, progressLine, runChangesText, runStatus, subAgentLine } from "../cardText";
 import { LABEL, PRE } from "../ui";
 import { InfoTip } from "../../../components/InfoTip";
 
@@ -30,6 +30,19 @@ export function RunProgress({ card }: { card: AgentCard }) {
           <div className="mt-1 max-h-48 overflow-auto font-mono text-body">
             {card.runLog.map((x, i) => (
               <p key={i} className={LOG_TONE[x.kind] ?? "text-muted"}>{`${x.time} · ${x.kind} · ${x.text}`}</p>
+            ))}
+          </div>
+        </details>
+      )}
+      {card.subAgents.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-muted">{`Its sub-agents (${card.subAgents.length})`}</summary>
+          <div className="mt-1 flex max-h-48 flex-col gap-1 overflow-auto">
+            {card.subAgents.map((s) => (
+              <div key={s.id}>
+                <p className={s.status === "failed" ? "text-warn" : "text-text"}>{subAgentLine(s)}</p>
+                {s.steps.map((step, i) => <p key={i} className="pl-4 font-mono text-muted">{step}</p>)}
+              </div>
             ))}
           </div>
         </details>

@@ -34,6 +34,8 @@ export class CodexReader {
   private readonly changes = new Map<string, Obj[]>();
   /** This turn's error said Codex's sign-in is needed (the engine resets it for each turn). */
   signedOut = false;
+  /** Its sub-agents by their thread: their task and model. */
+  private readonly subs = new Map<string, { task: string; model: string; effort?: string }>();
 
   constructor(private readonly emit: (event: AgentEvent) => void, private readonly root: string) {}
 
@@ -75,6 +77,24 @@ export class CodexReader {
     };
   }
 
+  /** A call between agents: a spawned sub-agent is told with its task and model, and one whose state is known as ended. */
+  private collab(i: Obj): void {
+    if (i.tool === "spawnAgent") {
+      for (const thread of Array.isArray(i.receiverThreadIds) ? i.receiverThreadIds.map(String) : []) {
+        const sub = { task: firstLine(str(i.prompt), 120) || "a sub-agent", model: str(i.model),
+          ...(str(i.reasoningEffort) ? { effort: str(i.reasoningEffort) } : {}) };
+        this.subs.set(thread, sub);
+        this.emit({ type: "subagent", id: thread, ...sub, status: "running" });
+      }
+    }
+    for (const [thread, state] of Object.entries(obj(i.agentsStates))) {
+      const sub = this.subs.get(thread);
+      const s = str(obj(state).status);
+      if (!sub || !["completed", "shutdown", "errored", "interrupted", "notFound"].includes(s)) continue;
+      this.emit({ type: "subagent", id: thread, ...sub, status: s === "completed" || s === "shutdown" ? "done" : "failed" });
+    }
+  }
+
   private item(i: Obj, done: boolean): boolean {
     const id = str(i.id);
     const status = (s: unknown, ok = true): ToolStatus =>
@@ -104,6 +124,19 @@ export class CodexReader {
       case "webSearch":
         this.emit(toolEvent(id, "Web search", str(i.query), done ? "done" : "running"));
         return true;
+      case "collabAgentToolCall":                 // its own sub-agents: told apart, the chat doesn't change
+        this.collab(i);
+        return false;
+      case "subAgentActivity": {
+        const thread = str(i.agentThreadId);
+        const named = str(i.agentPath).split("/").filter(Boolean).at(-1)?.replace(/[_-]+/g, " ") ?? "";
+        const sub = this.subs.get(thread) ?? { task: named || "a sub-agent", model: "" };
+        if (str(i.model)) sub.model = str(i.model);
+        if (str(i.reasoningEffort)) sub.effort = str(i.reasoningEffort);
+        this.subs.set(thread, sub);
+        this.emit({ type: "subagent", id: thread, ...sub, status: i.kind === "completed" ? "done" : i.kind === "interrupted" ? "failed" : "running" });
+        return false;
+      }
       default:
         return false;                     // your own message (already shown), its reasoning and the rest stay out
     }

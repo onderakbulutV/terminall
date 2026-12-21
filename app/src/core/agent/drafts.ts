@@ -86,6 +86,19 @@ export interface Project {
 
 export type LogEntry = [ts: number, state: string, note: string];
 export type RunLogEntry = [ts: number, kind: string, text: string];
+/** A sub-agent a card's run started itself: its task, model and state, and its last steps. */
+export interface RunSubAgent {
+  id: string;
+  task: string;
+  model: string;
+  effort: string;
+  status: string;              // running, done or failed
+  steps: string[];             // its last steps, oldest first
+  count: number;               // all the steps it took
+}
+
+export const SUB_AGENTS = 12, SUB_STEPS = 4;   // sub-agents kept on a card, and steps kept of each
+
 export interface RunApproval {
   id: string;
   kind: string;
@@ -140,6 +153,7 @@ export class Card {
   // approvals it waits for
   runSession = "";
   resume = "";                       // the background session its run continues ("" a new one)
+  runSubs: RunSubAgent[] = [];       // the sub-agents its run started itself, with their last steps
   runAnswer = "";
   stoppedAt = 0;                     // when you stopped its run (0: you didn't): it waits for you, also in auto mode
   // its run's requests denied in a row and in all, and why terminALL stopped the run ("" when it didn't; told to the

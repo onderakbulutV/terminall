@@ -92,6 +92,7 @@ export function cardJson(chat: AgentChat, c: Card): AgentCard {
     cleanupUnverified: chat.runs.cleanupUnverified(c.id),
     approvals: running ? [...c.runApprovals] : [],
     runLog: c.runLog.slice(-12).map(([ts, kind, text]) => ({ time: hms(ts), kind, text })),
+    subAgents: c.runSubs.map((s) => ({ ...s, steps: [...s.steps] })),
     answer: c.runAnswer,
     runChanges: Object.keys(c.runChanges).length ? (c.runChanges as unknown as AgentRunChanges) : null,
     log: c.log.slice(-8).map(([ts, state, note]) => ({ time: hms(ts), state, note })),

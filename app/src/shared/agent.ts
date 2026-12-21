@@ -38,6 +38,18 @@ export interface AgentRunApproval {
   detail: string;
 }
 
+/** A sub-agent a step's run started itself: its task, model and effort ("" when not known), its state, and its last
+ *  steps of `count` in all. */
+export interface AgentSubAgent {
+  id: string;
+  task: string;
+  model: string;
+  effort: string;
+  status: string;
+  steps: string[];
+  count: number;
+}
+
 export interface AgentRunLogLine {
   time: string;                // "14:05:09"
   kind: string;                // activity, message, asks, allowed, denied
@@ -120,6 +132,8 @@ export interface AgentCard {
   cleanupUnverified: boolean;
   approvals: AgentRunApproval[];
   runLog: AgentRunLogLine[];
+  /** The sub-agents its run started itself, with their last steps. */
+  subAgents: AgentSubAgent[];
   answer: string;
   runChanges: AgentRunChanges | null;
   log: AgentCardLogLine[];

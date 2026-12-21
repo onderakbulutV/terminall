@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeCard } from "./agentTesting";
-import { approvalDisabled, approveLabel, changedSections, progressLine, runChangesText, runStatus, slotName, stepNeedsYou } from "./cardText";
+import { approvalDisabled, approveLabel, changedSections, progressLine, runChangesText, runStatus, slotName, stepNeedsYou, subAgentLine } from "./cardText";
 
 describe("a task card's words", () => {
   it("disable every approval while approvals are paused, and only those it alone held come back", () => {
@@ -38,5 +38,14 @@ describe("a task card's words", () => {
       partial: false, startBranch: "main", endBranch: "main", startHead: "", endHead: "", mixed: [] });
     expect([t.commitsHead, t.commits, t.filesHead, t.files, t.none]).toEqual(["2 new commits on main", ["abc1234 Add retries", "and 1 more"],
       "1 file", ["modified · src/a.ts · committed, then changed again"], false]);
+  });
+});
+
+describe("a run's own sub-agent", () => {
+  it("reads as its task, model, state and steps", () => {
+    expect(subAgentLine({ task: "Explore the parser", model: "claude-haiku-5-5", effort: "low", status: "done", count: 6 }))
+      .toBe("Explore the parser · claude-haiku-5-5, low effort · finished · 6 steps");
+    expect(subAgentLine({ task: "", model: "", effort: "", status: "running", count: 0 })).toBe("A sub-agent · working");
+    expect(subAgentLine({ task: "Check it", model: "", effort: "", status: "failed", count: 1 })).toBe("Check it · didn't finish · 1 step");
   });
 });

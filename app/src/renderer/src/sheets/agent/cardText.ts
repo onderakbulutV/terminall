@@ -1,6 +1,6 @@
 // A task card's words, without the page: its buttons, what the exact text is, how its session or background run is
 // getting on, and what a run changed. DOM-free, so it is tested in node.
-import type { AgentCard, AgentRunChanges } from "@shared/agent";
+import type { AgentCard, AgentRunChanges, AgentSubAgent } from "@shared/agent";
 
 /** Why an approval button waits: approvals paused (`paused`, from the core), its own click still on its way, or a
  *  session change of its card being saved (`waits`). Once the pause lifts only those it alone held come back. */
@@ -101,4 +101,13 @@ export function runChangesText(c: AgentRunChanges): RunChangesText {
     commitsHead: c.commits.length ? count(c.commits.length + c.moreCommits, "new commit") + (c.endBranch ? ` on ${c.endBranch}` : "") : "",
     filesHead: c.files.length ? count(c.files.length + c.moreFiles, "file") : "",
   };
+}
+
+/** One of a run's own sub-agents in a line: its task, the model and effort it runs with when known, how it stands, and
+ *  how many steps it took. */
+export function subAgentLine(s: Pick<AgentSubAgent, "task" | "model" | "effort" | "status" | "count">): string {
+  const model = [s.model, s.effort && `${s.effort} effort`].filter(Boolean).join(", ");
+  const state = s.status === "done" ? "finished" : s.status === "failed" ? "didn't finish" : "working";
+  const steps = s.count ? ` · ${s.count} step${s.count === 1 ? "" : "s"}` : "";
+  return `${s.task || "A sub-agent"}${model ? ` · ${model}` : ""} · ${state}${steps}`;
 }
