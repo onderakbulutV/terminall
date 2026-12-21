@@ -194,6 +194,10 @@ export interface AgentSlotView {
 }
 
 /** One agent (Python's Agents.view()). */
+/** How an agent's steps go: each waits for you, the plan waits for you and then it goes on by itself, or it goes on
+ *  by itself. */
+export type AgentMode = "ask" | "plan" | "auto";
+
 export interface AgentMission {
   id: string;
   name: string;
@@ -203,7 +207,11 @@ export interface AgentMission {
   constraints: string[];
   projects: string[];
   agents: string[];
-  mode: "ask" | "auto";
+  mode: AgentMode;
+  /** It acts on its own now: in auto mode, or once you approved its plan. */
+  auto: boolean;
+  /** In "approve the plan" mode, its plan still waits for you (its next building step approves it). */
+  planPending: boolean;
   rounds: number;
   limit: number;
   round: number;
@@ -337,7 +345,7 @@ export interface AgentActions {
   agentsCreate: { args: { data: Record<string, unknown> }; result: { ok: true; id: string } | Failed };
   agentsReply: { args: { id: string; text: string }; result: Ok | Failed };
   agentsPause: { args: { id: string; paused: boolean }; result: Ok | Failed };
-  agentsMode: { args: { id: string; auto: boolean }; result: Ok | Failed };
+  agentsMode: { args: { id: string; mode: AgentMode }; result: Ok | Failed };
   agentsStop: { args: { id: string }; result: Ok | Failed };
   agentsRemove: { args: { id: string }; result: { ok: true; removed: number } | Failed };
   agentTypeSave: { args: { data: Record<string, unknown> }; result: { ok: true; id: string; warning?: string } | Failed };

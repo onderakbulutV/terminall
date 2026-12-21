@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import type { AgentMode } from "@shared/agent";
 import { useAgentContext } from "../AgentContext";
+import { MODE_CHOICES } from "../agentModes";
 import { draftPayload, draftSummary, fieldFor, formProblem, nameFrom, projectIn, startPrivacy, withKind, type AgentDraft } from "../agentDraft";
 import { useAgents } from "../agentsStore";
 import { isSubmitKey } from "../requestRules";
-import { Button, Switch, useGrow } from "../ui";
+import { Button, useGrow } from "../ui";
 import { newAgentField } from "../voiceFields";
 import { NewAgentCustomize } from "./NewAgentCustomize";
 import { startAgent } from "./newAgentActions";
@@ -14,7 +16,7 @@ import { Select } from "../../../components/Select";
 import { InfoTip } from "../../../components/InfoTip";
 import { ChevronIcon } from "../../../components/icons";
 
-const AUTO_HELP = "On: steps are approved for you. Anything risky still waits for you.";
+const MODE_HELP = MODE_CHOICES.map((c) => `${c.label}: ${c.help}`).join(" ");
 
 /** A new agent: what you want, in your words, then its type, project and auto mode, a one-line summary of what will
  *  start, Customize for the rest, and Start. ⌘Enter anywhere in it starts the agent. */
@@ -49,7 +51,7 @@ export function NewAgentPane() {
     update(change);
   };
   const problem = !d.text.trim() || !view.supervisor ? "" : formProblem(draftPayload(d, kind), kind);
-  const privacy = startPrivacy(view.supervisor, d.ask);
+  const privacy = startPrivacy(view.supervisor, d.mode);
   const summary = d.text.trim() ? draftSummary(d, kind, projects) : "";
   const showMissing = () => {
     const where = fieldFor(formProblem(draftPayload(d, kind), kind));
@@ -85,8 +87,10 @@ export function NewAgentPane() {
               {projects.map((p) => <option key={p.root} value={p.root} title={p.label}>{p.name}</option>)}
             </Select>
           </Row>
-          <Row label="Auto mode" help={AUTO_HELP}>
-            <Switch label="Auto mode" on={!d.ask} onChange={(on) => update({ ask: !on })} />
+          <Row label="Steps" help={MODE_HELP}>
+            <Select aria-label="How its steps go" value={d.mode} onChange={(e) => update({ mode: e.target.value as AgentMode })}>
+              {MODE_CHOICES.map((c) => <option key={c.mode} value={c.mode} title={c.help}>{c.label}</option>)}
+            </Select>
           </Row>
         </Group>
         <details open={customize} onToggle={(e) => setCustomize(e.currentTarget.open)}>

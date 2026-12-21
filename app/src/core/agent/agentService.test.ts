@@ -67,7 +67,7 @@ describe("the window's calls", () => {
     expect(view.described.r1.ok).toBe(true);
     const created = await act("agentsCreate", { data: { name: "Palette", goal: "Ship it", criteria: "Tests pass",
       projects: [`${CODE}/terminall`], agents: ["claude"] } }) as { id: string };
-    expect(await act("agentsMode", { id: created.id, auto: true })).toEqual({ ok: true });
+    expect(await act("agentsMode", { id: created.id, mode: "auto" })).toEqual({ ok: true });
     expect(await act("agentsPause", { id: created.id, paused: true })).toEqual({ ok: true });
     expect(await act("agentsStop", { id: created.id })).toEqual({ ok: true });
     expect(await act("agentsRemove", { id: created.id })).toEqual({ ok: true, removed: 0 });

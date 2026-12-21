@@ -29,9 +29,10 @@ export function dockMode(card: AgentCard | null, auto = false): DockMode {
   return DECIDE.has(card.state) || card.approvable || card.retry ? "decide" : "working";
 }
 
-/** Whether an agent in auto mode goes on by itself now: not paused or over, and not stopped for you. */
+/** Whether an agent that acts on its own (auto mode, or its plan approved) goes on by itself now: not paused or over,
+ *  and not stopped for you. */
 export function autoGoesOn(a: AgentMission): boolean {
-  return a.mode === "auto" && !a.paused && !a.over && !a.held.length && a.state !== APPROVE_STEP && a.state !== NEEDS_YOU;
+  return a.auto && !a.paused && !a.over && !a.held.length && a.state !== APPROVE_STEP && a.state !== NEEDS_YOU;
 }
 
 /** What the dock says over a request auto mode left for you, or "" when there is none. */

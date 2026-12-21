@@ -6,7 +6,7 @@ import type { AgentChat } from "./chat";
 import { AMBIGUOUS, CLOSED, DONE as TURN_DONE, INTERRUPTED, joined, SILENT, UNSEEN } from "./chatTurns";
 import { agentLabel, ASKING, attach, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, MAX_ITEMS,
   BACKGROUND, NEEDS_INPUT, newCard, one, RUNNING, targetLabel, UNCERTAIN, WAITING, type Card, type Project } from "./drafts";
-import { APPROVAL, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, type Mission } from "./missions";
+import { APPROVAL, NEEDS_YOU, PLANNING, STEP, type Mission } from "./missions";
 import { BRIEF, envelope, NOTE, parseReport, REPORT, SUPERVISOR, TERMINALL, WORKER, YOU, type Task } from "./protocol";
 import { place, toBackground } from "./routing";
 import { cleanCommand, cpLen, cpSlice } from "./text";
@@ -44,7 +44,7 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
   if ([BLOCKED, FAILED, UNCERTAIN].includes(card.state) || card.sentText) {
     // a run you stopped, or a sign-in that ran out, waits for you: auto mode doesn't send it again
     const signIn = card.state === FAILED ? card.signIn : "";
-    if (m.mode === ON_ITS_OWN && !card.stoppedAt && !signIn) return handBack(host, m, card, `Round ${n} didn't go through. ${card.note}`);
+    if (m.autoFor(card.slot) && !card.stoppedAt && !signIn) return handBack(host, m, card, `Round ${n} didn't go through. ${card.note}`);
     if (card.stopWhy) {
       m.add(envelope(NOTE, TERMINALL, SUPERVISOR, n, { text: `Round ${n} didn't go through. ${card.stopWhy} It waits for the user.` }, host.clock()));
       card.stopWhy = "";
@@ -52,7 +52,7 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
     host.set(m, NEEDS_YOU, `Round ${n} didn't go through. ${card.note} Retry it, or reply with what to do instead.`, signIn);
     return false;
   }
-  if (m.mode === ON_ITS_OWN && (card.state === NEEDS_INPUT || card.state === AWAITING) && !isBackground(card.target)) {
+  if (m.autoFor(card.slot) && (card.state === NEEDS_INPUT || card.state === AWAITING) && !isBackground(card.target)) {
     const project = host.chat.known().find((p) => p.root === card.root);   // auto mode turned on after it was made
     if (project) toAutoRun(card, project, host.clock());
   }
@@ -62,13 +62,15 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
   }
   if (card.state === AWAITING) {
     // while the plan is cut to fit, no step is sent unseen: the supervisor wrote it from part of the plan
-    if (m.mode === ON_ITS_OWN && !pausedChat && !card.inputCut && !m.planCut && card.chainMode === ""
+    if (m.autoFor(card.slot) && !pausedChat && !card.inputCut && !m.planCut && card.chainMode === ""
       && host.chat.approveCard(card)) {
       host.set(m, STEP, `Round ${n}: sending to ${worker}…`);
       return true;
     }
+    const plan = m.planPending() ? ` Approving it approves the plan${m.planRound ? ` from round ${m.planRound}` : ""}, and `
+      + "the agent then goes on by itself." : "";
     host.set(m, APPROVAL, `Round ${n} is ready: check the step below, then approve it, edit it, or reply to have it `
-      + "written again.");
+      + `written again.${plan}`);
   }
   return false;
 }
@@ -106,7 +108,7 @@ function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
     [SILENT]: `${worker} finished round ${n} without writing an answer.`,
     [UNSEEN]: `Round ${n}'s prompt can't be found in ${worker}'s record any more.`,
   };
-  if (why[outcome] && m.mode === ON_ITS_OWN) return handBack(host, m, card, why[outcome]);
+  if (why[outcome] && m.autoFor(card.slot)) return handBack(host, m, card, why[outcome]);
   if (why[outcome]) host.set(m, NEEDS_YOU, why[outcome] + " Check that session, then reply to tell the agent how to go on.");
   else host.set(m, STEP, `Round ${n}: ${worker} is working on it.`);
   return false;
@@ -212,7 +214,7 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
   if (project) {
     place(card, project, now);
     // in auto mode a step goes to a background run, whose requests auto mode can answer (you can follow it there)
-    if (m.mode === ON_ITS_OWN) toAutoRun(card, project, now);
+    if (m.autoFor(card.slot)) toAutoRun(card, project, now);
     if (bound && card.target === null) {
       card.setState(NEEDS_INPUT, `${slot!.label}'s session (${String(bound.name)}) isn't open any more. Open it again, or `
         + "reply to the agent to let another session take over.", now);

@@ -5,7 +5,7 @@ import {
   ASK_EACH, fromJson, Mission, missionCodec, MissionIds, NEEDS_YOU, newMission, ON_ITS_OWN, PLANNING, restored, ROUNDS, STOPPED, toJson,
 } from "./missions";
 import { envelope, NOTE, TERMINALL, SUPERVISOR } from "./protocol";
-import { builtin, check, PM_INSTRUCTIONS } from "./types";
+import { builtin, check, CUSTOM, PM_INSTRUCTIONS } from "./types";
 import { PYTHON, REVIEWER } from "./typesReference";
 import { AgentTypes } from "./typesStore";
 
@@ -171,5 +171,17 @@ describe("a saved agent", () => {
     expect(m!.messages.length).toBe(200);
     expect(m!.messages[0].round).toBe(5);
     expect(check(REVIEWER).type).not.toBeNull();
+  });
+});
+
+describe("an agent whose plan you approve, saved", () => {
+  it("keeps whether its plan was approved, also that none was yet", () => {
+    const { mission: m } = newMission({ name: "X", goal: "g", criteria: ["c"], projects: ["/p/a"], agents: ["claude"], mode: "plan" },
+      new Map([["/p/a", "a"]]), 5, new MissionIds(), builtin(CUSTOM));
+    expect([m!.mode, m!.planApproved, m!.planPending()]).toEqual(["plan", -1, true]);
+    const back = fromJson(JSON.parse(JSON.stringify(toJson(m!))))!;
+    expect([back.planApproved, back.planPending(), back.autoNow()]).toEqual([-1, true, false]);
+    m!.planApproved = 0;
+    expect(fromJson(JSON.parse(JSON.stringify(toJson(m!))))!.autoNow()).toBe(true);
   });
 });

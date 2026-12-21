@@ -12,7 +12,7 @@ import type { AgentChat } from "./chat";
 import type { ModelCatalog } from "./modelCatalog";
 import { shortPath } from "@shared/format";
 import { ASKING, RUNNING, type Card } from "./drafts";
-import { MAX_INSTRUCTIONS, ON_ITS_OWN } from "./missions";
+import { MAX_INSTRUCTIONS } from "./missions";
 import type { Agents } from "./supervisor";
 
 export const OFF = "Agents are off — turn them on in Settings › Supervisor.";
@@ -174,7 +174,7 @@ export class AgentService {
     if (!card.owner) return true;
     if (kind !== "approval") return false;
     const m = this.agents.find(card.owner);
-    return !m || m.mode !== ON_ITS_OWN || m.paused;
+    return !m || !m.autoFor(card.slot) || m.paused;
   }
 
   private tellInboxProblems(): void {

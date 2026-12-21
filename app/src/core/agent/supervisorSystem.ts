@@ -16,6 +16,10 @@ export const NO_SUPERVISOR = "An agent needs an AI supervisor. In Settings › S
 export const AUTO_ON = "Auto mode on: the agent approves its steps itself and allows what its background runs ask, "
   + "without asking you.";
 export const AUTO_OFF = "Auto mode off: every step waits for your approval again.";
+export const PLAN_FIRST_ON = "Plan approval on: the next building step waits for the user to approve the plan; after that "
+  + "the agent approves its steps itself and allows what its background runs ask, until the plan changes.";
+export const PLAN_APPROVED = "The user approved the plan: from now on the agent approves its steps itself and allows what "
+  + "its background runs ask, as in auto mode, until the plan changes.";
 export const AUTO_ALLOWED = "Auto mode allowed:";
 export const AUTO_HELD = "Auto mode left this for you:";
 /** What the supervisor is told when a step of an agent in auto mode didn't go through. */

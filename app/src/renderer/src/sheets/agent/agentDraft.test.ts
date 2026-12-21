@@ -57,7 +57,7 @@ describe("a new agent's draft", () => {
     expect(pm.constraints).toEqual(["Don't push"]);
     const c = mergeDescribed({ ...draft, nameTouched: false, projectTouched: false }, CUSTOM, form);
     expect([c.name, c.goal, c.project, c.agents, c.criteria]).toEqual(["Palette", "Ship a palette", "/r/other", ["codex"], ["tests pass", "⌘K opens it"]]);
-    const p = draftPayload({ ...pm, ask: false }, PM);
+    const p = draftPayload({ ...pm, mode: "auto" }, PM);
     expect([p.goal, p.mode, p.agents, p.projects, p.kind]).toEqual(["Add ⌘K", "auto", [], ["/r/m"], "product-manager"]);
     expect(draftPayload({ ...draft, name: " " }, CUSTOM).name).toBe("Add K");
     expect(draftPayload(draft, CUSTOM).mode).toBe("ask");
@@ -97,7 +97,7 @@ describe("a new agent's draft", () => {
     expect(draftSummary({ ...moved, text: "In mobile-app, retry a 429 once.", project: "/r/m" }, PM, projects))
       .toBe("“Retry 429” · in mobile-app · Planner · up to 12 steps · on its own branch");
     expect(draftSummary(moved, PM, projects)).toBe("");
-    expect(startPrivacy("", true).warn).toBe(true);
-    expect(startPrivacy("Claude Code", false).text).toMatch(/reads each step's answer\. Auto mode:/);
+    expect(startPrivacy("", "ask").warn).toBe(true);
+    expect(startPrivacy("Claude Code", "auto").text).toMatch(/reads each step's answer\. Auto mode:/);
   });
 });
