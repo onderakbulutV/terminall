@@ -21,6 +21,7 @@ import { agentRunner, demoRunner, realSystem, type Executables } from "./runs";
 import { loadClaudeSdk } from "../drivers/claude/claudeEngine";
 import type { ClaudeQuery } from "./claudeCodeProvider";
 import { realPaths } from "./safetyPaths";
+import { shellCheckRunner } from "./doneChecks";
 import { diskStepFiles } from "./stepFiles";
 import { Agents } from "./supervisor";
 import { TerminalWriter } from "./terminalWriter";
@@ -108,7 +109,10 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   });
   const agents = new Agents({ chat, supervisor: () => supervisorFor(settings(), providerDeps),
     types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home),
-    stepFiles: stepsDir ? diskStepFiles(stepsDir) : undefined });
+    stepFiles: stepsDir ? diskStepFiles(stepsDir) : undefined,
+    // the demo never runs a command: its checks pass
+    checks: { commands: () => settings().checks, runner: demo ? { run: async () => ({ code: 0, output: "", timedOut: false }) }
+      : shellCheckRunner() } });
   service = new AgentService({
     chat, agents, demo, models, settings: deps.init?.settings ?? defaultAgent(),
     notify: (title, message) => {

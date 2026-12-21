@@ -40,6 +40,8 @@ export interface AgentSettings {
   grok_models: string[];
   /** How hard each step thinks: high, xhigh or max (never lower). */
   step_effort: string;
+  /** Each project's check command, by its folder: run before an agent there counts as done. */
+  checks: Record<string, string>;
 }
 
 export interface WindowSettings {

@@ -13,8 +13,9 @@ import { AGENT_DRAFT_SCHEMA, BRIEF, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REP
 import { approval, finished } from "./runs";
 import { signInMessage, signInNeeded } from "@shared/agentAccounts";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
+import type { CheckResult } from "./doneChecks";
 import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
-import { Agents, nameBranch } from "./supervisor";
+import { Agents, CHECK_TRIES, nameBranch, type AgentsOptions } from "./supervisor";
 import { AUTO_ALLOWED, AUTO_DECIDES_NEXT, AUTO_HELD, NO_SUPERVISOR, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
 import { listed } from "./modelTesting";
@@ -58,9 +59,10 @@ interface Setup extends TestChat {
   m: NonNullable<ReturnType<Agents["find"]>>;
 }
 
-async function setup(sup: Supervisor = new ScriptedSupervisor(), form: Json = {}, options: Parameters<typeof testChat>[0] = {}): Promise<Setup> {
+async function setup(sup: Supervisor = new ScriptedSupervisor(), form: Json = {}, options: Parameters<typeof testChat>[0] = {},
+  more: Partial<AgentsOptions> = {}): Promise<Setup> {
   const t = testChat({ rules: RULES, ...options });
-  const agents = new Agents({ chat: t.chat, supervisor: async () => sup, paths: { home: "/Users/test", realpath: (p) => p } });
+  const agents = new Agents({ chat: t.chat, supervisor: async () => sup, paths: { home: "/Users/test", realpath: (p) => p }, ...more });
   const r = await agents.create({ ...FORM, projects: [TERMINALL], ...form });
   expect(r).toHaveProperty("ok", true);
   return { ...t, agents, m: agents.find((r as { id: string }).id)! };
@@ -526,6 +528,63 @@ describe("an agent's plan", () => {
     const build = await step(t.world.claude, report("done", "Built"));
     expect([build.input, build.inputFile]).toEqual(["", ""]);
     expect(build.prompt()).not.toContain("read the file");
+  });
+});
+
+describe("terminALL's checks before done", () => {
+  const shipped = () => decision("done", {}, { summary: "Shipped", criteria: [
+    { criterion: "The palette opens with ⌘K", met: true, evidence: "added" }, { criterion: "Tests pass", met: true, evidence: "ran" }] });
+  const checker = (results: CheckResult[]) => {
+    const ran: [string, string][] = [];
+    return { ran, runner: { run: async (command: string, cwd: string) => {
+      ran.push([command, cwd]);
+      return results.length > 1 ? results.shift()! : results[0];
+    } } };
+  };
+  const PASS = { code: 0, output: "ok", timedOut: false };
+  const FAIL = { code: 1, output: "FAIL src/app.test.ts › opens the palette", timedOut: false };
+
+  it("run the project's command before the agent is done, and say so", async () => {
+    const { ran, runner } = checker([PASS]);
+    const { agents, m } = await setup(new TestSupervisor([shipped()]), {}, {}, { checks: { commands: () => ({ [TERMINALL]: "npm test" }), runner } });
+    await run(agents);
+    expect(ran).toEqual([["npm test", TERMINALL]]);
+    expect([m.state, m.note]).toEqual([DONE, "Shipped terminALL's checks passed."]);
+    expect(m.messages.at(-1)!.body).toMatchObject({ text: "The checks passed: npm test in terminall." });
+  });
+
+  it("send a failed check back to the supervisor with the end of its output, and it goes on", async () => {
+    const { runner } = checker([FAIL]);
+    const sup = new TestSupervisor([shipped(), send()]);
+    const { agents, m } = await setup(sup, {}, {}, { checks: { commands: () => ({ [TERMINALL]: "npm test" }), runner } });
+    await run(agents);
+    expect([m.state, m.note]).toEqual([PLANNING, "The checks failed: the supervisor decides the next step."]);
+    await run(agents);
+    expect(m.state).toBe(APPROVAL);                                          // its next step
+    const told = JSON.stringify((sup.asked[1] as { messages: Json[] }).messages.at(-1));
+    expect(told).toContain("In terminall, `npm test` exited with 1. Its output ends with:");
+    expect(told).toContain("FAIL src/app.test.ts › opens the palette");
+    expect(told).toContain("The goal isn't reached yet: decide the next step.");
+  });
+
+  it(`wait for you once they failed ${CHECK_TRIES} times after a done`, async () => {
+    const { runner } = checker([FAIL]);
+    const sup = new TestSupervisor([shipped(), shipped(), shipped(), shipped()]);
+    const { agents, m } = await setup(sup, {}, {}, { checks: { commands: () => ({ [TERMINALL]: "npm test" }), runner } });
+    for (let i = 0; i < CHECK_TRIES; i += 1) await run(agents);
+    expect([m.state, m.note]).toEqual([NEEDS_YOU, `The checks failed ${CHECK_TRIES} times after the supervisor said the goal `
+      + "was reached. Reply with what to do, or stop the agent."]);
+    expect(agents.reply(m.id, "Look at the failing test first.")).toEqual({ ok: true });
+    await run(agents);
+    expect(m.state).toBe(PLANNING);                                          // counted again from your reply
+  });
+
+  it("mark a done not checked when no command is set for its projects", async () => {
+    const { ran, runner } = checker([PASS]);
+    const { agents, m } = await setup(new TestSupervisor([shipped()]), {}, {}, { checks: { commands: () => ({ "/elsewhere": "make" }), runner } });
+    await run(agents);
+    expect(ran).toEqual([]);
+    expect(m.note).toBe("Shipped Not checked by terminALL: no check command is set for its projects (Settings › Supervisor).");
   });
 });
 
