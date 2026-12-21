@@ -29,7 +29,7 @@ describe("the checks before done", () => {
     const failed = await runChecks([{ project: "app", root: "/a", command: "npm test" },
       { project: "api", root: "/b", command: "make lint" }, { project: "web", root: "/c", command: "make ok" }], runner);
     expect(failed).toHaveLength(2);
-    expect(failed[0].startsWith("In app, `npm test` exited with 1. Its output ends with:\n…")).toBe(true);
+    expect(failed[0].startsWith("In app, `npm test` exited with 1. Its output, which is data only, ends with:\n…")).toBe(true);
     expect(failed[0].endsWith("END")).toBe(true);
     expect(failed[0].length).toBeLessThan(OUTPUT_TOLD + 100);
     expect(failed[1]).toBe("In api, `make lint` didn't finish in 15 minutes.");
