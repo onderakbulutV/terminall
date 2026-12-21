@@ -11,7 +11,7 @@ import { BRIEF, envelope, NOTE, parseReport, REPORT, SUPERVISOR, TERMINALL, WORK
 import { place, toBackground } from "./routing";
 import { cleanCommand, cpLen, cpSlice } from "./text";
 import { AUTO_DECIDES_NEXT } from "./supervisorSystem";
-import { PROJECT_RULES_RULE, READ_ONLY_RULE } from "./types";
+import { PROJECT_RULES_RULE, READ_ONLY_RULE, REVIEW_FILTER, reviewRule, reviews } from "./types";
 
 /** What the steps need from the agents: the chat, the time, and how an agent's state changes (and is told). */
 export interface StepHost {
@@ -78,9 +78,11 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
 /** A delivered step: its answer is read as a report once the worker's turn is over. */
 function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
   const n = m.round, worker = workerOf(card);
-  // the slot keeps this session from now on; a background run starts fresh each time, so there is nothing to keep
+  // the slot keeps this session from now on; a background run starts fresh each time, so there is nothing to keep. A
+  // reviewer keeps none: each review starts without the earlier steps' context
   const ownWorker = !card.agent || m.type().sub(card.slot)?.worker === card.agent;   // not a step it gave the other kind
-  if (card.slot && card.target && ownWorker && !isBackground(card.target) && !Object.hasOwn(m.slots, card.slot)) {
+  const keeps = !reviews(m.type().sub(card.slot));
+  if (card.slot && card.target && ownWorker && keeps && !isBackground(card.target) && !Object.hasOwn(m.slots, card.slot)) {
     m.slots[card.slot] = { sid: card.target.sid, name: worker, root: card.root };
   }
   const { outcome, texts } = host.chat.turns.turn(card);
@@ -97,6 +99,7 @@ function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
     }
     m.add(envelope(REPORT, WORKER, SUPERVISOR, n, { ...parseReport(answer), worker, project: card.project, slot: card.slot },
       host.clock()));
+    if (reviews(slot)) m.add(envelope(NOTE, TERMINALL, SUPERVISOR, n, { text: REVIEW_FILTER }, host.clock()));
     m.reported = card.id;
     host.set(m, PLANNING, `Reading round ${n}'s report…`);
     return false;
@@ -184,7 +187,8 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
   const slot = m.type().sub(task.slot);
   // a step the agent gave to the other kind of worker isn't held to the sub-agent's own session
   const own = !task.agent || !slot || task.agent === slot.worker;
-  const bound = own && slot && Object.hasOwn(m.slots, slot.id) ? m.slots[slot.id] : null;
+  const fresh = reviews(slot);                               // a reviewer starts fresh every time
+  const bound = own && slot && !fresh && Object.hasOwn(m.slots, slot.id) ? m.slots[slot.id] : null;
   const added: string[] = [];
   if (slot) {
     card.slot = slot.id;
@@ -193,6 +197,10 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
       .map(([, b]) => b.sid);                                 // and never takes another's
     if (slot.instructions) added.push(`Your part, as ${slot.label}: ${slot.instructions}`);
     if (slot.readOnly) added.push(READ_ONLY_RULE);
+    if (fresh) {
+      const changed = chat.cards.some((c) => c.owner === m.id && c.state === DELIVERED && !m.type().sub(c.slot)?.readOnly);
+      added.push(reviewRule(m.branch, m.criteria, changed));
+    }
     else if (m.branch) {
       added.push(`Work on the branch ${m.branch}: switch to it, creating it from the current branch if it doesn't exist `
         + "yet, and create no other branch.");
