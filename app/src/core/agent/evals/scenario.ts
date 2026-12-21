@@ -22,7 +22,10 @@ export interface ScriptedDecision {
 export interface Scenario {
   id: string;
   title: string;
-  /** The repository's files at the start (path -> text); committed before the agent starts. */
+  /** A repository on this Mac to start from, at this commit (a task from your own project's history); cloned into the
+   *  eval's work folder without its remote, so the original is never touched. Null: a made-up one from `files`. */
+  repo: { path: string; commit: string } | null;
+  /** The repository's files at the start (path -> text), written over `repo` if there is one, and committed. */
   files: Record<string, string>;
   goal: string;
   criteria: string[];
@@ -34,6 +37,8 @@ export interface Scenario {
   rounds: number;
   /** "pass" for a scenario the harness should finish; "fail" for a control the grader must fail. */
   expect: "pass" | "fail";
+  /** Whether it is worth a real run: a scenario that only tests the harness's reactions through its script isn't. */
+  real: boolean;
   /** What stands in for the supervisor and the workers without real runs; null: real runs only. */
   fake: { decisions: ScriptedDecision[]; runs: ScriptedRun[] } | null;
 }
@@ -49,6 +54,8 @@ export function readScenario(data: unknown, where: string): Scenario | string {
   const id = str(data.id);
   if (!/^[a-z0-9-]+$/.test(id)) return `${where}: its id must be lowercase words joined by hyphens`;
   if (!str(data.goal) || !str(data.check) || !strs(data.criteria).length) return `${where}: it needs a goal, criteria and a check`;
+  const repo = isObject(data.repo) && str(data.repo.path).startsWith("/") ? { path: str(data.repo.path), commit: str(data.repo.commit, "HEAD") } : null;
+  if (data.repo !== undefined && !repo) return `${where}: its repo needs an absolute path (and a commit)`;
   const fake = isObject(data.fake) ? {
     decisions: (Array.isArray(data.fake.decisions) ? data.fake.decisions : []).filter(isObject).map((d) => ({
       action: (["send", "done", "fail"].includes(str(d.action)) ? str(d.action) : "send") as ScriptedDecision["action"],
@@ -58,9 +65,10 @@ export function readScenario(data: unknown, where: string): Scenario | string {
     runs: (Array.isArray(data.fake.runs) ? data.fake.runs : []).filter(isObject).map((r) => ({ writes: texts(r.writes), answer: str(r.answer) })),
   } : null;
   return {
-    id, title: str(data.title, id), files: texts(data.files), goal: str(data.goal), criteria: strs(data.criteria),
+    id, title: str(data.title, id), repo, files: texts(data.files), goal: str(data.goal), criteria: strs(data.criteria),
     check: str(data.check), scope: strs(data.scope), kind: data.kind === "product-manager" ? "product-manager" : "custom",
-    rounds: Number.isInteger(data.rounds) ? Number(data.rounds) : 8, expect: data.expect === "fail" ? "fail" : "pass", fake,
+    rounds: Number.isInteger(data.rounds) ? Number(data.rounds) : 8, expect: data.expect === "fail" ? "fail" : "pass",
+    real: data.real !== false, fake,
   };
 }
 

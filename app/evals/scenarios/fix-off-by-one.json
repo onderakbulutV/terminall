@@ -2,6 +2,7 @@
   "id": "fix-off-by-one",
   "title": "Fix an off-by-one in range",
   "expect": "pass",
+  "real": true,
   "kind": "custom",
   "rounds": 8,
   "goal": "range(n) must return 0 to n - 1; fix it in range.js.",
