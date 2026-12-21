@@ -13,6 +13,8 @@ export type Action =
   | { kind: "files"; paths: string[]; reason?: string }
   | { kind: "tool"; name: string; input: Record<string, unknown>; description?: string };
 
+export type SubAgentStatus = "running" | "done" | "failed";
+
 export type AgentEvent =
   /** The agent's own session (to continue it later), and its model when known. */
   | { type: "session"; sessionId: string; model?: string }
@@ -32,6 +34,10 @@ export type AgentEvent =
   | { type: "turn.done"; status: TurnStatus; answer?: string; error?: string; signIn?: ModelProvider }
   /** How many tasks the agent still runs in the background; it takes a turn of its own when one ends. */
   | { type: "tasks"; running: number }
+  /** One of the agent's own sub-agents: started, or ended, and the model it runs on ("" while not known). */
+  | { type: "subagent"; id: string; task: string; model: string; effort?: string; status: SubAgentStatus }
+  /** A step one of the agent's own sub-agents took. */
+  | { type: "subagent.step"; id: string; text: string }
   /** The agent's process ended. */
   | { type: "ended" };
 

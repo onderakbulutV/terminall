@@ -5,6 +5,7 @@
 // A run is a coding agent working without a window, started by terminALL in a project folder with one prompt. It
 // asks terminALL (and so the user) before anything its own settings don't already allow, and it ends by itself
 // when its turn is over.
+import type { SubAgentStatus } from "@shared/agentHost";
 import type { ModelProvider } from "@shared/agentModels";
 import type { Checked } from "./approvals";
 
@@ -58,7 +59,22 @@ export interface Finished {
   signIn?: ModelProvider;
 }
 
-export type RunEvent = Started | Activity | Message | Approval | Resolved | Finished;
+/** One of the run's own sub-agents, started or ended, with its task and model; and a step it took. */
+export interface SubAgent {
+  type: "subagent";
+  id: string;
+  task: string;
+  model: string;
+  effort?: string;
+  status: SubAgentStatus;
+}
+export interface SubAgentStep {
+  type: "subagent.step";
+  id: string;
+  text: string;
+}
+
+export type RunEvent = Started | Activity | Message | Approval | Resolved | Finished | SubAgent | SubAgentStep;
 
 /** Where a run reports its events. It is called from the run's own callbacks and must not throw. */
 export type EventSink = (event: RunEvent) => void;

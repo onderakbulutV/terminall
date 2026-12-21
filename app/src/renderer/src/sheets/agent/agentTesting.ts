@@ -8,7 +8,7 @@ export function makeCard(over: Partial<AgentCard> = {}): AgentCard {
     state: "awaiting approval", note: "", prompt: "Add retries", sent: "", agent: "", chain: "", step: 0, steps: 0,
     chainMode: "", chainRevision: "", input: "", inputFrom: "", inputCut: 0, approvable: false, retry: false, editable: true,
     removable: true, owner: "", round: 0, slot: "", progress: null, background: false, running: false, stopping: false,
-    cleanupIncomplete: false, cleanupUnverified: false, approvals: [], runLog: [], answer: "", runChanges: null, log: [],
+    cleanupIncomplete: false, cleanupUnverified: false, approvals: [], runLog: [], subAgents: [], answer: "", runChanges: null, log: [],
     signIn: null,
     ...over,
   };
