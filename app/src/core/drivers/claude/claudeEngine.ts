@@ -55,6 +55,7 @@ class ClaudeEngine implements AgentDriver {
   private readonly pending = new Map<string, (p: Permission) => void>();
   private readonly reader: ClaudeReader;
   private query!: ClaudeQuery;
+  private inTurn = false;                                    // from a message sent until its result
 
   constructor(private readonly host: DriverHost, private readonly label: (tool: string) => string) {
     this.reader = new ClaudeReader((e) => host.emit(e), host.root, label);
@@ -69,7 +70,15 @@ class ClaudeEngine implements AgentDriver {
   }
 
   send(text: string): void {
+    this.inTurn = true;
     this.inbox.push(text);
+  }
+
+  /** Claude Code reads its input while it works: the words join the turn under way. */
+  steer(text: string): Promise<boolean> {
+    if (!this.inTurn) return Promise.resolve(false);
+    this.inbox.push(text);
+    return Promise.resolve(true);
   }
 
   answer(permissionId: string, allow: boolean): void {
@@ -109,7 +118,10 @@ class ClaudeEngine implements AgentDriver {
 
   private async pump(): Promise<void> {
     try {
-      for await (const message of this.query) this.reader.take(message);
+      for await (const message of this.query) {
+        if ((message as { type?: unknown }).type === "result") this.inTurn = false;
+        this.reader.take(message);
+      }
     } catch (e) {
       if (authFailure(e)) this.host.emit({ type: "note", text: signInMessage("claude"), tone: "error", signIn: "claude" });
       else this.host.emit({ type: "note", text: `Claude Code stopped: ${problemText(e)}`, tone: "error" });

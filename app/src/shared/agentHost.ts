@@ -54,6 +54,8 @@ export interface AgentDriver {
   answer(permissionId: string, allow: boolean): void;
   /** Stops the current turn; the session stays open. */
   interrupt(): Promise<void>;
+  /** Adds the developer's words to the turn under way; false when no turn is under way or the agent can't take them. */
+  steer?(text: string): Promise<boolean>;
   /** Ends the session and the agent's process. */
   close(): void;
 }

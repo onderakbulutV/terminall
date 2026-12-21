@@ -239,6 +239,25 @@ export class Agents implements StepHost {
     return { ok: true };
   }
 
+  /** Your words for the agent's step while it runs in the background: its worker reads them in the turn under way, and
+   *  the supervisor is told in its next round. */
+  async steer(mid: string, raw: string): Promise<Result> {
+    const text = [...squeeze(typeof raw === "string" ? raw : "")].slice(0, MAX_REPLY).join("").trim();
+    const m = this.find(mid);
+    if (!m) return { error: "No such agent." };
+    if (!text) return { error: "Write what the step should change first." };
+    const card = m.card && m.reported !== m.card ? this.chat.find(m.card) : undefined;
+    if (!card || !this.chat.runs.runs.has(card.id)) {
+      return { error: "Only a step running in the background takes words while it works. Reply once it has answered." };
+    }
+    const r = await this.chat.runs.steer(card.id, text);
+    if ("error" in r) return r;
+    m.since = this.clock();
+    this.note(m, `While round ${m.round} ran, the developer told its worker: “${text}”`);
+    this.chat.save();
+    return { ok: true };
+  }
+
   /** The current step, before you reply: the supervisor is told what became of it. */
   private dropStep(m: Mission, card: Card): void {
     if (card.sentText && card.state !== DELIVERED) {

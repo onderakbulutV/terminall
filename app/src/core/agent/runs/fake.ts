@@ -52,6 +52,16 @@ export class FakeRun implements BackgroundRun {
     return this.unsure;
   }
 
+  /** What the developer told it while it worked. */
+  steered: string[] = [];
+  steerable = true;
+
+  steer(text: string): Promise<boolean> {
+    if (!this.steerable) return Promise.resolve(false);
+    this.steered.push(text);
+    return Promise.resolve(true);
+  }
+
   answer(approvalId: string, allow: boolean): boolean {
     if (!this.waiting.has(approvalId)) return false;
     this.waiting.delete(approvalId);

@@ -171,6 +171,11 @@ export abstract class ProcessRun implements BackgroundRun {
     }
   }
 
+  /** Only a driver's run takes words while it works (DriverRun). */
+  steer(_text: string): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
   async stop(): Promise<void> {
     this.stopping = true;
     void this.finish(false, "", "Stopped.");

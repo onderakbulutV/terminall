@@ -835,6 +835,25 @@ describe("a sub-agent's background steps", () => {
   });
 });
 
+describe("a step under way in the background", () => {
+  it("takes your words into its turn, and the supervisor hears them next round", async () => {
+    const runs = new Runs();
+    const { agents, m, chat } = await setup(new TestSupervisor([send()]), { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    const [card] = await run(agents);
+    expect(await agents.steer(m.id, "Use the retry helper")).toMatchObject({ error: expect.stringContaining("Only a step running") });
+    expect(await chat.send(card)).toBe(RUNNING);
+    expect(agents.view()[0]).toMatchObject({ steerable: true, canReply: false });
+    expect(await agents.steer(m.id, "  Use the retry helper in src/net.ts  ")).toEqual({ ok: true });
+    expect(runs.made[0].steered).toEqual(["Use the retry helper in src/net.ts"]);
+    expect(card.runLog.at(-1)?.slice(1)).toEqual(["steered", "Use the retry helper in src/net.ts"]);
+    expect(m.messages.at(-1)!.body).toMatchObject({ text: "While round 1 ran, the developer told its worker: “Use the retry helper in src/net.ts”" });
+    runs.made[0].steerable = false;
+    expect(await agents.steer(m.id, "And log it")).toEqual({ error: "The step can't take words right now. Try again in a "
+      + "moment, or reply once it has answered." });
+  });
+});
+
 describe("the supervisor's instructions", () => {
   it("are kept with the decision log as sent", async () => {
     const sup = new TestSupervisor([send()]);
