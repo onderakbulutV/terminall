@@ -47,3 +47,24 @@ describe("reading what Codex's server tells", () => {
     expect(commandText("ls")).toBe("ls");
   });
 });
+
+describe("Codex's own sub-agents", () => {
+  it("are told with their task, model and effort, and end when Codex says so", () => {
+    const told: object[] = [];
+    const r = new CodexReader((e) => told.push(e), "/code/api");
+    expect(r.take("item/completed", { item: { id: "c1", type: "collabAgentToolCall", tool: "spawnAgent", prompt: "Check the tests\nin api",
+      model: "gpt-7-sol", reasoningEffort: "high", receiverThreadIds: ["th-2"], status: "completed", agentsStates: {} } })).toBe(false);
+    r.take("item/completed", { item: { id: "a1", type: "subAgentActivity", agentThreadId: "th-2", agentPath: "worker", kind: "started",
+      model: "gpt-7-sol-mini" } });
+    r.take("item/completed", { item: { id: "c2", type: "collabAgentToolCall", tool: "wait", receiverThreadIds: ["th-2"], status: "completed",
+      agentsStates: { "th-2": { status: "errored", message: "boom" } } } });
+    r.take("item/completed", { item: { id: "a2", type: "subAgentActivity", agentThreadId: "th-9", agentPath: "/root/read_files",
+      kind: "started", model: "gpt-7-sol" } });                                // one whose spawn wasn't seen: named by its path
+    expect(told.splice(3)).toEqual([{ type: "subagent", id: "th-9", task: "read files", model: "gpt-7-sol", status: "running" }]);
+    expect(told).toEqual([
+      { type: "subagent", id: "th-2", task: "Check the tests", model: "gpt-7-sol", effort: "high", status: "running" },
+      { type: "subagent", id: "th-2", task: "Check the tests", model: "gpt-7-sol-mini", effort: "high", status: "running" },
+      { type: "subagent", id: "th-2", task: "Check the tests", model: "gpt-7-sol-mini", effort: "high", status: "failed" },
+    ]);
+  });
+});

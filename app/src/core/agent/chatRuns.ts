@@ -5,8 +5,8 @@ import { shortPath } from "@shared/format";
 import type { Json } from "../json";
 import type { Snapshot } from "../git/snapshot";
 import { folderKey, type ChatWorld, type RunGit } from "./chatWorld";
-import { agentLabel, ASKING, BLOCKED, DELIVERED, FAILED, RUNNING, type Card } from "./drafts";
-import { RunError, type BackgroundRun, type Finished, type RunEvent, type Runner } from "./runs";
+import { agentLabel, ASKING, BLOCKED, DELIVERED, FAILED, RUNNING, SUB_AGENTS, SUB_STEPS, type Card } from "./drafts";
+import { RunError, type BackgroundRun, type Finished, type RunEvent, type Runner, type SubAgent, type SubAgentStep } from "./runs";
 import { runChangesOf } from "./runChangesSummary";
 
 export const RUN_LOG = 40;          // entries of a background run's activity kept on its card
@@ -68,6 +68,7 @@ export class BackgroundRuns {
     card.runSession = "";
     card.runAnswer = "";
     card.runLog = [];
+    card.runSubs = [];
     card.runApprovals = [];
     card.runStart = { at: host.clock(), git: null };      // a new attempt: the last one's changes make way
     card.runChanges = {};
@@ -189,6 +190,9 @@ export class BackgroundRuns {
       return;
     } else if (event.type === "message") {
       this.log(card, "message", event.text);
+      return;
+    } else if (event.type === "subagent" || event.type === "subagent.step") {
+      noteSubAgent(card, event);
       return;
     } else if (event.type === "approval") {
       if (this.stopping.has(card.id)) return;           // it is being stopped: nobody is asked any more
@@ -328,5 +332,24 @@ export class BackgroundRuns {
 
   cleanupUnverified(cardId: string): boolean {
     return [...this.held.values()].some((h) => h.card === cardId && h.unverified);
+  }
+}
+
+/** A sub-agent of a card's run, started, ended or taking a step: kept on the card, the newest SUB_AGENTS of them. */
+export function noteSubAgent(card: Card, event: SubAgent | SubAgentStep): void {
+  let sub = card.runSubs.find((s) => s.id === event.id);
+  if (!sub) {
+    if (event.type === "subagent.step") return;            // a step of one it never saw start
+    sub = { id: event.id, task: "", model: "", effort: "", status: "running", steps: [], count: 0 };
+    card.runSubs = [...card.runSubs, sub].slice(-SUB_AGENTS);
+  }
+  if (event.type === "subagent") {
+    sub.task = event.task || sub.task;
+    sub.model = event.model || sub.model;
+    sub.effort = event.effort || sub.effort;
+    sub.status = event.status;
+  } else {
+    sub.steps = [...sub.steps, event.text].slice(-SUB_STEPS);
+    sub.count += 1;
   }
 }

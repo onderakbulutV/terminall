@@ -61,3 +61,25 @@ describe("reading Claude Code's messages", () => {
     expect(permissionDetail("Edit", { file_path: "a.ts", old_string: "x", new_string: "y" })).toBe("a.ts\n\n- x\n+ y");
   });
 });
+
+describe("Claude Code's own sub-agents", () => {
+  it("are told apart, with their task, model and steps, and leave the chat as it was", () => {
+    const { c } = setup();
+    const told: object[] = [];
+    const reader = new ClaudeReader((e) => { told.push(e); c.apply(e); }, c.root);
+    reader.take({ type: "assistant", parent_tool_use_id: null, message: { content: [
+      { type: "tool_use", id: "t1", name: "Task", input: { description: "Explore the parser", subagent_type: "Explore", prompt: "Look",
+        model: "sonnet" } }] } });
+    const shown = c.state().items.length;
+    expect(reader.take({ type: "assistant", parent_tool_use_id: "t1", message: { model: "claude-haiku-5-5", content: [
+      { type: "tool_use", id: "u1", name: "Grep", input: { pattern: "parse" } }] } })).toBe(false);
+    reader.take({ type: "user", parent_tool_use_id: null, message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "Found it" }] } });
+    expect(told.filter((e) => String((e as { type: string }).type).startsWith("subagent"))).toEqual([
+      { type: "subagent", id: "t1", task: "Explore the parser", model: "sonnet", status: "running" },
+      { type: "subagent", id: "t1", task: "Explore the parser", model: "claude-haiku-5-5", status: "running" },   // what it runs on
+      { type: "subagent.step", id: "t1", text: `Grep: ${toolSummary("Grep", { pattern: "parse" }, c.root)}` },
+      { type: "subagent", id: "t1", task: "Explore the parser", model: "claude-haiku-5-5", status: "done" },
+    ]);
+    expect(c.state().items.length).toBe(shown);                                 // nothing of the sub-agent's in the chat
+  });
+});

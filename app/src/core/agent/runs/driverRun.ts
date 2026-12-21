@@ -111,6 +111,10 @@ export class DriverRun extends ProcessRun {
       case "tasks":
         this.tasks = event.running;
         return;
+      case "subagent":
+      case "subagent.step":
+        this.onEvent(event);
+        return;
       case "turn.done":
         return this.turnDone(event);
       case "ended": {

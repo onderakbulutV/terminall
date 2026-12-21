@@ -2,9 +2,9 @@
 // agent-inbox.json. Reading checks every field: a field of the wrong type takes its default.
 import { isSignInProvider } from "@shared/agentAccounts";
 import { arr, isObject, type Json } from "../json";
-import { Card, type LogEntry, type RunApproval, type RunLogEntry, type Target } from "./drafts";
+import { Card, SUB_AGENTS, type LogEntry, type RunApproval, type RunLogEntry, type RunSubAgent, type Target } from "./drafts";
 
-type Kind = "str" | "int" | "float" | "strings" | "numbers" | "dict" | "log" | "runLog" | "approvals";
+type Kind = "str" | "int" | "float" | "strings" | "numbers" | "dict" | "log" | "runLog" | "approvals" | "subs";
 type Field = Exclude<keyof Card, "id" | "target" | "choices" | "projects" | "targetLost" | "prompt" | "binding" | "setState">;
 
 /** Every saved field: its key on disk and its type. choices, projects and targetLost are worked out again. */
@@ -19,7 +19,7 @@ const FIELDS: [Field, string, Kind][] = [
   ["sendingText", "sending_text", "str"], ["sentText", "sent_text", "str"], ["sentAt", "sent_at", "float"],
   ["sentBefore", "sent_before", "numbers"], ["sentFloor", "sent_floor", "float"], ["log", "log", "log"],
   ["owner", "owner", "str"], ["round", "round", "int"], ["slot", "slot", "str"], ["model", "model", "str"], ["effort", "effort", "str"], ["only", "only", "strings"],
-  ["avoid", "avoid", "strings"], ["finished", "finished", "float"], ["runSession", "run_session", "str"], ["resume", "resume", "str"],
+  ["avoid", "avoid", "strings"], ["finished", "finished", "float"], ["runSession", "run_session", "str"], ["runSubs", "run_subs", "subs"], ["resume", "resume", "str"],
   ["runAnswer", "run_answer", "str"], ["runLog", "run_log", "runLog"], ["runApprovals", "run_approvals", "approvals"],
   ["runStart", "run_start", "dict"], ["runChanges", "run_changes", "dict"], ["signIn", "sign_in", "str"],
   ["stoppedAt", "stopped_at", "float"],
@@ -32,6 +32,9 @@ const isApproval = (v: unknown): v is RunApproval =>
   isObject(v) && isStr(v.id) && isStr(v.kind) && isStr(v.title) && isStr(v.detail);
 
 /** The value when it has the field's type, else undefined (the default stays). */
+const isSub = (v: unknown): v is RunSubAgent => isObject(v) && isStr(v.id) && isStr(v.task) && isStr(v.model) && isStr(v.effort)
+  && isStr(v.status) && Array.isArray(v.steps) && v.steps.every(isStr) && Number.isInteger(v.count);
+
 function narrow(kind: Kind, v: unknown): unknown {
   switch (kind) {
     case "str": return isStr(v) ? v : undefined;
@@ -43,6 +46,7 @@ function narrow(kind: Kind, v: unknown): unknown {
     case "log": return Array.isArray(v) ? (v.filter(triple) as LogEntry[]).slice(-30) : undefined;
     case "runLog": return Array.isArray(v) ? (v.filter(triple) as RunLogEntry[]) : undefined;
     case "approvals": return Array.isArray(v) ? v.filter(isApproval) : undefined;
+    case "subs": return Array.isArray(v) ? v.filter(isSub).slice(-SUB_AGENTS) : undefined;
   }
 }
 

@@ -1,5 +1,6 @@
 // Turns what Claude Code's SDK sends into a chat's steps. Only the main agent's messages are shown; its subagents'
-// work stays inside the tool call that started them.
+// work stays inside the tool call that started them, told apart as their own events (which sub-agent, its model, the
+// tools it uses).
 import { randomUUID } from "node:crypto";
 import { signInMessage } from "@shared/agentAccounts";
 import type { AgentEvent } from "@shared/agentHost";
@@ -7,6 +8,8 @@ import { authFailure } from "../../agent/accounts";
 import { clip, toolLabel, toolSummary } from "../toolText";
 
 type Obj = Record<string, unknown>;
+/** The tools with which Claude Code starts a sub-agent of its own. */
+const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -22,6 +25,8 @@ export class ClaudeReader {
   private unmatched: string[] = [];
   /** This turn failed because Claude Code's sign-in is needed (said once, in safe words). */
   private signedOut = false;
+  /** Its sub-agents by the tool call that started them: their task, and their model once a message of theirs said. */
+  private subs = new Map<string, { task: string; model: string }>();
 
   constructor(private readonly emit: (event: AgentEvent) => void, private readonly root: string,
     private readonly label: (tool: string) => string = toolLabel) {}
@@ -29,7 +34,7 @@ export class ClaudeReader {
   /** One message from the SDK; true when the conversation changed. */
   take(message: unknown): boolean {
     const m = obj(message);
-    if (m.parent_tool_use_id) return false;                  // a subagent's: inside its tool call
+    if (m.parent_tool_use_id) return this.sub(str(m.parent_tool_use_id), m);   // a subagent's: inside its tool call
     if (m.type === "system" && m.subtype === "init") { this.emit({ type: "session", sessionId: str(m.session_id), model: str(m.model) }); return true; }
     if (m.type === "stream_event") return this.stream(obj(m.event));
     if (m.type === "assistant") {
@@ -91,9 +96,32 @@ export class ClaudeReader {
         else if (str(b.text).trim()) this.emit({ type: "reply", id: randomUUID(), text: str(b.text), live: false });
       } else if (b.type === "tool_use") {
         this.emit({ type: "tool", id: str(b.id), tool: this.label(str(b.name)), summary: toolSummary(str(b.name), b.input, this.root), status: "running" });
+        if (SUBAGENT_TOOLS.has(str(b.name))) {
+          const input = obj(b.input);
+          const task = str(input.description) || str(input.subagent_type) || "a sub-agent";
+          this.subs.set(str(b.id), { task, model: str(input.model) });
+          this.emit({ type: "subagent", id: str(b.id), task, model: str(input.model), status: "running" });
+        }
       }
     }
     return blocks.length > 0;
+  }
+
+  /** A sub-agent's message: its model, once it says, and the tools it uses. The chat doesn't change. */
+  private sub(parent: string, m: Obj): boolean {
+    const known = this.subs.get(parent);
+    if (!known || m.type !== "assistant") return false;
+    const message = obj(m.message);
+    if (str(message.model) && str(message.model) !== known.model) {   // the model it runs on, over the one asked for
+      known.model = str(message.model);
+      this.emit({ type: "subagent", id: parent, ...known, status: "running" });
+    }
+    for (const b of Array.isArray(message.content) ? message.content.map(obj) : []) {
+      if (b.type !== "tool_use") continue;
+      const summary = toolSummary(str(b.name), b.input, this.root);
+      this.emit({ type: "subagent.step", id: parent, text: summary ? `${this.label(str(b.name))}: ${summary}` : this.label(str(b.name)) });
+    }
+    return false;
   }
 
   /** Tool results: each tool call gets its outcome. */
@@ -103,6 +131,8 @@ export class ClaudeReader {
     for (const b of blocks) {
       if (b.type !== "tool_result") continue;
       this.emit({ type: "tool.result", id: str(b.tool_use_id), status: b.is_error ? "error" : "done", output: resultText(b.content) });
+      const sub = this.subs.get(str(b.tool_use_id));
+      if (sub) this.emit({ type: "subagent", id: str(b.tool_use_id), ...sub, status: b.is_error ? "failed" : "done" });
       changed = true;
     }
     return changed;
