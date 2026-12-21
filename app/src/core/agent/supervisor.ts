@@ -23,6 +23,7 @@ import { realPaths, type PathEnv } from "./safetyPaths";
 import { AutoMode } from "./supervisorAuto";
 import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepHost } from "./supervisorSteps";
 import { effortFor } from "./stepModelChoice";
+import { runChecks, type CheckRunner, type ProjectCheck } from "./doneChecks";
 import { planFileName, planFileText, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
 import { AUTO_OFF, AUTO_ON, MAX_REPLY, NO_SUPERVISOR, stepLimitOf, systemFor, type Supervisor } from "./supervisorSystem";
 import { missionsView } from "./supervisorView";
@@ -44,7 +45,13 @@ export interface AgentsOptions {
   paths?: PathEnv;
   /** Where a step longer than the step limit is written whole (none: such a step is refused). */
   stepFiles?: StepFiles;
+  /** Each project's check command (by its folder) and how it runs: terminALL's own check before an agent is done
+   *  (none: the supervisor's word is taken). */
+  checks?: { commands: () => Readonly<Record<string, string>>; runner: CheckRunner };
 }
+
+/** How often the checks may fail after the supervisor said done before the agent waits for you. */
+export const CHECK_TRIES = 3;
 
 /** A supervisor call to start: the agent, and the token that tells an answer for an earlier call apart. */
 export type Think = [mid: string, token: number];
@@ -55,6 +62,7 @@ export class Agents implements StepHost {
   readonly chat: AgentChat;
   readonly types: AgentTypes;
   readonly thinking = new Map<string, number>();      // agent id -> the supervisor call in flight for it
+  private readonly checkFails = new Map<string, number>();   // agent id -> how often its checks failed after a done
   readonly auto: AutoMode;
   notices: [string, Mission][] = [];                   // (state, agent) for the window to tell
   described = new Map<string, AgentDescribed>();       // request id -> how filling in a form from a description ended
@@ -187,6 +195,7 @@ export class Agents implements StepHost {
     if (!m) return { error: "No such agent." };
     const card = m.card ? this.chat.find(m.card) : undefined;
     if (m.state === PLANNING) return { error: "The supervisor is already working on the next step — wait for it." };
+    this.checkFails.delete(m.id);                        // you answered: the checks may fail again before it waits
     if (card && m.reported !== card.id && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP))) {
       return { error: "Its current step is still under way — wait until the worker has answered, or stop the agent." };
     }
@@ -371,6 +380,13 @@ export class Agents implements StepHost {
       problem = e instanceof ProviderError ? e.message : `The supervisor failed unexpectedly (${errorName(e)}).`;
       signIn = e instanceof ProviderError ? e.signIn ?? "" : "";
     }
+    // done only once terminALL's own checks pass: they run while the agent still plans
+    const checks = decision?.action === DONE && this.thinking.get(mid) === token && m.state === PLANNING ? this.checksOf(m) : null;
+    let failed: string[] = [];
+    if (checks?.length) {
+      this.set(m, PLANNING, `Checking before done: ${checks.map((c) => `${c.command} in ${c.project}`).join(", ")}…`);
+      failed = await runChecks(checks, this.options.checks!.runner);
+    }
     if (this.thinking.get(mid) !== token) return "";
     this.thinking.delete(mid);
     m = this.find(mid);
@@ -393,10 +409,22 @@ export class Agents implements StepHost {
     if (!decision) {
       this.note(m, `Your last answer was refused: ${problem}`);
       this.set(m, NEEDS_YOU, `${problem} Reply to try again (you can add guidance), or stop the agent.`, signIn);
+    } else if (failed.length) {
+      m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
+      const times = (this.checkFails.get(m.id) ?? 0) + 1;
+      this.checkFails.set(m.id, times);
+      this.note(m, `terminALL ran the checks before taking the goal as reached, and ${failed.length === 1 ? "one" : failed.length} `
+        + `failed.\n\n${failed.join("\n\n")}\n\nThe goal isn't reached yet: decide the next step.`);
+      if (times >= CHECK_TRIES) {
+        this.set(m, NEEDS_YOU, `The checks failed ${times} times after the supervisor said the goal was reached. Reply with `
+          + "what to do, or stop the agent.");
+      } else {
+        this.set(m, PLANNING, "The checks failed: the supervisor decides the next step.");
+      }
     } else {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
       nameBranch(m, decision);
-      this.apply(m, decision);
+      this.apply(m, decision, checks);
     }
     this.chat.save();
     return m.state;
@@ -426,8 +454,18 @@ export class Agents implements StepHost {
     }
   }
 
-  /** Carries out a valid decision. */
-  private apply(m: Mission, d: Decision): void {
+  /** Each of the agent's projects with a check command; null when terminALL doesn't check (no checks given). */
+  private checksOf(m: Mission): ProjectCheck[] | null {
+    if (!this.options.checks) return null;
+    const commands = this.options.checks.commands();
+    return m.projects.flatMap((p) => {
+      const command = (Object.hasOwn(commands, p.root) ? commands[p.root] : "").trim();
+      return command ? [{ project: p.name, root: p.root, command }] : [];
+    });
+  }
+
+  /** Carries out a valid decision; `checks`, the ones that passed before a done (null: none were looked for). */
+  private apply(m: Mission, d: Decision, checks: ProjectCheck[] | null = null): void {
     if (d.action === SEND && d.task) {
       if (m.round >= m.limit) {
         this.set(m, NEEDS_YOU, `The agent has used its ${m.limit} rounds. Reply to give it ${m.rounds} more, or stop it.`);
@@ -450,7 +488,12 @@ export class Agents implements StepHost {
     } else if (d.action === FAIL) {
       this.set(m, FAILED, d.summary || d.assessment || "The supervisor gave up on the goal.");
     } else {
-      this.set(m, DONE, d.summary || d.assessment || "The goal is reached.");
+      const told = d.summary || d.assessment || "The goal is reached.";
+      this.checkFails.delete(m.id);
+      if (checks?.length) this.note(m, `The checks passed: ${checks.map((c) => `${c.command} in ${c.project}`).join(", ")}.`);
+      const checked = checks === null ? "" : checks.length ? " terminALL's checks passed."
+        : " Not checked by terminALL: no check command is set for its projects (Settings › Supervisor).";
+      this.set(m, DONE, told + checked);
     }
   }
 

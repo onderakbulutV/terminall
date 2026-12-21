@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { AgentSettings, SettingsView } from "@shared/settings";
 import { useSettings } from "../store/settings";
 import { languageName, PROVIDER_NAMES } from "./agentChoices";
+import { AgentChecks } from "./AgentChecks";
 import { AgentProviders } from "./AgentProviders";
 import { Field, Group, Note, Select, Toggle, Wide } from "./controls";
 import { DRAFT_LISTS, DRAFT_MODEL_KEYS, isDraftingCli } from "./modelChoices";
@@ -56,10 +57,12 @@ export function AgentPage({ view }: { view: SettingsView }) {
         </Wide>
         <Wide><BuiltinInstructions language={s.language} /></Wide>
       </Group>
+      <AgentChecks saved={s.checks} onSave={(checks) => set({ checks })} />
       <Note>
-        The supervisor gets the agent's goal, your instructions, the names of its projects and the reports of its steps
-        (each coding agent adds its usual context of its own). It reads no code, transcripts or terminal output
-        itself. Nothing is typed into a session until you approve the step, or the agent is in auto mode.
+        The supervisor gets the agent's goal, your instructions, the names of its projects, the reports of its steps
+        and the end of a failed check's output (each coding agent adds its usual context of its own). It reads no
+        code, transcripts or terminal output itself. Nothing is typed into a session until you approve the step, or
+        the agent is in auto mode.
       </Note>
     </>
   );

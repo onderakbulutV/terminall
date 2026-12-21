@@ -175,6 +175,16 @@ describe("window settings", () => {
       .settings.agent.claude_models).toEqual([]);                                  // the same list once cleaned
   });
 
+  it("keeps a one-line check command for each project folder, and drops what isn't one", () => {
+    const path = join(dir, "desktop.json");
+    const checks = { "/code/app": "  npm run typecheck && npm test ", "/code/api": "", "relative/x": "make test",
+      "/code/two": "make\ntest", "/code/long": "x".repeat(401), "/code/num": 7 };
+    writeFileSync(path, JSON.stringify({ agent: { checks } }));
+    const loaded = loadWindowSettings(path);
+    expect(loaded.settings.agent.checks).toEqual({ "/code/app": "npm run typecheck && npm test" });
+    expect(loaded.problems).toEqual([`${path}: agent.checks: kept only one-line commands for project folders`]);
+  });
+
   it("moves an older file's one model to Claude Code's, keeps its step models, and starts Grok on its CLI's default", () => {
     const path = join(dir, "desktop.json");
     const old = { enabled: true, provider: "claude-code", model: "claude-sonnet-5-5", instructions: "Add tests.", rules: "Be brief.",
@@ -184,7 +194,7 @@ describe("window settings", () => {
     const loaded = loadWindowSettings(path);
     expect(loaded.problems).toEqual([]);
     expect(loaded.settings.agent).toEqual({ ...old, model: undefined, claude_model: "claude-sonnet-5-5", codex_model: "", grok_model: "",
-      grok_models: [] });
+      grok_models: [], checks: {} });
     expect(loaded.settings.agent).not.toHaveProperty("model");
     // saved again as the page sends it back, nothing changes
     expect(saveWindowSettings(path, loaded.settings).settings).toEqual(loaded.settings);

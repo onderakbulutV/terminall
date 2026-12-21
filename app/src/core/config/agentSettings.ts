@@ -6,6 +6,8 @@ export const AGENT_PROVIDERS = ["fake", "claude-code", "codex", "grok"] as const
 export const DRAFT_LANGUAGES = ["English", "Turkish", "German", "French", "Spanish", "same"] as const;
 export const MAX_INSTRUCTIONS = 2000;
 export const MAX_RULES = 600;
+export const MAX_CHECK = 400;           // characters of a project's check command
+export const MAX_CHECKED_PROJECTS = 100;
 /** The longest step an agent may send, to choose from (characters of its goal and lists together); 4000 by default.
  *  Agents aim for about 1500: a short step keeps the session on it. */
 export const STEP_LIMITS = [4000, 3000, 2000] as const;
@@ -41,6 +43,8 @@ export interface AgentSettings {
   codex_models: string[];
   grok_models: string[];
   step_effort: (typeof STEP_EFFORTS)[number];
+  /** Each project's check command, by its folder: run before an agent there counts as done. */
+  checks: Record<string, string>;
 }
 
 export const DEFAULT_AGENT: Readonly<AgentSettings> = {
@@ -52,9 +56,11 @@ export const DEFAULT_AGENT: Readonly<AgentSettings> = {
   codex_models: [],
   grok_models: [],
   step_effort: "high",
+  checks: {},
 };
 
-export const defaultAgent = (): AgentSettings => ({ ...DEFAULT_AGENT, claude_models: [], codex_models: [], grok_models: [] });
+export const defaultAgent = (): AgentSettings => ({ ...DEFAULT_AGENT, claude_models: [], codex_models: [], grok_models: [],
+  checks: {} });
 
 /** Each drafting agent's model setting. */
 export const DRAFT_MODEL_KEYS = { "claude-code": "claude_model", codex: "codex_model", grok: "grok_model" } as const;
@@ -126,5 +132,23 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   if (sameList(out.claude_models, OLD_DEFAULT_CLAUDE_MODELS)) out.claude_models = [];     // never edited: every listed one
   if (oneOf(STEP_EFFORTS as readonly string[], value.step_effort)) out.step_effort = value.step_effort as AgentSettings["step_effort"];
   else if (has("step_effort")) problems.push("agent.step_effort: not high, xhigh or max — using high");
+  if (has("checks")) {
+    out.checks = cleanChecks(value.checks);
+    if (!isObject(value.checks) || Object.keys(out.checks).length !== Object.keys(value.checks).length) {
+      problems.push("agent.checks: kept only one-line commands for project folders");
+    }
+  }
   return { value: out, problems };
+}
+
+/** Check commands by absolute folder: one line each, at most MAX_CHECK characters; empty ones are dropped. */
+function cleanChecks(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!isObject(value)) return out;
+  for (const [root, command] of Object.entries(value).slice(0, MAX_CHECKED_PROJECTS)) {
+    if (!root.startsWith("/") || typeof command !== "string") continue;
+    const line = command.trim();
+    if (line && !/[\r\n]/.test(line) && line.length <= MAX_CHECK) out[root] = line;
+  }
+  return out;
 }
