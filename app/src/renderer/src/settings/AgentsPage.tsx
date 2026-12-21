@@ -5,10 +5,12 @@ import { Field, Group, Note, Select, Toggle } from "./controls";
 import { STEP_MODEL_KEYS } from "./modelChoices";
 import { StepModelsGroup } from "./ModelPickers";
 import { useAgentModels } from "./useAgentModels";
+import { CODEX_FULL } from "@shared/dashboard";
+import { minutesLabel } from "./timeLimits";
 
 const EFFORT_NAMES: Record<string, string> = { high: "High", xhigh: "Extra high", max: "Max" };
 
-/** Settings › Agents: how long a step an agent sends to a session may be, and the models it may choose for a step. */
+/** Settings › Agents: how long a step may be, how long an agent and a step may take, and the models it may choose. */
 export function AgentsPage({ view }: { view: SettingsView }) {
   const change = useSettings((s) => s.change);
   const s = view.settings.agent;
@@ -20,6 +22,20 @@ export function AgentsPage({ view }: { view: SettingsView }) {
         <Field name="Longest step" help="The most characters a step's goal, changes, constraints and checks may have together.">
           <Select aria-label="Longest step" value={String(s.step_limit)} onChange={(e) => void set({ step_limit: Number(e.target.value) })}>
             {view.agent.stepLimits.map((n) => <option key={n} value={n}>{`${n.toLocaleString("en-US")} characters`}</option>)}
+          </Select>
+        </Field>
+      </Group>
+      <Group title="Time limits" tip={"An agent past its time waits for you before its next round; a background run past "
+        + "its time is stopped, and its step waits for you. Codex work also waits while a Codex plan window is "
+        + `${CODEX_FULL}% used, until you resume the agent.`}>
+        <Field name="Agent on its own" help="How long an agent may work since you last answered it, approved a step or changed its mode.">
+          <Select aria-label="Agent on its own" value={String(s.agent_minutes)} onChange={(e) => void set({ agent_minutes: Number(e.target.value) })}>
+            {view.agent.agentMinutes.map((n) => <option key={n} value={n}>{minutesLabel(n)}</option>)}
+          </Select>
+        </Field>
+        <Field name="One step's run" help="How long one step's background run may take.">
+          <Select aria-label="One step's run" value={String(s.step_minutes)} onChange={(e) => void set({ step_minutes: Number(e.target.value) })}>
+            {view.agent.stepMinutes.map((n) => <option key={n} value={n}>{minutesLabel(n)}</option>)}
           </Select>
         </Field>
       </Group>

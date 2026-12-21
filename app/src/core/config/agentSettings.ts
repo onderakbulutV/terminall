@@ -6,7 +6,9 @@ export const AGENT_PROVIDERS = ["fake", "claude-code", "codex", "grok"] as const
 export const DRAFT_LANGUAGES = ["English", "Turkish", "German", "French", "Spanish", "same"] as const;
 export const MAX_INSTRUCTIONS = 2000;
 export const MAX_RULES = 600;
-export const MAX_CHECK = 400;           // characters of a project's check command
+export const MAX_CHECK = 400;
+export const AGENT_MINUTES = [0, 30, 60, 120, 240, 480] as const;
+export const STEP_MINUTES = [0, 15, 30, 60, 120] as const;           // characters of a project's check command
 export const MAX_CHECKED_PROJECTS = 100;
 /** The longest step an agent may send, to choose from (characters of its goal and lists together); 4000 by default.
  *  Agents aim for about 1500: a short step keeps the session on it. */
@@ -45,6 +47,9 @@ export interface AgentSettings {
   step_effort: (typeof STEP_EFFORTS)[number];
   /** Each project's check command, by its folder: run before an agent there counts as done. */
   checks: Record<string, string>;
+  /** Minutes an agent works on its own since you last answered, and a step's background run may take (0: no limit). */
+  agent_minutes: (typeof AGENT_MINUTES)[number];
+  step_minutes: (typeof STEP_MINUTES)[number];
 }
 
 export const DEFAULT_AGENT: Readonly<AgentSettings> = {
@@ -57,6 +62,8 @@ export const DEFAULT_AGENT: Readonly<AgentSettings> = {
   grok_models: [],
   step_effort: "high",
   checks: {},
+  agent_minutes: 0,
+  step_minutes: 0,
 };
 
 export const defaultAgent = (): AgentSettings => ({ ...DEFAULT_AGENT, claude_models: [], codex_models: [], grok_models: [],
@@ -132,6 +139,10 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   if (sameList(out.claude_models, OLD_DEFAULT_CLAUDE_MODELS)) out.claude_models = [];     // never edited: every listed one
   if (oneOf(STEP_EFFORTS as readonly string[], value.step_effort)) out.step_effort = value.step_effort as AgentSettings["step_effort"];
   else if (has("step_effort")) problems.push("agent.step_effort: not high, xhigh or max — using high");
+  for (const [key, choices] of [["agent_minutes", AGENT_MINUTES], ["step_minutes", STEP_MINUTES]] as const) {
+    if (oneOf(choices as readonly number[], value[key])) out[key] = value[key] as never;
+    else if (has(key)) problems.push(`agent.${key}: not one of ${choices.join(", ")} — no limit`);
+  }
   if (has("checks")) {
     out.checks = cleanChecks(value.checks);
     if (!isObject(value.checks) || Object.keys(out.checks).length !== Object.keys(value.checks).length) {

@@ -69,6 +69,7 @@ export interface MissionFields {
   paused: boolean;
   messages: Envelope[];                // protocol envelopes, oldest first
   created: number;
+  since: number;                       // when you last acted on it (created, replied, approved, changed its mode)
   finished: number;
   supervisor: string;                  // who supervised it last (a provider's label)
   kind: string;                        // the id of its agent type (types.ts)
@@ -106,6 +107,7 @@ export class Mission implements MissionFields {
   paused = false;
   messages: Envelope[] = [];
   created = 0;
+  since = 0;
   finished = 0;
   supervisor = "";
   kind = CUSTOM;
@@ -269,7 +271,7 @@ export function newMission(data: unknown, known: ReadonlyMap<string, string>, no
   const rounds = Math.max(1, Math.min(MAX_ROUNDS, asked));
   const m = new Mission({
     id: ids.next(), name, role: line(data.role, MAX_TEXT), goal, criteria, constraints: lines(data.constraints),
-    projects, agents, mode, rounds, limit: rounds, created: now, kind: kind.id, agentType: typeToJson(kind),
+    projects, agents, mode, rounds, limit: rounds, created: now, since: now, kind: kind.id, agentType: typeToJson(kind),
   });
   const own = typeof data.instructions === "string" ? strip(splitLines(data.instructions).map(rstrip).join("\n")) : "";
   m.instructions = cpSlice(own, 0, MAX_INSTRUCTIONS) || kind.instructions;
@@ -287,7 +289,7 @@ const FIELDS: readonly [string, keyof MissionFields, Kind][] = [
   ["agents", "agents", "list"], ["mode", "mode", "str"], ["rounds", "rounds", "int"], ["limit", "limit", "int"],
   ["state", "state", "str"], ["note", "note", "str"], ["round", "round", "int"], ["card", "card", "str"],
   ["reported", "reported", "str"], ["paused", "paused", "bool"], ["messages", "messages", "list"],
-  ["created", "created", "float"], ["finished", "finished", "float"], ["supervisor", "supervisor", "str"],
+  ["created", "created", "float"], ["since", "since", "float"], ["finished", "finished", "float"], ["supervisor", "supervisor", "str"],
   ["kind", "kind", "str"], ["agent_type", "agentType", "dict"], ["slots", "slots", "dict"], ["plan", "plan", "str"],
   ["plan_file", "planFile", "str"], ["plan_approved", "planApproved", "int"], ["plan_round", "planRound", "int"], ["plan_cut", "planCut", "int"], ["branch", "branch", "str"],
   ["instructions", "instructions", "str"],
@@ -328,6 +330,7 @@ export function fromJson(d: unknown): Mission | null {
   m.slots = Object.fromEntries(Object.entries(m.slots)
     .filter(([, v]) => isObject(v) && typeof v.sid === "string")) as Record<string, SlotBinding>;
   if (!MODES.includes(m.mode)) m.mode = ASK_EACH;
+  if (!m.since) m.since = m.created;               // saved before it was kept
   m.signIn = isSignInProvider(d.sign_in) ? d.sign_in : "";
   if (![...ACTIVE, ...OVER, NEEDS_YOU].includes(m.state)) m.state = NEEDS_YOU;
   return m;

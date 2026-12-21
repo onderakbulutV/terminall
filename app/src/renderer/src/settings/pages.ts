@@ -28,8 +28,8 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
   ["Agent", [
     { id: "agent", title: "Supervisor", about: "Turns agents on, and chooses who supervises them.",
       keywords: "ai agents supervisor claude codex subscription plan model instructions prompt provider language rules" },
-    { id: "agents", title: "Agents", about: "How long a step may be, and the models an agent may choose for each step.",
-      keywords: "agent agents step steps prompt length limit characters long short file model models claude codex sonnet opus haiku" },
+    { id: "agents", title: "Agents", about: "How long a step may be, how long an agent and a step may take, and the models an agent may choose for each step.",
+      keywords: "agent agents step steps prompt length limit characters long short file model models claude codex sonnet opus haiku time minutes hours" },
   ]],
   ["Accounts", [
     { id: "coding-agents", title: "Coding Agents", about: "Sign in to each agent with your own subscription.",

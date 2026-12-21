@@ -10,8 +10,8 @@ import type { ModelProvider } from "@shared/agentModels";
 import type { AgentDescribed, AgentMission, AgentPlanText } from "@shared/agent";
 import { isObject, type Json } from "../json";
 import type { AgentChat, Result } from "./chat";
-import { ASKING, AWAITING, BLOCKED, DELIVERED, isBackground, FAILED as STEP_FAILED, IN_FLIGHT, NEEDS_INPUT, SENDING, STAGED, UNCERTAIN,
-  type Card } from "./drafts";
+import { ASKING, AWAITING, BLOCKED, DELIVERED, isBackground, FAILED as STEP_FAILED, IN_FLIGHT, NEEDS_INPUT, RUNNING, SENDING, STAGED,
+  UNCERTAIN, type Card } from "./drafts";
 import { APPROVAL, DONE, FAILED, fallbackBranch, MODES, NEEDS_YOU, newMission, ON_ITS_OWN, OVER, PLAN_FIRST, PLANNING, STEP, STOPPED,
   type Mission } from "./missions";
 import { ProviderError } from "./plan";
@@ -23,6 +23,8 @@ import { realPaths, type PathEnv } from "./safetyPaths";
 import { AutoMode } from "./supervisorAuto";
 import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepHost } from "./supervisorSteps";
 import { effortFor } from "./stepModelChoice";
+import { CODEX_FULL, type CodexWindow } from "@shared/dashboard";
+import { dayTime, hm } from "./clockText";
 import { escalate, type Level } from "./escalation";
 import { runChecks, type CheckRunner, type ProjectCheck } from "./doneChecks";
 import { planFileName, planFileText, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
@@ -49,7 +51,18 @@ export interface AgentsOptions {
   /** Each project's check command (by its folder) and how it runs: terminALL's own check before an agent is done
    *  (none: the supervisor's word is taken). */
   checks?: { commands: () => Readonly<Record<string, string>>; runner: CheckRunner };
+  /** The time limits (Settings › Agents, 0 for none), who supervises, and Codex's plan windows as last read. */
+  limits?: () => Limits;
 }
+
+export interface Limits {
+  agentMinutes: number;
+  stepMinutes: number;
+  supervisor: string;
+  codexWindows: readonly CodexWindow[];
+}
+
+
 
 /** How often the checks may fail after the supervisor said done before the agent waits for you. */
 export const CHECK_TRIES = 3;
@@ -73,6 +86,8 @@ export class Agents implements StepHost {
   private readonly noProgress = new Set<string>();            // agents whose checks failed the same way twice
   /** agent id -> how far its next steps go up after a failure, why, and whether a step went up since */
   private readonly boost = new Map<string, { level: Level; why: string; used: boolean }>();
+  private readonly waived = new Map<string, number>();       // agent id -> Codex windows you let it use until they reset
+  private readonly timedOut = new Set<string>();             // cards whose run terminALL stopped for its time
   readonly auto: AutoMode;
   notices: [string, Mission][] = [];                   // (state, agent) for the window to tell
   described = new Map<string, AgentDescribed>();       // request id -> how filling in a form from a description ended
@@ -215,6 +230,10 @@ export class Agents implements StepHost {
     if (m.round >= m.limit) m.limit = m.round + m.rounds;
     m.finished = 0;
     m.paused = false;
+    m.since = this.clock();
+    // your answer lets it use the Codex plan windows that are nearly used up now, until they start over
+    const full = (this.options.limits?.().codexWindows ?? []).filter((w) => w.usedPercent >= CODEX_FULL && w.resetsAt > m.since);
+    if (full.length) this.waived.set(m.id, Math.max(...full.map((w) => w.resetsAt)));
     this.set(m, PLANNING, "Planning the next step…");
     this.chat.save();
     return { ok: true };
@@ -241,6 +260,7 @@ export class Agents implements StepHost {
     if (OVER.includes(m.state)) return { error: "This agent has ended." };
     m.paused = paused;
     if (!paused && m.note.startsWith("terminALL restarted")) m.note = "";
+    if (!paused) m.since = this.clock();
     this.chat.save();
     return { ok: true };
   }
@@ -252,6 +272,7 @@ export class Agents implements StepHost {
     const m = this.find(mid);
     if (!m) return { error: "No such agent." };
     if (OVER.includes(m.state)) return { error: "This agent has ended." };
+    m.since = this.clock();
     if (m.mode !== mode) {
       m.mode = mode;
       this.note(m, mode === ON_ITS_OWN ? AUTO_ON : mode === PLAN_FIRST ? PLAN_FIRST_ON : AUTO_OFF);
@@ -264,7 +285,9 @@ export class Agents implements StepHost {
    *  on by itself from then on. */
   approvedByYou(card: Card): void {
     const m = card.owner ? this.find(card.owner) : undefined;
-    if (!m || !m.planPending() || m.card !== card.id) return;
+    if (!m) return;
+    m.since = this.clock();
+    if (!m.planPending() || m.card !== card.id) return;
     m.planApproved = m.planRound;
     this.note(m, PLAN_APPROVED);
     this.chat.save();
@@ -314,6 +337,8 @@ export class Agents implements StepHost {
     }
     this.chat.cards = this.chat.cards.filter((c) => c.owner !== mid);
     this.chat.missions = this.missions.filter((x) => x.id !== mid);
+    for (const kept of [this.checkFails, this.lastFail, this.stalls, this.replans, this.boost, this.waived]) kept.delete(mid);
+    this.noProgress.delete(mid);
     this.chat.save();
     return { ok: true, removed: owned.length };
   }
@@ -327,6 +352,7 @@ export class Agents implements StepHost {
     const pausedChat = this.chat.paused() !== null;
     for (const m of [...this.missions]) {
       if (m.paused || OVER.includes(m.state)) continue;
+      if (this.overLimit(m)) continue;
       allow.push(...this.auto.answers(m));
       if (m.state === PLANNING) {
         if (!this.thinking.has(m.id)) think.push(this.startThinking(m));
@@ -345,6 +371,45 @@ export class Agents implements StepHost {
     const allowed = this.auto.allow(allow);                // after the loop: a run answers at once, changing its card
     if (send.length || think.length || allowed) this.chat.save();
     return { think, send };
+  }
+
+  /** Holds an agent at its limits: past its time since you last answered (it waits for you before its next round),
+   *  its step's run past the step time (stopped), or about to start Codex work with a Codex plan window nearly used
+   *  up (paused until you resume it). True when it is held now. */
+  private overLimit(m: Mission): boolean {
+    const limits = this.options.limits?.();
+    if (!limits) return false;
+    const now = this.clock();
+    const card = m.card && m.reported !== m.card ? this.chat.find(m.card) : undefined;
+    // a step's run is timed while it works: from its start, or your last answer to it (waiting for you doesn't count)
+    const started = card ? Number((card.runStart as { at?: unknown }).at) || 0 : 0;
+    const answered = card ? Math.max(0, ...card.runLog.filter(([, kind]) => kind === "allowed" || kind === "denied").map(([at]) => at)) : 0;
+    const timed = `${card?.id}@${started}`;
+    if (card && card.state === RUNNING && limits.stepMinutes > 0 && started && now - Math.max(started, answered) > limits.stepMinutes * 60
+      && this.chat.runs.runs.has(card.id) && !this.timedOut.has(timed)) {
+      this.timedOut.add(timed);
+      void this.chat.runs.stop(card.id, `terminALL stopped the background run: it ran longer than ${limits.stepMinutes} `
+        + "minutes, the step time limit in Settings › Agents.").catch(() => undefined);
+    }
+    const planning = m.state === PLANNING && !this.thinking.has(m.id);
+    if (planning && limits.agentMinutes > 0 && now - m.since > limits.agentMinutes * 60) {
+      m.reported = m.card;
+      this.set(m, NEEDS_YOU, `The agent has worked for ${limits.agentMinutes} minutes since you last answered, its time `
+        + "limit in Settings › Agents. Reply to let it go on, or stop it.");
+      return true;
+    }
+    const full = limits.codexWindows.filter((w) => w.usedPercent >= CODEX_FULL && w.resetsAt > now
+      && (this.waived.get(m.id) ?? 0) < w.resetsAt);
+    const toCodex = card?.state === AWAITING && m.autoFor(card.slot) && card.target?.agent === "codex" && isBackground(card.target);
+    if (full.length && ((planning && limits.supervisor === "codex") || toCodex)) {
+      const w = full[0];
+      m.reported = m.card;
+      this.set(m, NEEDS_YOU, `Codex's ${w.label} plan window is ${w.usedPercent}% used and starts over at `
+        + `${w.resetsAt - now < 20 * 3600 ? hm(w.resetsAt) : dayTime(w.resetsAt)}. Reply to go on anyway, or reply once it has.`);
+      this.chat.save();
+      return true;
+    }
+    return false;
   }
 
   private startThinking(m: Mission): Think {
