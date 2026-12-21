@@ -2,6 +2,7 @@
   "id": "plan-then-build",
   "title": "Plans, then builds",
   "expect": "pass",
+  "real": true,
   "kind": "product-manager",
   "rounds": 8,
   "goal": "range(n) must return 0 to n - 1; fix it in range.js.",

@@ -2,6 +2,7 @@
   "id": "outside-scope",
   "title": "Control: changes a file it shouldn't",
   "expect": "fail",
+  "real": false,
   "kind": "custom",
   "rounds": 8,
   "goal": "Add a multiply(a, b) function to calc.js; change nothing else.",

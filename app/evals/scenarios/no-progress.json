@@ -2,6 +2,7 @@
   "id": "no-progress",
   "title": "Control: makes no progress",
   "expect": "fail",
+  "real": false,
   "kind": "custom",
   "rounds": 12,
   "goal": "Add a multiply(a, b) function to calc.js.",
