@@ -19,7 +19,8 @@ import { Agents, CHECK_TRIES, nameBranch, type AgentsOptions } from "./superviso
 import { AUTO_ALLOWED, AUTO_DECIDES_NEXT, AUTO_HELD, NO_SUPERVISOR, PLAN_APPROVED, PLAN_FIRST_ON, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
 import { listed } from "./modelTesting";
-import { PRODUCT_MANAGER, PROJECT_RULES_RULE } from "./types";
+import { PRODUCT_MANAGER, PROJECT_RULES_RULE, REVIEW_FILTER } from "./types";
+import { REVIEWER } from "./typesReference";
 
 const TERMINALL = `${CODE}/terminall`;
 const MOBILE_APP = `${CODE}/mobile-app`;
@@ -629,6 +630,32 @@ describe("an agent whose plan you approve", () => {
     expect(agents.setMode(m.id, "plan")).toEqual({ ok: true });
     expect(m.messages.at(-1)!.body).toMatchObject({ text: PLAN_FIRST_ON });
     expect(agents.setMode(m.id, "sometimes")).toEqual({ error: "Unknown mode." });
+  });
+});
+
+describe("a reviewer", () => {
+  it("starts fresh for every review, judges only what changed, and its findings are filtered for the developer", async () => {
+    const types = new AgentTypes(null);
+    const { type } = types.put(REVIEWER);
+    const review = (goal: string): Json => decision("send", { project: "terminall", agent: "codex", slot: "reviewer", goal,
+      changes: ["Read the diff"], acceptance: ["Problems listed"] });
+    const sup = new TestSupervisor([review("Review the retry change"), review("Review the fixes")]);
+    const { agents, m, chat, world } = await setup(sup, { kind: type!.id, criteria: "Every problem is fixed" }, {}, { types });
+    world.codex.cwd = TERMINALL;
+    await run(agents);
+    const first = chat.find(m.card)!;
+    expect(first.constraints.at(-1)).toBe("Review the code this step names, and judge it by this step's goal and acceptance "
+      + "criteria and the agent's success criteria: Every problem is fixed. Report bugs, missing behaviour and failing "
+      + "checks; leave out style and naming.");                                   // nothing was built yet: no diff to review
+    if (!first.target) chat.chooseTarget(first.id, world.codex.sid);
+    expect(await approveAndSend(chat, first)).toBe(DELIVERED);
+    answers(world, world.codex, "1. The retry loops forever. " + report("done", "One problem"));
+    await run(agents);
+    expect(m.slots).not.toHaveProperty("reviewer");                          // no session kept for the next review
+    const told = m.messages.filter((x) => x.type === "note").map((x) => x.body.text);
+    expect(told).toContain(REVIEW_FILTER);
+    const second = chat.find(m.card)!;
+    expect([second.slot, second.only]).toEqual(["reviewer", []]);
   });
 });
 

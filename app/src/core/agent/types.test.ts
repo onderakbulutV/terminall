@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  BUILTIN, builtin, check, CUSTOM_INSTRUCTIONS, fromJson, isWorker, PM_INSTRUCTIONS, PRODUCT_MANAGER, toJson, WORKER_NAMES, WORKERS,
+  BUILTIN, builtin, check, CUSTOM_INSTRUCTIONS, fromJson, isWorker, PM_INSTRUCTIONS, PRODUCT_MANAGER, reviewRule, toJson, WORKER_NAMES,
+  WORKERS,
 } from "./types";
 import { PYTHON, REVIEWER } from "./typesReference";
 import { AgentTypes } from "./typesStore";
@@ -101,5 +102,16 @@ describe("agent types", () => {
     const { type: t } = types.put(REVIEWER);
     expect(types.delete(t!.id)).toBe("");
     expect(types.delete(t!.id)).toBe("No such agent type.");
+  });
+});
+
+describe("a reviewer's rule", () => {
+  it("reviews the code the step names until something was built, then only what changed", () => {
+    expect(reviewRule("", ["Tests pass"], false)).toBe("Review the code this step names, and judge it by this step's goal and "
+      + "acceptance criteria and the agent's success criteria: Tests pass. Report bugs, missing behaviour and failing checks; "
+      + "leave out style and naming.");
+    expect(reviewRule("feature/retry", [], true)).toBe("Review only what changed on the branch feature/retry (its diff), and "
+      + "judge it by this step's goal and acceptance criteria. Report bugs, missing behaviour and failing checks; leave out "
+      + "style and naming.");
   });
 });

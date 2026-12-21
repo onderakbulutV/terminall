@@ -26,6 +26,24 @@ export const MAX_STEPS = 30;
 export const READ_ONLY_RULE = "Don't change any files, don't commit and don't run commands that change anything: answer in " +
   "words only.";
 
+/** Whether a sub-agent reviews: it changes nothing and is named for reviewing or checking. It starts fresh for
+ *  every review, and its findings are filtered before a developer gets them. */
+export const reviews = (slot: { id: string; label: string; readOnly: boolean } | null | undefined): boolean =>
+  Boolean(slot?.readOnly) && /review|check|verif|test/i.test(`${slot!.id} ${slot!.label}`);
+
+/** Added to a reviewer's step: it judges by the step's and the agent's criteria, not by taste, and once the agent's
+ *  workers changed something (`changed`), only what they changed. */
+export const reviewRule = (branch: string, criteria: readonly string[], changed: boolean): string =>
+  (changed ? `Review only what changed${branch ? ` on the branch ${branch}` : ""} (its diff)` : "Review the code this step names")
+  + ", and judge it by this step's goal and acceptance criteria"
+  + `${criteria.length ? ` and the agent's success criteria: ${criteria.join("; ")}` : ""}. Report bugs, missing behaviour and `
+  + "failing checks; leave out style and naming.";
+
+/** Told to the supervisor with a reviewer's report: its findings are filtered before a developer gets them. */
+export const REVIEW_FILTER = "This report is a review. Before you give its findings to a developer, drop those that go "
+  + "against the user's instructions, the project's rules or the goal, and those about style only; say in your "
+  + "assessment which you dropped and why.";
+
 /** Added to every step that may change files: the project's own rules (and the developer's, at the prompt's end)
  *  decide how it commits, not an example in the step. */
 export const PROJECT_RULES_RULE = "Before you commit, read the project's rules file (CLAUDE.md or AGENTS.md at its root, "
@@ -109,7 +127,8 @@ export class AgentType {
     const lines = ["This agent works through these sub-agents, one step at a time; each keeps its own session:"];
     for (const s of this.subAgents) {
       const extra = (s.readOnly ? " It is told not to change files." : "") +
-        (s.keepsPlan ? " Its latest answer is kept in full as the plan." : "");
+        (s.keepsPlan ? " Its latest answer is kept in full as the plan." : "") +
+        (reviews(s) ? " It starts fresh for every review, without its earlier sessions: give it what to check." : "");
       lines.push(`- ${s.id} (${WORKER_NAMES[s.worker]}): ${s.instructions || s.label}.${extra}`);
     }
     lines.push("Set task.slot to the sub-agent that should do the step; its kind of worker is fixed.");
