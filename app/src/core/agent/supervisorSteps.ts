@@ -48,7 +48,7 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
     const signIn = card.state === FAILED ? card.signIn : "";
     if (m.autoFor(card.slot) && !card.stoppedAt && !signIn) return handBack(host, m, card, `Round ${n} didn't go through. ${card.note}`);
     if (card.stopWhy) {
-      host.escalate?.(m, "its requests were denied too often");
+      if (/requests .*were denied/.test(card.stopWhy)) host.escalate?.(m, "its requests were denied too often");   // not a run out of time
       m.add(envelope(NOTE, TERMINALL, SUPERVISOR, n, { text: `Round ${n} didn't go through. ${card.stopWhy} It waits for the user.` }, host.clock()));
       card.stopWhy = "";
     }

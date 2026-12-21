@@ -48,6 +48,9 @@ export interface CodexWindow {
   resetsAt: number;
 }
 
+/** How full a Codex plan window may be before an agent's Codex work waits for you. */
+export const CODEX_FULL = 95;
+
 export interface UsageSummary {
   open: number;
   working: number;

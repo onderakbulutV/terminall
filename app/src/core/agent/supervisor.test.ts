@@ -13,9 +13,10 @@ import { AGENT_DRAFT_SCHEMA, BRIEF, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REP
 import { approval, finished } from "./runs";
 import { signInMessage, signInNeeded } from "@shared/agentAccounts";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
+import { hm } from "./clockText";
 import type { CheckResult } from "./doneChecks";
 import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
-import { Agents, CHECK_TRIES, nameBranch, REPLANS, STALL_ROUNDS, type AgentsOptions } from "./supervisor";
+import { Agents, CHECK_TRIES, nameBranch, type Limits, REPLANS, STALL_ROUNDS, type AgentsOptions } from "./supervisor";
 import { AUTO_ALLOWED, AUTO_DECIDES_NEXT, AUTO_HELD, NO_SUPERVISOR, PLAN_APPROVED, PLAN_FIRST_ON, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
 import { listed } from "./modelTesting";
@@ -733,6 +734,76 @@ describe("a step after a failure", () => {
     expect(chat.find(m.card)!.effort).toBe("max");
     await deliver();
     expect(chat.find(m.card)!.effort).toBe("");                                // that step made progress
+  });
+});
+
+describe("an agent's limits", () => {
+  const limited = async (limits: Partial<Limits>, sup: TestSupervisor, form: Json = {}, options: Parameters<typeof testChat>[0] = {}) => {
+    const time = { t: 1_000_000 };
+    const all: Limits = { agentMinutes: 0, stepMinutes: 0, supervisor: "claude-code", codexWindows: [], ...limits };
+    const t = await setup(sup, form, options, { clock: () => time.t, limits: () => all });
+    t.world.now = time.t;
+    const later = (minutes: number) => {
+      time.t += minutes * 60;
+      t.world.now = time.t;
+    };
+    return { ...t, time, later, all };
+  };
+
+  it("waits for you once it worked longer than its time since you last answered", async () => {
+    const sup = new TestSupervisor([send()]);
+    const { agents, m, later } = await limited({ agentMinutes: 30 }, sup);
+    later(31);
+    await run(agents);
+    expect([m.state, sup.asked.length]).toEqual([NEEDS_YOU, 0]);
+    expect(m.note).toBe("The agent has worked for 30 minutes since you last answered, its time limit in Settings › Agents. "
+      + "Reply to let it go on, or stop it.");
+    expect(agents.reply(m.id, "Go on")).toEqual({ ok: true });
+    await run(agents);
+    expect([m.state, sup.asked.length]).toEqual([APPROVAL, 1]);              // counted from your reply
+  });
+
+  it("waits for you before Codex supervises while a Codex plan window is nearly used up, and goes on once you answer", async () => {
+    const sup = new TestSupervisor([send()]);
+    const { agents, m, time } = await limited({ supervisor: "codex",
+      codexWindows: [{ label: "5h", usedPercent: 97, resetsAt: 1_000_000 + 3600 }] }, sup);
+    await run(agents);
+    expect([m.state, sup.asked.length]).toEqual([NEEDS_YOU, 0]);
+    expect(m.note).toBe(`Codex's 5h plan window is 97% used and starts over at ${hm(time.t + 3600)}. Reply to go on anyway, `
+      + "or reply once it has.");
+    expect(agents.takeNotices().map(([state]) => state)).toContain(NEEDS_YOU);
+    expect(agents.reply(m.id, "")).toEqual({ ok: true });
+    await run(agents);
+    expect([m.state, sup.asked.length]).toEqual([APPROVAL, 1]);                // that window doesn't hold it again
+  });
+
+  it("stops a step's background run that takes longer than the step time, and the step waits for you", async () => {
+    const runs = new Runs();
+    const { agents, m, chat, later } = await limited({ stepMinutes: 15 }, new TestSupervisor([send(), send()]), { mode: "auto" },
+      { runner: runs.runner });
+    await run(agents);
+    const [card] = await run(agents);
+    expect(await chat.send(card)).toBe(RUNNING);
+    later(10);
+    await run(agents);
+    expect(runs.made[0].stopped).toBe(false);
+    runs.made[0].emit(approval("a1", "command", "run git push", "git push"));   // waiting for you doesn't count
+    await run(agents);
+    later(30);
+    await run(agents);
+    expect(runs.made[0].stopped).toBe(false);
+    chat.answerRun(card.id, "a1", false);
+    later(10);
+    await run(agents);
+    expect(runs.made[0].stopped).toBe(false);
+    later(6);
+    await run(agents);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(runs.made[0].stopped).toBe(true);
+    await run(agents);
+    expect([card.state, m.state]).toEqual([FAILED, NEEDS_YOU]);
+    expect(card.note).toContain("terminALL stopped the background run: it ran longer than 15 minutes, the step time limit in "
+      + "Settings › Agents.");
   });
 });
 

@@ -42,6 +42,9 @@ export interface AgentSettings {
   step_effort: string;
   /** Each project's check command, by its folder: run before an agent there counts as done. */
   checks: Record<string, string>;
+  /** Minutes an agent works on its own since you last answered, and a step's background run may take (0: no limit). */
+  agent_minutes: number;
+  step_minutes: number;
 }
 
 export interface WindowSettings {
@@ -90,6 +93,9 @@ export interface SettingsView {
     maxInstructions: number;
     /** The step limits to choose from, the default first. */
     stepLimits: number[];
+    /** The time limits to choose from, in minutes, 0 (none) first. */
+    agentMinutes: number[];
+    stepMinutes: number[];
     /** The effort levels a step may run at, the default first. The models come from the agentModels query. */
     stepEfforts: string[];
   };
