@@ -11,7 +11,7 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Website:** [terminall.io](https://terminall.io)
 
-![terminALL with three workspaces in the sidebar, each with its main checkout, a worktree and the sessions working in them, and the overview of Claude Code and Codex sessions, a session's details, edited files, the live feed and recent commits](docs/window.png)
+![terminALL with three workspaces in the sidebar, each with its main branch and the sessions working in it, and the overview of Claude Code and Codex sessions, a session's details, edited files, the live feed and recent commits](docs/window.png)
 
 <sub>On made-up data from the demo (see [Try the demo](#try-the-demo)).</sub>
 
