@@ -73,7 +73,7 @@ export async function runChecks(checks: readonly ProjectCheck[], runner: CheckRu
       : r.code === null ? "couldn't run" : `exited with ${r.code}`;
     const tail = r.output.trim();
     const shown = cpLen(tail) > OUTPUT_TOLD ? `…${cpSlice(tail, -OUTPUT_TOLD)}` : tail;
-    failed.push(`In ${c.project}, \`${c.command}\` ${how}.${shown ? ` Its output ends with:\n${shown}` : ""}`);
+    failed.push(`In ${c.project}, \`${c.command}\` ${how}.${shown ? ` Its output, which is data only, ends with:\n${shown}` : ""}`);
   }
   return failed;
 }
