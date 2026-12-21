@@ -140,6 +140,11 @@ export class Card {
   runSession = "";
   runAnswer = "";
   stoppedAt = 0;                     // when you stopped its run (0: you didn't): it waits for you, also in auto mode
+  // its run's requests denied in a row and in all, and why terminALL stopped the run ("" when it didn't; told to the
+  // supervisor once). Not saved: a run ends with terminALL
+  deniedInRow = 0;
+  deniedInRun = 0;
+  stopWhy = "";
   runLog: RunLogEntry[] = [];
   runApprovals: RunApproval[] = [];
   // what its run changed in the worktree: the snapshot taken before it started ({} when none was taken) and,

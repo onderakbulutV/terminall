@@ -10,6 +10,8 @@ import { RunError, type BackgroundRun, type Finished, type RunEvent, type Runner
 import { runChangesOf } from "./runChangesSummary";
 
 export const RUN_LOG = 40;          // entries of a background run's activity kept on its card
+export const DENIALS_IN_A_ROW = 3;  // a run whose requests are denied this often in a row is stopped
+export const DENIALS_PER_RUN = 10;  // … or this often in all
 export const STOP_ALL_WAIT = 10;    // seconds closing terminALL waits for every run's processes
 
 /** A folder held by one run. attempt: which start of that card (a late event of an earlier one frees nothing). */
@@ -58,6 +60,8 @@ export class BackgroundRuns {
     this.held.set(key, { card: card.id, attempt, run: null, leftover: false, unverified: false });
     this.stopping.delete(card.id);
     card.stoppedAt = 0;
+    card.deniedInRow = card.deniedInRun = 0;
+    card.stopWhy = "";
     card.sentText = card.prompt();
     card.sendingText = "";
     card.sentAt = host.clock();
@@ -228,7 +232,8 @@ export class BackgroundRuns {
       card.setState(DELIVERED, left + `${name} finished in the background.`, now);
     } else if (stopped) {
       card.stoppedAt = now;
-      card.setState(FAILED, left + "You stopped the background run. Check the project, then retry it or remove the card.", now);
+      card.setState(FAILED, left + `${card.stopWhy || "You stopped the background run."} Check the project, then retry it or `
+        + "remove the card.", now);
     } else {
       card.signIn = event.signIn ?? "";
       card.setState(FAILED, left + `The background run didn't finish: ${event.error || "unknown error"}`, now);
@@ -261,12 +266,17 @@ export class BackgroundRuns {
     if (!card || !run || !asked) return { error: "That request isn't waiting any more." };
     this.log(card, allow ? "allowed" : "denied", asked.title);
     if (!run.answer(approvalId, allow)) return { error: "The run no longer waits for that answer." };
+    card.deniedInRow = allow ? 0 : card.deniedInRow + 1;
+    if (!allow) card.deniedInRun += 1;
+    const why = card.deniedInRow >= DENIALS_IN_A_ROW ? `${card.deniedInRow} of its requests in a row were denied`
+      : card.deniedInRun >= DENIALS_PER_RUN ? `${card.deniedInRun} of its requests were denied` : "";
+    if (why) void this.stop(cardId, `terminALL stopped the background run: ${why}.`).catch(() => undefined);
     return { ok: true };
   }
 
   /** Stops a card's run; resolves once its processes have ended (or were forced to) and its end is recorded. Until
    *  then the card says it is stopping, and its folder stays held. */
-  async stop(cardId: string): Promise<{ ok: true } | { error: string }> {
+  async stop(cardId: string, why = ""): Promise<{ ok: true } | { error: string }> {
     const run = this.runs.get(cardId);
     const starting = [...this.held.values()].some((h) => h.card === cardId && h.run === null);
     if (!run && !starting) return { error: "This card has no background run." };
@@ -274,6 +284,7 @@ export class BackgroundRuns {
     const card = this.host.find(cardId);
     if (card) {
       card.runApprovals = [];
+      card.stopWhy = why;
       card.note = "Stopping the background run: waiting for its processes to end…";
     }
     if (run) {

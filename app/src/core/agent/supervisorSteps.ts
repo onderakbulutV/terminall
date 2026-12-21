@@ -41,6 +41,10 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
     // a run you stopped, or a sign-in that ran out, waits for you: auto mode doesn't send it again
     const signIn = card.state === FAILED ? card.signIn : "";
     if (m.mode === ON_ITS_OWN && !card.stoppedAt && !signIn) return handBack(host, m, card, `Round ${n} didn't go through. ${card.note}`);
+    if (card.stopWhy) {
+      m.add(envelope(NOTE, TERMINALL, SUPERVISOR, n, { text: `Round ${n} didn't go through. ${card.stopWhy} It waits for the user.` }, host.clock()));
+      card.stopWhy = "";
+    }
     host.set(m, NEEDS_YOU, `Round ${n} didn't go through. ${card.note} Retry it, or reply with what to do instead.`, signIn);
     return false;
   }
