@@ -154,10 +154,10 @@ describe("after every refresh", () => {
     expect(s.takeNotices().map((n) => n.message)).toContain("[Palette] Round 1 is ready.");
   });
 
-  it("in the demo, has the chat on with the built-in splitter and the demo supervisor", () => {
+  it("in the demo, has agents on, keeps who is set to supervise, and supervises with the demo supervisor", () => {
     const { s } = service({ enabled: false, provider: "claude-code" }, true);
     const view = s.view();
-    expect(view).toMatchObject({ enabled: true, provider: "fake", demo: true, supervisor: "Built-in demo supervisor (no AI)" });
+    expect(view).toMatchObject({ enabled: true, provider: "claude-code", demo: true, supervisor: "Built-in demo supervisor (no AI)" });
   });
 });
 

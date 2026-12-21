@@ -62,9 +62,9 @@ export class AgentService {
     this.current = settings;
   }
 
-  /** The settings in effect (the demo always has the chat on, with the built-in splitter). */
+  /** The settings in effect (the demo always has agents on; it supervises with its scripted supervisor whoever is set). */
   settings(): AgentSettings {
-    return this.demo ? { ...this.current, enabled: true, provider: "fake" } : this.current;
+    return this.demo ? { ...this.current, enabled: true } : this.current;
   }
 
   /** The models each agent's CLI lists, for Settings and the model menus (asked whether or not the chat is on). */
