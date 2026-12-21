@@ -53,7 +53,13 @@ export interface AgentsOptions {
   checks?: { commands: () => Readonly<Record<string, string>>; runner: CheckRunner };
   /** The time limits (Settings › Agents, 0 for none), who supervises, and Codex's plan windows as last read. */
   limits?: () => Limits;
+  /** Parts of the harness turned off, to measure what each adds (evals only; the app turns none off). */
+  off?: ReadonlySet<HarnessPart>;
 }
+
+/** The parts of the harness an eval may turn off. The checks before done, the planner and the plan file are turned off
+ *  by leaving out their options (checks, the agent type, stepFiles). */
+export type HarnessPart = "stall" | "escalation" | "flags" | "steplimit";
 
 export interface Limits {
   agentMinutes: number;
@@ -300,6 +306,11 @@ export class Agents implements StepHost {
     return { ok: true };
   }
 
+  /** Whether this part of the harness is on (an eval may turn it off). */
+  keeps(part: HarnessPart): boolean {
+    return !this.options.off?.has(part);
+  }
+
   /** You approved an agent's step: in "approve the plan" mode, that approves its current plan too, and the agent goes
    *  on by itself from then on. */
   approvedByYou(card: Card): void {
@@ -455,7 +466,7 @@ export class Agents implements StepHost {
       const supervisor = await this.options.supervisor();
       if (!supervisor) throw new ProviderError(NO_SUPERVISOR);
       label = supervisor.label;
-      limit = stepLimitOf(supervisor);
+      limit = this.options.off?.has("steplimit") ? Number.MAX_SAFE_INTEGER : stepLimitOf(supervisor);
       const system = systemFor(supervisor, kind, ask.prompt, ask.auto);
       const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
         supervisorInput(ask.definition, messages, 40000, ask.plan), DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
@@ -590,6 +601,7 @@ export class Agents implements StepHost {
 
   /** The agent's next steps go one tier up after a failure (`why`): more effort first, then the strongest model. */
   escalate(m: Mission, why: string): void {
+    if (this.options.off?.has("escalation")) return;
     const now = this.boost.get(m.id);
     this.boost.set(m.id, { level: now ? 2 : 1, why, used: false });
   }
@@ -597,6 +609,7 @@ export class Agents implements StepHost {
   /** Counts a round without progress (the supervisor's word, or its checks failing the same way twice); true once
    *  there were STALL_ROUNDS in a row, and the count starts again. */
   private stalled(m: Mission, d: Decision): boolean {
+    if (this.options.off?.has("stall")) return false;
     const failedAgain = this.noProgress.delete(m.id);         // used up by this round, whatever the supervisor says
     const none = d.progress !== "made" || failedAgain;
     const rounds = none ? (this.stalls.get(m.id) ?? 0) + 1 : 0;

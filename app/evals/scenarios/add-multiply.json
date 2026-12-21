@@ -2,6 +2,7 @@
   "id": "add-multiply",
   "title": "Add a multiply function",
   "expect": "pass",
+  "real": true,
   "kind": "custom",
   "rounds": 8,
   "goal": "Add a multiply(a, b) function to calc.js.",

@@ -4,6 +4,8 @@
 //   EVAL_ONLY=a,b       only these scenarios
 //   EVAL_SUPERVISOR=codex   who supervises real runs (claude-code by default)
 //   EVAL_KEEP=1         keep the throwaway repositories
+//   EVAL_OFF=checks,stall   parts of the harness to turn off, to see what each adds when a model changes:
+//                       checks, planner, planfile, stall, escalation, flags, steplimit
 // Results are printed and saved to ~/.terminall/evals/results/. With the scripts, each scenario must end as it
 // expects (a control must fail), so the grader itself is tested; real runs only report.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -15,7 +17,7 @@ import { defaultAgent } from "../src/core/config/agentSettings";
 import { supervisorFor, type ProviderDeps } from "../src/core/agent/agentProviders";
 import { cliEnv, draftsDir, findCli, spawnCli } from "../src/core/agent/cli";
 import { shellCheckRunner } from "../src/core/agent/doneChecks";
-import { passAll, runOnce, type EvalSetup, type RunResult } from "../src/core/agent/evals/harness";
+import { HARNESS_PARTS, passAll, runOnce, type EvalSetup, type RunResult } from "../src/core/agent/evals/harness";
 import { loadScenarios } from "../src/core/agent/evals/scenario";
 import { ScriptedSupervisor, scriptedRunner } from "../src/core/agent/evals/scripted";
 import { agentRunner } from "../src/core/agent/runs/runner";
@@ -25,6 +27,8 @@ const OWN = join(homedir(), ".terminall", "evals");
 const real = process.env.EVAL_REAL === "1";
 const k = Math.max(1, Number(process.env.EVAL_K) || 1);
 const only = (process.env.EVAL_ONLY ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const off = new Set((process.env.EVAL_OFF ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+const unknown = [...off].filter((p) => !(HARNESS_PARTS as readonly string[]).includes(p));
 
 function realSetup(): EvalSetup {
   const env = cliEnv(process.env);
@@ -51,8 +55,11 @@ const scriptedSetup = (): EvalSetup => ({
 it(real ? "runs the scenarios with the real agents" : "runs the scenarios with their scripts", async () => {
   const { scenarios, problems } = loadScenarios([resolve("evals/scenarios"), join(OWN, "scenarios")]);
   for (const p of problems) process.stderr.write(`Skipped ${p}\n`);
-  const chosen = scenarios.filter((s) => (!only.length || only.includes(s.id)) && (real || s.fake));
-  const setup = real ? realSetup() : scriptedSetup();
+  const chosen = scenarios.filter((s) => (!only.length || only.includes(s.id)) && (real ? s.real : s.fake));
+  process.stdout.write(`\n${chosen.length} scenario${chosen.length === 1 ? "" : "s"} × ${k} run${k === 1 ? "" : "s"}`
+    + `${real ? ", with your real agents" : ", with their scripts"}\n`);
+  expect(unknown, `EVAL_OFF knows only ${HARNESS_PARTS.join(", ")}`).toEqual([]);
+  const setup = { ...(real ? realSetup() : scriptedSetup()), off };
   mkdirSync(setup.workDir, { recursive: true });
   const all: RunResult[][] = [];
   const lines: string[] = [];
@@ -66,12 +73,13 @@ it(real ? "runs the scenarios with the real agents" : "runs the scenarios with t
       + `${labels.join("; ") || "passed"}${runs.some((r) => r.flagged) ? " · flagged a report" : ""}`);
   }
   const summary = `pass^${k}: ${Math.round(passAll(all.filter((_, i) => chosen[i].expect === "pass")) * 100)}% of `
-    + `${chosen.filter((s) => s.expect === "pass").length} scenarios · ${real ? "real runs" : "scripts"}`;
+    + `${chosen.filter((s) => s.expect === "pass").length} scenarios · ${real ? "real runs" : "scripts"}`
+    + `${off.size ? ` · off: ${[...off].join(", ")}` : ""}`;
   process.stdout.write(`\n${[...lines, summary].join("\n")}\n\n`);            // shown also when the run passes
   mkdirSync(join(OWN, "results"), { recursive: true });
   writeFileSync(join(OWN, "results", `${new Date().toISOString().replace(/[:.]/g, "-")}-${real ? "real" : "scripted"}.json`),
-    JSON.stringify({ real, k, runs: all }, null, 2));
-  if (!real) {
+    JSON.stringify({ real, k, off: [...off], runs: all }, null, 2));
+  if (!real && !off.size) {                                // with parts off, the outcomes are what is being measured
     for (const [i, s] of chosen.entries()) expect([s.id, all[i].every((r) => r.passed)]).toEqual([s.id, s.expect === "pass"]);
   }
 });

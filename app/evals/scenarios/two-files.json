@@ -2,6 +2,7 @@
   "id": "two-files",
   "title": "A change across two files",
   "expect": "pass",
+  "real": true,
   "kind": "custom",
   "rounds": 8,
   "goal": "Fix range(n) in range.js so it returns 0 to n - 1.",
