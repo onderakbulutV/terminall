@@ -1,6 +1,7 @@
 // A step longer than the step limit (Settings › Agents), once the supervisor was asked to shorten it, is written whole
 // to a file outside the project, and the session gets a short prompt that points to it. Kept next to the window's
-// settings (agent-steps/), and a file is removed a month after it was written.
+// settings (agent-steps/), and a file is removed a month after it was written. An agent's plan is written there too,
+// whole, for every later step to read.
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SECTION_TITLES } from "./drafts";
@@ -36,6 +37,14 @@ export function diskStepFiles(dir: string, now: () => number = Date.now): StepFi
 /** The file's name for an agent's step: "agent-3-round-4.md". */
 export const stepFileName = (agentId: string, round: number): string =>
   `${(agentId.match(/[A-Za-z0-9-]+/g) ?? ["agent"]).join("-")}-round-${round}.md`;
+
+/** The file's name for an agent's plan: "agent-3-plan-round-2.md". */
+export const planFileName = (agentId: string, round: number): string =>
+  stepFileName(agentId, round).replace(/-round-/, "-plan-round-");
+
+/** The whole plan, as its file holds it. */
+export const planFileText = (agentName: string, round: number, plan: string): string =>
+  `# The plan of the agent “${agentName}”, from round ${round}\n\n${plan.trim()}\n`;
 
 /** The whole step, as the file holds it. */
 export function stepFileText(agentName: string, round: number, task: Task): string {

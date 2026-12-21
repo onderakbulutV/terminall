@@ -492,6 +492,43 @@ describe("an agent with sub-agents", () => {
   });
 });
 
+describe("an agent's plan", () => {
+  it("is written whole to a file outside the project, which the planner reads when it revises; no other sub-agent gets it", async () => {
+    const t = testChat({ rules: RULES });
+    t.world.codex.cwd = TERMINALL;
+    t.world.sessions.push(new FakeSession("s-3", "terminall-8", "claude", 4343, "ttys003", TERMINALL));
+    const dir = mkdtempSync(join(tmpdir(), "terminall-plans-"));
+    const agents = new Agents({ chat: t.chat, supervisor: async () => new ScriptedSupervisor(), types: new AgentTypes(null),
+      stepFiles: diskStepFiles(dir) });
+    const created = await agents.create({ kind: PRODUCT_MANAGER, name: "Retry", goal: "Retry a request on 429",
+      criteria: "Tests pass", projects: [TERMINALL], mode: "ask" });
+    const m = agents.find((created as { id: string }).id)!;
+    const step = async (session: FakeSession, answer: string) => {
+      await run(agents);
+      const card = t.chat.find(m.card)!;
+      if (!card.target) t.chat.chooseTarget(card.id, session.sid);
+      expect(await approveAndSend(t.chat, card)).toBe(DELIVERED);
+      answers(t.world, session, answer);
+      return card;
+    };
+    const long = "1. Catch 429. " + "Then check every caller. ".repeat(800);     // far over what a step carries as text
+    await step(t.world.codex, long + report("done", "Planned"));
+    await run(agents);
+    expect(m.planFile.startsWith(dir)).toBe(true);
+    const file = readFileSync(m.planFile, "utf8");
+    expect(file).toContain("# The plan of the agent “Retry”, from round 1");
+    expect(file).toContain("1. Catch 429. Then check every caller.");             // its start too
+    expect(m.planCut).toBe(0);                                                   // the supervisor reads all of it
+    const revise = await step(t.world.codex, "1. Catch 429. 2. Retry once. " + report("done", "Revised"));
+    expect([revise.slot, revise.input, revise.inputFile]).toEqual(["planner", "", m.planFile]);
+    expect(revise.prompt()).toContain(`Before you start, read the file ${m.planFile} in full: it holds your plan from `
+      + "round 1. Say in your report's summary that you read it.");
+    const build = await step(t.world.claude, report("done", "Built"));
+    expect([build.input, build.inputFile]).toEqual(["", ""]);
+    expect(build.prompt()).not.toContain("read the file");
+  });
+});
+
 describe("the supervisor's instructions", () => {
   it("are kept with the decision log as sent", async () => {
     const sup = new TestSupervisor([send()]);

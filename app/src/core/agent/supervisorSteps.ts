@@ -4,7 +4,7 @@
 import type { ModelProvider } from "@shared/agentModels";
 import type { AgentChat } from "./chat";
 import { AMBIGUOUS, CLOSED, DONE as TURN_DONE, INTERRUPTED, joined, SILENT, UNSEEN } from "./chatTurns";
-import { agentLabel, ASKING, attach, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, MAX_INPUT, MAX_ITEMS,
+import { agentLabel, ASKING, attach, AWAITING, BLOCKED, DELIVERED, FAILED, IN_FLIGHT, isBackground, MAX_ITEMS,
   BACKGROUND, NEEDS_INPUT, newCard, one, RUNNING, targetLabel, UNCERTAIN, WAITING, type Card, type Project } from "./drafts";
 import { APPROVAL, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, type Mission } from "./missions";
 import { BRIEF, envelope, NOTE, parseReport, REPORT, SUPERVISOR, TERMINALL, WORKER, YOU, type Task } from "./protocol";
@@ -18,7 +18,11 @@ export interface StepHost {
   readonly chat: AgentChat;
   clock(): number;
   set(m: Mission, state: string, note?: string, signIn?: ModelProvider | ""): void;
+  /** Writes the agent's plan to a file outside the project; its path, or "" when there is nowhere to write it. */
+  planFile?(m: Mission, plan: string): string;
 }
+
+const PLAN_KEPT = 40000;   // characters of a plan the supervisor reads (its later steps read the whole file)
 
 /** Who works on a card: its session's name, or how its background run is shown. */
 export function workerOf(card: Card): string {
@@ -84,9 +88,10 @@ function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
     const slot = m.type().sub(card.slot);
     if (slot?.keepsPlan) {                         // its answer is the plan: kept whole for later steps
       const flat = cleanCommand(answer);
-      m.plan = cpSlice(flat, -MAX_INPUT);
+      m.plan = cpSlice(flat, -PLAN_KEPT);
       m.planRound = n;
-      m.planCut = Math.max(0, cpLen(flat) - MAX_INPUT);
+      m.planCut = Math.max(0, cpLen(flat) - PLAN_KEPT);
+      m.planFile = host.planFile?.(m, answer) ?? "";
     }
     m.add(envelope(REPORT, WORKER, SUPERVISOR, n, { ...parseReport(answer), worker, project: card.project, slot: card.slot },
       host.clock()));
@@ -193,11 +198,14 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
   }
   if (!slot?.readOnly && !card.constraints.includes(READ_ONLY_RULE)) added.push(PROJECT_RULES_RULE);   // it may commit
   card.constraints = [...card.constraints.slice(0, MAX_ITEMS - added.length), ...added.map(one)];
-  if (slot) {
-    if (slot.keepsPlan && m.plan) {            // its own plan, to revise: a background run starts fresh. No other
-      attach(card, m.plan, `your plan from round ${m.planRound}`);   // sub-agent gets it: the supervisor writes
-      card.inputCut = m.planCut;               // their part of it in its own words
-    }
+  // its own plan, to revise, whole in its file (a background run starts fresh). No other sub-agent gets it: the
+  // supervisor writes their part of it in its own words
+  if (slot?.keepsPlan && m.planFile) {
+    card.inputFile = m.planFile;
+    card.inputFrom = `your plan from round ${m.planRound}`;
+  } else if (slot?.keepsPlan && m.plan) {     // nowhere to write it: as text, its start cut if it is long
+    attach(card, m.plan, `your plan from round ${m.planRound}`);
+    card.inputCut += m.planCut;
   }
   const root = m.rootOf(task.project);
   const project = chat.known().find((p) => p.root === root);

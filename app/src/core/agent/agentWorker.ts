@@ -93,6 +93,8 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   let service: AgentService | null = null;
   const settings = (): AgentSettings => service?.settings() ?? deps.init?.settings ?? defaultAgent();
   const requests = new MainRequests(deps.postTerminal);
+  // steps longer than the limit and agents' plans go whole to files next to the settings, outside every project
+  const stepsDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-steps") : "";
   const chat = new AgentChat({
     world: dashboardWorld(deps.dashboard, deps.git, clock, cached(() => [...deps.terminalFolders().values(), ...(deps.workspaceFolders?.() ?? [])], FOLDERS_EVERY, clock)),
     writer: new TerminalWriter(appTerminals(requests.ask, deps.terminalOnTty, deps.ttyProcesses)),
@@ -100,13 +102,13 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
     clock, sleep: (s) => new Promise((resolve) => setTimeout(resolve, s * 1000)),
     rules: () => settings().rules,
     inboxPath: deps.init?.inboxPath ?? null,
-    runner: demo ? demoRunner() : agentRunner(realSystem(process.env, home), { executables: deps.init?.executables }),
+    runner: demo ? demoRunner() : agentRunner(realSystem(process.env, home), { executables: deps.init?.executables,
+      readable: stepsDir ? [stepsDir] : [] }),
     home,
   });
   const agents = new Agents({ chat, supervisor: () => supervisorFor(settings(), providerDeps),
     types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home),
-    // a step longer than the limit goes whole to a file next to the settings, outside every project
-    stepFiles: deps.init?.inboxPath ? diskStepFiles(join(dirname(deps.init.inboxPath), "agent-steps")) : undefined });
+    stepFiles: stepsDir ? diskStepFiles(stepsDir) : undefined });
   service = new AgentService({
     chat, agents, demo, models, settings: deps.init?.settings ?? defaultAgent(),
     notify: (title, message) => {

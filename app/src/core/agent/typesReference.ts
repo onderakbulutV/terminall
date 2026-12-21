@@ -224,6 +224,7 @@ export const PYTHON = {
       }
     },
     "plan": "",
+    "plan_file": "",
     "plan_round": 0,
     "plan_cut": 0,
     "branch": "",
@@ -331,6 +332,7 @@ export const PYTHON = {
     },
     "slots": {},
     "plan": "",
+    "plan_file": "",
     "plan_round": 0,
     "plan_cut": 120,
     "branch": "",
@@ -460,6 +462,7 @@ export const PYTHON = {
       }
     },
     "plan": "",
+    "plan_file": "",
     "plan_round": 0,
     "plan_cut": 0,
     "branch": "",
