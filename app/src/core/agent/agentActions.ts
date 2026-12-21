@@ -3,7 +3,6 @@ import type { AgentActionArgs, AgentActionKind, AgentActionResult } from "@share
 import { isObject } from "../json";
 import { OFF, type AgentService } from "./agentService";
 import { thousands } from "./clockText";
-import { ASK_EACH, ON_ITS_OWN } from "./missions";
 import { MAX_DESCRIPTION } from "./protocol";
 import { cpLen } from "./text";
 
@@ -21,6 +20,7 @@ const handlers: Handlers = {
   agentApprove: (s, { cardId, prompt, sid, retry }) => {
     const { ok, why, card } = s.chat.approve(text(cardId), retry === true, [text(prompt), text(sid)]);
     if (!ok || !card) return { error: why };
+    s.agents.approvedByYou(card);
     s.send([card]);
     return { ok: true };
   },
@@ -40,7 +40,7 @@ const handlers: Handlers = {
   agentsCreate: (s, { data }) => (s.enabled ? s.agents.create(isObject(data) ? data : {}) : { error: OFF }),
   agentsReply: (s, { id, text: reply }) => s.agents.reply(text(id), text(reply)),
   agentsPause: (s, { id, paused }) => s.agents.pause(text(id), paused === true),
-  agentsMode: (s, { id, auto }) => s.agents.setMode(text(id), auto === true ? ON_ITS_OWN : ASK_EACH),
+  agentsMode: (s, { id, mode }) => s.agents.setMode(text(id), text(mode)),
   agentsStop: (s, { id }) => s.agents.stop(text(id)),
   agentsRemove: (s, { id }) => s.agents.remove(text(id)),
   agentTypeSave: (s, { data }) => {

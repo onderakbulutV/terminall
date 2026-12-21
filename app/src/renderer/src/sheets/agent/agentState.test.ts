@@ -84,17 +84,17 @@ describe("the dock", () => {
   });
 
   it("in auto mode, treats a step to approve or a run's request as the agent's, not yours", () => {
-    const goingOn = makeAgent({ mode: "auto", state: "step under way", card: "c1" });
+    const goingOn = makeAgent({ mode: "auto", auto: true, state: "step under way", card: "c1" });
     expect(autoGoesOn(goingOn)).toBe(true);
     expect(autoGoesOn({ ...goingOn, paused: true })).toBe(false);
     expect(autoGoesOn({ ...goingOn, state: "waiting for you to approve the step" })).toBe(false);
-    expect(autoGoesOn({ ...goingOn, mode: "ask" })).toBe(false);
+    expect(autoGoesOn({ ...goingOn, mode: "ask", auto: false })).toBe(false);
     expect(dockMode(makeCard({ state: "awaiting approval" }), true)).toBe("working");
     expect(dockMode(makeCard({ state: "waiting for your answer", running: true }), true)).toBe("working");
     expect(dockMode(makeCard({ state: "blocked" }), true)).toBe("decide");
     const asking = [makeCard({ id: "c1", state: "waiting for your answer", running: true })];
     expect(needsYou(goingOn, asking)).toBe(false);
-    expect(needsYou({ ...goingOn, mode: "ask" }, asking)).toBe(true);
+    expect(needsYou({ ...goingOn, mode: "ask", auto: false }, asking)).toBe(true);
     const bg = { background: true, target: makeTarget({ provider: "Codex" }) };
     expect(activityFor(makeCard({ ...bg, state: "awaiting approval" })).text).toBe("Auto mode is approving the step for Codex in the background…");
     expect(activityFor(makeCard({ ...bg, state: "waiting for your answer" })).text).toBe("Auto mode is allowing what Codex in the background asks…");

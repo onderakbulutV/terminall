@@ -25,9 +25,13 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
           <span className="flex shrink-0 items-center gap-1.5 text-body text-muted">
             <span className={`size-2 rounded-full ${TONE_DOT[status.tone]}`} />{status.label}
           </span>
-          {a.mode === "auto" && !a.over && (
+          {a.auto && !a.over && (
             <span title="It approves its steps itself and allows what its background runs ask, without asking you"
               className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-body leading-none font-medium text-accent">Auto</span>
+          )}
+          {a.planPending && !a.over && (
+            <span title="Its next building step waits for you to approve the plan; then it goes on by itself"
+              className="shrink-0 rounded-full bg-warn/15 px-2 py-0.5 text-body leading-none font-medium text-warn">Plan approval</span>
           )}
         </div>
         {a.phases.length > 0 && <Phases phases={a.phases} at={a.phase} working={!a.over && !a.paused} waiting={a.state === "needs you"} />}

@@ -16,7 +16,7 @@ import { ScriptedSupervisor } from "./scriptedSupervisor";
 import type { CheckResult } from "./doneChecks";
 import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
 import { Agents, CHECK_TRIES, nameBranch, type AgentsOptions } from "./supervisor";
-import { AUTO_ALLOWED, AUTO_DECIDES_NEXT, AUTO_HELD, NO_SUPERVISOR, type Supervisor } from "./supervisorSystem";
+import { AUTO_ALLOWED, AUTO_DECIDES_NEXT, AUTO_HELD, NO_SUPERVISOR, PLAN_APPROVED, PLAN_FIRST_ON, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
 import { listed } from "./modelTesting";
 import { PRODUCT_MANAGER, PROJECT_RULES_RULE } from "./types";
@@ -585,6 +585,50 @@ describe("terminALL's checks before done", () => {
     await run(agents);
     expect(ran).toEqual([]);
     expect(m.note).toBe("Shipped Not checked by terminALL: no check command is set for its projects (Settings › Supervisor).");
+  });
+});
+
+describe("an agent whose plan you approve", () => {
+  const toSlot = (slot: string, agent: string, goal: string): Json =>
+    decision("send", { project: "terminall", agent, slot, goal, changes: ["Do it"], acceptance: ["Tests pass"] });
+
+  it("runs its planner by itself, waits for you on the first building step, then goes on by itself", async () => {
+    const runs = new Runs();
+    const sup = new TestSupervisor([toSlot("planner", "codex", "Plan the retry"), toSlot("developer-1", "claude", "Build it"),
+      toSlot("developer-1", "claude", "Test it")]);
+    const { agents, m, chat } = await setup(sup, { kind: PRODUCT_MANAGER, mode: "plan" }, { runner: runs.runner });
+    expect([m.mode, m.planPending(), m.autoNow()]).toEqual(["plan", true, false]);
+    await run(agents);
+    const [plan] = await run(agents);                                         // the planner's step goes by itself
+    expect(plan.slot).toBe("planner");
+    expect(await chat.send(plan)).toBe(RUNNING);
+    runs.made[0].emit(finished(true, "1. Catch 429. 2. Retry once. " + report("done", "Planned")));
+    await new Promise((r) => setTimeout(r, 0));
+    await run(agents);
+    expect(await run(agents)).toEqual([]);                                   // the building step waits for you
+    const build = chat.find(m.card)!;
+    expect([build.slot, m.state, m.planRound]).toEqual(["developer-1", APPROVAL, 1]);
+    expect(m.note).toBe("Round 2 is ready: check the step below, then approve it, edit it, or reply to have it written again. "
+      + "Approving it approves the plan from round 1, and the agent then goes on by itself.");
+    expect(agents.view()[0]).toMatchObject({ mode: "plan", planPending: true, auto: false });
+
+    agents.approvedByYou(chat.find(plan.id)!);                                // an earlier step approves nothing
+    expect(m.planPending()).toBe(true);
+    expect(chat.approve(build.id, false, [build.prompt(), build.target!.sid]).ok).toBe(true);
+    agents.approvedByYou(build);
+    expect([m.planPending(), m.autoNow(), m.planApproved]).toEqual([false, true, 1]);
+    expect(m.messages.at(-1)!.body).toMatchObject({ text: PLAN_APPROVED });
+    expect(agents.view()[0]).toMatchObject({ planPending: false, auto: true });
+
+    m.planRound = 3;                                                          // a new plan asks again
+    expect([m.planPending(), m.autoNow()]).toEqual([true, false]);
+  });
+
+  it("can be turned on and off like auto mode, and tells the supervisor", async () => {
+    const { agents, m } = await setup(new TestSupervisor([]));
+    expect(agents.setMode(m.id, "plan")).toEqual({ ok: true });
+    expect(m.messages.at(-1)!.body).toMatchObject({ text: PLAN_FIRST_ON });
+    expect(agents.setMode(m.id, "sometimes")).toEqual({ error: "Unknown mode." });
   });
 });
 

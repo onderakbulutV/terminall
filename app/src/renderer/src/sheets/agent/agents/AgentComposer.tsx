@@ -8,7 +8,7 @@ import { ModelMenu } from "./ModelMenu";
 import { Button, useGrow } from "../ui";
 import { Composer } from "../../../components/Composer";
 import { agentField } from "../voiceFields";
-import { AutoSwitch } from "./AutoSwitch";
+import { ModeChoice } from "./ModeChoice";
 import { warn } from "../../../feedback/feedback";
 
 /** Talking to the agent: the window's message field (what it invites follows the agent's state) with auto mode and,
@@ -42,7 +42,7 @@ export function AgentComposer({ agent: a }: { agent: AgentMission }) {
       label="Message to the agent" placeholder={placeholder} maxLength={2000} disabled={!a.canReply}
       send={{ label: "Send", run: () => void send(true), can: a.canReply && Boolean(text.trim()) }}
       tools={<>
-        {!a.over && <AutoSwitch agent={a} />}
+        {!a.over && <ModeChoice agent={a} />}
         {a.canReply && a.state === "needs you" && <Button quiet onClick={() => void send(false)}>Try again</Button>}
       </>}
       model={<ModelMenu provider={view.provider} model={view.model} about="Supervises the agent and reads each step's answer." />} />

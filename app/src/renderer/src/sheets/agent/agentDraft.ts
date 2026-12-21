@@ -1,8 +1,9 @@
 // A new agent, from what you write: its draft, the checks before it starts, what the supervisor's reading of your
 // text adds, and what agentsCreate gets. The core checks everything again. DOM-free, so it is tested in node.
-import type { AgentDescribed, AgentForm, AgentProjectChoice } from "@shared/agent";
+import type { AgentDescribed, AgentForm, AgentMode, AgentProjectChoice } from "@shared/agent";
 import type { ProviderModels } from "@shared/agentModels";
 import type { AgentKind } from "./agentKinds";
+import { startApprovals } from "./agentModes";
 import { isWorker, WORKERS, workerName, type Worker } from "./agentState";
 
 /** The agent being written, with what you set yourself marked (so the supervisor's reading never overwrites it). */
@@ -18,7 +19,7 @@ export interface AgentDraft {
   project: string;
   projectTouched: boolean;
   agents: Worker[];
-  ask: boolean;
+  mode: AgentMode;
   rounds: string;
   roundsTouched: boolean;
   instructions: string;
@@ -30,7 +31,7 @@ export interface AgentDraft {
 export function freshDraft(kind: AgentKind | undefined, kindId = "product-manager"): AgentDraft {
   return {
     kind: kind?.id ?? kindId, text: "", name: "", nameTouched: false, goal: "", criteria: [...(kind?.criteria ?? [])],
-    criteriaTouched: false, constraints: [], project: "", projectTouched: false, agents: WORKERS.map(([a]) => a), ask: true,
+    criteriaTouched: false, constraints: [], project: "", projectTouched: false, agents: WORKERS.map(([a]) => a), mode: "ask",
     rounds: String(kind?.rounds ?? 6), roundsTouched: false, instructions: kind?.prompt ?? "", instructionsTouched: false,
     preparedText: null,
   };
@@ -50,7 +51,7 @@ export interface AgentPayload {
   constraints: string[];
   projects: string[];
   agents: Worker[];
-  mode: "ask" | "auto";
+  mode: AgentMode;
   rounds: number;
   instructions: string;
 }
@@ -144,7 +145,7 @@ export function draftPayload(d: AgentDraft, kind: Pick<AgentKind, "id" | "slots"
   return {
     kind: kind.id, name: d.name.trim() || nameFrom(d.text), goal: slotted ? d.text.trim() : (d.goal || d.text).trim(),
     criteria: d.criteria.map((c) => c.trim()).filter(Boolean), constraints: d.constraints.map((c) => c.trim()).filter(Boolean),
-    projects: d.project ? [d.project] : [], agents: slotted ? [] : [...d.agents], mode: d.ask ? "ask" : "auto",
+    projects: d.project ? [d.project] : [], agents: slotted ? [] : [...d.agents], mode: d.mode,
     rounds: Number.parseInt(d.rounds, 10) || kind.rounds, instructions: d.instructions.trim(),
   };
 }
@@ -162,11 +163,11 @@ export function draftSummary(d: AgentDraft, kind: AgentKind, projects: AgentProj
 }
 
 /** Who reads what starting sends; or what an agent needs before one can start (warn). */
-export function startPrivacy(supervisor: string, ask: boolean): { text: string; warn: boolean } {
+export function startPrivacy(supervisor: string, mode: AgentMode): { text: string; warn: boolean } {
   if (!supervisor) {
     return { text: "An agent needs an AI supervisor: in Settings › Supervisor, choose Claude Code or Codex with your plan.",
       warn: true };
   }
   return { warn: false, text: `${supervisor} supervises it and reads each step's answer. `
-    + (ask ? "Nothing reaches a session before you approve." : "Auto mode: steps are approved for you.") };
+    + startApprovals(mode) };
 }

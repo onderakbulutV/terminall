@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { stepsGo } from "../agentModes";
 import type { AgentMission } from "@shared/agent";
 import { slotsLine, workerName } from "../agentState";
 import { useAgents } from "../agentsStore";
@@ -12,7 +13,7 @@ export function AgentInspector({ agent: a }: { agent: AgentMission }) {
   if (!a.slots.length) facts.push(["Workers", a.agents.map(workerName).join(", ")]);
   if (a.branch) facts.push(["Branch", a.branch]);
   facts.push(["Steps", `${a.round} of up to ${a.limit}`],
-    ["Steps go", a.mode === "auto" ? "Auto mode: approved by the agent, and what its runs ask is allowed" : "After you approve each one"]);
+    ["Steps go", stepsGo(a)]);
   if (a.supervisor) facts.push(["Supervised by", a.supervisor]);
   return (
     <aside aria-label="About this agent" className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-bar/40 px-3 py-2 text-body">

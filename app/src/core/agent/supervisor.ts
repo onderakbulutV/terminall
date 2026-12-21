@@ -12,7 +12,7 @@ import { isObject, type Json } from "../json";
 import type { AgentChat, Result } from "./chat";
 import { ASKING, AWAITING, BLOCKED, DELIVERED, isBackground, FAILED as STEP_FAILED, IN_FLIGHT, NEEDS_INPUT, SENDING, STAGED, UNCERTAIN,
   type Card } from "./drafts";
-import { APPROVAL, DONE, FAILED, fallbackBranch, MODES, NEEDS_YOU, newMission, ON_ITS_OWN, OVER, PLANNING, STEP, STOPPED,
+import { APPROVAL, DONE, FAILED, fallbackBranch, MODES, NEEDS_YOU, newMission, ON_ITS_OWN, OVER, PLAN_FIRST, PLANNING, STEP, STOPPED,
   type Mission } from "./missions";
 import { ProviderError } from "./plan";
 import { languageLine } from "./prompts";
@@ -25,7 +25,7 @@ import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepH
 import { effortFor } from "./stepModelChoice";
 import { runChecks, type CheckRunner, type ProjectCheck } from "./doneChecks";
 import { planFileName, planFileText, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
-import { AUTO_OFF, AUTO_ON, MAX_REPLY, NO_SUPERVISOR, stepLimitOf, systemFor, type Supervisor } from "./supervisorSystem";
+import { AUTO_OFF, AUTO_ON, MAX_REPLY, PLAN_APPROVED, PLAN_FIRST_ON, NO_SUPERVISOR, stepLimitOf, systemFor, type Supervisor } from "./supervisorSystem";
 import { missionsView } from "./supervisorView";
 import { pyDumps, squeeze } from "./text";
 import { AgentTypes } from "./typesStore";
@@ -89,7 +89,7 @@ export class Agents implements StepHost {
       if (m.state === NEEDS_YOU || m.state === APPROVAL) return true;
       const card = m.card ? this.chat.find(m.card) : undefined;
       if (!card || !WAITS_FOR_YOU.includes(card.state)) return false;
-      const autoGoesOn = m.mode === ON_ITS_OWN && !this.auto.heldOf(m, card).length;
+      const autoGoesOn = m.autoFor(card.slot) && !this.auto.heldOf(m, card).length;
       return !(autoGoesOn && (card.state === AWAITING || (card.state === ASKING && this.chat.runs.runs.has(card.id))));
     }).length;
   }
@@ -244,10 +244,20 @@ export class Agents implements StepHost {
     if (OVER.includes(m.state)) return { error: "This agent has ended." };
     if (m.mode !== mode) {
       m.mode = mode;
-      this.note(m, mode === ON_ITS_OWN ? AUTO_ON : AUTO_OFF);
+      this.note(m, mode === ON_ITS_OWN ? AUTO_ON : mode === PLAN_FIRST ? PLAN_FIRST_ON : AUTO_OFF);
     }
     this.chat.save();
     return { ok: true };
+  }
+
+  /** You approved an agent's step: in "approve the plan" mode, that approves its current plan too, and the agent goes
+   *  on by itself from then on. */
+  approvedByYou(card: Card): void {
+    const m = card.owner ? this.find(card.owner) : undefined;
+    if (!m || !m.planPending() || m.card !== card.id) return;
+    m.planApproved = m.planRound;
+    this.note(m, PLAN_APPROVED);
+    this.chat.save();
   }
 
   /** Ends the agent. A step not sent yet is taken off; a background run is stopped; a step already typed into a
@@ -344,7 +354,7 @@ export class Agents implements StepHost {
     const roles = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, roleOf(sl)]));
     const ask = { definition: m.definition(), messages: [...m.messages] as unknown as Json[], plan: m.plan,
       prompt: m.instructions, projects: m.projectNames(), agents: [...m.agents], criteria: [...m.criteria],
-      auto: m.mode === ON_ITS_OWN };
+      auto: m.autoNow() };
     let decision: Decision | null = null, problem = "", label = "", limit = DEFAULT_STEP_LIMIT;
     let signIn: ModelProvider | "" = "";
     try {
@@ -481,7 +491,9 @@ export class Agents implements StepHost {
         ...(card.model && isBackground(card.target) ? { model: card.model, model_reason: d.task.modelReason ?? "" } : {}),
         ...(card.effort && isBackground(card.target) ? { effort: card.effort } : {}),
       }, this.clock()));
-      if (m.mode === ON_ITS_OWN) this.set(m, STEP, `Round ${m.round}: about to be sent.`);   // approved on the next refresh
+      if (m.autoFor(card.slot)) this.set(m, STEP, `Round ${m.round}: about to be sent.`);   // approved on the next refresh
+      else if (m.planPending()) this.set(m, APPROVAL, `Round ${m.round} is ready. Approving it approves the plan`
+        + `${m.planRound ? ` from round ${m.planRound}` : ""}, and the agent then goes on by itself.`);
       else this.set(m, APPROVAL, `Round ${m.round} is ready.`);
     } else if (d.action === ASK) {
       this.set(m, NEEDS_YOU, `The agent asks: ${d.question}`);

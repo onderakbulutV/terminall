@@ -29,7 +29,10 @@ export const OVER: readonly string[] = [DONE, FAILED, STOPPED];
 
 export const ASK_EACH = "ask";         // every step waits for your approval (the default)
 export const ON_ITS_OWN = "auto";      // steps are sent without asking, within the agent's limits
-export const MODES: readonly string[] = [ASK_EACH, ON_ITS_OWN];
+/** Its first building step waits for you with the plan; once you approve it, the agent goes on as in auto mode. A
+ *  new plan asks again. The planner's own steps change nothing and go on their own. */
+export const PLAN_FIRST = "plan";
+export const MODES: readonly string[] = [ASK_EACH, PLAN_FIRST, ON_ITS_OWN];
 
 export const MAX_NAME = 80, MAX_TEXT = 600, MAX_GOAL = 2000;
 export const MAX_INSTRUCTIONS = 6000;
@@ -75,6 +78,7 @@ export interface MissionFields {
   planRound: number;
   planCut: number;                     // characters of the plan's start that didn't fit
   planFile: string;                    // the whole plan in a file outside the project ("" when there is nowhere to)
+  planApproved: number;                // the plan round you approved in "approve the plan" mode (-1: none yet)
   branch: string;                      // the branch every developer step works on ("" for none)
   instructions: string;                // the agent's own instructions ("You are …"), from the form
   signIn: ModelProvider | "";          // why it needs you is this agent's sign-in ("" for anything else)
@@ -111,6 +115,7 @@ export class Mission implements MissionFields {
   planRound = 0;
   planCut = 0;
   planFile = "";
+  planApproved = -1;
   branch = "";
   instructions = "";
   signIn: ModelProvider | "" = "";
@@ -158,6 +163,21 @@ export class Mission implements MissionFields {
   sessionOf(slotId: string): string {
     const bound = Object.hasOwn(this.slots, slotId) ? this.slots[slotId] : null;
     return bound && typeof bound.name === "string" ? bound.name : "";
+  }
+
+  /** Whether it acts on its own now: in auto mode, or once you approved its current plan. */
+  autoNow(): boolean {
+    return this.mode === ON_ITS_OWN || (this.mode === PLAN_FIRST && this.planApproved === this.planRound);
+  }
+
+  /** Whether a step of this slot goes on without you: also the planner's, before its plan is approved. */
+  autoFor(slot: string): boolean {
+    return this.autoNow() || (this.mode === PLAN_FIRST && Boolean(slot) && this.type().sub(slot)?.keepsPlan === true);
+  }
+
+  /** In "approve the plan" mode, whether its current plan still waits for you. */
+  planPending(): boolean {
+    return this.mode === PLAN_FIRST && this.planApproved !== this.planRound;
   }
 
   projectNames(): string[] {
@@ -268,8 +288,8 @@ const FIELDS: readonly [string, keyof MissionFields, Kind][] = [
   ["state", "state", "str"], ["note", "note", "str"], ["round", "round", "int"], ["card", "card", "str"],
   ["reported", "reported", "str"], ["paused", "paused", "bool"], ["messages", "messages", "list"],
   ["created", "created", "float"], ["finished", "finished", "float"], ["supervisor", "supervisor", "str"],
-  ["kind", "kind", "str"], ["agent_type", "agentType", "dict"], ["slots", "slots", "dict"], ["plan", "plan", "str"], ["plan_file", "planFile", "str"],
-  ["plan_round", "planRound", "int"], ["plan_cut", "planCut", "int"], ["branch", "branch", "str"],
+  ["kind", "kind", "str"], ["agent_type", "agentType", "dict"], ["slots", "slots", "dict"], ["plan", "plan", "str"],
+  ["plan_file", "planFile", "str"], ["plan_approved", "planApproved", "int"], ["plan_round", "planRound", "int"], ["plan_cut", "planCut", "int"], ["branch", "branch", "str"],
   ["instructions", "instructions", "str"],
 ];
 

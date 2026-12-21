@@ -56,7 +56,8 @@ function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined)
   const underWay = Boolean(card && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP)));
   return {
     id: m.id, name: m.name, role: m.role, goal: m.goal, criteria: m.criteria, constraints: m.constraints,
-    projects: m.projects.map((p) => p.name), agents: m.agents, mode: m.mode as AgentMission["mode"], rounds: m.rounds,
+    projects: m.projects.map((p) => p.name), agents: m.agents, mode: m.mode as AgentMission["mode"],
+    auto: m.autoNow(), planPending: m.planPending(), rounds: m.rounds,
     limit: m.limit, round: m.round, state: m.state, note: m.note, paused: m.paused, thinking: thinking.has(m.id),
     supervisor: m.supervisor, card: card ? card.id : "", held: auto.heldOf(m, card),
     created: m.created ? dayTime(m.created) : "",

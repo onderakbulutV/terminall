@@ -2,7 +2,7 @@
 // unless the safety check stops it; then the request is left for you, said once in the agent's log.
 import type { AgentChat } from "./chat";
 import { ASKING, type Card } from "./drafts";
-import { ON_ITS_OWN, type Mission } from "./missions";
+import { type Mission } from "./missions";
 import { envelope, NOTE, SUPERVISOR, TERMINALL } from "./protocol";
 import { check } from "./safety";
 import type { PathEnv } from "./safetyPaths";
@@ -27,8 +27,8 @@ export class AutoMode {
   /** What the agent's step's run asks, to allow. A request the safety check stops is left for you instead, once
    *  written in the agent's log. */
   answers(m: Mission): Allow[] {
-    const card = m.mode === ON_ITS_OWN && m.card && m.reported !== m.card ? this.chat.find(m.card) : undefined;
-    if (!card || card.state !== ASKING || !this.chat.runs.runs.has(card.id)) return [];
+    const card = m.card && m.reported !== m.card ? this.chat.find(m.card) : undefined;
+    if (!card || !m.autoFor(card.slot) || card.state !== ASKING || !this.chat.runs.runs.has(card.id)) return [];
     const allow: Allow[] = [];
     for (const a of card.runApprovals) {
       const why = check(a.kind ?? "", a.title, a.detail ?? "", card.root, this.paths, a);
@@ -54,7 +54,7 @@ export class AutoMode {
 
   /** The requests of the agent's current step that auto mode left for you. */
   heldOf(m: Mission, card: Card | undefined): { id: string; why: string }[] {
-    if (!card || m.mode !== ON_ITS_OWN) return [];
+    if (!card || !m.autoFor(card.slot)) return [];
     return card.runApprovals.filter((a) => this.held.has(keyOf(card.id, a.id)))
       .map((a) => ({ id: a.id, why: this.held.get(keyOf(card.id, a.id))! }));
   }
