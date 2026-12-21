@@ -74,6 +74,7 @@ export interface MissionFields {
   plan: string;                        // the planner's latest answer, in full (capped)
   planRound: number;
   planCut: number;                     // characters of the plan's start that didn't fit
+  planFile: string;                    // the whole plan in a file outside the project ("" when there is nowhere to)
   branch: string;                      // the branch every developer step works on ("" for none)
   instructions: string;                // the agent's own instructions ("You are …"), from the form
   signIn: ModelProvider | "";          // why it needs you is this agent's sign-in ("" for anything else)
@@ -109,6 +110,7 @@ export class Mission implements MissionFields {
   plan = "";
   planRound = 0;
   planCut = 0;
+  planFile = "";
   branch = "";
   instructions = "";
   signIn: ModelProvider | "" = "";
@@ -266,7 +268,7 @@ const FIELDS: readonly [string, keyof MissionFields, Kind][] = [
   ["state", "state", "str"], ["note", "note", "str"], ["round", "round", "int"], ["card", "card", "str"],
   ["reported", "reported", "str"], ["paused", "paused", "bool"], ["messages", "messages", "list"],
   ["created", "created", "float"], ["finished", "finished", "float"], ["supervisor", "supervisor", "str"],
-  ["kind", "kind", "str"], ["agent_type", "agentType", "dict"], ["slots", "slots", "dict"], ["plan", "plan", "str"],
+  ["kind", "kind", "str"], ["agent_type", "agentType", "dict"], ["slots", "slots", "dict"], ["plan", "plan", "str"], ["plan_file", "planFile", "str"],
   ["plan_round", "planRound", "int"], ["plan_cut", "planCut", "int"], ["branch", "branch", "str"],
   ["instructions", "instructions", "str"],
 ];

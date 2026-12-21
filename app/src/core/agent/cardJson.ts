@@ -14,7 +14,7 @@ const FIELDS: [Field, string, Kind][] = [
   ["assumptions", "assumptions", "strings"], ["source", "source", "str"], ["rules", "rules", "str"],
   ["agent", "agent", "str"], ["chain", "chain", "str"], ["step", "step", "int"], ["after", "after", "str"],
   ["chainMode", "chain_mode", "str"], ["chainRev", "chain_rev", "str"], ["input", "input", "str"],
-  ["inputFrom", "input_from", "str"], ["inputCut", "input_cut", "int"], ["root", "root", "str"],
+  ["inputFrom", "input_from", "str"], ["inputCut", "input_cut", "int"], ["inputFile", "input_file", "str"], ["root", "root", "str"],
   ["state", "state", "str"], ["note", "note", "str"], ["approved", "approved", "str"],
   ["sendingText", "sending_text", "str"], ["sentText", "sent_text", "str"], ["sentAt", "sent_at", "float"],
   ["sentBefore", "sent_before", "numbers"], ["sentFloor", "sent_floor", "float"], ["log", "log", "log"],

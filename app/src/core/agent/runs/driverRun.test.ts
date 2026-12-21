@@ -81,6 +81,17 @@ function codexRun(root = "/code/app") {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 describe("Claude Code in the background", () => {
+  it("may read the agents' step and plan files without asking, and nothing more when there are none", async () => {
+    const sdk = claudeSdk(async function* () { yield result("ok"); });
+    const readable = new DriverRun("/tmp", new Recorder().sink, NO_SYSTEM, claudeAgent(NO_SYSTEM, "", async () => sdk.start, ["/data/agent-steps"]));
+    await readable.start("x");
+    const plain = new DriverRun("/tmp", new Recorder().sink, NO_SYSTEM, claudeAgent(NO_SYSTEM, "", async () => sdk.start));
+    await plain.start("x");
+    await waitUntil(() => sdk.options.length === 2);
+    expect(sdk.options[0].additionalDirectories).toEqual(["/data/agent-steps"]);
+    expect(sdk.options[1]).not.toHaveProperty("additionalDirectories");
+  });
+
   it("turns its messages into a run's events", async () => {
     const said: string[] = [];
     const { run, ev } = claudeRun(async function* (_text, can) {

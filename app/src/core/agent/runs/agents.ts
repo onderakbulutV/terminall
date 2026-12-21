@@ -18,8 +18,10 @@ export function pinSubagents(env: Record<string, string>, model: string): Record
   return model ? { ...env, CLAUDE_CODE_SUBAGENT_MODEL: model, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" } : env;
 }
 
-/** Claude Code from `executable` ("" the SDK's own); a question goes in its answer, where the user sees it. */
-export function claudeAgent(system: RunSystem, executable: string, load: () => Promise<StartQuery> = loadClaudeSdk): RunAgent {
+/** Claude Code from `executable` ("" the SDK's own); a question goes in its answer, where the user sees it. It may
+ *  read `readable` (the agents' step and plan files) without asking. */
+export function claudeAgent(system: RunSystem, executable: string, load: () => Promise<StartQuery> = loadClaudeSdk,
+  readable: string[] = []): RunAgent {
   return {
     name: "claude",
     binary: "claude",
@@ -28,6 +30,7 @@ export function claudeAgent(system: RunSystem, executable: string, load: () => P
       extra: async (_cwd, start) => ({
         permissionMode: undefined,                // the user's own default, as in a terminal
         disallowedTools: ["AskUserQuestion"],
+        ...(readable.length ? { additionalDirectories: readable } : {}),
         includePartialMessages: false,
         env: pinSubagents(system.env(), start.model ?? ""),
         spawnClaudeCodeProcess: (o: SdkSpawn) => spawn(o.command, o.args, o.env),

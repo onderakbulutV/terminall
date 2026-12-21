@@ -113,6 +113,7 @@ export class Card {
   input = "";                        // the earlier step's answer, attached verbatim (one line)
   inputFrom = "";                    // which session it came from
   inputCut = 0;                      // characters of the answer that didn't fit
+  inputFile = "";                    // a file outside the project the step reads first (the agent's plan), with inputFrom
   root = "";
   target: Target | null = null;
   choices: Target[] = [];            // sessions to pick from when there are several
@@ -232,7 +233,10 @@ export function render(card: Card): string {
     if (list.length) parts.push(`${SECTION_TITLES[key]}: ${list.map((x, n) => `(${n + 1}) ${x}`).join(" ")}`);
   }
   let text = cpSlice(cleanCommand(parts.join(" ")), 0, MAX_PROMPT);
-  if (card.input) {          // capped when it was attached, so the rules after it are never cut off
+  if (card.inputFile) {
+    text += ` Before you start, read the file ${card.inputFile} in full: it holds ${card.inputFrom}. Say in your report's `
+      + "summary that you read it.";
+  } else if (card.input) {   // capped when it was attached, so the rules after it are never cut off
     const cut = card.inputCut ? ` [its first ${card.inputCut} characters were cut; they are in that session]` : "";
     text += ` Result of the earlier step (${card.inputFrom})${cut}: ${card.input}`;
   }

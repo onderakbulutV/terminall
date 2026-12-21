@@ -23,7 +23,7 @@ import { realPaths, type PathEnv } from "./safetyPaths";
 import { AutoMode } from "./supervisorAuto";
 import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepHost } from "./supervisorSteps";
 import { effortFor } from "./stepModelChoice";
-import { pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
+import { planFileName, planFileText, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
 import { AUTO_OFF, AUTO_ON, MAX_REPLY, NO_SUPERVISOR, stepLimitOf, systemFor, type Supervisor } from "./supervisorSystem";
 import { missionsView } from "./supervisorView";
 import { pyDumps, squeeze } from "./text";
@@ -400,6 +400,14 @@ export class Agents implements StepHost {
     }
     this.chat.save();
     return m.state;
+  }
+
+  planFile(m: Mission, plan: string): string {
+    try {
+      return this.options.stepFiles?.write(planFileName(m.id, m.round), planFileText(m.name, m.round, plan)) ?? "";
+    } catch {
+      return "";
+    }
   }
 
   /** Writes a step longer than the step limit to a file and returns the short step that points to it, with a note in

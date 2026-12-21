@@ -59,10 +59,10 @@ export interface Executables {
 
 /** The real agents: Claude Code, Codex and Grok, offered when their executable is there. */
 export function agentRunner(system: RunSystem, options: { executables?: Executables; installed?: (agent: string) => boolean;
-  timing?: Timing } = {}): Runner {
+  timing?: Timing; readable?: string[] } = {}): Runner {
   const timing = options.timing ?? TIMING;
   const exe = options.executables ?? { claude: "", codex: system.findCli("codex") ?? "", grok: system.findCli("grok") ?? "" };
-  const agents = [claudeAgent(system, exe.claude), codexAgent(exe.codex), grokAgent(exe.grok)];
+  const agents = [claudeAgent(system, exe.claude, undefined, options.readable), codexAgent(exe.codex), grokAgent(exe.grok)];
   const adapters = new Map<string, RunFactory>(agents.map((agent) =>
     [agent.name, (root: string, sink: EventSink) => new DriverRun(root, sink, system, agent, timing)]));
   const paths: Record<string, string | undefined> = { claude: exe.claude, codex: exe.codex, grok: exe.grok };
