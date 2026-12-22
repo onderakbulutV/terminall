@@ -1,6 +1,7 @@
 // Background runs: a card given to a coding agent that works without a window. terminALL is where the user sees
 // and answers it. One run per project folder, held from before it starts until its processes have ended: two runs
 // in one folder would edit the same files and switch branches under each other.
+import type { UsageReport } from "./planUsage";
 import { shortPath } from "@shared/format";
 import type { Json } from "../json";
 import type { Snapshot } from "../git/snapshot";
@@ -34,6 +35,8 @@ export interface RunHost {
   save(): void;
   /** Something the user must hear about: a question, or the run's end. */
   notice(kind: "approval" | "finished", card: Card): void;
+  /** What a run's CLI said about the plan's usage. */
+  usage?(report: UsageReport): void;
 }
 
 export class BackgroundRuns {
@@ -193,6 +196,10 @@ export class BackgroundRuns {
       return;
     } else if (event.type === "subagent" || event.type === "subagent.step") {
       noteSubAgent(card, event);
+      return;
+    } else if (event.type === "usage") {
+      const { type: _type, ...report } = event;
+      this.host.usage?.(report);
       return;
     } else if (event.type === "approval") {
       if (this.stopping.has(card.id)) return;           // it is being stopped: nobody is asked any more

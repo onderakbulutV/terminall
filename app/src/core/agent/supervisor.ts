@@ -24,6 +24,7 @@ import { AutoMode } from "./supervisorAuto";
 import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepHost } from "./supervisorSteps";
 import { effortFor } from "./stepModelChoice";
 import { CODEX_FULL, type CodexWindow } from "@shared/dashboard";
+import { fullWindows } from "./planUsage";
 import { dayTime, hm } from "./clockText";
 import { escalate, type Level } from "./escalation";
 import { runChecks, type CheckRunner, type ProjectCheck } from "./doneChecks";
@@ -242,7 +243,7 @@ export class Agents implements StepHost {
     if (from === YOU) {                     // only your answer starts its time on its own again, and waives the Codex windows
       m.since = this.clock();
       // your answer lets it use the Codex plan windows that are nearly used up now, until they start over
-      const full = (this.options.limits?.().codexWindows ?? []).filter((w) => w.usedPercent >= CODEX_FULL && w.resetsAt > m.since);
+      const full = [...this.fullWindows("codex", m.since), ...this.fullWindows("claude", m.since)];
       if (full.length) this.waived.set(m.id, Math.max(...full.map((w) => w.resetsAt)));
     }
     this.set(m, PLANNING, "Planning the next step…");
@@ -433,18 +434,28 @@ export class Agents implements StepHost {
         + "limit in Settings › Agents. Reply to let it go on, or stop it.");
       return true;
     }
-    const full = limits.codexWindows.filter((w) => w.usedPercent >= CODEX_FULL && w.resetsAt > now
-      && (this.waived.get(m.id) ?? 0) < w.resetsAt);
-    const toCodex = card?.state === AWAITING && m.autoFor(card.slot) && card.target?.agent === "codex" && isBackground(card.target);
-    if (full.length && ((planning && limits.supervisor === "codex") || toCodex)) {
-      const w = full[0];
-      m.reported = m.card;
-      this.set(m, NEEDS_YOU, `Codex's ${w.label} plan window is ${w.usedPercent}% used and starts over at `
-        + `${w.resetsAt - now < 20 * 3600 ? hm(w.resetsAt) : dayTime(w.resetsAt)}. Reply to go on anyway, or reply once it has.`);
-      this.chat.save();
-      return true;
+    // a plan window that is used up holds the steps (and the supervisor) that would use it, until it starts over
+    for (const [worker, name, supervisor] of [["codex", "Codex", "codex"], ["claude", "Claude", "claude-code"]] as const) {
+      const full = this.fullWindows(worker, now).filter((w) => (this.waived.get(m.id) ?? 0) < w.resetsAt);
+      const toIt = card?.state === AWAITING && m.autoFor(card.slot) && card.target?.agent === worker && isBackground(card.target);
+      if (full.length && ((planning && limits.supervisor === supervisor) || toIt)) {
+        const w = full[0];
+        m.reported = m.card;
+        this.set(m, NEEDS_YOU, `${name}'s ${w.label} plan window is ${w.usedPercent}% used and starts over at `
+          + `${w.resetsAt - now < 20 * 3600 ? hm(w.resetsAt) : dayTime(w.resetsAt)}. Reply to go on anyway, or reply once it has.`);
+        this.chat.save();
+        return true;
+      }
     }
     return false;
+  }
+
+  /** A provider's plan windows that are used up now: Codex's from its transcripts and its runs, Claude's from its runs. */
+  fullWindows(worker: "claude" | "codex", now: number): CodexWindow[] {
+    const live = fullWindows(this.chat.usage, worker, now);
+    if (worker === "claude") return live;
+    const read = (this.options.limits?.().codexWindows ?? []).filter((w) => w.usedPercent >= CODEX_FULL && w.resetsAt > now);
+    return [...read, ...live];
   }
 
   private startThinking(m: Mission): Think {

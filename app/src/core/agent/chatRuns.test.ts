@@ -203,6 +203,19 @@ describe("a chain in the background", () => {
     expect(t.chat.complete()).toEqual([second]);
   });
 
+  it("keeps what a run says about the plan's usage, for every agent", async () => {
+    const t = background();
+    await t.chat.draft(REVIEW);
+    const [first] = t.chat.cards.filter((c) => c.chain).sort((a, b) => a.step - b.step);
+    t.chat.approveChain(first.chain, CHAIN_AUTO, t.chat.revision(first.chain));
+    await t.chat.send(first);
+    const resetsAt = t.chat.clock() + 600;
+    t.runs.made[0].emit({ type: "usage", provider: "codex", window: "primary", usedPercent: 100, resetsAt, status: "rejected" });
+    await settle();
+    expect(t.chat.usage.full("codex", t.chat.clock()).map((w) => w.window)).toEqual(["primary"]);
+    expect(first.runLog.length).toBe(0);                                   // nothing is written on the card
+  });
+
   it("pauses approvals, but its own questions are still answered, and stays listed while it runs", async () => {
     const t = background();
     await t.chat.draft(REVIEW);

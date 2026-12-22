@@ -11,6 +11,12 @@ import { grokEngine } from "./grok/grokEngine";
 import { grokWire } from "./grok/grokWire";
 
 // Every driver passes the same checks: a new agent is a new driver that passes them too.
+// Claude Code and Codex also tell how much of the plan's usage window is used.
+const USAGE: [string, () => DriverFactory, string][] = [
+  ["Claude Code", () => claudeEngine(async () => fakeClaude().start), "claude five_hour 91 warning"],
+  ["Codex", () => codexEngine(fakeCodexServer().open), "codex 5h 91 warning"],
+];
+
 const DRIVERS: [string, () => DriverFactory][] = [
   ["Claude Code", () => claudeEngine(async () => fakeClaude().start)],
   ["Codex", () => codexEngine(fakeCodexServer().open)],
@@ -74,5 +80,17 @@ describe.each(DRIVERS)("the %s driver", (_name, make) => {
     driver.close();
     await settle();
     expect(events.at(-1)).toEqual({ type: "ended" });
+  });
+});
+
+describe.each(USAGE)("the %s driver's usage", (_name, make, said) => {
+  it("tells how much of the plan's window is used, outside the conversation", async () => {
+    const { driver, events } = await open(make);
+    driver.send("busy now");
+    await settle();
+    const usage = events.filter((e): e is Extract<AgentEvent, { type: "usage" }> => e.type === "usage");
+    expect(usage.map((e) => `${e.provider} ${e.window} ${e.usedPercent} ${e.status}`)).toEqual([said]);
+    expect(usage[0].resetsAt).toBe(1_800_000_000);
+    expect(events.at(-1)).toMatchObject({ type: "turn.done", status: "completed" });
   });
 });
