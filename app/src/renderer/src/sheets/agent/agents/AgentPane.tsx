@@ -4,6 +4,7 @@ import { AgentDock } from "./AgentDock";
 import { AgentHeader } from "./AgentHeader";
 import { AgentInspector } from "./AgentInspector";
 import { Conversation } from "./Conversation";
+import { HelperBar } from "./HelperBar";
 import { PullBar } from "./PullBar";
 
 /** An agent: a header (who it is, its state, where it stands, its few actions), its conversation scrolling on its own,
@@ -17,6 +18,7 @@ export function AgentPane({ agent }: { agent: AgentMission }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <AgentHeader agent={agent} />
         <PullBar agent={agent} />
+        <HelperBar agent={agent} />
         <Conversation agent={agent} labels={labels} />
         <AgentDock agent={agent} labels={labels} />
       </div>

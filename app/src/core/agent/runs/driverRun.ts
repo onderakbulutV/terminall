@@ -50,7 +50,7 @@ export class DriverRun extends ProcessRun {
     try {
       driver = await this.kind.driver((command, args, env) => this.spawnChild(command, args, env))(
         { cwd: this.root, ...(this.model ? { model: this.model } : {}), ...(this.effort ? { effort: this.effort } : {}),
-          ...(this.resume ? { resume: this.resume } : {}) },
+          ...(this.resume ? { resume: this.resume } : {}), ...(this.readOnly ? { readOnly: true } : {}) },
         { root: this.root, emit: (event) => this.take(event) });
     } catch (e) {
       if (this.over) return;

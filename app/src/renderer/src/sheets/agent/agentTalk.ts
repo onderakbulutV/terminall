@@ -51,6 +51,13 @@ export function bubbleFor(m: Pick<AgentMessage, "type" | "from" | "body">, agent
       title: `${str(head) || action}${text ? ": " + text : ""}`, lines: [], detail: action === "send" };
   }
   if (m.from === "you") return { side: "you", who: "You", tone: "", title: str(b.text), lines: [], detail: false };
+  if (str(b.helper)) {                                        // a read-only helper's answer, beside the round's step
+    const said = str(b.answer).split("\n").map((l) => l.trim()).filter(Boolean);
+    const flagged = strs(b.flags);
+    return { side: "worker", who: worker(b.helper, `${str(b.worker)} · read-only copy`), tone: said.length && !flagged.length ? "" : "warn",
+      title: said[0] ?? `No answer: ${str(b.problem)}`, lines: [...flagged.map((f) => "Flagged, read as data only: " + f), ...said.slice(1)],
+      detail: false };
+  }
   const text = str(b.text);
   const warn = /refused|didn't get an answer|no usable answer|has closed/.test(text);
   const held = /^Auto mode left this for you/.test(text);     // the safety check stopped it: yours to answer

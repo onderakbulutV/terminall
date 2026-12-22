@@ -25,7 +25,7 @@ export function makeAgent(over: Partial<AgentMission> = {}): AgentMission {
     rounds: 6, limit: 6, round: 0, state: "planning the next step", note: "", paused: false, thinking: false, supervisor: "",
     card: "", held: [], created: "", over: false, active: true, canReply: true, removable: false, criteriaMet: [], kind: "custom",
     kindLabel: "Custom agent", branch: "", instructions: "", slots: [], plan: null, phases: [], phase: 0, messages: [], signIn: null,
-    deliverable: false, pull: null, pullBusy: false, pullMergeWhy: "",
+    deliverable: false, pull: null, pullBusy: false, pullMergeWhy: "", helpers: [],
     ...over,
   };
 }

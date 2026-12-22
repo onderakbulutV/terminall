@@ -194,6 +194,6 @@ export class AgentService {
 
   /** terminALL is closing: background runs end with it, as nobody would see what they ask. */
   async shutdown(wait?: number): Promise<void> {
-    await this.chat.stopAll(wait);
+    await Promise.all([this.chat.stopAll(wait), this.agents.helpers?.stopAll()]);
   }
 }

@@ -56,6 +56,8 @@ export interface DriverStart {
   resume?: string;
   /** How hard it thinks ("high", "xhigh", "max"). */
   effort?: string;
+  /** It may only read files: no editing tools, and a read-only sandbox where the agent has one. */
+  readOnly?: boolean;
 }
 
 export interface AgentDriver {

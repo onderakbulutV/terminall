@@ -13,7 +13,7 @@ import { AUTO_DECIDES, systemFor } from "./supervisorSystem";
 import { builtin, CUSTOM, PRODUCT_MANAGER } from "./types";
 
 const DECISION = { action: "ask", assessment: "", criteria: [], task: { project: "", agent: "any", slot: "", goal: "", changes: [],
-  constraints: [], acceptance: [], model: "", model_reason: "" }, question: "Which?", summary: "", branch: "", progress: "made" };
+  constraints: [], acceptance: [], model: "", model_reason: "" }, helpers: [], question: "Which?", summary: "", branch: "", progress: "made" };
 
 const deps = (demo = false): ProviderDeps => ({
   demo,

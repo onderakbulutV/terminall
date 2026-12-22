@@ -96,6 +96,7 @@ function refresh(): void {
   sources.tick(now);
   dashboard.refresh(now);
   const runs = agents.service.chat.runSessions();         // a background run's question and end are told on its card
+  for (const s of agents.service.agents.helpers?.sessions() ?? []) runs.add(s);   // a helper's are told on its agent
   notifier.send(notifier.check(dashboard.sessions.filter((s) => !runs.has(s.sid)), now, settings), settings);
   const problem = tags.tick(now);
   if (problem) console.warn(problem);

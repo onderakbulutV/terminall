@@ -16,6 +16,7 @@ export class FakeRun implements BackgroundRun {
   model = "";
   effort = "";
   resume = "";
+  readOnly = false;
   answers: [string, boolean][] = [];
   stopped = false;
   over = false;
@@ -126,7 +127,11 @@ export class DemoRun extends FakeRun {
 
   override answer(approvalId: string, allow: boolean): boolean {
     if (!super.answer(approvalId, allow)) return false;
-    if (allow && (this.prompt ?? "").includes(READ_ONLY_RULE)) {      // an agent's planner: a plan, nothing changed
+    if (this.readOnly) {                                               // a read-only helper: it read, and says what it found
+      this.later(this.pace, activity("Read the last commit"));
+      this.later(this.pace * 2, finished(true, "Read the last commit (demo): the change keeps to the plan. One thing to check: "
+        + "the retry waits up to 60 seconds without a test for a missing Retry-After header."));
+    } else if (allow && (this.prompt ?? "").includes(READ_ONLY_RULE)) {      // an agent's planner: a plan, nothing changed
       this.later(this.pace, activity("runs npm test"));
       this.later(this.pace * 2, finished(true, DEMO_PLAN + this.report("Wrote the plan (demo).")));
     } else if (allow) {

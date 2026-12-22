@@ -23,12 +23,15 @@ export class ScriptedSupervisor implements Supervisor {
   readonly language = "English";
   readonly instructions = "";
 
-  async ask(_system: string, text: string, schema: Json): Promise<Json> {
+  async ask(system: string, text: string, schema: Json): Promise<Json> {
     if (schema === AGENT_DRAFT_SCHEMA) return describe(text);
     const payload = obj(JSON.parse(text));
     const agent = obj(payload.agent);
-    const messages = arr(payload.messages).map((x) => obj(x) as unknown as Message);
-    const decision = arr(agent.slots).length ? withSubAgents(agent, messages, str(payload.plan)) : withoutSubAgents(agent, messages);
+    // what read-only helpers said, and that they ran, isn't a step's answer: it reads past them
+    const messages = arr(payload.messages).map((x) => obj(x) as unknown as Message)
+      .filter((x) => !(x.type === NOTE && (typeof x.body.helper === "string" || /^Round \d+ also runs/.test(str(x.body.text)))));
+    const decision = arr(agent.slots).length ? withSubAgents(agent, messages, str(payload.plan), system.includes(HELPERS_ON))
+      : withoutSubAgents(agent, messages);
     // the branch, when the agent's isn't named yet: its goal's English words, as a developer would name it
     return { ...obj(decision), branch: agent.branch === "to name" ? branchFromGoal(str(agent.goal)) : "" };
   }
@@ -42,6 +45,8 @@ function branchFromGoal(goal: string): string {
 }
 
 const BLANK = { project: "", agent: "any", slot: "", goal: "", changes: [], constraints: [], acceptance: [] };
+/** The line the system prompt has when read-only helpers may run (supervisorSystem.helpersLine). */
+const HELPERS_ON = "you may add up to two helpers";
 
 function withoutSubAgents(agent: Json, messages: Message[]): Json {
   const last = messages[messages.length - 1];
@@ -76,11 +81,14 @@ function withoutSubAgents(agent: Json, messages: Message[]): Json {
 /** The demo's agent with sub-agents, whatever they are called: the one whose answer is the plan (if there is one)
  *  writes a plan and revises it once, then the first other sub-agent builds it (from steps written out of the plan)
  *  and tests it, and the goal is delivered. It asks you when a worker is blocked or a step got no answer. */
-function withSubAgents(agent: Json, messages: Message[], plan: string): Json {
+function withSubAgents(agent: Json, messages: Message[], plan: string, helpersOn = false): Json {
   const subs = arr(agent.slots).map(obj);
   const keeper = subs.find((s) => s.keeps_plan === true) ?? null;
   const others = subs.filter((s) => s !== keeper);
-  const builders = others.length ? others : subs;
+  const writers = others.filter((s) => s.told_not_to_change_files !== true);
+  const builders = writers.length ? writers : others.length ? others : subs;
+  // a read-only sub-agent reviews beside each building step, when helpers may run
+  const reviewer = helpersOn && writers.length ? others.find((s) => s.told_not_to_change_files === true) ?? null : null;
   const reports = messages.filter((x) => x.type === REPORT).map((x) => x.body);
   const last = messages[messages.length - 1];
   const plans = reports.filter((r) => keeper && r.slot === keeper.slot);
@@ -91,6 +99,9 @@ function withSubAgents(agent: Json, messages: Message[], plan: string): Json {
   const step = (sub: Json, goal: string, changes: string[], assessment = ""): Json => ({
     action: "send", assessment, criteria: [], question: "", summary: "",
     task: { ...BLANK, project, agent: sub.worker, slot: sub.slot, goal, changes, constraints: strings(agent.constraints), acceptance: [] },
+    helpers: reviewer && sub !== keeper && sub !== reviewer ? [{ ...BLANK, project, agent: reviewer.worker, slot: reviewer.slot,
+      goal: "Review the last commit for: " + str(agent.goal), changes: ["Read what the last commit changed", "List what is missing or wrong"],
+      constraints: [], acceptance: [] }] : [],
   });
   if (last?.type === NOTE && last.from === TERMINALL && last.round > 0) return ask("A step got no answer. How should I go on?");
   const lastReport = reports[reports.length - 1];
