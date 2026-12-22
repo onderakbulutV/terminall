@@ -39,8 +39,7 @@ export class ClaudeReader {
     if (m.type === "system" && m.subtype === "init") { this.emit({ type: "session", sessionId: str(m.session_id), model: str(m.model) }); return true; }
     if (m.type === "stream_event") return this.stream(obj(m.event));
     if (m.type === "rate_limit_event") {
-      const usage = claudeUsage(m.rate_limit_info);
-      if (usage) this.emit({ type: "usage", ...usage });
+      for (const usage of claudeUsage(m.rate_limit_info)) this.emit({ type: "usage", ...usage });
       return false;
     }
     if (m.type === "assistant") {
