@@ -27,6 +27,11 @@ import { diskStepFiles } from "./stepFiles";
 import { Agents } from "./supervisor";
 import { TerminalWriter } from "./terminalWriter";
 import { AgentTypes } from "./typesStore";
+import type { GitHubClient } from "../github/gh";
+import { Deliveries } from "./delivery/delivery";
+import { TERMINALL } from "./protocol";
+import { deliveryGit, demoDeliveryGit } from "./delivery/deliveryGit";
+import { userInfo } from "node:os";
 
 /** What the thread starts the chat with (part of its workerData). */
 export interface AgentInit {
@@ -53,6 +58,8 @@ export interface AgentWorkerDeps {
   /** Asks the main process about one of its terminals; the answer comes to `requests.answered`. */
   postTerminal: (id: number, op: TerminalOp) => void;
   notify: (notice: SessionNotice) => void;
+  /** GitHub through the user's own gh sign-in (the demo's is made up), for delivering an agent's work. */
+  github?: GitHubClient;
 }
 
 export interface AgentWorker {
@@ -116,13 +123,30 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
       : shellCheckRunner() },
     limits: () => ({ agentMinutes: settings().agent_minutes, stepMinutes: settings().step_minutes, supervisor: settings().provider,
       codexWindows: limitWindows(deps.dashboard.codexLimits, clock()) }) });
-  service = new AgentService({
-    chat, agents, demo, models, settings: deps.init?.settings ?? defaultAgent(),
-    notify: (title, message) => {
-      if (deps.settings.notify && !demo) {
-        deps.notify({ title, message, sound: deps.settings.notifySound, tty: "", group: "terminall-agent" });   // no session
-      }
+  const notify = (title: string, message: string) => {
+    if (deps.settings.notify && !demo) {
+      deps.notify({ title, message, sound: deps.settings.notifySound, tty: "", group: "terminall-agent" });   // no session
+    }
+  };
+  // terminALL pushes an agent's branch and opens its pull request only when you ask; the demo pushes nothing
+  const deliveries = deps.github ? new Deliveries({ find: (id) => agents.find(id), save: () => chat.save(),
+    reply: (id, text) => agents.reply(id, text, TERMINALL) }, {
+    git: demo ? demoDeliveryGit() : deliveryGit(), github: deps.github, who: { home, user: demo ? "" : userName() },
+    style: () => settings().commit_rules, watchAsks: () => settings().watch_asks,
+    tell: (title, message, severity) => {
+      service?.notices.say(message, severity, 8, title);
+      notify(title, message);
     },
-  });
+  }) : undefined;
+  service = new AgentService({ chat, agents, demo, models, settings: deps.init?.settings ?? defaultAgent(), notify, deliveries });
   return { service, requests, models };
+}
+
+/** This Mac's user name ("" when it can't be read). */
+function userName(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return "";
+  }
 }

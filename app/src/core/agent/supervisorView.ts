@@ -1,4 +1,5 @@
 // What the window shows of the agents (Python's Agents.view()), in the shapes of shared/agent.ts. Reads only.
+import { mergeProblem, pullOf } from "./delivery/delivery";
 import type { AgentCriterion, AgentMessage, AgentMission } from "@shared/agent";
 import { isObject } from "../json";
 import type { AgentChat } from "./chat";
@@ -67,7 +68,8 @@ function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined)
     removable: !thinking.has(m.id) && !chat.cards.some((c) => c.owner === m.id
       && (IN_FLIGHT.includes(c.state) || chat.runs.runs.has(c.id))),
     criteriaMet: criteriaMet(m),
-    kind: m.kind, kindLabel: t.name, branch: m.branch,
+    kind: m.kind, kindLabel: t.name, branch: m.branch, deliverable: false, pull: pullOf(m), pullBusy: false,
+    pullMergeWhy: pullOf(m) ? mergeProblem(pullOf(m)!) : "",
     instructions: m.instructions || t.instructions,
     slots: t.subAgents.map((sl) => ({ id: sl.id, label: sl.label, worker: sl.worker, readOnly: sl.readOnly,
       keepsPlan: sl.keepsPlan, session: m.sessionOf(sl.id) })),

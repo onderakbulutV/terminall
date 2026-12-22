@@ -47,6 +47,35 @@ export interface PullDetail extends PullRow {
   blocked: string;
   files: { path: string; additions: number; deletions: number }[];
   checkList: PullCheck[];
+  /** The commit its branch is at now ("" when GitHub didn't say). */
+  headSha: string;
+}
+
+/** A check on a pull request's latest commit: gh's bucket for it, and the Actions run it belongs to (0 when it isn't one). */
+export interface CheckRun {
+  name: string;
+  bucket: "pass" | "fail" | "pending" | "skipping" | "cancel" | "";
+  run: number;
+}
+
+/** An unresolved review thread on a pull request: where it is and what was said, oldest first. */
+export interface ReviewThread {
+  id: string;
+  path: string;
+  line: number;
+  comments: { author: string; association: string; body: string }[];
+}
+
+/** What the rules on a branch ask of a pull request into it. */
+export interface BranchRules {
+  /** Changes reach it only through a pull request. */
+  pullRequests: boolean;
+  /** Approving reviews it needs (an author can't approve their own). */
+  approvals: number;
+  /** The ways it may be merged; empty when the rules don't say (any the repository allows). */
+  methods: MergeMethod[];
+  /** Checks that must pass first, by name. */
+  checks: string[];
 }
 
 export interface PullsView {

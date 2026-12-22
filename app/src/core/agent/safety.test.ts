@@ -33,6 +33,8 @@ describe("auto mode's safety check", () => {
     ["npm publish", "publishes a package"],
     ["twine upload dist/*", "publishes a package"],
     ["gh pr merge 12 --rebase", "changes something on GitHub"],
+    ["gh pr create --fill", "changes something on GitHub"],
+    ["gh pr ready 12", "changes something on GitHub"],
     ["gh api repos/a/b -X DELETE", "changes something on GitHub"],
     ["sudo make install", "runs as another user"],
     ["chmod -R 777 .", "changes permissions"],
@@ -50,7 +52,7 @@ describe("auto mode's safety check", () => {
   it.each([
     "npm test", "pytest -q", "git status", "git add -A && git commit -m 'Add retry'", "git diff main",
     "git checkout -b feature/retry", "git branch -d merged", "ls -la", "make build", "cargo build",
-    "gh pr view 12", "gh pr create --fill", "grep -r 'addon' src", "npm run rm-cache", "echo confirm",
+    "gh pr view 12", "gh pr checks 12", "grep -r 'addon' src", "npm run rm-cache", "echo confirm",
   ])("allows everyday work: %s", (command) => {
     expect(run("command", `run ${command}`, command)).toBe("");
   });

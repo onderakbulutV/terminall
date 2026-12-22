@@ -90,6 +90,7 @@ export interface MissionFields {
   branch: string;                      // the branch every developer step works on ("" for none)
   instructions: string;                // the agent's own instructions ("You are …"), from the form
   signIn: ModelProvider | "";          // why it needs you is this agent's sign-in ("" for anything else)
+  pull: Json;                          // its pull request once delivered (delivery/delivery.ts AgentPull; {} for none)
 }
 
 export type MissionInit = Pick<MissionFields, "id" | "name" | "role" | "goal"> & Partial<MissionFields>;
@@ -129,6 +130,7 @@ export class Mission implements MissionFields {
   branch = "";
   instructions = "";
   signIn: ModelProvider | "" = "";
+  pull: Json = {};
   #type: { source: Json; type: AgentType } | null = null;
 
   constructor(init: MissionInit) {
@@ -316,7 +318,8 @@ function fits(value: unknown, kind: Kind): boolean {
 
 /** An agent as it is saved (Python's field names, in Python's order). */
 export function toJson(m: Mission): Json {
-  return { ...Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]])), ...(m.signIn ? { sign_in: m.signIn } : {}) };
+  return { ...Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]])), ...(m.signIn ? { sign_in: m.signIn } : {}),
+    ...(Object.keys(m.pull).length ? { pull: m.pull } : {}) };
 }
 
 /** An agent as it was saved, or null when the record is unusable. Unknown fields are ignored, and a field of the
@@ -340,6 +343,7 @@ export function fromJson(d: unknown): Mission | null {
   if (!MODES.includes(m.mode)) m.mode = ASK_EACH;
   if (!m.since) m.since = m.created;               // saved before it was kept
   m.signIn = isSignInProvider(d.sign_in) ? d.sign_in : "";
+  m.pull = isObject(d.pull) ? d.pull : {};
   if (![...ACTIVE, ...OVER, NEEDS_YOU].includes(m.state)) m.state = NEEDS_YOU;
   return m;
 }

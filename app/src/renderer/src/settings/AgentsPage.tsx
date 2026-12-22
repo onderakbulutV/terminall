@@ -10,7 +10,8 @@ import { minutesLabel } from "./timeLimits";
 
 const EFFORT_NAMES: Record<string, string> = { high: "High", xhigh: "Extra high", max: "Max" };
 
-/** Settings › Agents: how long a step may be, how long an agent and a step may take, and the models it may choose. */
+/** Settings › Agents: how long a step may be, how long an agent and a step may take, the commit rules its pull
+ *  requests are checked against, and the models it may choose. */
 export function AgentsPage({ view }: { view: SettingsView }) {
   const change = useSettings((s) => s.change);
   const s = view.settings.agent;
@@ -44,6 +45,16 @@ export function AgentsPage({ view }: { view: SettingsView }) {
         back once to be shortened; if it is still too long, it is written whole to a file outside the project and the
         session gets a short prompt that points to it.
       </Note>
+      <Group title="Pull requests" tip={"terminALL pushes an agent's branch and opens its pull request only when you click "
+        + "Deliver, and merges it only when you click Merge. It always stops a push that holds this Mac's home folder, "
+        + "your user name, a key or token, a .env file or a symlink."}>
+        <Field name="Check the commit rules" help="Each commit message one English sentence with no trailer lines and nothing about where or how the change was tried, and the same for the pull request's text.">
+          <Toggle label="Check the commit rules" on={s.commit_rules} onChange={(commit_rules) => void set({ commit_rules })} />
+        </Field>
+        <Field name="Ask before pushing a fix" help="While terminALL watches a pull request, each fix the agent commits waits for you to push it. Off: up to three fixes are pushed while you watch.">
+          <Toggle label="Ask before pushing a fix" on={s.watch_asks} onChange={(watch_asks) => void set({ watch_asks })} />
+        </Field>
+      </Group>
       <Group title="Models">
         <Field name="Choose a model for each step" help="The agent chooses each step's model among those each worker's CLI lists and you allow, for that step only: your default models don't change.">
           <Toggle label="Choose a model for each step" on={s.step_models} onChange={(step_models) => void set({ step_models })} />

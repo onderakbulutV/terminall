@@ -53,7 +53,18 @@ const handlers: Handlers = {
     const why = s.agents.types.delete(text(id));
     return why ? { error: why } : { ok: true };
   },
+  agentsPullDraft: (s, { id }) => (s.deliveries ? s.deliveries.draft(text(id)) : { error: NO_DELIVERY }),
+  agentsDeliver: (s, { id, title, body }) => (s.deliveries ? s.deliveries.deliver(text(id), text(title), text(body)) : { error: NO_DELIVERY }),
+  agentsPullRefresh: (s, { id }) => (s.deliveries ? s.deliveries.refresh(text(id)) : { error: NO_DELIVERY }),
+  agentsPullReady: (s, { id }) => (s.deliveries ? s.deliveries.ready(text(id)) : { error: NO_DELIVERY }),
+  agentsPullMerge: (s, { id }) => (s.deliveries ? s.deliveries.merge(text(id)) : { error: NO_DELIVERY }),
+  agentsPullWatch: (s, { id, on }) => (s.deliveries ? s.deliveries.watch(text(id), on === true) : { error: NO_DELIVERY }),
+  agentsPullPushFix: (s, { id }) => (s.deliveries ? s.deliveries.pushFix(text(id)) : { error: NO_DELIVERY }),
+  agentsPullFixConflicts: (s, { id }) => (s.deliveries ? s.deliveries.fixConflicts(text(id)) : { error: NO_DELIVERY }),
+  agentsPullRerun: (s, { id }) => (s.deliveries ? s.deliveries.rerun(text(id)) : { error: NO_DELIVERY }),
 };
+
+const NO_DELIVERY = "terminALL can't reach GitHub from here.";
 
 /** Answers one call; an unknown one, or arguments that aren't an object, is an error the window shows. */
 export async function agentAction(service: AgentService, kind: string, args: unknown): Promise<unknown> {

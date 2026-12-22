@@ -255,6 +255,62 @@ export interface AgentMission {
   messages: AgentMessage[];
   /** A sign-in is needed: the supervisor's (it couldn't decide), else the current step's worker's (its run failed). */
   signIn: SignInNeeded | null;
+  /** Its work can be pushed and opened as a pull request now (it is done and has a branch, and none is open yet). */
+  deliverable: boolean;
+  /** Its pull request, once delivered. */
+  pull: AgentPull | null;
+  /** terminALL is pushing, reading or merging its pull request now. */
+  pullBusy: boolean;
+  /** Why Merge can't be used now ("" when it can). */
+  pullMergeWhy: string;
+}
+
+/** The fixes terminALL pushes while it watches an agent's pull request. */
+export const PULL_MAX_FIXES = 3;
+
+/** An agent's pull request on GitHub, as terminALL last read it. */
+export interface AgentPull {
+  project: string;             // the project folder its branch was pushed from
+  slug: string;                // "owner/name"
+  number: number;
+  url: string;
+  branch: string;
+  base: string;
+  pushed: string;              // the commit terminALL pushed
+  head: string;                // the commit GitHub says the branch is at
+  state: "open" | "merged" | "closed";
+  draft: boolean;
+  checks: "passing" | "failing" | "pending" | "none";
+  failing: string[];           // the checks that fail, by name
+  review: string;              // "approved", "changes requested", "review required" or ""
+  mergeable: "yes" | "no" | "unknown";
+  blocked: string;             // why GitHub won't merge it now ("" when it would, or doesn't say)
+  approvals: number;           // approving reviews the base branch's rules ask for
+  rebase: boolean;             // the base branch's rules allow a rebase merge
+  checkedAt: number;           // when terminALL last read it (seconds; 0 never)
+  problem: string;             // why the last read failed ("" when it didn't)
+  watch: number;               // terminALL watches it until then (seconds; 0 not watching)
+  fixes: number;               // fixes terminALL pushed while watching
+  fixing: string;              // what the agent is fixing now ("checks", "comments", "conflicts"; "" nothing)
+  fixReady: boolean;           // the agent committed a fix that waits for you to push it
+  sent: string[];              // what was sent to the agent already ("checks:<commit>", "thread:<id>")
+  ignored: number;             // review comments not sent to the agent: their authors can't write to the repository
+}
+
+/** What delivering an agent's branch would push and open, for you to read before you do it. */
+export interface AgentDeliveryDraft {
+  project: string;             // its folder
+  projectName: string;
+  slug: string;
+  branch: string;
+  base: string;
+  commits: { sha: string; subject: string }[];
+  title: string;
+  body: string;
+  /** What stops it: sensitive content or broken commit rules, one line each (it can't be delivered while there are any). */
+  problems: string[];
+  /** What you should know first (the base branch needs a review you can't give yourself). */
+  notes: string[];
 }
 
 /** The Create an agent form as the supervisor filled it in from a description. */
@@ -367,6 +423,19 @@ export interface AgentActions {
   agentsRemove: { args: { id: string }; result: { ok: true; removed: number } | Failed };
   agentTypeSave: { args: { data: Record<string, unknown> }; result: { ok: true; id: string; warning?: string } | Failed };
   agentTypeDelete: { args: { id: string }; result: Ok | Failed };
+  /** What delivering an agent's branch would push and open (nothing is pushed). */
+  agentsPullDraft: { args: { id: string }; result: { draft: AgentDeliveryDraft } | Failed };
+  /** Pushes an agent's branch (never with force) and opens a draft pull request with this title and description. */
+  agentsDeliver: { args: { id: string; title: string; body: string }; result: { ok: true; number: number; notes: string[] } | Failed };
+  agentsPullRefresh: { args: { id: string }; result: Ok | Failed };
+  agentsPullReady: { args: { id: string }; result: Ok | Failed };
+  /** Merges an agent's pull request with a rebase, only while its branch is at the commit terminALL pushed. */
+  agentsPullMerge: { args: { id: string }; result: Ok | Failed };
+  /** Watches an agent's pull request for a while: failing checks and review comments go to the agent, and its fixes are pushed. */
+  agentsPullWatch: { args: { id: string; on: boolean }; result: Ok | Failed };
+  agentsPullPushFix: { args: { id: string }; result: Ok | Failed };
+  agentsPullFixConflicts: { args: { id: string }; result: Ok | Failed };
+  agentsPullRerun: { args: { id: string }; result: Ok | Failed };
 }
 
 export type AgentActionKind = keyof AgentActions;
@@ -382,7 +451,8 @@ export const AgentChannel = { action: "agent:action" } as const;
 export const AGENT_ACTIONS: readonly AgentActionKind[] = [
   "agentEdit", "agentProject", "agentTarget", "agentRemove", "agentApprove", "agentRunAnswer", "agentRunStop",
   "agentsDescribe", "agentsCreate", "agentsReply", "agentsSteer", "agentsPause", "agentsMode", "agentsStop", "agentsRemove", "agentTypeSave",
-  "agentTypeDelete",
+  "agentTypeDelete", "agentsPullDraft", "agentsDeliver", "agentsPullRefresh", "agentsPullReady", "agentsPullMerge",
+  "agentsPullWatch", "agentsPullPushFix", "agentsPullFixConflicts", "agentsPullRerun",
 ];
 
 /** window.terminall.agent: one method per call, named as Python's bridge (agent_draft → agentDraft). The sheet's

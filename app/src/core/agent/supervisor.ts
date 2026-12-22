@@ -219,9 +219,12 @@ export class Agents implements StepHost {
 
   /** Your answer or guidance, read by the supervisor in its next round. Also how an agent continues after it needs
    *  you (an empty reply only asks again), how a step waiting for your approval is rewritten instead, and how a
-   *  finished agent is given more to do. Reaching the round limit, a reply allows another `rounds` rounds. */
-  reply(mid: string, raw: string): Result {
-    const text = [...squeeze(typeof raw === "string" ? raw : "")].slice(0, MAX_REPLY).join("");
+   *  finished agent is given more to do. Reaching the round limit, a reply allows another `rounds` rounds. `from`
+   *  is who the words are from: you, or terminALL (what GitHub says about the agent's pull request). */
+  reply(mid: string, raw: string, from: typeof YOU | typeof TERMINALL = YOU): Result {
+    // terminALL's words keep their lines (a log); yours are squeezed onto one
+    const said = typeof raw === "string" ? raw : "";
+    const text = [...(from === TERMINALL ? said.replace(/\r/g, "").trim() : squeeze(said))].slice(0, MAX_REPLY).join("");
     const m = this.find(mid);
     if (!m) return { error: "No such agent." };
     const card = m.card ? this.chat.find(m.card) : undefined;
@@ -232,14 +235,16 @@ export class Agents implements StepHost {
     }
     if (card && m.reported !== card.id) this.dropStep(m, card);
     releaseClosedSlots(this, m);
-    if (text) this.note(m, text, YOU);
+    if (text) this.note(m, text, from);
     if (m.round >= m.limit) m.limit = m.round + m.rounds;
     m.finished = 0;
     m.paused = false;
-    m.since = this.clock();
-    // your answer lets it use the Codex plan windows that are nearly used up now, until they start over
-    const full = (this.options.limits?.().codexWindows ?? []).filter((w) => w.usedPercent >= CODEX_FULL && w.resetsAt > m.since);
-    if (full.length) this.waived.set(m.id, Math.max(...full.map((w) => w.resetsAt)));
+    if (from === YOU) {                     // only your answer starts its time on its own again, and waives the Codex windows
+      m.since = this.clock();
+      // your answer lets it use the Codex plan windows that are nearly used up now, until they start over
+      const full = (this.options.limits?.().codexWindows ?? []).filter((w) => w.usedPercent >= CODEX_FULL && w.resetsAt > m.since);
+      if (full.length) this.waived.set(m.id, Math.max(...full.map((w) => w.resetsAt)));
+    }
     this.set(m, PLANNING, "Planning the next step…");
     this.chat.save();
     return { ok: true };

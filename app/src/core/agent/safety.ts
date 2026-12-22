@@ -33,7 +33,7 @@ export const COMMAND_RULES: readonly [RegExp, string][] = ([
   [String.raw`\bgit\s+(rebase|filter-branch|filter-repo)\b|\bgit\s+commit\b.*--amend`, "rewrites git history"],
   [String.raw`\bgit\s+(stash\s+(drop|clear)|tag\s+-d|update-ref\s+-d|reflog\s+(expire|delete))\b`, "throws away git data"],
   [String.raw`\b(npm|pnpm|yarn|poetry|flit|cargo|gem|twine|docker)\s+(publish|upload|push)\b`, "publishes a package"],
-  [String.raw`\bgh\s+(pr\s+(merge|close)|release\s+(create|delete|upload|edit)|repo\s+(create|delete|edit|rename)|` +
+  [String.raw`\bgh\s+(pr\s+(merge|close|create|ready|review|comment|edit|reopen)|release\s+(create|delete|upload|edit)|repo\s+(create|delete|edit|rename)|` +
     String.raw`issue\s+(close|delete)|secret\b|api\b.*-X\s*(POST|PUT|PATCH|DELETE))`, "changes something on GitHub"],
   [String.raw`(^|[;&|(]\s*)(sudo|su|doas)\b`, "runs as another user"],
   [String.raw`\bchmod\s+(-\S*R|.*\b[0-7]?777\b)|\bchown\b`, "changes permissions"],

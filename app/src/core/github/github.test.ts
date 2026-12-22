@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CliResult, RunCli } from "../agent/cli";
 import { demoGitHub } from "./demo";
-import { checksSummary, ghClient, ghProblem, pullDetail, pullRow } from "./gh";
+import { branchRules, checksSummary, ghClient, ghProblem, pullDetail, pullRow } from "./gh";
 import { GitHubService } from "./service";
 
 const RAW = {
@@ -69,6 +69,31 @@ describe("GitHub through gh", () => {
     expect(calls[0]).toEqual(["/opt/fake/gh", "pr", "merge", "7", "-R", "acme/api", "--squash"]);
     await expect(client.merge("acme/api", 7, "admin" as never)).rejects.toThrow("isn't a way to merge");
     expect(calls.length).toBe(1);
+  });
+
+  it("merges only at the commit it was given, and takes a draft out of draft", async () => {
+    const { run, calls } = fakeRun({ "pr merge": ok(""), "pr ready": ok("") });
+    const client = ghClient("/opt/fake/gh", run, "/");
+    const sha = "c".repeat(40);
+    await client.merge("acme/api", 7, "rebase", sha);
+    expect(calls[0]).toEqual(["/opt/fake/gh", "pr", "merge", "7", "-R", "acme/api", "--rebase", "--match-head-commit", sha]);
+    await expect(client.merge("acme/api", 7, "rebase", "main; rm")).rejects.toThrow("isn't a commit");
+    await client.ready("acme/api", 7);
+    expect(calls[1]).toEqual(["/opt/fake/gh", "pr", "ready", "7", "-R", "acme/api"]);
+  });
+
+  it("reads the rules on a branch into what a pull request needs", async () => {
+    const raw = [
+      { type: "deletion" },
+      { type: "pull_request", parameters: { required_approving_review_count: 0, allowed_merge_methods: ["merge", "squash", "rebase"] } },
+      { type: "pull_request", parameters: { required_approving_review_count: 1, allowed_merge_methods: ["squash", "rebase"] } },
+      { type: "required_status_checks", parameters: { required_status_checks: [{ context: "test" }, { context: "build" }, { context: "test" }] } },
+    ];
+    expect(branchRules(raw)).toEqual({ pullRequests: true, approvals: 1, methods: ["squash", "rebase"], checks: ["test", "build"] });
+    expect(branchRules([])).toEqual({ pullRequests: false, approvals: 0, methods: [], checks: [] });
+    const { run, calls } = fakeRun({ "api repos/acme/api/rules/branches/feature%2Fx": ok("[]") });
+    await ghClient("/opt/fake/gh", run, "/").rules("acme/api", "feature/x");
+    expect(calls[0]).toEqual(["/opt/fake/gh", "api", "repos/acme/api/rules/branches/feature%2Fx"]);
   });
 
   it("says gh is missing or signed out", async () => {
