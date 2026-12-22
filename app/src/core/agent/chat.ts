@@ -6,6 +6,7 @@
 // Python held one lock around each of these steps; here each step runs without an await in the middle, and where
 // Python let go of the lock (a provider call, a run starting or stopping, a card being typed) the state is checked
 // again after the await, as Python did.
+import { PlanUsage } from "./planUsage";
 import { isSignInProvider, signInNeeded } from "@shared/agentAccounts";
 import type { ModelProvider } from "@shared/agentModels";
 import type { Json } from "../json";
@@ -69,6 +70,8 @@ export class AgentChat {
   readonly inbox: Inbox<Mission>;
   readonly runner: Runner;
   readonly runs: BackgroundRuns;
+  /** What the background runs said about the plans' usage windows, for every agent. */
+  readonly usage = new PlanUsage();
   readonly turns: TurnReader;
   readonly home: string;
   cards: Card[];
@@ -97,6 +100,7 @@ export class AgentChat {
     this.runs = new BackgroundRuns({
       world: this.world, runner: this.runner, git: options.git ?? realGit, home: this.home, clock: this.clock,
       find: (id) => chat.find(id), save: () => chat.save(), notice: (kind, card) => chat.notices.push([kind, card]),
+      usage: (report) => chat.usage.record(report, chat.clock()),
     });
   }
 

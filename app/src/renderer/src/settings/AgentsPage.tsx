@@ -27,8 +27,8 @@ export function AgentsPage({ view }: { view: SettingsView }) {
         </Field>
       </Group>
       <Group title="Time limits" tip={"An agent past its time waits for you before its next round; a background run past "
-        + "its time is stopped, and its step waits for you. Codex work also waits while a Codex plan window is "
-        + `${CODEX_FULL}% used, until you resume the agent.`}>
+        + "its time is stopped, and its step waits for you. Claude Code and Codex work also waits while that plan's "
+        + `5-hour or weekly window is ${CODEX_FULL}% used or used up, until you resume the agent.`}>
         <Field name="Agent on its own" help="How long an agent may work since you last answered it, approved a step or changed its mode.">
           <Select aria-label="Agent on its own" value={String(s.agent_minutes)} onChange={(e) => void set({ agent_minutes: Number(e.target.value) })}>
             {view.agent.agentMinutes.map((n) => <option key={n} value={n}>{minutesLabel(n)}</option>)}

@@ -113,6 +113,7 @@ export class DriverRun extends ProcessRun {
         return;
       case "subagent":
       case "subagent.step":
+      case "usage":
         this.onEvent(event);
         return;
       case "turn.done":

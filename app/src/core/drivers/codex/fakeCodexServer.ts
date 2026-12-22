@@ -1,6 +1,6 @@
 // A stand-in for Codex's server in tests: it speaks the same lines, answers each message with a turn, and asks to run
 // a command first when the message starts with "run", and to add a file when it starts with "edit" (named by its real
-// path, as Codex names files).
+// path, as Codex names files), and says the plan's window is nearly used up when it starts with "busy".
 import { realpathSync } from "node:fs";
 import type { LineWire } from "../rpc";
 
@@ -25,6 +25,10 @@ export function fakeCodexServer() {
       const answer = await ask("item/commandExecution/requestApproval", { threadId, itemId: "x1", command: command.command, reason: "It runs the tests." });
       const ok = answer.result?.decision === "accept";
       note("item/completed", { item: { ...command, status: ok ? "completed" : "declined", exitCode: ok ? 0 : null, aggregatedOutput: ok ? "passed" : "" } });
+    }
+    if (text.startsWith("busy")) {                     // an account notification: no thread or turn
+      say({ method: "account/rateLimits/updated", params: { rateLimits: { primary: { usedPercent: 91, windowDurationMins: 300,
+        resetsAt: 1_800_000_000 }, secondary: null } } });
     }
     if (text.startsWith("edit")) {
       const change = { id: "f1", type: "fileChange", status: "inProgress", changes: [{ path: `${realpathSync(folders.at(-1)!)}/notes.md`, kind: { type: "add" }, diff: "hello" }] };

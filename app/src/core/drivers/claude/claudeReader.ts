@@ -1,6 +1,7 @@
 // Turns what Claude Code's SDK sends into a chat's steps. Only the main agent's messages are shown; its subagents'
 // work stays inside the tool call that started them, told apart as their own events (which sub-agent, its model, the
 // tools it uses).
+import { claudeUsage } from "../../agent/planUsage";
 import { randomUUID } from "node:crypto";
 import { signInMessage } from "@shared/agentAccounts";
 import type { AgentEvent } from "@shared/agentHost";
@@ -37,6 +38,11 @@ export class ClaudeReader {
     if (m.parent_tool_use_id) return this.sub(str(m.parent_tool_use_id), m);   // a subagent's: inside its tool call
     if (m.type === "system" && m.subtype === "init") { this.emit({ type: "session", sessionId: str(m.session_id), model: str(m.model) }); return true; }
     if (m.type === "stream_event") return this.stream(obj(m.event));
+    if (m.type === "rate_limit_event") {
+      const usage = claudeUsage(m.rate_limit_info);
+      if (usage) this.emit({ type: "usage", ...usage });
+      return false;
+    }
     if (m.type === "assistant") {
       if (m.error === "authentication_failed" && !this.signedOut) this.signOut();
       return this.assistant(obj(m.message));

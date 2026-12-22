@@ -777,6 +777,32 @@ describe("an agent's limits", () => {
     expect([m.state, sup.asked.length]).toEqual([APPROVAL, 1]);                // that window doesn't hold it again
   });
 
+  it("waits for you before Claude Code supervises while a Claude plan window its runs reported is used up", async () => {
+    const sup = new TestSupervisor([send()]);
+    const { agents, m, time, chat } = await limited({ supervisor: "claude-code" }, sup);
+    chat.usage.record({ provider: "claude", window: "five_hour", usedPercent: null, resetsAt: time.t + 1800, status: "rejected" }, time.t);
+    await run(agents);
+    expect([m.state, sup.asked.length]).toEqual([NEEDS_YOU, 0]);
+    expect(m.note).toBe(`Claude's 5-hour plan window is 100% used and starts over at ${hm(time.t + 1800)}. Reply to go on anyway, `
+      + "or reply once it has.");
+    expect(agents.reply(m.id, "")).toEqual({ ok: true });
+    await run(agents);
+    expect([m.state, sup.asked.length]).toEqual([APPROVAL, 1]);
+  });
+
+  it("doesn't let terminALL's own words waive a used-up window or start the agent's time again", async () => {
+    const sup = new TestSupervisor([send()]);
+    const { agents, m, time, chat } = await limited({ supervisor: "claude-code" }, sup);
+    chat.usage.record({ provider: "claude", window: "five_hour", usedPercent: null, resetsAt: time.t + 1800, status: "rejected" }, time.t);
+    await run(agents);
+    const since = m.since;
+    time.t += 60;
+    expect(agents.reply(m.id, "GitHub says\n<<<\nlog\n>>>", "terminall")).toEqual({ ok: true });
+    expect(m.since).toBe(since);
+    await run(agents);
+    expect(m.state).toBe(NEEDS_YOU);                                           // still held by the window
+  });
+
   it("stops a step's background run that takes longer than the step time, and the step waits for you", async () => {
     const runs = new Runs();
     const { agents, m, chat, later } = await limited({ stepMinutes: 15 }, new TestSupervisor([send(), send()]), { mode: "auto" },

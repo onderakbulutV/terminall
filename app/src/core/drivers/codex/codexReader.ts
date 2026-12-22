@@ -1,5 +1,6 @@
 // Turns what Codex's server tells about a turn (its items as they start, grow and finish, its plan and its errors)
 // into a chat's steps. The turn's end and the approval requests are the engine's.
+import { codexUsage } from "../../agent/planUsage";
 import type { AgentEvent, ToolStatus } from "@shared/agentHost";
 import { signInMessage } from "@shared/agentAccounts";
 import { authFailure } from "../../agent/accounts";
@@ -46,6 +47,9 @@ export class CodexReader {
       case "item/started": return this.item(obj(p.item), false);
       case "item/completed": return this.item(obj(p.item), true);
       case "item/agentMessage/delta": this.emit({ type: "reply.delta", id: str(p.itemId), text: str(p.delta) }); return true;
+      case "account/rateLimits/updated":
+        for (const usage of codexUsage(p.rateLimits)) this.emit({ type: "usage", ...usage });
+        return false;
       case "turn/plan/updated": {
         const steps = list(p.plan);
         this.emit(toolEvent(`plan-${str(p.turnId)}`, "To-do", `${steps.filter((s) => s.status === "completed").length} of ${steps.length} done`,

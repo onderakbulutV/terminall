@@ -58,7 +58,8 @@ export function limitWindows(limits: CodexLimits | null, now: number): { label: 
     .map((rl) => ({ label: windowName(rl.windowMinutes), usedPercent: rl.usedPercent, resetsAt: rl.resetsAt }));
 }
 
-function windowName(minutes: number): string {
+/** A window's name from its length: "5h", "week", or its minutes ("90m"). */
+export function windowName(minutes: number): string {
   if (minutes === 300) return "5h";
   if (minutes === 10080) return "week";
   return `${minutes}m`;
