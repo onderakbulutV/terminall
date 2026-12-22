@@ -463,7 +463,8 @@ export class Agents implements StepHost {
     // a plan window that is used up holds the steps (and the supervisor) that would use it, until it starts over
     for (const [worker, name, supervisor] of [["codex", "Codex", "codex"], ["claude", "Claude", "claude-code"]] as const) {
       const full = this.fullWindows(worker, now).filter((w) => (this.waived.get(m.id) ?? 0) < w.resetsAt);
-      const toIt = card?.state === AWAITING && m.autoFor(card.slot) && card.target?.agent === worker && isBackground(card.target);
+      const next = card ? [card] : m.state === STEP ? currentCards(this.chat, m) : [];
+      const toIt = next.some((c) => c.state === AWAITING && m.autoFor(c.slot) && c.target?.agent === worker && isBackground(c.target));
       if (full.length && ((planning && limits.supervisor === supervisor) || toIt)) {
         const w = full[0];
         m.reported = m.card;
@@ -678,6 +679,14 @@ export class Agents implements StepHost {
     const rounds = none ? (this.stalls.get(m.id) ?? 0) + 1 : 0;
     this.stalls.set(m.id, rounds >= STALL_ROUNDS ? 0 : rounds);
     return rounds >= STALL_ROUNDS;
+  }
+
+  async strongest(task: Task): Promise<Task> {
+    if (this.options.off?.has("escalation")) return task;
+    const supervisor = await this.options.supervisor().catch(() => null);
+    const base = { ...task, effort: effortFor(supervisor?.listed ?? null, task.agent, task.model ?? "", supervisor?.effort ?? "") };
+    const up = escalate(base, 2, supervisor?.models ?? null, supervisor?.listed ?? null);
+    return up.changed ? { ...up.task, escalated: `${up.changed}, to settle a conflict` } : base;
   }
 
   /** Runs the check of one project on work terminALL just put into it. */

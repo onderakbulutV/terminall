@@ -83,7 +83,7 @@ describe("delivering an agent's work", () => {
   it("waits until the work of steps that ran side by side is in the branch", async () => {
     const { m, d, pushed } = setup();
     m.pieces = [{ round: 1, id: "api", slot: "", root: "/w", writes: ["src/api"], state: "ready", note: "", outside: [], card: "c1",
-      path: "/pieces/a1-r1-api", branch: "terminall/a1-r1-api", base: HEAD, into: "feature/agent-x", commit: "", ports: 0 }];
+      path: "/pieces/a1-r1-api", branch: "terminall/a1-r1-api", base: HEAD, into: "feature/agent-x", commit: "", ports: 0, conflict: [], own: "" }];
     expect(d.deliverable(m)).toBe(false);
     expect(await d.deliver("a1", "t", "b")).toEqual({ error: "Work of steps that ran side by side isn't in the project yet." });
     expect(pushed).toEqual([]);
