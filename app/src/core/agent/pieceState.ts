@@ -2,11 +2,11 @@
 import { arr, isObject, type Json } from "../json";
 import type { AgentChat } from "./chat";
 import type { Card } from "./drafts";
-import type { Mission } from "./missions";
+import { STEP, type Mission } from "./missions";
 
-export const MAKING = "making", WORKING = "working", READY = "ready", OUTSIDE = "outside", FAILED = "failed";
-/** ready: it stayed within its files; outside: it didn't, or that can't be told. */
-const STATES = [MAKING, WORKING, READY, OUTSIDE, FAILED] as const;
+export const MAKING = "making", WORKING = "working", READY = "ready", JOINED = "joined", OUTSIDE = "outside", FAILED = "failed";
+/** ready: it stayed within its files; joined: its work is in the project; outside: it left its files, or that can't be told. */
+const STATES = [MAKING, WORKING, READY, JOINED, OUTSIDE, FAILED] as const;
 export type PieceState = (typeof STATES)[number];
 
 export interface Piece {
@@ -22,10 +22,12 @@ export interface Piece {
   path: string;              // its worktree ("" before it is made, and once it is removed)
   branch: string;
   base: string;              // the commit it was made at
+  into: string;              // the branch its work goes to
+  commit: string;            // its work on its own branch, once terminALL committed it ("" before, and once that is deleted)
   ports: number;             // the first port of its range (0 for none)
 }
 
-const TEXTS = ["id", "slot", "root", "note", "card", "path", "branch", "base"] as const;
+const TEXTS = ["id", "slot", "root", "note", "card", "path", "branch", "base", "into", "commit"] as const;
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
 const texts = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
 
@@ -42,8 +44,15 @@ const going = (p: Piece): boolean => p.state === MAKING || p.state === WORKING;
 /** The pieces of the agent's current round that haven't ended. */
 export const underWay = (m: Mission): Piece[] => m.pieces.filter((p) => p.round === m.round && going(p));
 
-/** The pieces whose work is still only in a worktree of its own. */
-export const apart = (m: Mission): Piece[] => m.pieces.filter((p) => p.path !== "" && !going(p));
+/** The agent's round is one of steps side by side, and they or putting their work together haven't ended. */
+export const roundUnderWay = (m: Mission): boolean => underWay(m).length > 0
+  || (m.state === STEP && !m.card && m.pieces.some((p) => p.round === m.round));
+
+/** The pieces whose work can be used and isn't in the project yet. */
+export const apart = (m: Mission): Piece[] => m.pieces.filter((p) => p.path !== "" && p.state === READY);
+
+/** The pieces whose work was left out and is only in their own worktrees. */
+export const leftOut = (m: Mission): Piece[] => m.pieces.filter((p) => p.path !== "" && (p.state === OUTSIDE || p.state === FAILED));
 
 /** The cards of the agent's current step, or of its steps that run side by side. */
 export function currentCards(chat: Pick<AgentChat, "find">, m: Mission): Card[] {
@@ -53,7 +62,7 @@ export function currentCards(chat: Pick<AgentChat, "find">, m: Mission): Card[] 
 
 /** Pieces as an agent keeps them: every one whose work is still apart, and the newest of the others. */
 export function keptPieces(pieces: readonly Piece[], last = 12): Piece[] {
-  return pieces.filter((p, i) => p.path !== "" || going(p) || i >= pieces.length - last);
+  return pieces.filter((p, i) => p.path !== "" || p.commit !== "" || going(p) || i >= pieces.length - last);
 }
 
 export const piecesJson = (pieces: readonly Piece[]): Json[] => pieces.map((p) => ({ ...p }));

@@ -402,7 +402,7 @@ export class Deliveries {
     const m = this.agents.find(id);
     if (!m) return { m: null, problem: "No such agent." };
     if (!m.branch) return { m: null, problem: "This agent didn't work on a branch of its own, so there is nothing to deliver." };
-    if (apart(m).length) return { m: null, problem: "Work of steps that ran side by side isn't in this agent's branch yet." };
+    if (apart(m).length) return { m: null, problem: "Work of steps that ran side by side isn't in the project yet." };
     if (m.state !== DONE) return { m: null, problem: "Deliver an agent's work once it is done." };
     const p = pullOf(m);
     if (p && p.state !== "closed") return { m: null, problem: `Its pull request #${p.number} is already ${p.state}.` };

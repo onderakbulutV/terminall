@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cleanRepo, g, realTempDir } from "../git/testRepo";
+import { spawnGit, type Runner } from "../worktrees/run";
 import { pieceTrees } from "./pieceTrees";
 
 function setup() {
@@ -13,8 +14,8 @@ function setup() {
 describe("where steps that run side by side start", () => {
   it("is the project's last commit, on the agent's branch", async () => {
     const { root, trees, head } = setup();
-    expect(await trees.start(root, "")).toEqual({ base: head, problem: "" });
-    expect(await trees.start(root, "main")).toEqual({ base: head, problem: "" });
+    expect(await trees.start(root, "")).toEqual({ base: head, into: "main", problem: "" });
+    expect(await trees.start(root, "main")).toEqual({ base: head, into: "main", problem: "" });
     expect((await trees.start(root, "feature/x")).problem).toContain("isn't on the branch feature/x yet");
   });
 
@@ -22,6 +23,13 @@ describe("where steps that run side by side start", () => {
     const { root, trees } = setup();
     writeFileSync(join(root, "new.py"), "n = 1\n");
     expect((await trees.start(root, "main")).problem).toContain("uncommitted changes");
+    const old: Runner = async (args, cwd, timeout, write) => (args[0] === "merge-tree" ? { code: 129, out: "", err: "usage" }
+      : spawnGit(args, cwd, timeout, write));
+    const clean = setup();
+    expect((await pieceTrees(clean.dir, "/home/test", old).start(clean.root, "main")).problem).toContain("git 2.38 or newer");
+    const detached = setup();
+    g(detached.root, "switch", "-q", "--detach");
+    expect((await detached.trees.start(detached.root, "")).problem).toContain("isn't on a branch");
     const empty = realTempDir();
     g(empty, "init", "-q");
     expect((await trees.start(empty, "")).problem).toContain("no commit");

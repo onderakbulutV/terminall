@@ -17,9 +17,16 @@ export interface PieceTree {
   base: string;              // the commit it was made at
 }
 
+/** Where steps start: a commit, and the branch their work goes to. */
+export interface PieceStart {
+  base: string;
+  into: string;
+  problem: string;           // why they can't ("" when they can)
+}
+
 export interface PieceTrees {
-  /** The commit steps can start from, or why they can't. `branch`: the agent's ("" for the one checked out). */
-  start(root: string, branch: string): Promise<{ base: string; problem: "" } | { base: ""; problem: string }>;
+  /** The commit and branch steps can start from, or why they can't. `branch`: the agent's ("" for the one checked out). */
+  start(root: string, branch: string): Promise<PieceStart>;
   /** A new worktree at `base` on a new branch, with the project's ignored .env files. Throws when it can't be made. */
   make(root: string, base: string, name: string): Promise<PieceTree>;
   /** Removes the worktree and its branch only if nothing was changed or committed in it; whether it did. */
@@ -31,16 +38,19 @@ const SAFE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 export function pieceTrees(dir: string, home: string, run: Runner = spawnGit): PieceTrees {
   return {
     async start(root, branch) {
-      const cannot = (problem: string) => ({ base: "" as const, problem });
+      const cannot = (problem: string): PieceStart => ({ base: "", into: "", problem });
       const head = await query(run, root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}");
       if (head.code !== 0 || !head.out.trim()) return cannot("the project has no commit to start from");
-      if (branch && (await query(run, root, "symbolic-ref", "--quiet", "--short", "HEAD")).out.trim() !== branch) {
-        return cannot(`the project isn't on the branch ${branch} yet`);
-      }
+      const into = (await query(run, root, "symbolic-ref", "--quiet", "--short", "HEAD")).out.trim();
+      if (branch && into !== branch) return cannot(`the project isn't on the branch ${branch} yet`);
+      if (!into) return cannot("the project isn't on a branch");
       const status = await query(run, root, "status", "--porcelain", "--untracked-files=all");
       if (status.code !== 0) return cannot("git couldn't read the project");
+      if ((await query(run, root, "merge-tree", "--write-tree", "HEAD", "HEAD")).code !== 0) {
+        return cannot("putting their work together takes git 2.38 or newer");
+      }
       if (status.out.trim()) return cannot("the project has uncommitted changes, which steps in worktrees of their own wouldn't have");
-      return { base: head.out.trim(), problem: "" };
+      return { base: head.out.trim(), into, problem: "" };
     },
 
     async make(root, base, name) {

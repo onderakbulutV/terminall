@@ -155,6 +155,12 @@ export function firstLayer(steps: readonly GroupStep[]): { now: GroupStep[]; lat
   return { now: steps.filter((s) => !s.after.length), later: steps.filter((s) => s.after.length) };
 }
 
+/** The paths that aren't in the files a step named, or that a whole project shares. */
+export function outsideOf(paths: readonly string[], writes: readonly string[]): string[] {
+  const own = writes.map(folded);
+  return [...new Set(paths.filter((path) => isShared(path) || !own.some((w) => within(folded(path), w))))].sort();
+}
+
 /** What a step changed outside the files it named, or why that can't be told (`unknown`). */
 export interface Scope {
   outside: string[];
@@ -171,13 +177,6 @@ export function scopeOf(changes: Json, writes: readonly string[]): Scope {
   if (changes.partial === true || Number(changes.moreFiles) > 0) return cannot("It changed more files than terminALL compares.");
   const files = changes.files as { path: string; status?: string; old?: string | null; committed?: boolean }[];
   if (changes.startHead !== changes.endHead && !files.some((f) => f.committed)) return cannot("Git couldn't list what its commits changed.");
-  const own = writes.map(folded);
-  const outside = new Set<string>();
-  for (const f of files) {
-    // a rename also takes the file away from where it was
-    for (const path of [f.path, ...(f.status === "renamed" && f.old ? [f.old] : [])]) {
-      if (isShared(path) || !own.some((w) => within(folded(path), w))) outside.add(path);
-    }
-  }
-  return { outside: [...outside].sort(), unknown: "" };
+  // a rename also takes the file away from where it was
+  return { outside: outsideOf(files.flatMap((f) => [f.path, ...(f.status === "renamed" && f.old ? [f.old] : [])]), writes), unknown: "" };
 }

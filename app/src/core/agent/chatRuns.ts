@@ -23,6 +23,7 @@ export interface Hold {
   run: BackgroundRun | null;          // null while it is being created
   leftover: boolean;                  // the run is over but some of its processes outlived being stopped
   unverified: boolean;                // ...or whether they all ended couldn't be checked (held while terminALL runs)
+  why?: string;                       // terminALL itself holds it, for this
 }
 
 /** What the runs need from the chat. */
@@ -112,7 +113,18 @@ export class BackgroundRuns {
     return card.state;
   }
 
+  /** Holds a folder while terminALL itself works in it; gives it back, or null when a run has it. */
+  reserve(root: string, why: string): (() => void) | null {
+    this.releaseEnded();
+    const key = folderKey(root);
+    if (this.held.has(key)) return null;
+    const attempt = ++this.attempts;
+    this.held.set(key, { card: "", attempt, run: null, leftover: false, unverified: false, why });
+    return () => this.release(key, attempt);
+  }
+
   private heldReason(hold: Hold, root: string): string {
+    if (hold.why) return `terminALL is working in ${this.short(root)} (${hold.why}) — approve this one again when that is done.`;
     const busy = this.host.find(hold.card);
     const who = busy ? `${busy.project}, step or card started earlier` : "a card removed since";
     const where = this.short(root);
@@ -324,7 +336,7 @@ export class BackgroundRuns {
   /** Ends every run (terminALL is closing: nobody would see their questions), all at once, and waits up to `wait`
    *  seconds for their processes to have ended. */
   async stopAll(wait = STOP_ALL_WAIT): Promise<void> {
-    for (const h of this.held.values()) if (h.run === null) this.stopping.add(h.card);   // still starting: never will
+    for (const h of this.held.values()) if (h.run === null && h.card) this.stopping.add(h.card);   // still starting: never will
     const runs = [...this.runs];
     for (const [cardId] of runs) this.stopping.add(cardId);
     const all = Promise.all(runs.map(async ([cardId, run]) => {
