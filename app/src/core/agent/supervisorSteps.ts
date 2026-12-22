@@ -24,8 +24,8 @@ export interface StepHost {
   set(m: Mission, state: string, note?: string, signIn?: ModelProvider | ""): void;
   /** Writes the agent's plan to a file outside the project; its path, or "" when there is nowhere to write it. */
   planFile?(m: Mission, plan: string): string;
-  /** The agent's next steps go one tier up after a failure. */
-  escalate?(m: Mission, why: string): void;
+  /** The agent's next steps go one tier up after a failure, or only those of the sub-agent `slot`. */
+  escalate?(m: Mission, why: string, slot?: string): void;
   /** Runs the project's check on work just put into it: the commands that ran, and the ones that failed. */
   check?(m: Mission, root: string): Promise<{ ran: string[]; failed: string[] }>;
   /** The task with the strongest model and the most effort its worker may use. */

@@ -21,7 +21,7 @@ import { AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, DECISION, DECISION_SCHEMA,
   type Decision, DEFAULT_STEP_LIMIT, STEP_TARGET, taskSize, type Task } from "./protocol";
 import { realPaths, type PathEnv } from "./safetyPaths";
 import { AutoMode } from "./supervisorAuto";
-import { currentCards, leftOut, roundUnderWay } from "./pieceState";
+import { currentCards, keptBranches, leftOutLine, roundUnderWay } from "./pieceState";
 import type { PieceStart } from "./pieceTrees";
 import { Pieces, type PiecesOptions } from "./pieces";
 import { addBrief, follow, releaseClosedSlots, slotProblem, stepCard, type StepHost } from "./supervisorSteps";
@@ -70,6 +70,13 @@ export interface AgentsOptions {
   sideBySide?: PiecesOptions;
 }
 
+/** How far an agent's next steps go up after a failure, and why. */
+interface Boost {
+  level: Level;
+  why: string;
+  used: boolean;
+}
+
 /** The parts of the harness an eval may turn off. The checks before done, the planner and the plan file are turned off
  *  by leaving out their options (checks, the agent type, stepFiles). */
 export type HarnessPart = "stall" | "escalation" | "flags" | "steplimit";
@@ -104,7 +111,7 @@ export class Agents implements StepHost {
   private readonly replans = new Map<string, number>();      // agent id -> times it had to plan again
   private readonly noProgress = new Set<string>();            // agents whose checks failed the same way twice
   /** agent id -> how far its next steps go up after a failure, why, and whether a step went up since */
-  private readonly boost = new Map<string, { level: Level; why: string; used: boolean }>();
+  private readonly boosts = new Map<string, Map<string, Boost>>();   // by agent, then by sub-agent ("" for all of them)
   private readonly waived = new Map<string, number>();       // agent id -> Codex windows you let it use until they reset
   private readonly timedOut = new Set<string>();             // cards whose run terminALL stopped for its time
   readonly auto: AutoMode;
@@ -378,6 +385,7 @@ export class Agents implements StepHost {
     this.set(m, STOPPED, note);
     if (stopRun) await this.chat.stopRun(stopRun);
     await this.pieces.stop(m);
+    if (m.state === STOPPED) m.note += leftOutLine(m);
     await this.helpers?.stop(mid);
     this.chat.save();
     return { ok: true };
@@ -385,7 +393,7 @@ export class Agents implements StepHost {
 
   /** Takes an agent and its steps off the list. One still working is stopped first: its background run ends, and a
    *  step already typed into a session goes on there. Only a step being typed right now holds it back. */
-  async remove(mid: string): Promise<Result<{ removed: number }>> {
+  async remove(mid: string): Promise<Result<{ removed: number; kept?: string[] }>> {
     const m = this.find(mid);
     if (!m) return { error: "No such agent." };
     if (!OVER.includes(m.state)) {
@@ -400,10 +408,11 @@ export class Agents implements StepHost {
     }
     this.chat.cards = this.chat.cards.filter((c) => c.owner !== mid);
     this.chat.missions = this.missions.filter((x) => x.id !== mid);
-    for (const kept of [this.checkFails, this.lastFail, this.stalls, this.replans, this.boost, this.waived]) kept.delete(mid);
+    for (const kept of [this.checkFails, this.lastFail, this.stalls, this.replans, this.boosts, this.waived]) kept.delete(mid);
     this.noProgress.delete(mid);
     this.chat.save();
-    return { ok: true, removed: owned.length };
+    const kept = keptBranches(m);                          // nothing else remembers them
+    return { ok: true, removed: owned.length, ...(kept.length ? { kept } : {}) };
   }
 
   // ---- every refresh
@@ -548,17 +557,25 @@ export class Agents implements StepHost {
       decision = checked.ok && tasksOf(checked.ok).length
         ? { ...withTasks(checked.ok, effort), helpers: (checked.ok.helpers ?? []).map(effort) } : checked.ok;
       // after a failure the next steps go one tier up, until a step that went up made progress
-      const boost = this.boost.get(mid);
-      if (boost?.used && decision?.progress === "made" && decision.action !== DONE) this.boost.delete(mid);   // a done is judged by its checks
-      else if (boost && decision && tasksOf(decision).length) {
-        let raised = false;
+      const boosts = this.boosts.get(mid);
+      const progress = decision?.progress === "made" && decision.action !== DONE;          // a done is judged by its checks
+      for (const [slot, b] of boosts ?? []) if (b.used && progress) boosts!.delete(slot);
+      if (boosts?.size && decision) {
+        const asked = new Set<string>(), raised = new Set<string>();
         decision = withTasks(decision, (t) => {
+          const slot = (boosts.get(t.slot)?.level ?? 0) >= (boosts.get("")?.level ?? 0) ? t.slot : "";
+          const boost = boosts.get(slot);
+          if (!boost) return t;
+          asked.add(slot);
           const up = escalate(t, boost.level, supervisor.models ?? null, supervisor.listed ?? null);
-          raised ||= Boolean(up.changed);
-          return up.changed ? { ...up.task, escalated: `${up.changed}, after ${boost.why}` } : t;
+          if (!up.changed) return t;
+          raised.add(slot);
+          return { ...up.task, escalated: `${up.changed}, after ${boost.why}` };
         });
-        if (raised) boost.used = true;
-        else this.boost.delete(mid);                       // already as high as it goes
+        for (const slot of asked) {
+          if (raised.has(slot)) boosts.get(slot)!.used = true;
+          else boosts.delete(slot);                        // already as high as it goes
+        }
       }
       problem = checked.why;
     } catch (e) {
@@ -663,11 +680,12 @@ export class Agents implements StepHost {
     }
   }
 
-  /** The agent's next steps go one tier up after a failure (`why`): more effort first, then the strongest model. */
-  escalate(m: Mission, why: string): void {
+  /** The agent's next steps go one tier up after a failure (`why`): more effort first, then the strongest model. After
+   *  one of several steps failed, only its sub-agent's (`slot`). */
+  escalate(m: Mission, why: string, slot = ""): void {
     if (this.options.off?.has("escalation")) return;
-    const now = this.boost.get(m.id);
-    this.boost.set(m.id, { level: now ? 2 : 1, why, used: false });
+    const boosts = this.boosts.get(m.id) ?? new Map<string, Boost>();
+    this.boosts.set(m.id, boosts.set(slot, { level: boosts.has(slot) ? 2 : 1, why, used: false }));
   }
 
   /** Counts a round without progress (the supervisor's word, or its checks failing the same way twice); true once
@@ -733,15 +751,15 @@ export class Agents implements StepHost {
     } else if (d.action === ASK) {
       this.set(m, NEEDS_YOU, `The agent asks: ${d.question}`);
     } else if (d.action === FAIL) {
-      this.set(m, FAILED, d.summary || d.assessment || "The supervisor gave up on the goal.");
+      this.set(m, FAILED, (d.summary || d.assessment || "The supervisor gave up on the goal.") + leftOutLine(m));
+      this.pieces.forget(m);
     } else {
       const told = d.summary || d.assessment || "The goal is reached.";
       this.checkFails.delete(m.id);
       if (checks?.length) this.note(m, `The checks passed: ${checks.map((c) => `${c.command} in ${c.project}`).join(", ")}.`);
       const checked = checks === null ? "" : checks.length ? " terminALL's checks passed."
         : " Not checked by terminALL: no check command is set for its projects (Settings › Supervisor).";
-      const unused = leftOut(m).map((p) => p.branch);
-      this.set(m, DONE, told + checked + (unused.length ? ` Not used, and kept in worktrees of their own: ${unused.join(", ")}.` : ""));
+      this.set(m, DONE, told + checked + leftOutLine(m));
       this.pieces.forget(m);
     }
   }

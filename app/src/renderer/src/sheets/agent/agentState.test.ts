@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { activityFor, autoGoesOn, dockMode, heldLine, navRow, needsYou, pickSelected, slotsLine, statusLabel,
+import { activityFor, autoGoesOn, dockMode, heldLine, keptLine, navRow, needsYou, pickSelected, slotsLine, statusLabel,
   stepOf, waitingCount } from "./agentState";
 import { makeAgent, makeCard, makeTarget } from "./agentTesting";
 
 describe("how an agent stands", () => {
+  it("says on one line where a removed agent's uncommitted work stays", () => {
+    expect([keptLine(), keptLine(["terminall/a1-r1-api"]), keptLine(["terminall/a", "terminall/b"]), keptLine(["terminall/a", "b", "c"])]).toEqual(["",
+      "Uncommitted work stays on terminall/a1-r1-api", "Uncommitted work stays on terminall/a and 1 more branch",
+      "Uncommitted work stays on terminall/a and 2 more branches"]);
+  });
+
   it("counts the agents that need you", () => {
     expect(waitingCount([makeAgent({ state: "needs you" }), makeAgent({ state: "waiting for you to approve the step" }),
       makeAgent({ state: "needs you", paused: true }), makeAgent({ state: "done" })], [])).toBe(2);

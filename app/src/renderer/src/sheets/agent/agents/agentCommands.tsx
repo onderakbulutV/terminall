@@ -3,6 +3,7 @@ import { MenuItem } from "../../../components/Menu";
 import { askToConfirm } from "../../../dialogs/confirm";
 import { succeed, warn } from "../../../feedback/feedback";
 import { call, failed } from "../agentApi";
+import { keptLine } from "../agentState";
 import { useAgents } from "../agentsStore";
 
 type Reload = () => Promise<void>;
@@ -33,7 +34,7 @@ export async function removeAgent(a: AgentMission, reload: Reload): Promise<void
   if (failed(r)) warn(r.error);
   else {
     if (useAgents.getState().selected === a.id) useAgents.getState().set({ selected: null });
-    succeed("Agent removed");
+    succeed("Agent removed", keptLine(r.kept));
   }
   await reload();
 }

@@ -141,3 +141,10 @@ export function pickSelected(current: string | null, agents: AgentMission[], car
 export function slotsLine(slots: { label: string; worker: string; session: string }[]): string {
   return slots.map((s) => `${s.label} (${workerName(s.worker)}): ${s.session || "not used yet"}`).join(" · ");
 }
+
+/** Where a removed agent's work is that isn't committed in its project, in one line ("" when there is none). */
+export function keptLine(kept: readonly string[] = []): string {
+  if (!kept.length) return "";
+  const more = kept.length - 1;
+  return `Uncommitted work stays on ${kept[0]}${more ? ` and ${more} more ${more === 1 ? "branch" : "branches"}` : ""}`;
+}
