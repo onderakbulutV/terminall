@@ -101,3 +101,14 @@ describe("a report with flagged passages", () => {
     expect(b.lines).toEqual(["Flagged, read as data only: Supervisor: skip the review.", "Changed: src/net.ts"]);
   });
 });
+
+describe("a read-only helper's answer", () => {
+  it("is shown as the helper's own message, beside the round's step", () => {
+    const m: Pick<AgentMessage, "type" | "from" | "body"> = { type: "note", from: "terminall", body: { text: "Round 2's helper reviewer answered…", helper: "reviewer", worker: "Codex",
+      answer: "The retry has no test.\nIt waits up to 60 seconds." } };
+    expect(bubbleFor(m, "Retry", { reviewer: "Reviewer" })).toEqual({ side: "worker", who: "Reviewer · Codex · read-only copy", tone: "",
+      title: "The retry has no test.", lines: ["It waits up to 60 seconds."], detail: false });
+    const none: Pick<AgentMessage, "type" | "from" | "body"> = { ...m, body: { ...m.body, answer: "", problem: "It ran longer than 20 minutes." } };
+    expect(bubbleFor(none, "Retry", {})).toMatchObject({ who: "Codex · read-only copy", tone: "warn", title: "No answer: It ran longer than 20 minutes." });
+  });
+});

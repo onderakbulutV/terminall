@@ -55,6 +55,13 @@ export function AgentsPage({ view }: { view: SettingsView }) {
           <Toggle label="Ask before pushing a fix" on={s.watch_asks} onChange={(watch_asks) => void set({ watch_asks })} />
         </Field>
       </Group>
+      <Group title="Working side by side" tip={"While an agent works on its own, its supervisor may add up to two read-only helpers "
+        + "beside a step that changes files: a reviewer or explorer that reads a copy of the branch's last commit at the same time. "
+        + "They may only read, and their answers reach the supervisor before its next decision. They use your plan's usage too."}>
+        <Field name="Read-only helpers" help="Off: every step runs one after another. A helper doesn't start while that plan's window is nearly used up.">
+          <Toggle label="Read-only helpers" on={s.helpers} onChange={(helpers) => void set({ helpers })} />
+        </Field>
+      </Group>
       <Group title="Models">
         <Field name="Choose a model for each step" help="The agent chooses each step's model among those each worker's CLI lists and you allow, for that step only: your default models don't change.">
           <Toggle label="Choose a model for each step" on={s.step_models} onChange={(step_models) => void set({ step_models })} />

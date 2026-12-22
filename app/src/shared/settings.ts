@@ -50,6 +50,8 @@ export interface AgentSettings {
   commit_rules: boolean;
   /** While terminALL watches an agent's pull request, it asks before it pushes each fix (off: up to three are pushed). */
   watch_asks: boolean;
+  /** Read-only helpers may run beside an agent's step while it works on its own (Settings › Agents; off by default). */
+  helpers: boolean;
 }
 
 export interface WindowSettings {

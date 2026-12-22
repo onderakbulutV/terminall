@@ -1,4 +1,5 @@
 // What the window shows of the agents (Python's Agents.view()), in the shapes of shared/agent.ts. Reads only.
+import type { AgentHelper } from "@shared/agent";
 import { mergeProblem, pullOf } from "./delivery/delivery";
 import type { AgentCriterion, AgentMessage, AgentMission } from "@shared/agent";
 import { isObject } from "../json";
@@ -17,6 +18,8 @@ export interface MissionViewSource {
   chat: AgentChat;
   auto: AutoMode;
   thinking: ReadonlyMap<string, number>;
+  /** The read-only helpers of an agent's round (none when missing). */
+  helpers?: (mid: string) => AgentHelper[];
 }
 
 /** Where an agent whose type keeps a plan stands, as an index into PHASES, from which sub-agents its steps went to:
@@ -40,7 +43,7 @@ function criteriaMet(m: Mission): AgentCriterion[] {
 
 function messageJson(x: Envelope): AgentMessage {
   return {
-    key: `${x.at ?? 0}|${x.type}|${x.round}|${x.from}`, type: x.type, from: x.from, to: x.to, round: x.round,
+    key: `${x.at ?? 0}|${x.type}|${x.round}|${x.from}${typeof x.body.helper === "string" ? `|${x.body.helper}` : ""}`, type: x.type, from: x.from, to: x.to, round: x.round,
     time: typeof x.at === "number" ? hms(x.at) : "", body: x.body, raw: JSON.stringify(x, null, 1),
   };
 }
@@ -68,6 +71,7 @@ function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined)
     removable: !thinking.has(m.id) && !chat.cards.some((c) => c.owner === m.id
       && (IN_FLIGHT.includes(c.state) || chat.runs.runs.has(c.id))),
     criteriaMet: criteriaMet(m),
+    helpers: src.helpers?.(m.id) ?? [],
     kind: m.kind, kindLabel: t.name, branch: m.branch, deliverable: false, pull: pullOf(m), pullBusy: false,
     pullMergeWhy: pullOf(m) ? mergeProblem(pullOf(m)!) : "",
     instructions: m.instructions || t.instructions,

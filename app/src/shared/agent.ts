@@ -263,6 +263,19 @@ export interface AgentMission {
   pullBusy: boolean;
   /** Why Merge can't be used now ("" when it can). */
   pullMergeWhy: string;
+  /** The read-only helpers of its latest round. */
+  helpers: AgentHelper[];
+}
+
+/** A read-only helper of an agent's round, running beside its step. */
+export interface AgentHelper {
+  round: number;
+  slot: string;
+  label: string;
+  worker: "claude" | "codex";
+  goal: string;
+  state: "starting" | "running" | "done" | "failed";
+  note: string;
 }
 
 /** The fixes terminALL pushes while it watches an agent's pull request. */

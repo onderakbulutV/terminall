@@ -7,6 +7,9 @@ export const READ_TIMEOUT = 10; // seconds for each read-only git query
 export const COMMIT_ID = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /** A worktree as `git worktree list --porcelain` lists it. */
+/** The lock reason of a read-only helper's copy: such a copy is terminALL's own, and isn't listed. */
+export const HELPER_LOCK = "terminALL read-only helper";
+
 export interface WorktreeEntry {
   path: string;            // canonical
   head: string | null;
@@ -37,11 +40,12 @@ export async function branchExists(run: Runner, source: string, name: string): P
   return r.code === 0 ? true : r.code === 1 ? false : null;
 }
 
-/** Git's list of the repository's worktrees, or null when it couldn't be read. */
+/** Git's list of the repository's worktrees, or null when it couldn't be read. A read-only helper's copy is left out. */
 export async function worktreeList(run: Runner, source: string): Promise<WorktreeEntry[] | null> {
   const r = await query(run, source, "worktree", "list", "--porcelain");
   if (r.code !== 0) return null;
   const items: WorktreeEntry[] = [];
+  const helpers = new Set<WorktreeEntry>();
   let cur: WorktreeEntry | null = null;
   for (const line of r.out.split("\n")) {
     if (line.startsWith("worktree ")) {
@@ -55,11 +59,12 @@ export async function worktreeList(run: Runner, source: string): Promise<Worktre
       cur.branch = line.slice(7).replace(/^refs\/heads\//, "");
     } else if (line === "locked" || line.startsWith("locked ")) {
       cur.locked = true;
+      if (line.slice(7) === HELPER_LOCK) helpers.add(cur);
     } else if (line === "prunable" || line.startsWith("prunable ")) {
       cur.prunable = true;
     }
   }
-  return items;
+  return items.filter((w) => !helpers.has(w));
 }
 
 /** The first line of git's error text, without "fatal:" or "error:". */

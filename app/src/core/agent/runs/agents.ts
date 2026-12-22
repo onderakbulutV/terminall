@@ -13,6 +13,10 @@ interface SdkSpawn {
   env: Record<string, string | undefined>;
 }
 
+/** Claude Code's tools that can change files or run anything, left out of a run that may only read: it keeps its
+ *  reading tools (Read, Grep, Glob), so a command your settings allow can't run in it either. */
+export const READ_ONLY_DENIED = ["Edit", "Write", "NotebookEdit", "Bash", "PowerShell", "Agent", "mcp__*"];
+
 /** A step's own sub-agents run with the model chosen for the step, not a weaker one of their own ("" changes nothing). */
 export function pinSubagents(env: Record<string, string>, model: string): Record<string, string> {
   return model ? { ...env, CLAUDE_CODE_SUBAGENT_MODEL: model, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" } : env;
@@ -29,7 +33,8 @@ export function claudeAgent(system: RunSystem, executable: string, load: () => P
       executable,
       extra: async (_cwd, start) => ({
         permissionMode: undefined,                // the user's own default, as in a terminal
-        disallowedTools: ["AskUserQuestion"],
+        // a run that may only read gets none of the tools that edit files
+        disallowedTools: ["AskUserQuestion", ...(start.readOnly ? READ_ONLY_DENIED : [])],
         ...(readable.length ? { additionalDirectories: readable } : {}),
         includePartialMessages: false,
         env: pinSubagents(system.env(), start.model ?? ""),

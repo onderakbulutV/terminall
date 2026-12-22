@@ -53,12 +53,14 @@ export interface Supervisor {
  *  its type's sub-agents work (always, whatever the instructions say), the draft language, and the developer's
  *  standing instructions. */
 export function systemFor(supervisor: Pick<Supervisor, "language" | "instructions" | "stepLimit" | "models">, agentType: AgentType | null = null,
-  instructions = "", auto = false): string {
+  instructions = "", auto = false, helpers = false): string {
   const t = agentType ?? builtin(CUSTOM)!;
   let text = SUPERVISOR_SYSTEM + `\nThe step limit: ${stepLimitOf(supervisor)} characters of a task's goal and lists together.`;
   const ownPrompt = (instructions || "").trim() || t.instructions;
   if (ownPrompt) text += "\n\nThis agent's instructions, written by the developer:\n" + ownPrompt;
   if (t.mechanics()) text += "\n\n" + t.mechanics();
+  const line = helpers ? helpersLine(t) : "";
+  if (line) text += "\n\n" + line;
   const models = modelsLine(supervisor.models ?? null);
   if (models) text += "\n\n" + models;
   if (auto) text += "\n\n" + AUTO_DECIDES;
@@ -69,6 +71,17 @@ export function systemFor(supervisor: Pick<Supervisor, "language" | "instruction
       + `definition says otherwise:\n${own}`;
   }
   return text;
+}
+
+/** How read-only helpers work, when the agent has sub-agents that can be one ("" otherwise). */
+export function helpersLine(t: AgentType): string {
+  const can = t.subAgents.filter((s) => s.readOnly && !s.keepsPlan && (s.worker === "claude" || s.worker === "codex")).map((s) => s.id);
+  if (!can.length) return "";
+  return `Beside a task for a sub-agent that changes files, you may add up to two helpers: tasks for ${can.join(" or ")}, which `
+    + "run at the same time in a read-only copy of the branch's last commit. A copy has none of the uncommitted work, installed "
+    + "packages or ignored files such as .env, so a helper can read, explore and review the committed code but can't run tests. "
+    + "Use one only when its answer helps your next decision (a review of the last commit, finding where something is done); "
+    + "their answers reach you before you decide again. Leave helpers empty otherwise, and always for any other action.";
 }
 
 /** The most characters a step of this supervisor's may have. */

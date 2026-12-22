@@ -176,6 +176,11 @@ describe("Claude Code in the background", () => {
     chosen.run.effort = "high";
     await chosen.run.start("Do it");
     expect(chosen.sdk.options[0]).toMatchObject({ model: "claude-opus-5-5", effort: "high" });
+    const reading = claudeRun(async function* () { yield result("ok"); });
+    reading.run.readOnly = true;                                      // a helper: none of the tools that edit files
+    await reading.run.start("Review it");
+    expect(reading.sdk.options[0].disallowedTools).toEqual(["AskUserQuestion", "Edit", "Write", "NotebookEdit", "Bash", "PowerShell",
+      "Agent", "mcp__*"]);
   });
 
   it("withdraws an approval it cancels, and shows a long change cut", async () => {
@@ -217,6 +222,14 @@ describe("Codex in the background", () => {
     await settle();
     expect(server.sentFor("thread/start")!.params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", sandbox: "workspace-write", model: "gpt-6.3-astra" });
     expect(server.sentFor("turn/start")!.params).toMatchObject({ threadId: "t-1", input: [{ type: "text", text: "Do it" }], effort: "high" });
+  });
+
+  it("starts a read-only run in Codex's read-only sandbox", async () => {
+    const { run, server } = codexRun();
+    run.readOnly = true;
+    await run.start("Review it");
+    await settle();
+    expect(server.sentFor("thread/start")!.params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", sandbox: "read-only" });
   });
 
   it("turns its messages into a run's events", async () => {

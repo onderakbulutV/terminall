@@ -28,7 +28,7 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
   ["Agent", [
     { id: "agent", title: "Supervisor", about: "Turns agents on, and chooses who supervises them.",
       keywords: "ai agents supervisor claude codex subscription plan model instructions prompt provider language rules" },
-    { id: "agents", title: "Agents", about: "How long a step may be, how long an agent and a step may take, how its pull requests are checked, and the models an agent may choose for each step.",
+    { id: "agents", title: "Agents", about: "How long a step may be, how long an agent and a step may take, how its pull requests are checked, whether read-only helpers work beside a step, and the models an agent may choose for each step.",
       keywords: "agent agents step steps prompt length limit characters long short file model models claude codex sonnet opus haiku time minutes hours" },
   ]],
   ["Accounts", [

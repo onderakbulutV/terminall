@@ -103,6 +103,9 @@ export interface BackgroundRun {
   effort?: string;
   /** The session it continues (an earlier run's Started session; "" a new one); set before start(). */
   resume?: string;
+  /** It may only read: Codex runs in its read-only sandbox, and Claude Code without its file editing tools; set
+   *  before start(). */
+  readOnly?: boolean;
 
   /** Starts the agent in `root` with this prompt. Rejects with a RunError when it can't. */
   start(prompt: string): Promise<void>;

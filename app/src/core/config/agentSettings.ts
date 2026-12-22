@@ -54,6 +54,8 @@ export interface AgentSettings {
   commit_rules: boolean;
   /** While terminALL watches an agent's pull request, it asks before it pushes each fix. */
   watch_asks: boolean;
+  /** Read-only helpers may run beside an agent's step while it works on its own. */
+  helpers: boolean;
 }
 
 export const DEFAULT_AGENT: Readonly<AgentSettings> = {
@@ -70,6 +72,7 @@ export const DEFAULT_AGENT: Readonly<AgentSettings> = {
   step_minutes: 0,
   commit_rules: true,
   watch_asks: false,
+  helpers: false,
 };
 
 export const defaultAgent = (): AgentSettings => ({ ...DEFAULT_AGENT, claude_models: [], codex_models: [], grok_models: [],
@@ -143,6 +146,7 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   if (typeof value.step_models === "boolean") out.step_models = value.step_models;
   if (typeof value.commit_rules === "boolean") out.commit_rules = value.commit_rules;
   if (typeof value.watch_asks === "boolean") out.watch_asks = value.watch_asks;
+  if (typeof value.helpers === "boolean") out.helpers = value.helpers;
   for (const key of Object.values(STEP_MODEL_KEYS)) if (has(key)) out[key] = cleanModels(value[key]);
   if (sameList(out.claude_models, OLD_DEFAULT_CLAUDE_MODELS)) out.claude_models = [];     // never edited: every listed one
   if (oneOf(STEP_EFFORTS as readonly string[], value.step_effort)) out.step_effort = value.step_effort as AgentSettings["step_effort"];

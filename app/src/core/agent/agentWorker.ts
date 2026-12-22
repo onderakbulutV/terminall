@@ -29,6 +29,7 @@ import { TerminalWriter } from "./terminalWriter";
 import { AgentTypes } from "./typesStore";
 import type { GitHubClient } from "../github/gh";
 import { Deliveries } from "./delivery/delivery";
+import { helperTrees } from "./helperTrees";
 import { TERMINALL } from "./protocol";
 import { deliveryGit, demoDeliveryGit } from "./delivery/deliveryGit";
 import { userInfo } from "node:os";
@@ -104,6 +105,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   const requests = new MainRequests(deps.postTerminal);
   // steps longer than the limit and agents' plans go whole to files next to the settings, outside every project
   const stepsDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-steps") : "";
+  const helpersDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-helpers") : "";
   const chat = new AgentChat({
     world: dashboardWorld(deps.dashboard, deps.git, clock, cached(() => [...deps.terminalFolders().values(), ...(deps.workspaceFolders?.() ?? [])], FOLDERS_EVERY, clock)),
     writer: new TerminalWriter(appTerminals(requests.ask, deps.terminalOnTty, deps.ttyProcesses)),
@@ -122,7 +124,11 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
     checks: { commands: () => settings().checks, runner: demo ? { run: async () => ({ code: 0, output: "", timedOut: false }) }
       : shellCheckRunner() },
     limits: () => ({ agentMinutes: settings().agent_minutes, stepMinutes: settings().step_minutes, supervisor: settings().provider,
-      codexWindows: limitWindows(deps.dashboard.codexLimits, clock()) }) });
+      codexWindows: limitWindows(deps.dashboard.codexLimits, clock()) }),
+    // read-only helpers work in copies next to the settings, outside every project
+    helpers: helpersDir ? { create: (agent, root, onEvent) => chat.runner.create(agent, root, onEvent), trees: helperTrees(helpersDir),
+      on: () => settings().helpers } : undefined });
+  if (helpersDir) void helperTrees(helpersDir).sweep(chat.known().map((p) => p.root)).catch(() => undefined);   // left by an earlier run
   const notify = (title: string, message: string) => {
     if (deps.settings.notify && !demo) {
       deps.notify({ title, message, sound: deps.settings.notifySound, tty: "", group: "terminall-agent" });   // no session

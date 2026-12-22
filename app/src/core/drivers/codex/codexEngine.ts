@@ -62,7 +62,8 @@ class CodexEngine implements AgentDriver {
     this.effort = start.effort ?? "";
     await rpc.request("initialize", { clientInfo: { name: "terminall", title: "terminALL", version }, capabilities: { experimentalApi: false, requestAttestation: false } });
     rpc.notify("initialized");
-    const options = { cwd: start.cwd, ...THREAD, ...(start.model ? { model: start.model } : {}) };
+    const options = { cwd: start.cwd, ...THREAD, ...(start.readOnly ? { sandbox: "read-only" as const } : {}),
+      ...(start.model ? { model: start.model } : {}) };
     const reply = obj(start.resume ? await rpc.request("thread/resume", { threadId: start.resume, ...options }) : await rpc.request("thread/start", options));
     this.thread = str(obj(reply.thread).id);
     this.host.emit({ type: "session", sessionId: this.thread, model: str(reply.model) });
