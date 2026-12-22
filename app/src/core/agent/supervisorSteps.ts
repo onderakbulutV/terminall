@@ -26,6 +26,8 @@ export interface StepHost {
   planFile?(m: Mission, plan: string): string;
   /** The agent's next steps go one tier up after a failure. */
   escalate?(m: Mission, why: string): void;
+  /** Runs the project's check on work just put into it: the commands that ran, and the ones that failed. */
+  check?(m: Mission, root: string): Promise<{ ran: string[]; failed: string[] }>;
   /** Whether a part of the harness is on (an eval may turn it off); all are when not said. */
   keeps?(part: "flags"): boolean;
 }

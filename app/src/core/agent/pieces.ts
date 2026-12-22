@@ -1,11 +1,12 @@
-// An agent's steps that run side by side: ordinary cards, each in a worktree of its own. Nothing here puts their work
-// together.
+// An agent's steps that run side by side: ordinary cards, each in a worktree of its own. Once they have all ended, their
+// work is put into the project together, uncommitted, and checked there.
 import type { Json } from "../json";
 import { DONE as TURN_DONE, joined } from "./chatTurns";
 import { agentLabel, ASKING, AWAITING, DELIVERED, FAILED as CARD_FAILED, IN_FLIGHT, type Card } from "./drafts";
 import { NEEDS_YOU, OVER, PLANNING, STEP, type Mission } from "./missions";
-import { FAILED, keptPieces, MAKING, OUTSIDE, READY, underWay, WORKING, type Piece } from "./pieceState";
-import type { PieceTrees } from "./pieceTrees";
+import type { PieceJoins } from "./pieceJoin";
+import { FAILED, JOINED, keptPieces, MAKING, OUTSIDE, READY, underWay, WORKING, type Piece } from "./pieceState";
+import type { PieceStart, PieceTrees } from "./pieceTrees";
 import type { UsageProvider } from "./planUsage";
 import type { PortBlocks } from "./portBlocks";
 import { envelope, NOTE, SUPERVISOR, TERMINALL } from "./protocol";
@@ -14,14 +15,20 @@ import { addBrief, addReport, pieceCard, type StepHost } from "./supervisorSteps
 
 export interface PiecesOptions {
   trees: PieceTrees;
+  joins: PieceJoins;
   ports: PortBlocks;
   on: () => boolean;
 }
 
 const OUTSIDE_SHOWN = 8;     // files outside a step's own that the supervisor is told
 
+const STOPPED_WITH_AGENT = "You stopped the agent.";
+
 const names = (list: readonly string[]): string =>
   list.slice(0, OUTSIDE_SHOWN).join(", ") + (list.length > OUTSIDE_SHOWN ? ` and ${list.length - OUTSIDE_SHOWN} more` : "");
+
+/** How the note on a round's steps begins once they have all ended. */
+const endedText = (m: Mission): string => `Round ${m.round}'s steps ran side by side and have all ended.`;
 
 const untouched = (changes: Json): boolean => changes.state === "complete" && Array.isArray(changes.files) && !changes.files.length
   && !changes.partial && !changes.ambiguous && changes.startHead === changes.endHead;
@@ -29,6 +36,7 @@ const untouched = (changes: Json): boolean => changes.state === "complete" && Ar
 export class Pieces {
   private readonly jobs = new Set<Promise<unknown>>();              // worktrees being made or removed
   private readonly leftovers = new Map<Piece, Card>();              // ended, but processes of theirs may still run
+  private readonly joining = new Map<string, symbol>();             // agents whose steps' work is being put together
 
   constructor(private readonly host: StepHost, private readonly options: PiecesOptions | null) {}
 
@@ -37,8 +45,8 @@ export class Pieces {
   }
 
   /** The commit these steps can start from now, or why they can't run side by side. Changes nothing. */
-  async ready(m: Mission, steps: readonly GroupStep[]): Promise<{ base: string; problem: string }> {
-    const cannot = (problem: string) => ({ base: "", problem });
+  async ready(m: Mission, steps: readonly GroupStep[]): Promise<PieceStart> {
+    const cannot = (problem: string): PieceStart => ({ base: "", into: "", problem });
     const { chat } = this.host;
     if (!this.options?.on()) return cannot("steps that run side by side are off");
     if (!m.autoNow()) return cannot("steps run side by side only while the agent works on its own");
@@ -57,10 +65,10 @@ export class Pieces {
     return this.options.trees.start(root, m.branch);
   }
 
-  begin(m: Mission, steps: readonly GroupStep[], base: string): void {
+  begin(m: Mission, steps: readonly GroupStep[], { base, into }: Pick<PieceStart, "base" | "into">): void {
     const round = m.round;
     const pieces = steps.map(({ id, task, writes }): Piece => ({ round, id, slot: task.slot, root: m.rootOf(task.project), writes: [...writes],
-      state: MAKING, note: "", outside: [], card: "", path: "", branch: "", base, ports: 0 }));
+      state: MAKING, note: "", outside: [], card: "", path: "", branch: "", base, into, commit: "", ports: 0 }));
     m.pieces = keptPieces([...m.pieces, ...pieces]);
     m.card = "";
     this.host.set(m, STEP, `Round ${round}: making a worktree for each of its ${steps.length} steps…`);
@@ -192,27 +200,116 @@ export class Pieces {
     this.options?.ports.release(p.ports);
     p.ports = 0;
     const started = card && Object.keys(card.runStart).length > 0;
-    if (!p.path || !this.options || (started && !untouched(card.runChanges))) return;
+    if (!p.path || !this.options) return;
+    if (p.state === JOINED) {
+      if (await this.options.joins.drop(p.root, { path: p.path, branch: p.branch, base: p.base }, p.commit)) p.path = "";
+      this.host.chat.save();
+      return;
+    }
+    if (started && !untouched(card.runChanges)) return;
     if (await this.options.trees.dropUnchanged(p.root, { path: p.path, branch: p.branch, base: p.base })) {
       p.path = p.branch = "";
       this.host.chat.save();
     }
   }
 
+  /** Every step of the round has ended: their work is put together, then the supervisor is told. */
   private finish(m: Mission, pieces: readonly Piece[]): void {
+    if (this.joining.has(m.id)) return;
+    if (!pieces.some((p) => p.state === JOINED || (p.state === READY && p.path))) return this.tell(m, pieces, "");
+    const free = this.host.chat.runs.reserve(pieces[0].root, "putting an agent's steps together");
+    if (!free) return this.host.set(m, STEP, `Round ${m.round}: its steps are done, waiting for another run in the project's folder to end.`);
+    const own = Symbol();
+    this.joining.set(m.id, own);
+    this.host.set(m, STEP, `Round ${m.round}: putting its steps' work together…`);
+    const current = () => this.keeps(m) && this.joining.get(m.id) === own;
+    const earlier = [...this.jobs];
+    const joined = Promise.all(earlier).then(() => this.join(m, pieces, current))
+      .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+    this.job(joined);                                      // the check isn't one: stopping the agent doesn't wait for it
+    void joined.then(async (problem) => {
+      if (!current()) return;
+      if (problem) {
+        this.host.set(m, NEEDS_YOU, `Round ${m.round}'s steps are done, but their work isn't in the project yet: ${problem}. `
+          + "Sort that out and reply to try again, or stop the agent.");
+        return;
+      }
+      const checked = await this.check(m, pieces);
+      if (current()) this.tell(m, pieces, checked);
+    }).catch((e: unknown) => {
+      if (current()) this.host.set(m, NEEDS_YOU, `Putting round ${m.round}'s steps together failed: ${e instanceof Error ? e.message : String(e)}. Reply to try again.`);
+    }).finally(() => {
+      free();
+      if (this.joining.get(m.id) === own) this.joining.delete(m.id);
+      this.host.chat.save();
+    });
+  }
+
+  /** Puts the round's usable work into the project; why it couldn't ("" when it did). */
+  private async join(m: Mission, pieces: readonly Piece[], current: () => boolean): Promise<string> {
+    const { joins } = this.options!;
+    const usable = pieces.filter((p) => p.state === READY && p.path);
+    for (const p of usable) {
+      if (!current()) return "";
+      const kept = await joins.keep({ path: p.path, branch: p.branch, base: p.base }, p.writes)
+        .catch((e: unknown) => ({ commit: "", outside: [], problem: e instanceof Error ? e.message : String(e) }));
+      if ("problem" in kept) {
+        Object.assign(p, { state: FAILED, note: `Its work couldn't be read: ${kept.problem}.` });
+        continue;
+      }
+      const { outside } = kept;
+      p.commit = kept.commit;
+      // read again now: something it left running may have written since it ended
+      if (outside.length) Object.assign(p, { state: OUTSIDE, outside, note: `It changed files it didn't name: ${names(outside)}.` });
+      else if (!p.commit) this.job(this.close(p));          // it put everything back as it was
+    }
+    const work = usable.filter((p) => p.state === READY && p.commit);
+    if (!work.length || !current()) return "";
+    const { root, into, base } = work[0];
+    const put = await joins.put(root, into, base, work);
+    if (put.problem && !put.lasting) return put.problem;
+    for (const p of work) {
+      const files = put.conflicts[p.id];
+      if (put.lasting) Object.assign(p, { state: FAILED, note: `Its work couldn't be put into the project: ${put.problem}.` });
+      else if (files) Object.assign(p, { state: FAILED, note: `Its work conflicts with newer commits in the project, in ${names(files)}.` });
+      else p.state = JOINED;
+      if (p.state === JOINED) this.job(this.close(p, this.host.chat.find(p.card)));
+    }
+    if (!current() && work.some((p) => p.state === JOINED)) m.note += " Its last steps' work is in the project, uncommitted.";
+    this.host.chat.save();
+    return "";
+  }
+
+  /** What the project's check says of the work now in it, in words for the supervisor. */
+  private async check(m: Mission, pieces: readonly Piece[]): Promise<string> {
+    if (!pieces.some((p) => p.state === JOINED)) return "";
+    if (pieces.some((p) => p.state === OUTSIDE || p.state === FAILED)) return " terminALL didn't run the project's check, as a step's work is missing.";
+    this.host.set(m, STEP, `Round ${m.round}: checking its steps' work together…`);
+    const result = await this.host.check?.(m, pieces[0].root);
+    if (!result?.ran.length) return " No check command is set for the project, so nothing has checked the work together.";
+    if (!result.failed.length) return ` terminALL ran the project's check on all of it together, and it passed: ${result.ran.join(", ")}.`;
+    this.host.escalate?.(m, "the check of its steps' work together failed");
+    return ` terminALL ran the project's check on all of it together, and it failed.\n\n${result.failed.join("\n\n")}\n\n`;
+  }
+
+  /** Tells the supervisor how each step of the round stands. */
+  private tell(m: Mission, pieces: readonly Piece[], checked: string): void {
     const { chat } = this.host;
     const cards = pieces.flatMap((p) => chat.find(p.card) ?? []);
     const told = pieces.map((p) => {
+      if (p.state === JOINED) return `${p.id}: its work is in the project.`;
+      if (p.state === READY) return `${p.id}: it changed no files.`;
       const card = chat.find(p.card);
-      const where = p.path && !(card && untouched(card.runChanges)) ? ` Its work is uncommitted in a worktree of its own, on ${p.branch}.` : "";
-      if (p.state === READY) return where ? `${p.id}: it changed only its own files.${where}` : `${p.id}: it changed no files.`;
-      if (p.state === OUTSIDE) return `${p.id}: ${p.note} Its work can't be used as it is.${where}`;
-      return `${p.id}: it didn't go through. ${p.note}${where}`;
+      const kept = p.path && !(card && untouched(card.runChanges)) ? ` What it did is only in a worktree of its own, on ${p.branch}.` : "";
+      return p.state === OUTSIDE ? `${p.id}: ${p.note} Its work was left out.${kept}` : `${p.id}: it didn't go through. ${p.note}${kept}`;
     });
-    m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round, { text: `Round ${m.round}'s steps ran side by side and have all ended. `
-      + `${told.join(" ")} None of this work is in ${m.branch ? `the branch ${m.branch}` : "the project's branch"} yet.` }, this.host.clock()));
+    const next = pieces.some((p) => p.state === JOINED)
+      ? ` The work is in the project's folder on ${pieces[0].into}, uncommitted: the next steps build on it one at a time, and one of them `
+        + "commits it all together, by the project's rules." : " Nothing of this round is in the project.";
+    m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round, { text: `${endedText(m)} `
+      + `${told.join(" ")}${checked}${next}` }, this.host.clock()));
     const signIn = cards.find((c) => c.state === CARD_FAILED && c.signIn)?.signIn ?? "";
-    const stopped = pieces.filter((p) => chat.find(p.card)?.stoppedAt);
+    const stopped = pieces.filter((p) => p.note !== STOPPED_WITH_AGENT && chat.find(p.card)?.stoppedAt);
     if (signIn || stopped.length) {
       const which = pieces.find((p) => p.state === FAILED && chat.find(p.card)?.signIn) ?? stopped[0];
       this.host.set(m, NEEDS_YOU, `Round ${m.round}'s step ${which.id} didn't go through. ${which.note} Reply with what to do next.`, signIn);
@@ -221,11 +318,29 @@ export class Pieces {
     }
   }
 
+  /** The supervisor hasn't been told how the round ended (its work couldn't be joined, or the agent was stopped): a reply
+   *  finishes that before it plans on. */
+  unfinished(m: Mission): boolean {
+    return this.options !== null && !m.card && this.ofRound(m).length > 0
+      && !m.messages.some((x) => x.type === NOTE && x.round === m.round && String(x.body.text).startsWith(endedText(m)));
+  }
+
+  /** Deletes the branches of joined work that is committed in the project now (the agent has ended). */
+  forget(m: Mission): void {
+    for (const p of m.pieces.filter((x) => x.state === JOINED && x.commit && !x.path)) {
+      this.job((async () => {
+        if (await this.options?.joins.forget(p.root, p.branch, p.commit)) p.commit = p.branch = "";
+        this.host.chat.save();
+      })());
+    }
+  }
+
   /** Stops the round's steps (the agent was stopped); resolves once their runs have ended. */
   async stop(m: Mission): Promise<void> {
     const { chat } = this.host;
+    this.joining.delete(m.id);
     const pieces = underWay(m);
-    for (const p of pieces) Object.assign(p, { state: FAILED, note: "You stopped the agent." });
+    for (const p of pieces) Object.assign(p, { state: FAILED, note: STOPPED_WITH_AGENT });
     await this.settled();                                  // a worktree still being made is there, or isn't, from here on
     await Promise.all(pieces.map(async (p) => {
       const card = chat.find(p.card);

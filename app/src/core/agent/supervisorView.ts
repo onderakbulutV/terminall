@@ -8,7 +8,7 @@ import { dayTime, hms } from "./clockText";
 import { signInNeeded } from "@shared/agentAccounts";
 import { cardSignIn } from "./chatView";
 import { DELIVERED, IN_FLIGHT, type Card } from "./drafts";
-import { underWay as piecesUnderWay } from "./pieceState";
+import { roundUnderWay } from "./pieceState";
 import { ACTIVE, DONE, OVER, PLANNING, STEP, type Mission } from "./missions";
 import { BRIEF, DECISION, NOTE, REPORT, type Envelope } from "./protocol";
 import type { AutoMode } from "./supervisorAuto";
@@ -58,7 +58,7 @@ export function missionsView(src: MissionViewSource): AgentMission[] {
 function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined): AgentMission {
   const { chat, auto, thinking } = src;
   const t = m.type();
-  const underWay = piecesUnderWay(m).length > 0 || Boolean(card && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP)));
+  const underWay = roundUnderWay(m) || Boolean(card && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP)));
   return {
     id: m.id, name: m.name, role: m.role, goal: m.goal, criteria: m.criteria, constraints: m.constraints,
     projects: m.projects.map((p) => p.name), agents: m.agents, mode: m.mode as AgentMission["mode"],

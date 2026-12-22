@@ -21,7 +21,8 @@ import { AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, DECISION, DECISION_SCHEMA,
   type Decision, DEFAULT_STEP_LIMIT, STEP_TARGET, taskSize, type Task } from "./protocol";
 import { realPaths, type PathEnv } from "./safetyPaths";
 import { AutoMode } from "./supervisorAuto";
-import { currentCards, underWay } from "./pieceState";
+import { currentCards, leftOut, roundUnderWay } from "./pieceState";
+import type { PieceStart } from "./pieceTrees";
 import { Pieces, type PiecesOptions } from "./pieces";
 import { addBrief, follow, releaseClosedSlots, slotProblem, stepCard, type StepHost } from "./supervisorSteps";
 import { effortFor } from "./stepModelChoice";
@@ -250,7 +251,7 @@ export class Agents implements StepHost {
     const card = m.card ? this.chat.find(m.card) : undefined;
     if (m.state === PLANNING) return { error: "The supervisor is already working on the next step — wait for it." };
     for (const counts of [this.checkFails, this.stalls, this.replans]) counts.delete(m.id);   // you answered: counted anew
-    if (underWay(m).length) return { error: "Its current steps are still under way — wait until they have ended, or stop the agent." };
+    if (roundUnderWay(m)) return { error: "Its current steps are still under way — wait until they have ended, or stop the agent." };
     if (card && m.reported !== card.id && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP))) {
       return { error: "Its current step is still under way — wait until the worker has answered, or stop the agent." };
     }
@@ -266,7 +267,8 @@ export class Agents implements StepHost {
       const full = [...this.fullWindows("codex", m.since), ...this.fullWindows("claude", m.since)];
       if (full.length) this.waived.set(m.id, Math.max(...full.map((w) => w.resetsAt)));
     }
-    this.set(m, PLANNING, "Planning the next step…");
+    if (this.pieces.unfinished(m)) this.set(m, STEP, `Round ${m.round}: finishing its steps…`);   // on the next refresh
+    else this.set(m, PLANNING, "Planning the next step…");
     this.chat.save();
     return { ok: true };
   }
@@ -278,7 +280,7 @@ export class Agents implements StepHost {
     const m = this.find(mid);
     if (!m) return { error: "No such agent." };
     if (!text) return { error: "Write what the step should change first." };
-    if (underWay(m).length) return { error: "Steps that run side by side take no words while they work. Reply once they have ended." };
+    if (roundUnderWay(m)) return { error: "Steps that run side by side take no words while they work. Reply once they have ended." };
     const card = m.card && m.reported !== m.card ? this.chat.find(m.card) : undefined;
     if (!card || !this.chat.runs.runs.has(card.id)) {
       return { error: "Only a step running in the background takes words while it works. Reply once it has answered." };
@@ -390,6 +392,8 @@ export class Agents implements StepHost {
       const stopped = await this.stop(mid);
       if ("error" in stopped) return stopped;
     }
+    this.pieces.forget(m);
+    await this.pieces.settled();
     const owned = this.chat.cards.filter((c) => c.owner === mid);
     if (owned.some((c) => [SENDING, STAGED].includes(c.state) || this.chat.runs.runs.has(c.id))) {
       return { error: "A step of this agent is being sent right now. Try again in a moment." };
@@ -419,8 +423,7 @@ export class Agents implements StepHost {
         if (!this.thinking.has(m.id)) think.push(this.startThinking(m));
         continue;
       }
-      // the latter: a restart ended them all, which the supervisor hasn't been told
-      if (underWay(m).length || (m.state === STEP && !m.card && m.pieces.some((p) => p.round === m.round))) {
+      if (roundUnderWay(m)) {
         send.push(...this.pieces.follow(m, pausedChat));
         continue;                                            // once they have ended, it plans on the next refresh
       }
@@ -562,11 +565,10 @@ export class Agents implements StepHost {
       signIn = e instanceof ProviderError ? e.signIn ?? "" : "";
     }
     // steps side by side only where they can run now; otherwise the first goes alone, as without them
-    let base = "";
-    if (decision?.group) {
-      const ready = await this.pieces.ready(m, decision.group);
-      base = ready.base;
-      if (ready.problem) decision = oneAlone(decision, ready.problem);
+    let start: PieceStart | null = null;
+    if (decision?.group && this.thinking.get(mid) === token && m.state === PLANNING) {
+      start = await this.pieces.ready(m, decision.group);
+      if (start.problem) decision = oneAlone(decision, start.problem);
     }
     // done only once terminALL's own checks pass: they run while the agent still plans
     const checks = decision?.action === DONE && this.thinking.get(mid) === token && m.state === PLANNING ? this.checksOf(m) : null;
@@ -630,7 +632,7 @@ export class Agents implements StepHost {
     } else {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
       nameBranch(m, decision);
-      this.apply(m, decision, checks, base);
+      this.apply(m, decision, checks, start);
     }
     this.chat.save();
     return m.state;
@@ -678,6 +680,12 @@ export class Agents implements StepHost {
     return rounds >= STALL_ROUNDS;
   }
 
+  /** Runs the check of one project on work terminALL just put into it. */
+  async check(m: Mission, root: string): Promise<{ ran: string[]; failed: string[] }> {
+    const checks = (this.checksOf(m) ?? []).filter((c) => c.root === root);
+    return { ran: checks.map((c) => c.command), failed: checks.length ? await runChecks(checks, this.options.checks!.runner) : [] };
+  }
+
   /** Each of the agent's projects with a check command; null when terminALL doesn't check (no checks given). */
   private checksOf(m: Mission): ProjectCheck[] | null {
     if (!this.options.checks) return null;
@@ -688,9 +696,9 @@ export class Agents implements StepHost {
     });
   }
 
-  /** Carries out a valid decision; `checks`, the ones that passed before a done (null: none were looked for); `base`, the
-   *  commit its steps side by side start from. */
-  private apply(m: Mission, d: Decision, checks: ProjectCheck[] | null = null, base = ""): void {
+  /** Carries out a valid decision; `checks`, the ones that passed before a done (null: none were looked for); `start`,
+   *  where its steps side by side start. */
+  private apply(m: Mission, d: Decision, checks: ProjectCheck[] | null = null, start: PieceStart | null = null): void {
     if (d.action === SEND && (d.task || d.group)) {
       if (m.round >= m.limit) {
         this.set(m, NEEDS_YOU, `The agent has used its ${m.limit} rounds. Reply to give it ${m.rounds} more, or stop it.`);
@@ -700,8 +708,8 @@ export class Agents implements StepHost {
       if (d.unsent?.length) {
         this.note(m, `Not sent in round ${m.round}: ${d.unsent.join("; ")}. Send what is left in a later round.`);
       }
-      if (d.group) {
-        this.pieces.begin(m, d.group, base);
+      if (d.group && start) {
+        this.pieces.begin(m, d.group, start);
         this.startHelpers(m, d, { slots: d.group.map((s) => s.task.slot), root: m.rootOf(d.group[0].task.project), off: "" });
         return;
       }
@@ -723,7 +731,9 @@ export class Agents implements StepHost {
       if (checks?.length) this.note(m, `The checks passed: ${checks.map((c) => `${c.command} in ${c.project}`).join(", ")}.`);
       const checked = checks === null ? "" : checks.length ? " terminALL's checks passed."
         : " Not checked by terminALL: no check command is set for its projects (Settings › Supervisor).";
-      this.set(m, DONE, told + checked);
+      const unused = leftOut(m).map((p) => p.branch);
+      this.set(m, DONE, told + checked + (unused.length ? ` Not used, and kept in worktrees of their own: ${unused.join(", ")}.` : ""));
+      this.pieces.forget(m);
     }
   }
 

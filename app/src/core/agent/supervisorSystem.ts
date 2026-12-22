@@ -88,8 +88,8 @@ export function helpersLine(t: AgentType): string {
 
 /** How steps that run side by side work: replaces "one task at a time" for the rounds that need it. */
 export const SIDE_BY_SIDE = `A send decision may hold several steps in "steps", in place of the one task (then leave task empty).
-Use it only when the work has separate parts that change different files and none needs another's result; one task at
-a time stays the usual way, and "steps" is then []. Each step has the fields of a task, and:
+Use it only when the work has separate parts that change different files and none needs another's result, and while the
+project has no uncommitted changes; one task at a time stays the usual way, and "steps" is then []. Each step has the fields of a task, and:
 - id: a short name of its own ("api", "settings-page")
 - writes: every file and folder it may change, from the project's root, no patterns ("src/api", "docs/api.md")
 - after: the ids of the steps whose work it needs first, [] for none
@@ -98,8 +98,9 @@ terminALL checks them: at most ${MAX_WRITERS} steps change files at the same tim
 never the same files. A step that changes dependencies, lockfiles, migrations, generated code, or types and interfaces
 the other steps build on runs first, alone: let the others wait for it. Each step works in a worktree of its own at
 the project's last commit, doesn't see the others' work, and doesn't commit: say in each task what the others do that
-it must fit. Only the steps that wait for none are sent now; send the rest once those have ended. A step that changes
-files it didn't name can't be used.`;
+it must fit. Only the steps that wait for none are sent now. Once they have all ended, terminALL puts their work into
+the project's folder together, uncommitted, runs the project's check on it and tells you. Send the rest then, one at a
+time, and have the last one commit all of it. A step that changes files it didn't name is left out.`;
 
 /** The most characters a step of this supervisor's may have. */
 export const stepLimitOf = (supervisor: Pick<Supervisor, "stepLimit">): number => supervisor.stepLimit || DEFAULT_STEP_LIMIT;
