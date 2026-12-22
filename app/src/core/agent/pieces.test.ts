@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cleanRepo, g, realTempDir } from "../git/testRepo";
@@ -11,7 +11,7 @@ import { CODE, FakeWorld } from "./fixtures";
 import { restored as restoredCard } from "./inbox";
 import { DONE, fromJson, NEEDS_YOU, PLANNING, restored, STEP, STOPPED, toJson, type Mission } from "./missions";
 import { apart, FAILED, JOINED, MAKING, OUTSIDE, READY, WORKING } from "./pieceState";
-import { pieceJoins, type Kept, type PieceJoins, type Put } from "./pieceJoin";
+import { pieceJoins, type Kept, type Merged, type PieceJoins, type Put } from "./pieceJoin";
 import { pieceTrees, type PieceStart, type PieceTree, type PieceTrees } from "./pieceTrees";
 import { PortBlocks } from "./portBlocks";
 import { DECISION_SCHEMA, GROUP_DECISION_SCHEMA, REPORT_CLOSE, REPORT_OPEN } from "./protocol";
@@ -72,28 +72,39 @@ class FakeTrees implements PieceTrees {
   };
 }
 
-const PUT: Put = { problem: "", lasting: false, conflicts: {} };
+const PUT: Put = { problem: "", lasting: false, conflicts: {}, head: "c1" };
 
 /** Joins that only say what they were asked; `kept` and `answers` change what they answer. */
 class FakeJoins implements PieceJoins {
   kept: Record<string, Partial<Kept> | Error> = {};
   answers: Partial<Put>[] = [];
-  puts: { into: string; base: string; ids: string[] }[] = [];
+  puts: { into: string; bases: string[]; ids: string[] }[] = [];
+  merges: string[] = [];
+  merged: Partial<Merged> | Error = {};
+  both: string[] = [];                                      // files that still hold both versions
   dropped: string[] = [];
   forgotten: string[] = [];
   hold: Promise<void> | null = null;
 
-  keep = async (tree: PieceTree): Promise<Kept> => {
+  owns: string[] = [];
+  keep = async (tree: PieceTree, _writes: readonly string[], own = ""): Promise<Kept> => {
+    if (own) this.owns.push(own);
     const id = tree.branch.split("-").at(-1)!;
     const said = this.kept[id];
     if (said instanceof Error) throw said;
     return { commit: `commit-${id}`, outside: [], ...said };
   };
-  put = async (_root: string, into: string, base: string, pieces: readonly { id: string }[]): Promise<Put> => {
+  put = async (_root: string, into: string, pieces: readonly { id: string; base: string }[]): Promise<Put> => {
     await this.hold;
-    this.puts.push({ into, base, ids: pieces.map((p) => p.id) });
+    this.puts.push({ into, bases: pieces.map((p) => p.base), ids: pieces.map((p) => p.id) });
     return { ...PUT, ...this.answers.shift() };
   };
+  merge = async (tree: PieceTree, commit: string, onto: string): Promise<Merged> => {
+    this.merges.push(`${commit} with ${onto} in ${tree.path}`);
+    if (this.merged instanceof Error) throw this.merged;
+    return { files: ["src/ui/page.tsx"], plain: [], ...this.merged };
+  };
+  unsettled = async (): Promise<string[]> => this.both;
   drop = async (_root: string, tree: PieceTree): Promise<boolean> => {
     this.dropped.push(tree.path);
     return true;
@@ -251,7 +262,7 @@ describe("steps that run side by side", () => {
     expect([m.state, states(m)]).toEqual([PLANNING, [JOINED, JOINED]]);
     const reports = m.messages.filter((x) => x.type === "report").map((x) => [x.body.step, x.body.summary, x.body.slot]);
     expect(reports).toEqual([["api", "Built the API", "api"], ["ui", "Built the page", "ui"]]);
-    expect(joins.puts).toEqual([{ into: "main", base: "c0", ids: ["api", "ui"] }]);
+    expect(joins.puts).toEqual([{ into: "main", bases: ["c0", "c0"], ids: ["api", "ui"] }]);
     expect(notes(m).at(-1)).toContain("api: its work is in the project. ui: its work is in the project. No check command is set");
     expect(notes(m).at(-1)).toContain("in the project's folder on main, uncommitted");
     expect([joins.dropped, m.pieces.map((p) => p.path)]).toEqual([[api.root, ui.root], ["", ""]]);
@@ -474,13 +485,7 @@ describe("putting the steps' work together", () => {
     expect(t.chat.runs.held.size).toBe(0);
   });
 
-  it("leaves out a piece that conflicts, can't be read or left its files since, with its work kept", async () => {
-    const conflict = await answered();
-    conflict.joins.answers = [{ conflicts: { ui: ["src/ui/page.tsx"] } }];
-    await refresh(conflict);
-    expect([states(conflict.m), conflict.m.pieces[1].path]).toEqual([[JOINED, FAILED], conflict.ui.root]);
-    expect(notes(conflict.m).at(-1)).toContain("Its work conflicts with newer commits in the project, in src/ui/page.tsx.");
-
+  it("leaves out a piece that can't be read or left its files since, with its work kept", async () => {
     const late = await answered();
     late.joins.kept = { api: { commit: "", outside: ["package.json"] }, ui: new Error("disk full") };
     await refresh(late);
@@ -603,13 +608,185 @@ describe("putting the steps' work together", () => {
 
   it("deletes the joined branches once the agent is done, and says which work wasn't used", async () => {
     const t = await answered({}, [both(), decision("done", { summary: "All there.", criteria: [{ criterion: "Tests pass", met: true, evidence: "They do" }] })]);
-    t.joins.answers = [{ conflicts: { ui: ["src/ui/page.tsx"] } }];
+    t.joins.kept = { ui: { commit: "", outside: ["package.json"] } };
     await refresh(t);
     await refresh(t);
     expect(t.m.state).toBe(DONE);
     expect(t.m.note).toContain(`Not used, and kept in worktrees of their own: terminall/${t.m.id}-r1-ui.`);
     expect(t.joins.forgotten).toEqual([`terminall/${t.m.id}-r1-api`]);
-    expect(t.m.pieces.map((p) => p.commit)).toEqual(["", "commit-ui"]);
+    expect(t.m.pieces.map((p) => p.commit)).toEqual(["", ""]);
+  });
+
+  /** Both steps answered, and the ui one's work conflicts with a newer commit: its settling step is running. */
+  async function settling(options: Options = {}, before: (t: Setup) => void = () => {}) {
+    const t = await answered(options, [both(), decision("ask", { question: "Now?" })]);
+    t.joins.answers = [{ conflicts: { ui: ["src/ui/page.tsx"] } }];
+    t.git.snaps.set(t.ui.root, { top: t.ui.root, head: "c2", branch: "b", dirty: {}, partial: false });
+    before(t);
+    await refresh(t);
+    await refresh(t);
+    return { ...t, step: t.runs.made[2] };
+  }
+
+  /** What the settling step answers, with the files it left changed. */
+  async function answer(t: Pick<Setup, "git"> & { step: FakeRun }, over: Json = {}, ...paths: string[]) {
+    t.git.snaps.set(t.step.root, { top: t.step.root, head: "c2", branch: "b", dirty: Object.fromEntries(paths.map((x) => [x, " M x"])), partial: false });
+    t.step.emit(finished(true, `${REPORT_OPEN}${JSON.stringify({ status: "done", summary: "Settled", changes: [], checks: [], questions: [], ...over })}${REPORT_CLOSE}`));
+    await settle();
+  }
+
+  it("has one step settle a conflict in the piece's own worktree, before anything goes into the project", async () => {
+    const pass = checks([0]);
+    const t = await settling({ more: pass.more });
+    expect([t.m.state, states(t.m), t.m.round, t.runs.made.length]).toEqual([STEP, [READY, WORKING], 1, 3]);
+    expect(t.joins.merges).toEqual([`commit-ui with c1 in ${t.ui.root}`]);
+    expect([t.joins.dropped, pass.ran, t.chat.runs.held.size]).toEqual([[], [], 1]);          // the project's folder is free meanwhile
+    expect([t.step.root, t.step.agent, t.step.env.TERMINALL_PORT]).toEqual([t.ui.root, "codex", "42000"]);
+    for (const part of ["The files: src/ui/page.tsx", "between <<<<<<< and ======= the project's", 'git log -p c0..c1 -- <file>',
+      'git diff c0 commit-ui -- <file>', "The earlier step's task was: Build the ui", 'report the status "blocked"', "don't commit",
+      "Change only these files and folders: src/ui."]) expect(t.step.prompt).toContain(part);
+    expect(t.m.messages.at(-1)!.body).toMatchObject({ step: "ui", conflict: ["src/ui/page.tsx"] });
+
+    await answer(t, {}, "src/ui/page.tsx");
+    await refresh(t);
+    expect(t.joins.puts.map((x) => [x.ids, x.bases])).toEqual([[["api", "ui"], ["c0", "c0"]], [["api", "ui"], ["c0", "c1"]]]);
+    expect([t.m.state, states(t.m), pass.ran.length, t.joins.owns]).toEqual([PLANNING, [JOINED, JOINED], 1, ["commit-ui"]]);
+    expect(notes(t.m).at(-1)).toContain("ui: its work is in the project. It conflicted with newer commits, in src/ui/page.tsx, which a step of its own settled.");
+  });
+
+  it("settles it on the strongest model its worker may use, with the most effort", async () => {
+    const list = [{ id: "gpt-5.5", label: "", isDefault: true }, { id: "gpt-5.6-sol", label: "", isDefault: false }];
+    const listed = { claude: [], codex: list, grok: [] };
+    let sup: Deciding | null = null;
+    const t = await settling({}, (x) => {
+      sup = Object.assign(x.sup, { models: listed, listed, effort: "high" });
+    });
+    expect(sup).not.toBeNull();
+    expect([t.step.model, t.step.effort]).toEqual(["gpt-5.6-sol", "max"]);
+    expect(t.m.messages.at(-1)!.body.escalated).toContain("to settle a conflict");
+    const none = await settling();                          // it may choose no model: only the effort goes up
+    expect([none.step.model, none.step.effort]).toEqual(["", "max"]);
+  });
+
+  it("asks you when the step says the two sides want different behaviour, isn't done, or leaves both versions", async () => {
+    const cases: [Json, string[], string][] = [
+      [{ status: "blocked", questions: ["Should the page list orders or sales?"] }, [], "Should the page list orders or sales?"],
+      [{ status: "partial", summary: "Half of it" }, [], "Half of it"],
+      [{}, ["src/ui/page.tsx"], "Both versions are still in src/ui/page.tsx."],
+    ];
+    for (const [said, both_, why] of cases) {
+      const t = await settling();
+      t.joins.both = both_;
+      await answer(t, said, "src/ui/page.tsx");
+      await refresh(t);
+      expect([t.m.state, states(t.m), t.joins.puts.at(-1)!.ids]).toEqual([NEEDS_YOU, [JOINED, FAILED], ["api"]]);   // the other one's work goes in
+      expect(t.m.note).toContain(`conflicts with newer commits in the project, in src/ui/page.tsx. ${why} Its work is kept on terminall/${t.m.id}-r1-ui.`);
+      expect(notes(t.m).at(-1)).toContain("from before the conflict in commit-ui");
+      expect(t.trees.dropped).toEqual([]);
+      expect(t.agents.reply(t.m.id, "List orders")).toEqual({ ok: true });
+      expect(t.m.state).toBe(PLANNING);
+    }
+  });
+
+  it("asks you, without a step, about a conflict no file can hold both versions of, or one that can't be prepared", async () => {
+    const cases: [Partial<Merged> | Error, string][] = [[{ files: [], plain: ["src/ui/page.tsx"] }, "was deleted on one side or isn't text"],
+      [new Error("its worktree has changed since"), "its worktree has changed since"]];
+    for (const [merged, why] of cases) {
+      const t = await settling({}, (x) => {
+        x.joins.merged = merged;
+      });
+      expect([t.runs.made.length, t.m.state, states(t.m)]).toEqual([2, NEEDS_YOU, [JOINED, FAILED]]);
+      expect(t.m.note).toContain(why);
+    }
+  });
+
+  it("asks you while something the first step started still runs in the worktree", async () => {
+    const t = await running();
+    t.ui.left = [4242];
+    changed(t.git, t.ui, "src/ui/page.tsx");
+    t.ui.emit(finished(true, report("Done"), "", [4242]));
+    changed(t.git, t.api, "src/api/orders.ts");
+    t.api.emit(finished(true, report("Done")));
+    await settle();
+    t.joins.answers = [{ conflicts: { ui: ["src/ui/page.tsx"] } }];
+    await refresh(t);
+    expect([t.m.state, states(t.m), t.joins.merges, t.runs.made.length]).toEqual([NEEDS_YOU, [JOINED, FAILED], [], 2]);
+    expect(t.m.note).toContain("Something its step started still runs in its worktree");
+  });
+
+  it("doesn't start a settling step while the plan window it would use is used up, until you say so", async () => {
+    const limits = { agentMinutes: 0, stepMinutes: 0, supervisor: "fake", codexWindows: [] };
+    const t = await settling({ more: { limits: () => limits } }, (x) => {
+      x.chat.usage.record({ provider: "codex", window: "5h", usedPercent: 100, resetsAt: x.world.now + 600, status: "rejected" }, x.world.now);
+    });
+    expect([t.m.state, states(t.m), t.runs.made.length]).toEqual([NEEDS_YOU, [READY, WORKING], 2]);
+    expect(t.m.note).toContain("Codex's 5h plan window is 100% used");
+    await refresh(t);
+    expect([t.m.state, t.runs.made.length, t.agents.view()[0].canReply]).toEqual([NEEDS_YOU, 2, true]);
+    expect(t.agents.reply(t.m.id, "Go on anyway")).toEqual({ ok: true });
+    await refresh(t);
+    expect([t.m.state, t.runs.made.length]).toEqual([STEP, 3]);
+  });
+
+  it("never starts a settling step when its agent is stopped while its ports are looked for", async () => {
+    const t = await answered();
+    t.joins.answers = [{ conflicts: { ui: ["src/ui/page.tsx"] } }];
+    let go = () => {};
+    const taken = new Promise<void>((resolve) => { go = resolve; });
+    const take = t.ports.take.bind(t.ports);
+    t.ports.take = async () => {
+      await taken;
+      return take();
+    };
+    t.agents.tick();
+    await settle();
+    const stopping = t.agents.stop(t.m.id);
+    go();
+    await stopping;
+    expect([states(t.m), t.runs.made.length]).toEqual([[READY, FAILED], 2]);
+    t.agents.reply(t.m.id, "Go on");
+    await refresh(t);
+    await refresh(t);
+    expect([states(t.m), t.runs.made.length, await take()]).toEqual([[JOINED, FAILED], 2, 42_000]);
+  });
+
+  it("tries only once: a second conflict, or a check that fails on the settled work, is yours", async () => {
+    const twice = await settling();
+    twice.joins.answers = [{ conflicts: { ui: ["src/ui/menu.tsx"] }, head: "c3" }];
+    await answer(twice, {}, "src/ui/page.tsx");
+    await refresh(twice);
+    expect([twice.m.state, states(twice.m), twice.joins.merges.length, twice.runs.made.length]).toEqual([NEEDS_YOU, [JOINED, FAILED], 1, 3]);
+    expect(twice.m.note).toContain("It conflicts with commits made since then again, in src/ui/menu.tsx.");
+
+    const failing = await settling({ more: checks([1]).more });
+    await answer(failing, {}, "src/ui/page.tsx");
+    await refresh(failing);
+    expect([failing.m.state, states(failing.m)]).toEqual([NEEDS_YOU, [JOINED, JOINED]]);
+    expect(failing.m.note).toContain("The project's check fails since step ui's conflict with newer commits was settled");
+  });
+
+  it("leaves out a settling step that reaches other files", async () => {
+    const t = await settling();
+    await answer(t, {}, "src/ui/page.tsx", "package.json");
+    await refresh(t);
+    expect([t.m.state, states(t.m)]).toEqual([NEEDS_YOU, [JOINED, OUTSIDE]]);
+    expect(t.m.note).toContain("It changed files it didn't name: package.json.");
+  });
+
+  it("stops a settling step with its agent, and never starts it again after a restart", async () => {
+    const stopped = await settling();
+    await stopped.agents.stop(stopped.m.id);
+    expect([stopped.step.stopped, stopped.m.state, states(stopped.m)]).toEqual([true, STOPPED, [READY, FAILED]]);
+    stopped.agents.reply(stopped.m.id, "Go on");
+    await refresh(stopped);
+    expect([stopped.m.state, states(stopped.m), stopped.runs.made.length]).toEqual([PLANNING, [JOINED, FAILED], 3]);
+
+    const before = await settling();
+    const back = restart(before, new Deciding([]));
+    back.agents.pause(back.m.id, false);
+    await refresh(back);
+    expect([back.m.state, states(back.m), back.runs.made]).toEqual([NEEDS_YOU, [JOINED, FAILED], []]);
+    expect(back.m.note).toContain("terminALL stopped while it ran.");
   });
 });
 
@@ -648,5 +825,34 @@ describe("steps side by side in a real repository", () => {
     expect([m.pieces[0].path, existsSync(join(dir, `${m.id}-r1-one`))]).toEqual(["", false]);
     expect(existsSync(join(m.pieces[1].path, "src/two/b.py"))).toBe(true);
     expect(existsSync(join(m.pieces[1].path, "src/one/a.py"))).toBe(false);       // neither sees the other's work
+  });
+
+  it("settle a conflict with a commit made meanwhile, and bring everything in together", async () => {
+    const root = cleanRepo();
+    const world = new FakeWorld();
+    world.claude.cwd = root;
+    const runs = new Runs();
+    const sup = new Deciding([decision("send", { steps: [step("one", ["src/one"], { project: "r", slot: "", agent: "claude" }),
+      step("two", ["a.py"], { project: "r", slot: "", agent: "codex" })] })]);
+    const t = testChat({ world, runner: runs.runner, git: realGit });
+    const agents = new Agents({ chat: t.chat, supervisor: async () => sup, sideBySide: { trees: pieceTrees(join(realTempDir(), "agent-pieces"), "/home/test"),
+      joins: pieceJoins(), ports: new PortBlocks(async () => true), on: () => true } });
+    const made = await agents.create({ name: "Both", goal: "Both", criteria: "Done", projects: [root], agents: ["claude", "codex"], mode: "auto" });
+    const m = agents.find((made as { id: string }).id)!;
+    await refresh({ agents, chat: t.chat });
+    await refresh({ agents, chat: t.chat });
+    await work(runs.made[0], { "src/one/a.py": "one = 1\n" });
+    await work(runs.made[1], { "a.py": "a = 2\n" });
+    writeFileSync(join(root, "a.py"), "a = 3\n");
+    g(root, "commit", "-q", "-am", "Three");
+    await refresh({ agents, chat: t.chat });
+    await refresh({ agents, chat: t.chat });
+    expect([states(m), g(root, "status", "--porcelain")]).toEqual([[READY, WORKING], ""]);
+    expect(readFileSync(join(runs.made[2].root, "a.py"), "utf8")).toContain("<<<<<<<");
+    await work(runs.made[2], { "a.py": "a = 2 + 3\n" });
+    await refresh({ agents, chat: t.chat });
+    expect([m.state, states(m)]).toEqual([PLANNING, [JOINED, JOINED]]);
+    expect(g(root, "status", "--porcelain")).toBe("M  a.py\nA  src/one/a.py\n");
+    expect(readFileSync(join(root, "a.py"), "utf8")).toBe("a = 2 + 3\n");
   });
 });

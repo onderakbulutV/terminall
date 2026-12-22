@@ -25,15 +25,17 @@ export interface Piece {
   into: string;              // the branch its work goes to
   commit: string;            // its work on its own branch, once terminALL committed it ("" before, and once that is deleted)
   ports: number;             // the first port of its range (0 for none)
+  conflict: string[];        // files its work conflicted in with newer commits: one step may settle that, once
+  own: string;               // its work's commit from before that step ("" when there was none)
 }
 
-const TEXTS = ["id", "slot", "root", "note", "card", "path", "branch", "base", "into", "commit"] as const;
+const TEXTS = ["id", "slot", "root", "note", "card", "path", "branch", "base", "into", "commit", "own"] as const;
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
 const texts = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
 
 export function readPieces(value: unknown): Piece[] {
   return arr(value).filter(isObject).filter((p) => TEXTS.every((k) => typeof p[k] === "string") && isNum(p.round) && isNum(p.ports)
-    && (STATES as readonly unknown[]).includes(p.state)).map((p) => ({ ...p, writes: texts(p.writes), outside: texts(p.outside) }) as unknown as Piece);
+    && (STATES as readonly unknown[]).includes(p.state)).map((p) => ({ ...p, writes: texts(p.writes), outside: texts(p.outside), conflict: texts(p.conflict) }) as unknown as Piece);
 }
 
 export const restoredPiece = (p: Piece): Piece => (p.state === MAKING
@@ -45,8 +47,7 @@ const going = (p: Piece): boolean => p.state === MAKING || p.state === WORKING;
 export const underWay = (m: Mission): Piece[] => m.pieces.filter((p) => p.round === m.round && going(p));
 
 /** The agent's round is one of steps side by side, and they or putting their work together haven't ended. */
-export const roundUnderWay = (m: Mission): boolean => underWay(m).length > 0
-  || (m.state === STEP && !m.card && m.pieces.some((p) => p.round === m.round));
+export const roundUnderWay = (m: Mission): boolean => m.state === STEP && !m.card && m.pieces.some((p) => p.round === m.round);
 
 /** The pieces whose work can be used and isn't in the project yet. */
 export const apart = (m: Mission): Piece[] => m.pieces.filter((p) => p.path !== "" && p.state === READY);

@@ -28,10 +28,13 @@ export interface StepHost {
   escalate?(m: Mission, why: string): void;
   /** Runs the project's check on work just put into it: the commands that ran, and the ones that failed. */
   check?(m: Mission, root: string): Promise<{ ran: string[]; failed: string[] }>;
+  /** The task with the strongest model and the most effort its worker may use. */
+  strongest?(task: Task): Promise<Task>;
   /** Whether a part of the harness is on (an eval may turn it off); all are when not said. */
   keeps?(part: "flags"): boolean;
 }
 
+const CONFLICTS_SHOWN = 8;
 const PLAN_KEPT = 40000;   // characters of a plan the supervisor reads (its later steps read the whole file)
 
 /** Who works on a card: its session's name, or how its background run is shown. */
@@ -224,6 +227,34 @@ export function pieceRules(p: Pick<Piece, "branch" | "writes" | "ports">): strin
     ...(p.ports ? [`If something you start needs a port, use one from ${p.ports} to ${lastPort(p.ports)} (TERMINALL_PORT and `
       + "TERMINALL_PORT_LAST in your environment): other steps run at the same time."] : []),
   ];
+}
+
+/** The one step that settles a conflict between a piece's work and commits made in the project since: `card`, its step. */
+export function conflictTask(card: Card, p: Pick<Piece, "conflict" | "base" | "own">, onto: string): Task {
+  const files = p.conflict.slice(0, CONFLICTS_SHOWN).join(", ")
+    + (p.conflict.length > CONFLICTS_SHOWN ? ` and ${p.conflict.length - CONFLICTS_SHOWN} more` : "");
+  return {
+    project: card.project, agent: card.agent || card.target?.agent || "", slot: card.slot,
+    goal: "Settle the conflicts between an earlier step's work and newer commits in the project",
+    changes: [
+      "terminALL merged the project's newer commits into this worktree. Where both changed the same lines, a file holds both versions: "
+        + "between <<<<<<< and ======= the project's, between ======= and >>>>>>> the earlier step's. Write each of them as one version "
+        + "that does what both sides meant, and leave no such line.",
+      `The files: ${files}`,
+      `See what the newer commits did with "git log -p ${p.base}..${onto} -- <file>", and what the earlier step did with "git diff ${p.base} ${p.own} -- <file>".`,
+      `The earlier step's task was: ${card.goal}`,
+      ...card.changes.map((c) => `It was to change: ${c}`),
+    ],
+    constraints: [
+      "If the two sides want different behaviour, don't choose between them: leave the files as they are, report the status \"blocked\" "
+        + "and say in questions what the developer has to decide.",
+      "Change nothing the conflicts don't need changed.",
+    ],
+    acceptance: [
+      "What the newer commits do in these files still works; say in your report how you checked it",
+      ...card.acceptance.map((a) => `Still true of the earlier step: ${a}`),
+    ],
+  };
 }
 
 /** A task card for a step that runs beside others: always a background run, fresh, in the piece's own worktree. */

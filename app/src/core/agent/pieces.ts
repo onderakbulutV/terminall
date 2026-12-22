@@ -9,9 +9,9 @@ import { FAILED, JOINED, keptPieces, MAKING, OUTSIDE, READY, underWay, WORKING, 
 import type { PieceStart, PieceTrees } from "./pieceTrees";
 import type { UsageProvider } from "./planUsage";
 import type { PortBlocks } from "./portBlocks";
-import { envelope, NOTE, SUPERVISOR, TERMINALL } from "./protocol";
-import { scopeOf, type GroupStep } from "./stepGroup";
-import { addBrief, addReport, pieceCard, type StepHost } from "./supervisorSteps";
+import { envelope, NOTE, parseReport, SUPERVISOR, TERMINALL } from "./protocol";
+import { outsideOf, scopeOf, type GroupStep } from "./stepGroup";
+import { addBrief, addReport, conflictTask, pieceCard, type StepHost } from "./supervisorSteps";
 
 export interface PiecesOptions {
   trees: PieceTrees;
@@ -68,7 +68,7 @@ export class Pieces {
   begin(m: Mission, steps: readonly GroupStep[], { base, into }: Pick<PieceStart, "base" | "into">): void {
     const round = m.round;
     const pieces = steps.map(({ id, task, writes }): Piece => ({ round, id, slot: task.slot, root: m.rootOf(task.project), writes: [...writes],
-      state: MAKING, note: "", outside: [], card: "", path: "", branch: "", base, into, commit: "", ports: 0 }));
+      state: MAKING, note: "", outside: [], card: "", path: "", branch: "", base, into, commit: "", ports: 0, conflict: [], own: "" }));
     m.pieces = keptPieces([...m.pieces, ...pieces]);
     m.card = "";
     this.host.set(m, STEP, `Round ${round}: making a worktree for each of its ${steps.length} steps…`);
@@ -178,6 +178,11 @@ export class Pieces {
     p.outside = scope.outside;
     p.state = scope.outside.length || scope.unknown ? OUTSIDE : READY;
     p.note = scope.unknown || (scope.outside.length ? `It changed files it didn't name: ${names(scope.outside)}.` : "");
+    if (p.conflict.length && p.state === READY) {
+      const { status, summary, questions } = parseReport(joined(texts));
+      // its word that both sides can't be kept: yours to decide
+      if (status !== "done" || questions.length) Object.assign(p, { state: FAILED, note: questions.join(" ") || summary || "It didn't say it was done." });
+    }
     addReport(this.host, m, card, joined(texts), { step: p.id, writes: p.writes, ...(scope.outside.length ? { outside: scope.outside } : {}),
       ...(scope.unknown ? { unchecked: scope.unknown } : {}) });
     this.job(this.close(p, card));
@@ -216,7 +221,7 @@ export class Pieces {
   /** Every step of the round has ended: their work is put together, then the supervisor is told. */
   private finish(m: Mission, pieces: readonly Piece[]): void {
     if (this.joining.has(m.id)) return;
-    if (!pieces.some((p) => p.state === JOINED || (p.state === READY && p.path))) return this.tell(m, pieces, "");
+    if (!pieces.some((p) => p.state === JOINED || (p.state === READY && p.path))) return this.tell(m, pieces, "", false);
     const free = this.host.chat.runs.reserve(pieces[0].root, "putting an agent's steps together");
     if (!free) return this.host.set(m, STEP, `Round ${m.round}: its steps are done, waiting for another run in the project's folder to end.`);
     const own = Symbol();
@@ -229,13 +234,14 @@ export class Pieces {
     this.job(joined);                                      // the check isn't one: stopping the agent doesn't wait for it
     void joined.then(async (problem) => {
       if (!current()) return;
+      if (underWay(m).length) return;                      // a conflict is being settled first
       if (problem) {
         this.host.set(m, NEEDS_YOU, `Round ${m.round}'s steps are done, but their work isn't in the project yet: ${problem}. `
           + "Sort that out and reply to try again, or stop the agent.");
         return;
       }
-      const checked = await this.check(m, pieces);
-      if (current()) this.tell(m, pieces, checked);
+      const { text, failed } = await this.check(m, pieces);
+      if (current()) this.tell(m, pieces, text, failed);
     }).catch((e: unknown) => {
       if (current()) this.host.set(m, NEEDS_YOU, `Putting round ${m.round}'s steps together failed: ${e instanceof Error ? e.message : String(e)}. Reply to try again.`);
     }).finally(() => {
@@ -251,7 +257,7 @@ export class Pieces {
     const usable = pieces.filter((p) => p.state === READY && p.path);
     for (const p of usable) {
       if (!current()) return "";
-      const kept = await joins.keep({ path: p.path, branch: p.branch, base: p.base }, p.writes)
+      const kept = await joins.keep({ path: p.path, branch: p.branch, base: p.base }, p.writes, p.own)
         .catch((e: unknown) => ({ commit: "", outside: [], problem: e instanceof Error ? e.message : String(e) }));
       if ("problem" in kept) {
         Object.assign(p, { state: FAILED, note: `Its work couldn't be read: ${kept.problem}.` });
@@ -263,15 +269,24 @@ export class Pieces {
       if (outside.length) Object.assign(p, { state: OUTSIDE, outside, note: `It changed files it didn't name: ${names(outside)}.` });
       else if (!p.commit) this.job(this.close(p));          // it put everything back as it was
     }
+    for (const p of usable.filter((x) => x.state === READY && x.commit && x.conflict.length)) {
+      const left = await joins.unsettled({ path: p.path, branch: p.branch, base: p.base }, p.commit, p.conflict);
+      if (left.length) Object.assign(p, { state: FAILED, note: `Both versions are still in ${names(left)}.` });
+    }
     const work = usable.filter((p) => p.state === READY && p.commit);
     if (!work.length || !current()) return "";
-    const { root, into, base } = work[0];
-    const put = await joins.put(root, into, base, work);
+    const { root, into } = work[0];
+    const put = await joins.put(root, into, work);
     if (put.problem && !put.lasting) return put.problem;
+    const clashing = work.filter((p) => put.conflicts[p.id]);
+    if (clashing.length) {
+      for (const p of clashing) await this.settle(m, p, put.conflicts[p.id], put.head, current);
+      this.host.chat.save();
+      // nothing is in the project yet: it all goes in at once, after the conflicts are settled, or without those that can't be
+      return underWay(m).length ? "" : this.join(m, pieces, current);
+    }
     for (const p of work) {
-      const files = put.conflicts[p.id];
       if (put.lasting) Object.assign(p, { state: FAILED, note: `Its work couldn't be put into the project: ${put.problem}.` });
-      else if (files) Object.assign(p, { state: FAILED, note: `Its work conflicts with newer commits in the project, in ${names(files)}.` });
       else p.state = JOINED;
       if (p.state === JOINED) this.job(this.close(p, this.host.chat.find(p.card)));
     }
@@ -280,27 +295,63 @@ export class Pieces {
     return "";
   }
 
+  /** Has one step settle a piece's conflict with the project's newer commits, in the piece's own worktree. */
+  private async settle(m: Mission, p: Piece, files: string[], onto: string, current: () => boolean): Promise<void> {
+    const { joins, ports } = this.options!;
+    const give = (note: string) => void Object.assign(p, { state: FAILED, note });
+    const again = p.conflict.length > 0;
+    p.conflict = [...new Set([...p.conflict, ...files])];
+    if (again) return give(`It conflicts with commits made since then again, in ${names(files)}.`);
+    const card = this.host.chat.find(p.card);
+    if (!card) return give("Its card was removed.");
+    if (this.leftovers.has(p)) return give("Something its step started still runs in its worktree, so no other step can work there.");
+    p.own = p.commit;
+    give("terminALL stopped before a step could settle it.");  // saved first: a restart halfway never takes a file with both versions
+    this.host.chat.save();
+    try {
+      const merged = await joins.merge({ path: p.path, branch: p.branch, base: p.base }, p.commit, onto, files);
+      if (merged.plain.length) return give(`No step can settle this one: ${names(merged.plain)} was deleted on one side or isn't text.`);
+      const task = await this.host.strongest?.(conflictTask(card, p, onto)) ?? conflictTask(card, p, onto);
+      const first = await ports.take();
+      if (!current()) {
+        ports.release(first);
+        return give(STOPPED_WITH_AGENT);
+      }
+      // a folder the newer commits moved takes the piece's files along
+      Object.assign(p, { base: onto, commit: "", writes: [...p.writes, ...outsideOf(merged.files, p.writes)], ports: first });
+      p.card = pieceCard(this.host, m, task, p).id;
+      p.state = WORKING;
+      p.note = "";
+      addBrief(this.host, m, this.host.chat.find(p.card)!, task, { step: p.id, writes: p.writes, conflict: p.conflict });
+    } catch (e) {
+      give(`Its conflict couldn't be prepared for a step: ${e instanceof Error ? e.message : String(e)}.`);
+    }
+  }
+
   /** What the project's check says of the work now in it, in words for the supervisor. */
-  private async check(m: Mission, pieces: readonly Piece[]): Promise<string> {
-    if (!pieces.some((p) => p.state === JOINED)) return "";
-    if (pieces.some((p) => p.state === OUTSIDE || p.state === FAILED)) return " terminALL didn't run the project's check, as a step's work is missing.";
+  private async check(m: Mission, pieces: readonly Piece[]): Promise<{ text: string; failed: boolean }> {
+    const fine = (text: string) => ({ text, failed: false });
+    if (!pieces.some((p) => p.state === JOINED)) return fine("");
+    if (pieces.some((p) => p.state === OUTSIDE || p.state === FAILED)) return fine(" terminALL didn't run the project's check, as a step's work is missing.");
     this.host.set(m, STEP, `Round ${m.round}: checking its steps' work together…`);
     const result = await this.host.check?.(m, pieces[0].root);
-    if (!result?.ran.length) return " No check command is set for the project, so nothing has checked the work together.";
-    if (!result.failed.length) return ` terminALL ran the project's check on all of it together, and it passed: ${result.ran.join(", ")}.`;
+    if (!result?.ran.length) return fine(" No check command is set for the project, so nothing has checked the work together.");
+    if (!result.failed.length) return fine(` terminALL ran the project's check on all of it together, and it passed: ${result.ran.join(", ")}.`);
     this.host.escalate?.(m, "the check of its steps' work together failed");
-    return ` terminALL ran the project's check on all of it together, and it failed.\n\n${result.failed.join("\n\n")}\n\n`;
+    return { text: ` terminALL ran the project's check on all of it together, and it failed.\n\n${result.failed.join("\n\n")}\n\n`, failed: true };
   }
 
   /** Tells the supervisor how each step of the round stands. */
-  private tell(m: Mission, pieces: readonly Piece[], checked: string): void {
+  private tell(m: Mission, pieces: readonly Piece[], checked: string, checkFailed: boolean): void {
     const { chat } = this.host;
     const cards = pieces.flatMap((p) => chat.find(p.card) ?? []);
     const told = pieces.map((p) => {
-      if (p.state === JOINED) return `${p.id}: its work is in the project.`;
+      const clash = p.conflict.length ? ` It conflicted with newer commits, in ${names(p.conflict)}` : "";
+      if (p.state === JOINED) return `${p.id}: its work is in the project.${clash && `${clash}, which a step of its own settled.`}`;
       if (p.state === READY) return `${p.id}: it changed no files.`;
       const card = chat.find(p.card);
-      const kept = p.path && !(card && untouched(card.runChanges)) ? ` What it did is only in a worktree of its own, on ${p.branch}.` : "";
+      const kept = p.path && (p.own || !(card && untouched(card.runChanges))) ? ` What it did is only in a worktree of its own, on ${p.branch}${p.own ? `, from before the conflict in ${p.own.slice(0, 10)}` : ""}.` : "";
+      if (clash) return `${p.id}: its work isn't in the project.${clash}, and that isn't settled: ${p.note}${kept}`;
       return p.state === OUTSIDE ? `${p.id}: ${p.note} Its work was left out.${kept}` : `${p.id}: it didn't go through. ${p.note}${kept}`;
     });
     const next = pieces.some((p) => p.state === JOINED)
@@ -308,11 +359,19 @@ export class Pieces {
         + "commits it all together, by the project's rules." : " Nothing of this round is in the project.";
     m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round, { text: `${endedText(m)} `
       + `${told.join(" ")}${checked}${next}` }, this.host.clock()));
+    const settled = checkFailed ? pieces.filter((p) => p.state === JOINED && p.conflict.length) : [];
+    const open = pieces.filter((p) => p.conflict.length && p.state !== JOINED && p.note !== STOPPED_WITH_AGENT);
     const signIn = cards.find((c) => c.state === CARD_FAILED && c.signIn)?.signIn ?? "";
     const stopped = pieces.filter((p) => p.note !== STOPPED_WITH_AGENT && chat.find(p.card)?.stoppedAt);
     if (signIn || stopped.length) {
       const which = pieces.find((p) => p.state === FAILED && chat.find(p.card)?.signIn) ?? stopped[0];
       this.host.set(m, NEEDS_YOU, `Round ${m.round}'s step ${which.id} didn't go through. ${which.note} Reply with what to do next.`, signIn);
+    } else if (open.length) {
+      this.host.set(m, NEEDS_YOU, `Round ${m.round}'s step ${open[0].id} conflicts with newer commits in the project, in ${names(open[0].conflict)}. `
+        + `${open[0].note} Its work is kept on ${open[0].branch}. Reply with how to go on.`);
+    } else if (settled.length) {
+      this.host.set(m, NEEDS_YOU, `The project's check fails since step ${settled[0].id}'s conflict with newer commits was settled, in `
+        + `${names(settled[0].conflict)}. The two may want different behaviour. Reply with how to go on.`);
     } else {
       this.host.set(m, PLANNING, `Reading round ${m.round}'s reports…`);
     }
