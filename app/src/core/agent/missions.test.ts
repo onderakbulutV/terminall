@@ -156,7 +156,7 @@ describe("a saved agent", () => {
     m!.card = "c7";
     const back = codec.restored(codec.fromJson(JSON.parse(JSON.stringify(codec.toJson(m!))))!);
     codec.bumpIds([back]);
-    expect([codec.keep, codec.cardOf(back), back.paused, ids.next()]).toEqual([20, "c7", true, "agent-2"]);
+    expect([codec.keep, codec.cardsOf(back)[0], back.paused, ids.next()]).toEqual([20, "c7", true, "agent-2"]);
   });
 
   it("finds a project's folder whatever its case", () => {

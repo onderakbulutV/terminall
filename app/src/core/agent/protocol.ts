@@ -20,6 +20,7 @@ import { CLI_DEFAULT, type AgentModel, type ModelProvider } from "@shared/agentM
 import { agentBranchName } from "@shared/git";
 import { arr, isObject, type Json } from "../json";
 import { reportFlags } from "./reportFlags";
+import { firstLayer, groupProblem, readStep, type GroupStep } from "./stepGroup";
 import { cpLen, cpSlice, fold, pyDumps, squeeze } from "./text";
 import { isWorker, WORKERS } from "./types";
 
@@ -177,6 +178,21 @@ export const DECISION_SCHEMA = {
   additionalProperties: false,
 };
 
+/** The same decision when its steps may run side by side: `steps` in place of one task. */
+export const GROUP_DECISION_SCHEMA = {
+  ...DECISION_SCHEMA,
+  properties: {
+    ...DECISION_SCHEMA.properties,
+    steps: { type: "array", items: {
+      ...TASK_SCHEMA,
+      properties: { ...TASK_SCHEMA.properties, id: { type: "string" }, writes: { type: "array", items: { type: "string" } },
+        after: { type: "array", items: { type: "string" } }, read_only: { type: "boolean" } },
+      required: [...TASK_SCHEMA.required, "id", "writes", "after", "read_only"],
+    } },
+  },
+  required: [...DECISION_SCHEMA.required, "steps"],
+};
+
 export interface Criterion {
   criterion: string;
   met: boolean;
@@ -215,6 +231,10 @@ export interface Decision {
   helpers: Task[];
   /** Why helpers it asked for were left out (one line each). */
   dropped: string[];
+  /** Steps that change files and run side by side, in place of `task` (null then). Missing for a decision with one. */
+  group?: GroupStep[];
+  /** Steps it gave that weren't sent now, and why (one line each). */
+  unsent?: string[];
   question: string;
   summary: string;
   /** The branch the agent names for its work, when its definition says it isn't named yet ("" otherwise, or when
@@ -304,12 +324,39 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
   return { ok: out, why: "" };          // its size is checked by the caller against the step limit (never cut)
 }
 
+/** A send decision's steps: those that can start now, checked against each other. A single one that changes files is an
+ *  ordinary task; read-only ones are its helpers. */
+function checkSteps(raw: unknown[], check: (value: unknown) => Checked<Task>): Checked<Pick<Decision, "task" | "helpers" | "dropped" | "group" | "unsent">> {
+  const steps: GroupStep[] = [];
+  for (const value of raw) {
+    const task = check(value);
+    if (!task.ok) return task;
+    const { step, problem } = readStep(value as Json, task.ok);
+    if (!step) return { ok: null, why: problem };
+    steps.push(step);
+  }
+  const why = groupProblem(steps);
+  if (why) return { ok: null, why };
+  const { now, later } = firstLayer(steps);
+  const writers = now.filter((s) => !s.readOnly), readers = now.filter((s) => s.readOnly);
+  // read-only steps alone: the first is the round's step, as without steps side by side
+  const [only, ...helping] = writers.length ? [writers[0], ...readers] : readers;
+  return { ok: {
+    task: writers.length > 1 ? null : only.task,
+    ...(writers.length > 1 ? { group: writers } : {}),
+    helpers: helping.slice(0, MAX_HELPERS).map((s) => s.task),
+    dropped: helping.slice(MAX_HELPERS).map((s) => `${s.id}: at most ${MAX_HELPERS} read-only steps run beside a step.`),
+    ...(later.length ? { unsent: later.map((s) => `${s.id} waits for ${s.after.join(" and ")}`) } : {}),
+  }, why: "" };
+}
+
 /** A supervisor's answer, checked like any untrusted text. A task may only go to one of the agent's own projects
  *  and to one of its own kinds of worker, whatever a worker's report asked for. "done" needs every one of the
  *  agent's success criteria (`required`) marked met, each by its own text. slots: the agent's sub-agents (slot id
- *  → its kind of worker), when it has any: a task must name one, and the slot decides the worker. */
+ *  → its kind of worker), when it has any: a task must name one, and the slot decides the worker. sideBySide: it was
+ *  asked with GROUP_DECISION_SCHEMA, so its steps count when it gives any. */
 export function validateDecision(data: unknown, projects: string[], agents: string[], required: string[] = [],
-  slots?: Record<string, string>, models: StepModels = null, roles: Record<string, StepRole> = {}): Checked<Decision> {
+  slots?: Record<string, string>, models: StepModels = null, roles: Record<string, StepRole> = {}, sideBySide = false): Checked<Decision> {
   if (!isObject(data)) return { ok: null, why: "The supervisor's answer isn't a JSON object." };
   const action = data.action;
   if (!(ACTIONS as readonly unknown[]).includes(action)) return { ok: null, why: "The supervisor's answer has no known action." };
@@ -320,7 +367,12 @@ export function validateDecision(data: unknown, projects: string[], agents: stri
     branch: agentBranchName(data.branch),
     progress: (PROGRESS as readonly unknown[]).includes(data.progress) ? data.progress as Progress : "made",
   };
-  if (action === SEND) {
+  if (action === SEND && sideBySide && arr(data.steps).length) {
+    const steps = checkSteps(arr(data.steps), (value) => checkTask(value, projects, agents, slots, models, roles));
+    if (!steps.ok) return steps;
+    Object.assign(out, steps.ok);
+    if (arr(data.helpers).length) out.dropped.push("beside steps, give a read-only step instead of a helper.");
+  } else if (action === SEND) {
     const task = checkTask(data.task, projects, agents, slots, models, roles);
     if (!task.ok) return task;
     out.task = task.ok;

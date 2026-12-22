@@ -80,6 +80,7 @@ export abstract class ProcessRun implements BackgroundRun {
   /** The session it continues ("" a new one): only a driver's run can. */
   resume = "";
   readOnly = false;
+  env: Record<string, string> = {};
 
   // ---- for subclasses
   /** Starts the agent in `root` with this prompt. Rejects with a RunError only when no process was started. */
@@ -103,7 +104,7 @@ export abstract class ProcessRun implements BackgroundRun {
     let child: ChildProcess;
     try {
       child = this.system.spawn(command, args, {
-        cwd: this.root, env: env ?? this.system.env(), stdio: ["pipe", "pipe", "pipe"], detached: true,
+        cwd: this.root, env: { ...(env ?? this.system.env()), ...this.env }, stdio: ["pipe", "pipe", "pipe"], detached: true,
       });
     } catch (e) {
       throw new RunError(`${this.binary} couldn't be started: ${systemMessage(e)}`);

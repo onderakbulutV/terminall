@@ -206,7 +206,7 @@ describe("agents kept beside the cards", () => {
     toJson: (m) => ({ ...m }),
     restored: (m) => ({ ...m, id: m.id + "-restored" }),
     bumpIds: () => {},
-    cardOf: (m) => m.card,
+    cardsOf: (m) => [m.card],
   };
 
   it("are saved and restored through the codec, and an agent's current step is always kept", async () => {

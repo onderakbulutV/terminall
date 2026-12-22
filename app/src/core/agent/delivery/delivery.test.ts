@@ -80,6 +80,17 @@ describe("delivering an agent's work", () => {
     expect(await d.deliver("a1", "t", "b")).toMatchObject({ error: expect.stringContaining("didn't work on a branch") });
   });
 
+  it("waits until the work of steps that ran side by side is in the branch", async () => {
+    const { m, d, pushed } = setup();
+    m.pieces = [{ round: 1, id: "api", slot: "", root: "/w", writes: ["src/api"], state: "ready", note: "", outside: [], card: "c1",
+      path: "/pieces/a1-r1-api", branch: "terminall/a1-r1-api", base: HEAD, ports: 0 }];
+    expect(d.deliverable(m)).toBe(false);
+    expect(await d.deliver("a1", "t", "b")).toEqual({ error: "Work of steps that ran side by side isn't in this agent's branch yet." });
+    expect(pushed).toEqual([]);
+    m.pieces[0].path = "";                                  // nothing was changed in it: its worktree is gone
+    expect(d.deliverable(m)).toBe(true);
+  });
+
   it("pushes nothing when a commit or the text breaks the gate", async () => {
     const { d, pushed, calls } = setup({ commits: [{ sha: HEAD, message: "wip", added: [], files: [], links: ["node_modules"] }] });
     const r = await d.deliver("a1", "Add it.", "Made by Pat Example.");

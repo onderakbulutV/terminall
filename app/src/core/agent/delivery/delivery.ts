@@ -5,6 +5,7 @@
 // most), failing checks and review comments from people who can write to the repository go to the agent as data,
 // and up to three of its fixes are pushed, each through the gate again. It never approves a pull request, never
 // merges past the rules (no admin override), never rewrites history and never pushes to the base branch.
+import { apart } from "../pieceState";
 import { PULL_MAX_FIXES, type AgentDeliveryDraft, type AgentPull } from "@shared/agent";
 import type { PullDetail } from "@shared/github";
 import { isObject, type Json } from "../../json";
@@ -105,7 +106,7 @@ export class Deliveries {
   /** Its work can be delivered now: it is done, it named a branch, and it has no open pull request. */
   deliverable(m: Mission): boolean {
     const p = pullOf(m);
-    return m.state === DONE && Boolean(m.branch) && (!p || p.state === "closed");
+    return m.state === DONE && Boolean(m.branch) && !apart(m).length && (!p || p.state === "closed");
   }
 
   /** What delivering would push and open; nothing is pushed. */
@@ -401,6 +402,7 @@ export class Deliveries {
     const m = this.agents.find(id);
     if (!m) return { m: null, problem: "No such agent." };
     if (!m.branch) return { m: null, problem: "This agent didn't work on a branch of its own, so there is nothing to deliver." };
+    if (apart(m).length) return { m: null, problem: "Work of steps that ran side by side isn't in this agent's branch yet." };
     if (m.state !== DONE) return { m: null, problem: "Deliver an agent's work once it is done." };
     const p = pullOf(m);
     if (p && p.state !== "closed") return { m: null, problem: `Its pull request #${p.number} is already ${p.state}.` };

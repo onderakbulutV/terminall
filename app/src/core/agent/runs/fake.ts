@@ -17,6 +17,7 @@ export class FakeRun implements BackgroundRun {
   effort = "";
   resume = "";
   readOnly = false;
+  env: Record<string, string> = {};
   answers: [string, boolean][] = [];
   stopped = false;
   over = false;
