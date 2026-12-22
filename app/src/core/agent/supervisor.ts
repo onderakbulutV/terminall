@@ -121,6 +121,7 @@ export class Agents implements StepHost {
   private readonly now: () => number;
   readonly helpers: Helpers | null;
   readonly pieces: Pieces;
+  private told: [Mission, string][] = [];
 
   constructor(private readonly options: AgentsOptions) {
     this.chat = options.chat;
@@ -147,6 +148,7 @@ export class Agents implements StepHost {
       const cards = m.card ? [this.chat.find(m.card)] : currentCards(this.chat, m);
       return cards.some((card) => {
         if (!card || !WAITS_FOR_YOU.includes(card.state)) return false;
+        if (card.workdir && card.state !== ASKING) return false;      // its round goes on without it on the next refresh
         const autoGoesOn = m.autoFor(card.slot) && !this.auto.heldOf(m, card).length;
         return !(autoGoesOn && (card.state === AWAITING || (card.state === ASKING && this.chat.runs.runs.has(card.id))));
       });
@@ -167,6 +169,13 @@ export class Agents implements StepHost {
     m.set(state, note, signIn);
     if (changed && [APPROVAL, NEEDS_YOU, DONE, FAILED].includes(state)) this.notices.push([state, m]);
     if (changed && OVER.includes(state)) m.finished = this.clock();
+  }
+
+  /** What the agents just did differently, and why, to be told once. */
+  takeTold(): [Mission, string][] {
+    const out = this.told;
+    this.told = [];
+    return out;
   }
 
   takeNotices(): [string, Mission][] {
@@ -602,6 +611,7 @@ export class Agents implements StepHost {
     m = this.find(mid);
     if (!m || m.state !== PLANNING) return "";
     m.supervisor = label || m.supervisor;
+    if (start?.window) this.told.push([m, `Its steps go one at a time for now: ${start.problem}.`]);
     const wrongSlot = decision ? tasksOf(decision).map((t) => slotProblem(m!, t)).find(Boolean) ?? "" : "";
     if (wrongSlot) {
       problem = wrongSlot;

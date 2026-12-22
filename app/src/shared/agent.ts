@@ -265,6 +265,35 @@ export interface AgentMission {
   pullMergeWhy: string;
   /** The read-only helpers of its latest round. */
   helpers: AgentHelper[];
+  /** Its round's steps that run side by side (null while there are none to show). */
+  lanes: AgentLanes | null;
+}
+
+export interface AgentLanes {
+  round: number;
+  /** What terminALL does with their work once they have all ended ("" before). */
+  joining: string;
+  lanes: AgentLane[];
+}
+
+/** One of an agent's steps that run side by side, in a worktree of its own. */
+export interface AgentLane {
+  id: string;                  // the step's id
+  slot: string;
+  label: string;
+  card: string;                // its step's card ("" until its worktree is there)
+  /** ready: done, its work isn't in the project yet; joined: it is; outside: it changed files it didn't name. */
+  state: "starting" | "working" | "settling" | "ready" | "joined" | "unchanged" | "outside" | "failed" | "stopped";
+  note: string;
+  goal: string;
+  worker: string;              // "Claude Code"
+  model: string;               // "" for its worker's own
+  effort: string;
+  writes: string[];            // the files and folders it may change
+  folder: string;              // its worktree's name
+  branch: string;
+  kept: boolean;               // what it did is only in its worktree
+  held: { id: string; why: string }[];     // requests auto mode left for you
 }
 
 /** A read-only helper of an agent's round, running beside its step. */

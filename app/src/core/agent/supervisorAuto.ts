@@ -34,6 +34,7 @@ export class AutoMode {
   private answersOf(m: Mission, card: Card): Allow[] {
     if (!m.autoFor(card.slot) || card.state !== ASKING || !this.chat.runs.runs.has(card.id)) return [];
     const allow: Allow[] = [];
+    const step = m.pieces.find((p) => p.card === card.id)?.id;
     for (const a of card.runApprovals) {
       const why = check(a.kind ?? "", a.title, a.detail ?? "", workFolder(card), this.paths, a);
       const key = keyOf(card.id, a.id);
@@ -43,7 +44,7 @@ export class AutoMode {
         this.held.set(key, why);
         this.fresh.push({ mission: m, what: a.title, why });
         m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round,
-          { text: `${AUTO_HELD} ${a.title} — ${why}. Allow or deny it yourself.` }, this.clock()));
+          { text: `${AUTO_HELD} ${a.title} — ${why}. Allow or deny it yourself.`, ...(step ? { step } : {}) }, this.clock()));
       }
     }
     return allow;

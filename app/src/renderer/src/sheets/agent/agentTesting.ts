@@ -1,5 +1,5 @@
 // Made-up cards, agents and messages for the agent sheet's tests: each starts plain, a test sets only what it is about.
-import type { AgentCard, AgentChosenTarget, AgentMessage, AgentMission } from "@shared/agent";
+import type { AgentCard, AgentChosenTarget, AgentLane, AgentMessage, AgentMission } from "@shared/agent";
 
 export function makeCard(over: Partial<AgentCard> = {}): AgentCard {
   return {
@@ -25,9 +25,14 @@ export function makeAgent(over: Partial<AgentMission> = {}): AgentMission {
     rounds: 6, limit: 6, round: 0, state: "planning the next step", note: "", paused: false, thinking: false, supervisor: "",
     card: "", held: [], created: "", over: false, active: true, canReply: true, removable: false, criteriaMet: [], kind: "custom",
     kindLabel: "Custom agent", branch: "", instructions: "", slots: [], plan: null, phases: [], phase: 0, messages: [], signIn: null,
-    deliverable: false, pull: null, pullBusy: false, pullMergeWhy: "", helpers: [],
+    deliverable: false, pull: null, pullBusy: false, pullMergeWhy: "", helpers: [], lanes: null,
     ...over,
   };
+}
+
+export function makeLane(over: Partial<AgentLane> = {}): AgentLane {
+  return { id: "api", slot: "api", label: "Api", card: "c1", state: "working", note: "", goal: "Build the API", worker: "Claude Code", model: "", effort: "",
+    writes: ["src/api"], folder: "a1-r1-api", branch: "terminall/a1-r1-api", kept: false, held: [], ...over };
 }
 
 export function makeMessage(over: Partial<AgentMessage> = {}): AgentMessage {

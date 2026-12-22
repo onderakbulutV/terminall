@@ -1,9 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { activityFor, autoGoesOn, dockMode, heldLine, keptLine, navRow, needsYou, pickSelected, slotsLine, statusLabel,
+import { activityFor, autoGoesOn, dockMode, heldLine, keptLine, laneRequests, lanesLine, navRow, needsYou, pickSelected, slotsLine, statusLabel,
   stepOf, waitingCount } from "./agentState";
-import { makeAgent, makeCard, makeTarget } from "./agentTesting";
+import { makeAgent, makeCard, makeLane, makeTarget } from "./agentTesting";
 
 describe("how an agent stands", () => {
+  it("needs you when one of its steps side by side asks something auto mode left for you", () => {
+    const asks = [makeCard({ id: "c1", state: "waiting for your answer", running: true })];
+    const agent = (held: { id: string; why: string }[], over = {}) => makeAgent({ auto: true, state: "step under way", card: "",
+      lanes: { round: 1, joining: "", lanes: [makeLane({ held }), makeLane({ id: "ui", card: "c2" })] }, ...over });
+    const left = [{ id: "a1", why: "it pushes" }];
+    expect([needsYou(agent([]), asks), needsYou(agent(left), asks), needsYou(agent(left), []), needsYou(agent(left, { paused: true }), asks)])
+      .toEqual([false, true, false, false]);
+    expect([needsYou(agent([], { auto: false }), asks), navRow(agent(left), asks).label, navRow(agent([]), asks).label]).toEqual([true, "Asks you", "Working"]);
+  });
+
+  it("asks one step's request at a time, and a new one waits behind the one you are reading", () => {
+    const ask = (id: string) => ({ id, kind: "command", title: "run a command", detail: id });
+    const cards = [makeCard({ id: "c1", state: "waiting for your answer", running: true, approvals: [ask("late"), ask("fine")] }),
+      makeCard({ id: "c2", state: "waiting for your answer", running: true, approvals: [ask("first")] })];
+    const agent = makeAgent({ auto: true, state: "step under way", card: "", lanes: { round: 1, joining: "", lanes: [
+      makeLane({ held: [{ id: "late", why: "it pushes" }] }), makeLane({ id: "ui", label: "Ui", card: "c2", held: [{ id: "first", why: "it deletes" }] })] } });
+    const keys = (before: string[], a = agent) => laneRequests(a, cards, before).map((r) => r.key);
+    expect(keys(["c2:first"])).toEqual(["c2:first", "c1:late"]);              // not the one auto mode is about to allow
+    expect(keys([])).toEqual(["c1:late", "c2:first"]);
+    expect(laneRequests(agent, cards, ["c2:first"])[0]).toMatchObject({ card: "c2", label: "Ui", why: "it deletes", approval: { detail: "first" } });
+    expect(keys([], { ...agent, auto: false })).toEqual(["c1:late", "c1:fine", "c2:first"]);
+  });
+
+  it("says in one line how many steps side by side work, then what is done with their work", () => {
+    const line = (...states: ("starting" | "working" | "joined" | "ready" | "stopped")[]) => lanesLine(makeAgent({ lanes: { round: 1, joining: states.every((s) => s === "ready") ? "Putting it together…" : "",
+      lanes: states.map((state) => makeLane({ state })) } }));
+    expect([line("starting", "starting"), line("working", "working"), line("stopped", "working"), line("ready", "ready"), line("stopped", "joined"), lanesLine(makeAgent())])
+      .toEqual(["Getting the steps ready…", "2 steps working", "1 step working", "Putting it together…", "", ""]);
+  });
+
   it("says on one line where a removed agent's uncommitted work stays", () => {
     expect([keptLine(), keptLine(["terminall/a1-r1-api"]), keptLine(["terminall/a", "terminall/b"]), keptLine(["terminall/a", "b", "c"])]).toEqual(["",
       "Uncommitted work stays on terminall/a1-r1-api", "Uncommitted work stays on terminall/a and 1 more branch",

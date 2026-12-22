@@ -4,6 +4,7 @@ import type { Json } from "../json";
 import { DONE as TURN_DONE, joined } from "./chatTurns";
 import { agentLabel, ASKING, AWAITING, DELIVERED, FAILED as CARD_FAILED, IN_FLIGHT, type Card } from "./drafts";
 import { NEEDS_YOU, OVER, PLANNING, STEP, type Mission } from "./missions";
+import { stateOf } from "./laneView";
 import type { PieceJoins } from "./pieceJoin";
 import { FAILED, JOINED, keptPieces, MAKING, OUTSIDE, READY, underWay, WORKING, type Piece } from "./pieceState";
 import type { PieceStart, PieceTrees } from "./pieceTrees";
@@ -58,7 +59,7 @@ export class Pieces {
       if (slot?.readOnly || slot?.keepsPlan) return cannot(`${slot.id} isn't a sub-agent that changes files`);
       const worker = task.agent || "claude";
       if (!chat.runner.available().includes(worker)) return cannot(`${agentLabel(worker)} can't run in the background here`);
-      if (chat.usage.near(worker as UsageProvider, this.host.clock())) return cannot(`${agentLabel(worker)}'s plan window is nearly used up`);
+      if (chat.usage.near(worker as UsageProvider, this.host.clock())) return { ...cannot(`${agentLabel(worker)}'s plan window is nearly used up`), window: true };
     }
     const root = m.rootOf(steps[0].task.project);
     if (!chat.known().some((p) => p.root === root)) return cannot("the project isn't open any more");
@@ -359,7 +360,7 @@ export class Pieces {
       ? ` The work is in the project's folder on ${pieces[0].into}, uncommitted: the next steps build on it one at a time, and one of them `
         + "commits it all together, by the project's rules." : " Nothing of this round is in the project.";
     m.add(envelope(NOTE, TERMINALL, SUPERVISOR, m.round, { text: `${endedText(m)} `
-      + `${told.join(" ")}${checked}${next}` }, this.host.clock()));
+      + `${told.join(" ")}${checked}${next}`, ended: Object.fromEntries(pieces.map((p) => [p.id, stateOf(p, chat.find(p.card))])) }, this.host.clock()));
     const settled = checkFailed ? pieces.filter((p) => p.state === JOINED && p.conflict.length) : [];
     const open = pieces.filter((p) => p.conflict.length && p.state !== JOINED && p.note !== STOPPED_WITH_AGENT);
     const signIn = cards.find((c) => c.state === CARD_FAILED && c.signIn)?.signIn ?? "";

@@ -57,6 +57,16 @@ describe("the window's calls", () => {
     expect(s.takeNotices()[0].message).toBe("[terminall] delivered: terminall-7 recorded the prompt.");
   });
 
+  it("say in the window, without a macOS notification, when an agent's steps go one at a time for now", async () => {
+    const { s, act, agents, notified } = service();
+    const { id } = await act("agentsCreate", { data: { name: "Palette", goal: "Ship it", criteria: "Tests pass", projects: [`${CODE}/terminall`], agents: ["claude"] } }) as { id: string };
+    agents.takeTold = () => [[agents.find(id)!, "Its steps go one at a time for now: Claude's plan window is nearly used up."]];
+    s.tick();
+    expect(s.takeNotices().map((n) => [n.message, n.severity])).toContainEqual(["[Palette] Its steps go one at a time for now: Claude's plan window is nearly used up.", "information"]);
+    expect(notified).toEqual([]);
+    await s.idle();
+  });
+
   it("describe, create, steer and remove agents", async () => {
     const { s, act } = service();
     expect(await act("agentsDescribe", { text: "x".repeat(4001) })).toEqual({ error: "The description is 4,001 characters; the limit is 4,000." });

@@ -36,7 +36,7 @@ export function AgentComposer({ agent: a }: { agent: AgentMission }) {
   };
   const placeholder = a.steerable ? "Tell the step under way what to change"
     : a.state === "waiting for you to approve the step" ? "Ask for changes to this step"
-    : a.over ? "Give it more to do" : `Message ${a.name}`;
+    : a.over ? "Give it more to do" : a.lanes && !a.canReply ? "Reply once its steps have ended" : `Message ${a.name}`;
   const open = a.canReply || a.steerable;
 
   return (

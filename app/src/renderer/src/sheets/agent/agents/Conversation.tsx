@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { AgentMission } from "@shared/agent";
+import type { AgentMessage, AgentMission } from "@shared/agent";
 import { bubbleFor, newMessages, stepState, talkItems, unseenOf } from "../agentTalk";
 import { useAgents } from "../agentsStore";
 import { Icon } from "../ui";
 import { MessageBubble } from "./MessageBubble";
+import { StepList } from "./StepList";
 
 /** The conversation, newest at the bottom, a divider at each round, and a "thinking" row while it plans. It stays at
  *  its newest message while you are there, also when the dock grows or shrinks; scrolled up, new messages are counted
@@ -44,7 +45,9 @@ export function Conversation({ agent, labels }: { agent: AgentMission; labels: R
     if (stuck.current) setUnseen(0);
   };
   const jump = () => { stuck.current = true; setAway(false); setUnseen(0); toLatest(); };
-  const items = talkItems(agent.messages).filter((i) => i.kind === "round" || showAll || !bubbleFor(i.message, "").detail);
+  const items = talkItems(agent.messages, agent.lanes?.round).filter((i) => i.kind !== "message" || showAll || !bubbleFor(i.message, "").detail);
+  const bubble = (m: AgentMessage) => <MessageBubble key={m.key} message={m} labels={labels} step={m.type === "brief" ? stateOf(m) : undefined} />;
+  const stateOf = (m: AgentMessage) => stepState(agent.messages, agent.messages.indexOf(m), !agent.over && !agent.paused);
   const plural = unseen === 1 ? "" : "s";
 
   return (
@@ -53,8 +56,7 @@ export function Conversation({ agent, labels }: { agent: AgentMission; labels: R
         <ol aria-label="Conversation" aria-live="polite" className="mx-auto flex w-full max-w-3xl flex-col gap-2">
           {items.map((i) => i.kind === "round"
             ? <li key={i.key} role="separator" className="my-1 flex items-center gap-2 text-body text-faint before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">{i.label}</li>
-            : <MessageBubble key={i.key} message={i.message} labels={labels}
-                step={i.message.type === "brief" ? stepState(agent.messages, agent.messages.indexOf(i.message), !agent.over && !agent.paused) : undefined} />)}
+            : i.kind === "steps" ? <StepList key={i.key} agent={agent} item={i} labels={labels} /> : bubble(i.message))}
         </ol>
         {agent.thinking && (
           <p role="status" className="mt-2 flex items-center gap-2 text-body text-muted">

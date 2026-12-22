@@ -5,10 +5,11 @@ import { TaskCard } from "../card/TaskCard";
 import { SignInLink } from "../../../settings/SignInLink";
 import { ActivityLine } from "./ActivityLine";
 import { AgentComposer } from "./AgentComposer";
+import { StepsDock } from "./StepsDock";
 
 /** Under the conversation, never scrolled away: the step while it waits for you (to approve it, choose its session,
  *  or allow what its run asks, with why auto mode left it for you), else one line about who has it and what it does,
- *  and the message field. */
+ *  and the message field. Of steps that run side by side it shows what they ask, one request at a time. */
 export function AgentDock({ agent, labels }: { agent: AgentMission; labels: Record<string, string> }) {
   const { view } = useAgentContext();
   const card = stepOf(agent, view.cards);
@@ -16,7 +17,7 @@ export function AgentDock({ agent, labels }: { agent: AgentMission; labels: Reco
   const held = heldLine(agent);
   const slotLabel = card ? labels[card.slot] ?? "" : "";
   return (
-    <div className="mx-auto flex max-h-[60%] w-full max-w-3xl shrink-0 flex-col gap-2 overflow-y-auto px-4 pt-2 pb-4">
+    <div className="mx-auto flex max-h-[60%] w-full max-w-[50rem] shrink-0 flex-col gap-2 overflow-y-auto px-4 pt-2 pb-4">
       {agent.signIn && (
         <p role="alert" className="text-body text-warn">{agent.signIn.message}<SignInLink signIn={agent.signIn} /></p>
       )}
@@ -27,6 +28,7 @@ export function AgentDock({ agent, labels }: { agent: AgentMission; labels: Reco
         </div>
       )}
       {card && mode === "working" && <ActivityLine agent={agent} card={card} slotLabel={slotLabel} />}
+      <StepsDock key={agent.id} agent={agent} />
       <AgentComposer agent={agent} />
     </div>
   );

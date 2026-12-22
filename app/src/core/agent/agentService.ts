@@ -173,6 +173,7 @@ export class AgentService {
 
   private tellAgents(): void {
     for (const [state, m] of this.agents.takeNotices()) this.notices.agent(state, m);
+    for (const [m, text] of this.agents.takeTold()) this.notices.say(`[${m.name}] ${text}`, "information", 8);
     for (const h of this.agents.auto.takeHeld()) this.notices.held(h.mission, h.what, h.why);
   }
 
