@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Json } from "../json";
-import { answers, approveAndSend, RULES, Runs, testChat, type TestChat } from "./chatTesting";
+import { answers, approveAndSend, FakeGit, RULES, Runs, testChat, type TestChat } from "./chatTesting";
 import { ASKING, AWAITING, BLOCKED, DELIVERED, FAILED, RUNNING, SENDING } from "./drafts";
 import { CODE, FakeSession } from "./fixtures";
 import { APPROVAL, ASK_EACH, DONE, MAX_RESUMES, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED } from "./missions";
@@ -345,6 +345,74 @@ describe("stopping, pausing, restarting", () => {
     expect(chat.missions).toEqual([]);
   });
 
+  it("never starts a background step that was approved but hadn't started when it was stopped", async () => {
+    const runs = new Runs();
+    const { agents, m, chat } = await setup(new TestSupervisor([send()]), { mode: "auto" }, { runner: runs.runner });
+    await run(agents);
+    const [card] = await run(agents);
+    expect(card.state).toBe(SENDING);
+    expect(await agents.stop(m.id)).toEqual({ ok: true });
+    expect([m.state, m.note, chat.cards]).toEqual([STOPPED, "You stopped the agent.", []]);
+    await chat.send(card);                                  // it was next in line
+    expect([runs.made, chat.runs.held.size, chat.takeNotices()]).toEqual([[], 0, []]);
+  });
+
+  it("never lets a background step go on that was being set up when it was stopped", async () => {
+    const runs = new Runs();
+    const git = new FakeGit();
+    let go = () => {};
+    const looked = new Promise<void>((resolve) => { go = resolve; });
+    const snapshot = git.snapshot;
+    git.snapshot = async (root) => {
+      await looked;
+      return snapshot(root);
+    };
+    const { agents, m, chat } = await setup(new TestSupervisor([send()]), { mode: "auto" }, { runner: runs.runner, git });
+    await run(agents);
+    const [card] = await run(agents);
+    const sending = chat.send(card);
+    expect(card.state).toBe(RUNNING);
+    await agents.stop(m.id);
+    expect(m.note).toBe("You stopped the agent. Its background run is being stopped.");
+    go();
+    await sending;
+    expect([card.state, runs.made.map((r) => r.prompt), chat.runs.runs.size, chat.runs.held.size]).toEqual([FAILED, [null], 0, 0]);
+  });
+
+  it("types nothing into a session that was still being checked when it was stopped", async () => {
+    const { agents, m, chat, writer } = await setup(new TestSupervisor([send()]));
+    await run(agents);
+    const card = chat.find(m.card)!;
+    expect(chat.approve(card.id).ok).toBe(true);
+    let go = () => {};
+    const looked = new Promise<void>((resolve) => { go = resolve; });
+    writer.problem = async () => {
+      await looked;
+      return "";
+    };
+    const sending = chat.send(card);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await agents.stop(m.id);
+    go();
+    await sending;
+    expect([writer.calls, m.note, chat.cards]).toEqual([[], "You stopped the agent.", []]);
+  });
+
+  it("says a step goes on in its session when it was already being typed there", async () => {
+    const { agents, m, chat, writer } = await setup(new TestSupervisor([send()]));
+    await run(agents);
+    const card = chat.find(m.card)!;
+    chat.approve(card.id);
+    let stopping: Promise<unknown> | null = null;
+    writer.onType = () => {
+      stopping = agents.stop(m.id);
+    };
+    await chat.send(card);
+    await stopping;
+    expect(writer.calls.map((c) => c[0])).toEqual(["type", "enter"]);
+    expect(m.note).toContain("Round 1's task was typed into");
+  });
+
   it("removes an agent still at work: it is stopped first, its background run ends, and its steps go", async () => {
     const runs = new Runs();
     const { agents, m, chat } = await setup(new TestSupervisor([send()]), { mode: "auto" }, { runner: runs.runner });
@@ -364,6 +432,7 @@ describe("stopping, pausing, restarting", () => {
     expect(m.state).toBe(APPROVAL);
     const card = chat.find(m.card)!;
     card.state = SENDING;
+    card.sendingText = card.prompt();
     expect(await agents.remove(m.id)).toEqual({ error: "A step of this agent is being sent right now. Try again in a moment." });
     card.state = FAILED;
     expect(await agents.remove(m.id)).toEqual({ ok: true, removed: 1 });

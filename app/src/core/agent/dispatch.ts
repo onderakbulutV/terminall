@@ -156,9 +156,11 @@ export class Dispatcher {
   private async send(card: Card): Promise<void> {
     const t = card.target!;
     const { store, writer, clock } = this.options;
-    if (card.approved !== card.binding()) return this.set(card, BLOCKED, "The prompt or session changed. Approve it again.");
+    const changed = () => card.approved !== card.binding();
+    if (changed()) return this.set(card, BLOCKED, "The prompt or session changed. Approve it again.");
     const problem = await this.sessionProblem(t);
     if (problem) return this.set(card, BLOCKED, `${problem} Nothing was sent.`);
+    if (changed()) return this.set(card, BLOCKED, "Its approval was taken back. Nothing was sent.");   // while the session was checked
 
     const text = card.prompt();
     this.mark(card, text);
