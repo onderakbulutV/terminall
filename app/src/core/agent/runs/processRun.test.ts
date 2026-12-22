@@ -247,10 +247,11 @@ describe("a run's process", () => {
       },
     });
     const run = new EchoRun(root, new Recorder().sink, sys);
+    run.env = { TERMINALL_PORT: "42000" };
     await run.start("hang");
     await run.stop();
     expect(calls).toHaveLength(1);
-    expect(calls[0][2]).toMatchObject({ cwd: root, detached: true, env: { ONLY: "this" } });
+    expect(calls[0][2]).toMatchObject({ cwd: root, detached: true, env: { ONLY: "this", TERMINALL_PORT: "42000" } });
   });
 });
 

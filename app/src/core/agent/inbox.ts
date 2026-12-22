@@ -28,7 +28,7 @@ export interface MissionCodec<M> {
   toJson(m: M): Json;
   restored(m: M): M;                       // what a saved agent becomes after a restart
   bumpIds(missions: M[]): void;            // new agents get ids after the restored ones
-  cardOf(m: M): string;                    // the id of its current step's card ("" for none)
+  cardsOf(m: M): string[];                 // the ids of the cards it still needs ("" for none)
 }
 
 export interface InboxOptions<M> {
@@ -198,7 +198,7 @@ export class Inbox<M = never> {
     const agents = codec ? missions.slice(0, codec.keep) : [];
     const data = {
       version: VERSION, saved: this.options.clock(),
-      cards: kept(cards, new Set(agents.map((m) => codec!.cardOf(m)).filter(Boolean))).map(cardToJson),
+      cards: kept(cards, new Set(agents.flatMap((m) => codec!.cardsOf(m)).filter(Boolean))).map(cardToJson),
       requests: requests.slice(-8).map((r) => ({ ...r })),
       missions: agents.map((m) => codec!.toJson(m)),
     };

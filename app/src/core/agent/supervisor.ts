@@ -16,12 +16,14 @@ import { APPROVAL, DONE, FAILED, fallbackBranch, MODES, NEEDS_YOU, newMission, O
   type Mission } from "./missions";
 import { ProviderError } from "./plan";
 import { languageLine } from "./prompts";
-import { AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, BRIEF, DECISION, DECISION_SCHEMA, envelope, FAIL, MAX_DESCRIPTION,
-  NOTE, SEND, SUPERVISOR, supervisorInput, TERMINALL, validateAgentDraft, validateDecision, WORKER, YOU,
+import { AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, DECISION, DECISION_SCHEMA, envelope, FAIL, GROUP_DECISION_SCHEMA, MAX_DESCRIPTION,
+  NOTE, SEND, SUPERVISOR, supervisorInput, TERMINALL, validateAgentDraft, validateDecision, YOU,
   type Decision, DEFAULT_STEP_LIMIT, STEP_TARGET, taskSize, type Task } from "./protocol";
 import { realPaths, type PathEnv } from "./safetyPaths";
 import { AutoMode } from "./supervisorAuto";
-import { follow, releaseClosedSlots, slotProblem, stepCard, workerOf, type StepHost } from "./supervisorSteps";
+import { currentCards, underWay } from "./pieceState";
+import { Pieces, type PiecesOptions } from "./pieces";
+import { addBrief, follow, releaseClosedSlots, slotProblem, stepCard, type StepHost } from "./supervisorSteps";
 import { effortFor } from "./stepModelChoice";
 import { CODEX_FULL, type CodexWindow } from "@shared/dashboard";
 import { fullWindows } from "./planUsage";
@@ -36,7 +38,7 @@ import type { HelperTrees } from "./helperTrees";
 import type { UsageProvider } from "./planUsage";
 import { cpSlice, pyDumps, squeeze } from "./text";
 import { AgentTypes } from "./typesStore";
-import { CUSTOM, READ_ONLY_RULE, type AgentType } from "./types";
+import { CUSTOM, READ_ONLY_RULE } from "./types";
 import { reportFlags } from "./reportFlags";
 
 const DESCRIBED_KEPT = 8;
@@ -63,6 +65,8 @@ export interface AgentsOptions {
   /** Read-only helpers beside a step: how their runs are made and their copies kept, and whether they are on
    *  (Settings › Agents); none: a decision's helpers are left out. */
   helpers?: { create: HelpersOptions["create"]; trees: HelperTrees; on: () => boolean };
+  /** Steps that run side by side, each in a worktree of its own; none: an agent does one step at a time. */
+  sideBySide?: PiecesOptions;
 }
 
 /** The parts of the harness an eval may turn off. The checks before done, the planner and the plan file are turned off
@@ -108,6 +112,7 @@ export class Agents implements StepHost {
   private tokens = 0;
   private readonly now: () => number;
   readonly helpers: Helpers | null;
+  readonly pieces: Pieces;
 
   constructor(private readonly options: AgentsOptions) {
     this.chat = options.chat;
@@ -117,6 +122,7 @@ export class Agents implements StepHost {
     this.helpers = options.helpers ? new Helpers({ create: options.helpers.create, trees: options.helpers.trees,
       minutes: () => options.limits?.().stepMinutes ?? 0, answered: (mid, round, h, answer) => this.helperAnswered(mid, round, h, answer),
       usage: (report) => this.chat.usage.record(report, this.clock()) }) : null;
+    this.pieces = new Pieces(this, options.sideBySide ?? null);
   }
 
   clock(): number {
@@ -130,10 +136,12 @@ export class Agents implements StepHost {
     return this.missions.filter((m) => {
       if (m.paused || OVER.includes(m.state)) return false;
       if (m.state === NEEDS_YOU || m.state === APPROVAL) return true;
-      const card = m.card ? this.chat.find(m.card) : undefined;
-      if (!card || !WAITS_FOR_YOU.includes(card.state)) return false;
-      const autoGoesOn = m.autoFor(card.slot) && !this.auto.heldOf(m, card).length;
-      return !(autoGoesOn && (card.state === AWAITING || (card.state === ASKING && this.chat.runs.runs.has(card.id))));
+      const cards = m.card ? [this.chat.find(m.card)] : currentCards(this.chat, m);
+      return cards.some((card) => {
+        if (!card || !WAITS_FOR_YOU.includes(card.state)) return false;
+        const autoGoesOn = m.autoFor(card.slot) && !this.auto.heldOf(m, card).length;
+        return !(autoGoesOn && (card.state === AWAITING || (card.state === ASKING && this.chat.runs.runs.has(card.id))));
+      });
     }).length;
   }
 
@@ -242,6 +250,7 @@ export class Agents implements StepHost {
     const card = m.card ? this.chat.find(m.card) : undefined;
     if (m.state === PLANNING) return { error: "The supervisor is already working on the next step — wait for it." };
     for (const counts of [this.checkFails, this.stalls, this.replans]) counts.delete(m.id);   // you answered: counted anew
+    if (underWay(m).length) return { error: "Its current steps are still under way — wait until they have ended, or stop the agent." };
     if (card && m.reported !== card.id && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP))) {
       return { error: "Its current step is still under way — wait until the worker has answered, or stop the agent." };
     }
@@ -269,6 +278,7 @@ export class Agents implements StepHost {
     const m = this.find(mid);
     if (!m) return { error: "No such agent." };
     if (!text) return { error: "Write what the step should change first." };
+    if (underWay(m).length) return { error: "Steps that run side by side take no words while they work. Reply once they have ended." };
     const card = m.card && m.reported !== m.card ? this.chat.find(m.card) : undefined;
     if (!card || !this.chat.runs.runs.has(card.id)) {
       return { error: "Only a step running in the background takes words while it works. Reply once it has answered." };
@@ -365,6 +375,7 @@ export class Agents implements StepHost {
     m.paused = false;
     this.set(m, STOPPED, note);
     if (stopRun) await this.chat.stopRun(stopRun);
+    await this.pieces.stop(m);
     await this.helpers?.stop(mid);
     this.chat.save();
     return { ok: true };
@@ -397,6 +408,7 @@ export class Agents implements StepHost {
   tick(): { think: Think[]; send: Card[] } {
     const think: Think[] = [], send: Card[] = [];
     const allow = [];
+    this.pieces.tidy();
     const pausedChat = this.chat.paused() !== null;
     for (const m of [...this.missions]) {
       if (m.paused || OVER.includes(m.state)) continue;
@@ -406,6 +418,11 @@ export class Agents implements StepHost {
         if (this.helpers?.running(m.id)) continue;           // its helpers' answers come before the next decision
         if (!this.thinking.has(m.id)) think.push(this.startThinking(m));
         continue;
+      }
+      // the latter: a restart ended them all, which the supervisor hasn't been told
+      if (underWay(m).length || (m.state === STEP && !m.card && m.pieces.some((p) => p.round === m.round))) {
+        send.push(...this.pieces.follow(m, pausedChat));
+        continue;                                            // once they have ended, it plans on the next refresh
       }
       const card = m.card ? this.chat.find(m.card) : undefined;
       if (!m.card || m.reported === m.card) continue;      // waiting for you (a question, the round limit, an error)
@@ -432,16 +449,7 @@ export class Agents implements StepHost {
     if (!limits) return false;
     const now = this.clock();
     const card = m.card && m.reported !== m.card ? this.chat.find(m.card) : undefined;
-    // a step's run is timed while it works: from its start, or your last answer to it (waiting for you doesn't count)
-    const started = card ? Number((card.runStart as { at?: unknown }).at) || 0 : 0;
-    const answered = card ? Math.max(0, ...card.runLog.filter(([, kind]) => kind === "allowed" || kind === "denied").map(([at]) => at)) : 0;
-    const timed = `${card?.id}@${started}`;
-    if (card && card.state === RUNNING && limits.stepMinutes > 0 && started && now - Math.max(started, answered) > limits.stepMinutes * 60
-      && this.chat.runs.runs.has(card.id) && !this.timedOut.has(timed)) {
-      this.timedOut.add(timed);
-      void this.chat.runs.stop(card.id, `terminALL stopped the background run: it ran longer than ${limits.stepMinutes} `
-        + "minutes, the step time limit in Settings › Agents.").catch(() => undefined);
-    }
+    for (const c of currentCards(this.chat, m)) this.limitStep(c, limits.stepMinutes, now);
     const planning = m.state === PLANNING && !this.thinking.has(m.id);
     if (planning && limits.agentMinutes > 0 && now - m.since > limits.agentMinutes * 60) {
       m.reported = m.card;
@@ -463,6 +471,19 @@ export class Agents implements StepHost {
       }
     }
     return false;
+  }
+
+  /** Stops a step's run that worked longer than the step time limit, counted from its start or your last answer to it
+   *  (waiting for you doesn't count). */
+  private limitStep(card: Card, minutes: number, now: number): void {
+    const started = Number((card.runStart as { at?: unknown }).at) || 0;
+    const answered = Math.max(0, ...card.runLog.filter(([, kind]) => kind === "allowed" || kind === "denied").map(([at]) => at));
+    const timed = `${card.id}@${started}`;
+    if (card.state !== RUNNING || minutes <= 0 || !started || now - Math.max(started, answered) <= minutes * 60
+      || !this.chat.runs.runs.has(card.id) || this.timedOut.has(timed)) return;
+    this.timedOut.add(timed);
+    void this.chat.runs.stop(card.id, `terminALL stopped the background run: it ran longer than ${minutes} `
+      + "minutes, the step time limit in Settings › Agents.").catch(() => undefined);
   }
 
   /** A provider's plan windows that are used up now: Codex's from its transcripts and its runs, Claude's from its runs. */
@@ -498,11 +519,12 @@ export class Agents implements StepHost {
       if (!supervisor) throw new ProviderError(NO_SUPERVISOR);
       label = supervisor.label;
       limit = this.options.off?.has("steplimit") ? Number.MAX_SAFE_INTEGER : stepLimitOf(supervisor);
+      const sideBySide = ask.auto && this.pieces.on();
       const system = systemFor(supervisor, kind, ask.prompt, ask.auto,
-        Boolean(this.helpers && ask.auto && this.options.helpers?.on()));
+        Boolean(this.helpers && ask.auto && this.options.helpers?.on()), sideBySide);
       const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
-        supervisorInput(ask.definition, messages, 40000, ask.plan), DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
-        supervisor.models ?? null, roles);
+        supervisorInput(ask.definition, messages, 40000, ask.plan), sideBySide ? GROUP_DECISION_SCHEMA : DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
+        supervisor.models ?? null, roles, sideBySide);
       let checked = await decide(ask.messages);
       if (!checked.ok && ask.auto) {           // auto mode: asked once more, with why its answer was refused
         const refused = envelope(NOTE, TERMINALL, SUPERVISOR, m.round, { text: `Your answer was refused: ${checked.why} `
@@ -518,25 +540,33 @@ export class Agents implements StepHost {
       }
       // every step thinks as hard as Settings › Agents says (high at least), whatever the supervisor wrote, unless its
       // model doesn't support that effort
-      const task = checked.ok?.task;
       const effort = (t: Task) => ({ ...t, effort: effortFor(supervisor.listed ?? null, t.agent, t.model ?? "", supervisor.effort ?? "") });
-      decision = task ? { ...checked.ok!, task: effort(task), helpers: (checked.ok!.helpers ?? []).map(effort) } : checked.ok;
+      decision = checked.ok && tasksOf(checked.ok).length
+        ? { ...withTasks(checked.ok, effort), helpers: (checked.ok.helpers ?? []).map(effort) } : checked.ok;
       // after a failure the next steps go one tier up, until a step that went up made progress
       const boost = this.boost.get(mid);
       if (boost?.used && decision?.progress === "made" && decision.action !== DONE) this.boost.delete(mid);   // a done is judged by its checks
-      else if (boost && decision?.task) {
-        const up = escalate(decision.task, boost.level, supervisor.models ?? null, supervisor.listed ?? null);
-        if (up.changed) {
-          decision = { ...decision, task: { ...up.task, escalated: `${up.changed}, after ${boost.why}` } };
-          boost.used = true;
-        } else {
-          this.boost.delete(mid);                          // already as high as it goes
-        }
+      else if (boost && decision && tasksOf(decision).length) {
+        let raised = false;
+        decision = withTasks(decision, (t) => {
+          const up = escalate(t, boost.level, supervisor.models ?? null, supervisor.listed ?? null);
+          raised ||= Boolean(up.changed);
+          return up.changed ? { ...up.task, escalated: `${up.changed}, after ${boost.why}` } : t;
+        });
+        if (raised) boost.used = true;
+        else this.boost.delete(mid);                       // already as high as it goes
       }
       problem = checked.why;
     } catch (e) {
       problem = e instanceof ProviderError ? e.message : `The supervisor failed unexpectedly (${errorName(e)}).`;
       signIn = e instanceof ProviderError ? e.signIn ?? "" : "";
+    }
+    // steps side by side only where they can run now; otherwise the first goes alone, as without them
+    let base = "";
+    if (decision?.group) {
+      const ready = await this.pieces.ready(m, decision.group);
+      base = ready.base;
+      if (ready.problem) decision = oneAlone(decision, ready.problem);
     }
     // done only once terminALL's own checks pass: they run while the agent still plans
     const checks = decision?.action === DONE && this.thinking.get(mid) === token && m.state === PLANNING ? this.checksOf(m) : null;
@@ -550,16 +580,16 @@ export class Agents implements StepHost {
     m = this.find(mid);
     if (!m || m.state !== PLANNING) return "";
     m.supervisor = label || m.supervisor;
-    const wrongSlot = decision?.task ? slotProblem(m, decision.task) : "";
+    const wrongSlot = decision ? tasksOf(decision).map((t) => slotProblem(m!, t)).find(Boolean) ?? "" : "";
     if (wrongSlot) {
       problem = wrongSlot;
       decision = null;
     }
-    if (decision?.task && taskSize(decision.task) > limit) {
-      const moved = this.moveToFile(m, decision.task, limit);
-      if (moved) decision = { ...decision, task: moved };
+    if (stepSize(decision) > limit) {
+      const moved = withTasks(decision!, (t, id) => (taskSize(t) > limit ? this.moveToFile(m!, t, limit, id) ?? t : t));
+      if (stepSize(moved) <= limit) decision = moved;
       else {
-        problem = `The supervisor wrote a step of ${taskSize(decision.task)} characters, more than the step limit of ${limit}, `
+        problem = `The supervisor wrote a step of ${stepSize(decision)} characters, more than the step limit of ${limit}, `
           + "also when asked to shorten it.";
         decision = null;
       }
@@ -600,7 +630,7 @@ export class Agents implements StepHost {
     } else {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
       nameBranch(m, decision);
-      this.apply(m, decision, checks);
+      this.apply(m, decision, checks, base);
     }
     this.chat.save();
     return m.state;
@@ -616,13 +646,13 @@ export class Agents implements StepHost {
 
   /** Writes a step longer than the step limit to a file and returns the short step that points to it, with a note in
    *  the conversation; null when there is nowhere to write it. */
-  private moveToFile(m: Mission, task: Task, limit: number): Task | null {
+  private moveToFile(m: Mission, task: Task, limit: number, id = ""): Task | null {
     const files = this.options.stepFiles;
     if (!files) return null;
     try {
       const round = m.round + 1;
-      const path = files.write(stepFileName(m.id, round), stepFileText(m.name, round, task));
-      this.note(m, `Step ${round} had ${taskSize(task)} characters, more than the step limit of ${limit}: the session gets `
+      const path = files.write(stepFileName(m.id, round, id), stepFileText(m.name, round, task));
+      this.note(m, `Step ${round}${id ? ` (${id})` : ""} had ${taskSize(task)} characters, more than the step limit of ${limit}: the session gets `
         + `a short prompt, and the whole step is in ${path}.`);
       return pointerTask(task, path);
     } catch {
@@ -658,25 +688,27 @@ export class Agents implements StepHost {
     });
   }
 
-  /** Carries out a valid decision; `checks`, the ones that passed before a done (null: none were looked for). */
-  private apply(m: Mission, d: Decision, checks: ProjectCheck[] | null = null): void {
-    if (d.action === SEND && d.task) {
+  /** Carries out a valid decision; `checks`, the ones that passed before a done (null: none were looked for); `base`, the
+   *  commit its steps side by side start from. */
+  private apply(m: Mission, d: Decision, checks: ProjectCheck[] | null = null, base = ""): void {
+    if (d.action === SEND && (d.task || d.group)) {
       if (m.round >= m.limit) {
         this.set(m, NEEDS_YOU, `The agent has used its ${m.limit} rounds. Reply to give it ${m.rounds} more, or stop it.`);
         return;
       }
       m.round += 1;
-      const card = stepCard(this, m, d.task);
+      if (d.unsent?.length) {
+        this.note(m, `Not sent in round ${m.round}: ${d.unsent.join("; ")}. Send what is left in a later round.`);
+      }
+      if (d.group) {
+        this.pieces.begin(m, d.group, base);
+        this.startHelpers(m, d, { slots: d.group.map((s) => s.task.slot), root: m.rootOf(d.group[0].task.project), off: "" });
+        return;
+      }
+      const card = stepCard(this, m, d.task!);
       m.card = card.id;
-      m.add(envelope(BRIEF, SUPERVISOR, WORKER, m.round, {
-        card: card.id, project: card.project, agent: d.task.agent || "any", slot: card.slot, worker: workerOf(card),
-        goal: card.goal, changes: card.changes, constraints: card.constraints, acceptance: card.acceptance,
-        // the model it chose, which only a background run can take (a session keeps its own)
-        ...(card.model && isBackground(card.target) ? { model: card.model, model_reason: d.task.modelReason ?? "" } : {}),
-        ...(card.effort && isBackground(card.target) ? { effort: card.effort } : {}),
-        ...(d.task.escalated && isBackground(card.target) ? { escalated: d.task.escalated } : {}),
-      }, this.clock()));
-      this.startHelpers(m, d, card);
+      addBrief(this, m, card, d.task!);
+      this.startHelpers(m, d, { slots: [card.slot], root: card.root, off: this.besideStep(m, card) });
       if (m.autoFor(card.slot)) this.set(m, STEP, `Round ${m.round}: about to be sent.`);   // approved on the next refresh
       else if (m.planPending()) this.set(m, APPROVAL, `Round ${m.round} is ready. Approving it approves the plan`
         + `${m.planRound ? ` from round ${m.planRound}` : ""}, and the agent then goes on by itself.`);
@@ -695,20 +727,20 @@ export class Agents implements StepHost {
     }
   }
 
-  /** Starts the read-only helpers of a round beside its step, those that may run; the others are left out with why. */
-  private startHelpers(m: Mission, d: Decision, card: Card): void {
+  /** Starts the read-only helpers of a round beside its step or steps, those that may run; the others are left out with
+   *  why. `off`: why none may run beside this step. */
+  private startHelpers(m: Mission, d: Decision, beside: { slots: string[]; root: string; off: string }): void {
     const asked = d.helpers ?? [];
     for (const why of d.dropped ?? []) this.note(m, `A helper of round ${m.round} was left out: ${why}`);
     this.helpers?.clear(m.id);                              // the last round's helpers make way
     if (!asked.length) return;
     const t = m.type();
-    const writer = t.sub(card.slot);
-    const all = this.helpersOff(m, card, writer);
+    const all = !this.helpers || !this.options.helpers?.on() ? "read-only helpers are off in Settings › Agents" : beside.off;
     const now = this.clock();
     const tasks: HelperTask[] = [];
     for (const h of asked) {
       const slot = t.sub(h.slot);
-      const why = all || helperProblem(slot, card.slot, tasks.map((x) => x.slot))
+      const why = all || helperProblem(slot, beside.slots[0], [...beside.slots, ...tasks.map((x) => x.slot)])
         || (slot && this.chat.usage.near(slot.worker as UsageProvider, now) ? `${agentLabel(slot.worker)}'s plan window is nearly used up` : "");
       if (why || !slot) {
         this.note(m, `Round ${m.round}'s helper for ${h.slot || "no sub-agent"} was left out: ${why || "it names no sub-agent"}.`);
@@ -722,14 +754,14 @@ export class Agents implements StepHost {
         model: h.model || "", effort: h.effort || "" });
     }
     if (!tasks.length) return;
-    this.helpers!.start(m.id, m.round, m.rootOf(asked[0].project) || card.root, m.branch, tasks);
+    this.helpers!.start(m.id, m.round, m.rootOf(asked[0].project) || beside.root, m.branch, tasks);
     this.note(m, `Round ${m.round} also runs ${tasks.length === 1 ? "a read-only helper" : `${tasks.length} read-only helpers`} at the same `
       + `time: ${tasks.map((x) => `${x.slot} (${x.goal})`).join("; ")}. Their answers come before your next decision.`);
   }
 
   /** Why no helper runs beside this step ("" when they may). */
-  private helpersOff(m: Mission, card: Card, writer: ReturnType<AgentType["sub"]>): string {
-    if (!this.helpers || !this.options.helpers?.on()) return "read-only helpers are off in Settings › Agents";
+  private besideStep(m: Mission, card: Card): string {
+    const writer = m.type().sub(card.slot);
     if (!m.autoFor(card.slot)) return "helpers run only while the agent works on its own (auto mode, or once you approved its plan)";
     if (!isBackground(card.target)) return "helpers run only beside a step that runs in the background";
     if (!writer || writer.readOnly) return "helpers run only beside a step that may change files";
@@ -776,8 +808,21 @@ export function nameBranch(m: Mission, d: Pick<Decision, "action" | "branch">): 
   else if (d.action === SEND) m.branch = fallbackBranch(m.id);
 }
 
-/** Characters of a decision's step, 0 when it sends none. */
-const stepSize = (d: Decision | null): number => (d?.task ? taskSize(d.task) : 0);
+/** The steps a decision sends that aren't helpers: its one task, or those that run side by side. */
+const tasksOf = (d: Decision): Task[] => (d.task ? [d.task] : (d.group ?? []).map((s) => s.task));
+
+/** The decision with each of those steps changed by `f` (its id "" for the one task). */
+const withTasks = (d: Decision, f: (task: Task, id: string) => Task): Decision => ({ ...d, task: d.task && f(d.task, ""),
+  ...(d.group ? { group: d.group.map((s) => ({ ...s, task: f(s.task, s.id) })) } : {}) });
+
+/** The decision with only the first of its steps side by side, and why the others weren't sent. */
+function oneAlone(d: Decision, why: string): Decision {
+  const { group = [], unsent = [], ...rest } = d;
+  return { ...rest, task: group[0].task, unsent: [...group.slice(1).map((s) => `${s.id}, because ${why}`), ...unsent] };
+}
+
+/** Characters of a decision's longest step, 0 when it sends none. */
+const stepSize = (d: Decision | null): number => (d ? Math.max(0, ...tasksOf(d).map(taskSize)) : 0);
 
 /** A step's states in which it waits for you. */
 const WAITS_FOR_YOU = [AWAITING, NEEDS_INPUT, BLOCKED, STEP_FAILED, UNCERTAIN, ASKING];

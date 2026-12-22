@@ -34,9 +34,9 @@ export function diskStepFiles(dir: string, now: () => number = Date.now): StepFi
   };
 }
 
-/** The file's name for an agent's step: "agent-3-round-4.md". */
-export const stepFileName = (agentId: string, round: number): string =>
-  `${(agentId.match(/[A-Za-z0-9-]+/g) ?? ["agent"]).join("-")}-round-${round}.md`;
+/** The file's name for an agent's step: "agent-3-round-4.md", with the step's id when several run side by side. */
+export const stepFileName = (agentId: string, round: number, step = ""): string =>
+  `${(agentId.match(/[A-Za-z0-9-]+/g) ?? ["agent"]).join("-")}-round-${round}${step ? `-${step}` : ""}.md`;
 
 /** The file's name for an agent's plan: "agent-3-plan-round-2.md". */
 export const planFileName = (agentId: string, round: number): string =>

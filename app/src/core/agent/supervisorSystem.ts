@@ -5,6 +5,7 @@ import { MODEL_PROVIDERS, type AgentModel, type ModelProvider } from "@shared/ag
 import type { Json } from "../json";
 import { languageLine } from "./prompts";
 import { DEFAULT_STEP_LIMIT, SUPERVISOR_SYSTEM, type StepModels } from "./protocol";
+import { MAX_WRITERS } from "./stepGroup";
 import { builtin, CUSTOM, type AgentType } from "./types";
 
 export const MAX_REPLY = 2000;
@@ -53,7 +54,7 @@ export interface Supervisor {
  *  its type's sub-agents work (always, whatever the instructions say), the draft language, and the developer's
  *  standing instructions. */
 export function systemFor(supervisor: Pick<Supervisor, "language" | "instructions" | "stepLimit" | "models">, agentType: AgentType | null = null,
-  instructions = "", auto = false, helpers = false): string {
+  instructions = "", auto = false, helpers = false, sideBySide = false): string {
   const t = agentType ?? builtin(CUSTOM)!;
   let text = SUPERVISOR_SYSTEM + `\nThe step limit: ${stepLimitOf(supervisor)} characters of a task's goal and lists together.`;
   const ownPrompt = (instructions || "").trim() || t.instructions;
@@ -61,6 +62,7 @@ export function systemFor(supervisor: Pick<Supervisor, "language" | "instruction
   if (t.mechanics()) text += "\n\n" + t.mechanics();
   const line = helpers ? helpersLine(t) : "";
   if (line) text += "\n\n" + line;
+  if (sideBySide) text += "\n\n" + SIDE_BY_SIDE;
   const models = modelsLine(supervisor.models ?? null);
   if (models) text += "\n\n" + models;
   if (auto) text += "\n\n" + AUTO_DECIDES;
@@ -83,6 +85,21 @@ export function helpersLine(t: AgentType): string {
     + "Use one only when its answer helps your next decision (a review of the last commit, finding where something is done); "
     + "their answers reach you before you decide again. Leave helpers empty otherwise, and always for any other action.";
 }
+
+/** How steps that run side by side work: replaces "one task at a time" for the rounds that need it. */
+export const SIDE_BY_SIDE = `A send decision may hold several steps in "steps", in place of the one task (then leave task empty).
+Use it only when the work has separate parts that change different files and none needs another's result; one task at
+a time stays the usual way, and "steps" is then []. Each step has the fields of a task, and:
+- id: a short name of its own ("api", "settings-page")
+- writes: every file and folder it may change, from the project's root, no patterns ("src/api", "docs/api.md")
+- after: the ids of the steps whose work it needs first, [] for none
+- read_only: true for a step that only reads; its writes is []
+terminALL checks them: at most ${MAX_WRITERS} steps change files at the same time, each of a sub-agent of its own, in one project, and
+never the same files. A step that changes dependencies, lockfiles, migrations, generated code, or types and interfaces
+the other steps build on runs first, alone: let the others wait for it. Each step works in a worktree of its own at
+the project's last commit, doesn't see the others' work, and doesn't commit: say in each task what the others do that
+it must fit. Only the steps that wait for none are sent now; send the rest once those have ended. A step that changes
+files it didn't name can't be used.`;
 
 /** The most characters a step of this supervisor's may have. */
 export const stepLimitOf = (supervisor: Pick<Supervisor, "stepLimit">): number => supervisor.stepLimit || DEFAULT_STEP_LIMIT;

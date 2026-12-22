@@ -128,6 +128,8 @@ export class Card {
   inputCut = 0;                      // characters of the answer that didn't fit
   inputFile = "";                    // a file outside the project the step reads first (the agent's plan), with inputFrom
   root = "";
+  workdir = "";                      // the worktree its background run works in ("" the project's own folder)
+  ports = 0;                         // the first of the ports its run may use (portBlocks.ts; 0 for none)
   target: Target | null = null;
   choices: Target[] = [];            // sessions to pick from when there are several
   projects: Project[] = [];          // projects to pick from when the name didn't match
@@ -183,7 +185,7 @@ export class Card {
   }
 
   binding(): string {
-    const who = this.target ? identity(this.target) : "";
+    const who = (this.target ? identity(this.target) : "") + (this.workdir ? `|${this.workdir}` : "");
     return createHash("sha256").update(`${this.prompt()}\n${who}`).digest("hex");
   }
 
@@ -193,6 +195,9 @@ export class Card {
     this.log = [...this.log, [now, state, note] as LogEntry].slice(-30);
   }
 }
+
+/** The folder a card's background run works in. */
+export const workFolder = (card: Card): string => card.workdir || card.target?.root || card.root;
 
 /** One line of plain text: whatever could press keys is dropped (the prompt is typed into a terminal). */
 export function one(text: unknown): string {

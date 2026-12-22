@@ -11,6 +11,7 @@ import { isSignInProvider } from "@shared/agentAccounts";
 import type { ModelProvider } from "@shared/agentModels";
 import { arr, isObject, type Json } from "../json";
 import type { MissionCodec } from "./inbox";
+import { readPieces, piecesJson, restoredPiece, type Piece } from "./pieceState";
 import { isEnvelope, type Envelope } from "./protocol";
 import { rstrip, splitLines, strip } from "./runs/lines";
 import { cpSlice, fold } from "./text";
@@ -90,6 +91,7 @@ export interface MissionFields {
   branch: string;                      // the branch every developer step works on ("" for none)
   instructions: string;                // the agent's own instructions ("You are …"), from the form
   signIn: ModelProvider | "";          // why it needs you is this agent's sign-in ("" for anything else)
+  pieces: Piece[];                     // its steps that ran side by side, and where their work is (pieceState.ts)
   pull: Json;                          // its pull request once delivered (delivery/delivery.ts AgentPull; {} for none)
 }
 
@@ -130,6 +132,7 @@ export class Mission implements MissionFields {
   branch = "";
   instructions = "";
   signIn: ModelProvider | "" = "";
+  pieces: Piece[] = [];
   pull: Json = {};
   #type: { source: Json; type: AgentType } | null = null;
 
@@ -319,7 +322,7 @@ function fits(value: unknown, kind: Kind): boolean {
 /** An agent as it is saved (Python's field names, in Python's order). */
 export function toJson(m: Mission): Json {
   return { ...Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]])), ...(m.signIn ? { sign_in: m.signIn } : {}),
-    ...(Object.keys(m.pull).length ? { pull: m.pull } : {}) };
+    ...(m.pieces.length ? { pieces: piecesJson(m.pieces) } : {}), ...(Object.keys(m.pull).length ? { pull: m.pull } : {}) };
 }
 
 /** An agent as it was saved, or null when the record is unusable. Unknown fields are ignored, and a field of the
@@ -343,6 +346,7 @@ export function fromJson(d: unknown): Mission | null {
   if (!MODES.includes(m.mode)) m.mode = ASK_EACH;
   if (!m.since) m.since = m.created;               // saved before it was kept
   m.signIn = isSignInProvider(d.sign_in) ? d.sign_in : "";
+  m.pieces = readPieces(d.pieces);
   m.pull = isObject(d.pull) ? d.pull : {};
   if (![...ACTIVE, ...OVER, NEEDS_YOU].includes(m.state)) m.state = NEEDS_YOU;
   return m;
@@ -351,6 +355,7 @@ export function fromJson(d: unknown): Mission | null {
 /** What a saved agent becomes after a restart: one that was under way comes back paused, to be resumed by you;
  *  nothing it does continues because terminALL restarted. */
 export function restored(m: Mission): Mission {
+  m.pieces = m.pieces.map(restoredPiece);
   if (!OVER.includes(m.state)) {
     m.paused = true;
     if (!m.note.startsWith("terminALL restarted")) {
@@ -362,5 +367,5 @@ export function restored(m: Mission): Mission {
 
 /** How the inbox keeps agents beside the cards. ids: the ids new agents get, moved past the restored ones. */
 export function missionCodec(ids: MissionIds): MissionCodec<Mission> {
-  return { keep: KEEP, fromJson, toJson, restored, bumpIds: (missions) => ids.bumpPast(missions), cardOf: (m) => m.card };
+  return { keep: KEEP, fromJson, toJson, restored, bumpIds: (missions) => ids.bumpPast(missions), cardsOf: (m) => [m.card, ...m.pieces.map((p) => p.card)] };
 }

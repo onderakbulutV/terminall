@@ -1,8 +1,9 @@
 // Auto mode's answers: an agent in auto mode allows what its step's background run asks, as you would with Allow,
 // unless the safety check stops it; then the request is left for you, said once in the agent's log.
 import type { AgentChat } from "./chat";
-import { ASKING, type Card } from "./drafts";
+import { ASKING, workFolder, type Card } from "./drafts";
 import { type Mission } from "./missions";
+import { currentCards } from "./pieceState";
 import { envelope, NOTE, SUPERVISOR, TERMINALL } from "./protocol";
 import { check } from "./safety";
 import type { PathEnv } from "./safetyPaths";
@@ -24,14 +25,17 @@ export class AutoMode {
 
   constructor(private readonly chat: AgentChat, private readonly paths: PathEnv, private readonly clock: () => number) {}
 
-  /** What the agent's step's run asks, to allow. A request the safety check stops is left for you instead, once
-   *  written in the agent's log. */
+  /** What the runs of the agent's step, or of its steps that run side by side, ask, to allow. A request the safety
+   *  check stops is left for you instead, once written in the agent's log. */
   answers(m: Mission): Allow[] {
-    const card = m.card && m.reported !== m.card ? this.chat.find(m.card) : undefined;
-    if (!card || !m.autoFor(card.slot) || card.state !== ASKING || !this.chat.runs.runs.has(card.id)) return [];
+    return currentCards(this.chat, m).flatMap((card) => this.answersOf(m, card));
+  }
+
+  private answersOf(m: Mission, card: Card): Allow[] {
+    if (!m.autoFor(card.slot) || card.state !== ASKING || !this.chat.runs.runs.has(card.id)) return [];
     const allow: Allow[] = [];
     for (const a of card.runApprovals) {
-      const why = check(a.kind ?? "", a.title, a.detail ?? "", card.root, this.paths, a);
+      const why = check(a.kind ?? "", a.title, a.detail ?? "", workFolder(card), this.paths, a);
       const key = keyOf(card.id, a.id);
       if (!why) {
         allow.push({ mission: m, card: card.id, request: a.id, what: a.title });

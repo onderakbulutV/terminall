@@ -1,12 +1,13 @@
 // Background runs: a card given to a coding agent that works without a window. terminALL is where the user sees
-// and answers it. One run per project folder, held from before it starts until its processes have ended: two runs
+// and answers it. One run per folder, held from before it starts until its processes have ended: two runs
 // in one folder would edit the same files and switch branches under each other.
 import type { UsageReport } from "./planUsage";
 import { shortPath } from "@shared/format";
 import type { Json } from "../json";
 import type { Snapshot } from "../git/snapshot";
 import { folderKey, type ChatWorld, type RunGit } from "./chatWorld";
-import { agentLabel, ASKING, BLOCKED, DELIVERED, FAILED, RUNNING, SUB_AGENTS, SUB_STEPS, type Card } from "./drafts";
+import { agentLabel, ASKING, BLOCKED, DELIVERED, FAILED, RUNNING, SUB_AGENTS, SUB_STEPS, workFolder, type Card } from "./drafts";
+import { portEnv } from "./portBlocks";
 import { RunError, type BackgroundRun, type Finished, type RunEvent, type Runner, type SubAgent, type SubAgentStep } from "./runs";
 import { runChangesOf } from "./runChangesSummary";
 
@@ -52,12 +53,13 @@ export class BackgroundRuns {
   async start(card: Card): Promise<string> {
     const { host } = this;
     const t = card.target!;
+    const root = workFolder(card);
     const name = agentLabel(t.agent);
     if (card.approved !== card.binding()) return this.refuse(card, "The prompt changed after approval — approve it again.");
     this.releaseEnded();
-    const key = folderKey(t.root);
+    const key = folderKey(root);
     const hold = this.held.get(key);
-    if (hold) return this.refuse(card, this.heldReason(hold, t.root));
+    if (hold) return this.refuse(card, this.heldReason(hold, root));
     // held from here: a second approval for this folder, at the same moment, is refused above
     const attempt = ++this.attempts;
     this.held.set(key, { card: card.id, attempt, run: null, leftover: false, unverified: false });
@@ -76,14 +78,15 @@ export class BackgroundRuns {
     card.runStart = { at: host.clock(), git: null };      // a new attempt: the last one's changes make way
     card.runChanges = {};
     card.signIn = "";
-    card.setState(RUNNING, `Starting ${name} in the background in ${this.short(t.root)}…`, host.clock());
+    card.setState(RUNNING, `Starting ${name} in the background in ${this.short(root)}…`, host.clock());
     host.save();                                         // saved before it starts: a restart then knows it ran
-    const before = await this.snapshot(t.root);          // how the worktree stands before anything starts
+    const before = await this.snapshot(root);          // how the worktree stands before anything starts
     card.runStart = { at: card.runStart.at ?? host.clock(), git: before as unknown as Json | null };
     try {
       // an agent's step may run with the model it chose, when it goes to that kind of worker
-      const run = host.runner.create(t.agent, t.root, (event) => this.onEvent(card, event, attempt),
+      const run = host.runner.create(t.agent, root, (event) => this.onEvent(card, event, attempt),
         card.model && (!card.agent || card.agent === t.agent) ? card.model : "", card.effort);
+      if (card.ports) run.env = portEnv(card.ports);
       if (card.resume) run.resume = card.resume;        // its sub-agent's last session goes on
       if (this.stopping.has(card.id)) return this.stoppedBeforeStart(card, key, attempt);   // stopped while set up
       this.runs.set(card.id, run);
@@ -237,7 +240,7 @@ export class BackgroundRuns {
     if (changes) card.runChanges = changes;
     const stopped = this.stopping.delete(card.id);
     const name = card.target ? agentLabel(card.target.agent) : "The run";
-    const left = this.cleanupNote(event, card.target ? this.short(card.target.root) : "its folder");
+    const left = this.cleanupNote(event, card.target ? this.short(workFolder(card)) : "its folder");
     const now = host.clock();
     if (event.ok) {
       card.runAnswer = event.answer;

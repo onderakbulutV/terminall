@@ -8,6 +8,7 @@ import { dayTime, hms } from "./clockText";
 import { signInNeeded } from "@shared/agentAccounts";
 import { cardSignIn } from "./chatView";
 import { DELIVERED, IN_FLIGHT, type Card } from "./drafts";
+import { underWay as piecesUnderWay } from "./pieceState";
 import { ACTIVE, DONE, OVER, PLANNING, STEP, type Mission } from "./missions";
 import { BRIEF, DECISION, NOTE, REPORT, type Envelope } from "./protocol";
 import type { AutoMode } from "./supervisorAuto";
@@ -43,7 +44,7 @@ function criteriaMet(m: Mission): AgentCriterion[] {
 
 function messageJson(x: Envelope): AgentMessage {
   return {
-    key: `${x.at ?? 0}|${x.type}|${x.round}|${x.from}${typeof x.body.helper === "string" ? `|${x.body.helper}` : ""}`, type: x.type, from: x.from, to: x.to, round: x.round,
+    key: `${x.at ?? 0}|${x.type}|${x.round}|${x.from}${typeof x.body.helper === "string" ? `|${x.body.helper}` : ""}${typeof x.body.step === "string" ? `|${x.body.step}` : ""}`, type: x.type, from: x.from, to: x.to, round: x.round,
     time: typeof x.at === "number" ? hms(x.at) : "", body: x.body, raw: JSON.stringify(x, null, 1),
   };
 }
@@ -57,7 +58,7 @@ export function missionsView(src: MissionViewSource): AgentMission[] {
 function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined): AgentMission {
   const { chat, auto, thinking } = src;
   const t = m.type();
-  const underWay = Boolean(card && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP)));
+  const underWay = piecesUnderWay(m).length > 0 || Boolean(card && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP)));
   return {
     id: m.id, name: m.name, role: m.role, goal: m.goal, criteria: m.criteria, constraints: m.constraints,
     projects: m.projects.map((p) => p.name), agents: m.agents, mode: m.mode as AgentMission["mode"],
