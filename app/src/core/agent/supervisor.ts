@@ -370,12 +370,14 @@ export class Agents implements StepHost {
     let note = "You stopped the agent.";
     let stopRun = "";
     if (card && m.reported !== card.id) {
-      if (this.chat.runs.runs.has(card.id)) {
-        stopRun = card.id;
+      const typed = Boolean(card.sentText || card.sendingText);
+      if (this.chat.runs.runs.has(card.id) || (card.sentText && isBackground(card.target) && IN_FLIGHT.includes(card.state))) {
+        stopRun = card.id;                                 // also one that is still being set up
         note += " Its background run is being stopped.";
-      } else if (card.sentText && [...IN_FLIGHT, DELIVERED].includes(card.state)) {
+      } else if (typed && [...IN_FLIGHT, DELIVERED].includes(card.state)) {
         note += ` Round ${m.round}'s task was typed into ${card.target ? card.target.name : "its session"} already and goes on there.`;
-      } else if (!card.sentText && !IN_FLIGHT.includes(card.state)) {
+      } else if (!typed) {
+        card.approved = "";                                // it may be next in line: now it is never sent
         this.chat.cards = this.chat.cards.filter((c) => c.id !== card.id);
         m.card = "";
       }
