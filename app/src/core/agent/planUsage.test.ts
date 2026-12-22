@@ -9,11 +9,28 @@ const NOW = 1_800_000_000;
 describe("what the CLIs say about a plan's usage", () => {
   it("reads Claude Code's rate limit message", () => {
     expect(claudeUsage({ status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.83, resetsAt: NOW + 600 }))
-      .toEqual({ provider: "claude", window: "five_hour", usedPercent: 83, resetsAt: NOW + 600, status: "warning" });
+      .toEqual([{ provider: "claude", window: "five_hour", usedPercent: 83, resetsAt: NOW + 600, status: "warning" }]);
     expect(claudeUsage({ status: "rejected", rateLimitType: "seven_day", resetsAt: (NOW + 60) * 1000 }))
-      .toMatchObject({ window: "seven_day", usedPercent: null, resetsAt: NOW + 60, status: "rejected" });
-    expect(claudeUsage({ status: "odd" })).toBeNull();
-    expect(claudeUsage(null)).toBeNull();
+      .toEqual([{ provider: "claude", window: "seven_day", usedPercent: null, resetsAt: NOW + 60, status: "rejected" }]);
+    expect(claudeUsage({ status: "rejected", rateLimitType: "five_hour", utilization: 1.02 })[0].usedPercent).toBe(100);
+    expect(claudeUsage({ status: "odd" })).toEqual([]);
+    expect(claudeUsage(null)).toEqual([]);
+  });
+
+  it("reads how much of every window is used when Claude Code's message lists them", () => {
+    const unifiedWindows = { five_hour: { utilization: 0.11, resetsAt: NOW + 600, status: "allowed" },
+      seven_day: { utilization: 0.86, resetsAt: NOW + 86400, status: "new" }, odd: null };
+    const reports = claudeUsage({ status: "allowed", rateLimitType: "five_hour", resetsAt: NOW + 600, unifiedWindows });
+    expect(reports).toEqual([
+      { provider: "claude", window: "five_hour", usedPercent: 11, resetsAt: NOW + 600, status: "allowed" },
+      { provider: "claude", window: "seven_day", usedPercent: 86, resetsAt: NOW + 86400, status: "allowed" },
+    ]);
+    const usage = new PlanUsage();
+    for (const r of reports) usage.record(r, NOW);
+    expect(usage.near("claude", NOW)).toBe(true);   // the weekly window, which the message itself isn't about
+    // what the message says about its own window wins over the list
+    expect(claudeUsage({ status: "rejected", rateLimitType: "five_hour", unifiedWindows })[0])
+      .toEqual({ provider: "claude", window: "five_hour", usedPercent: 11, resetsAt: NOW + 600, status: "rejected" });
   });
 
   it("reads Codex's rate limit update, one report per window", () => {

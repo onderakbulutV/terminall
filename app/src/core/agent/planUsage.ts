@@ -36,15 +36,35 @@ export const windowLabel = (window: string): string => LABELS[window] ?? window.
 export const seconds = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? (value > 1e12 ? Math.round(value / 1000) : Math.round(value)) : 0;
 
-/** A Claude Code rate limit message's report (rate_limit_event); null when it has none. */
-export function claudeUsage(info: unknown): UsageReport | null {
-  if (typeof info !== "object" || info === null) return null;
+const claudeStatus = (value: unknown): UsageStatus | null =>
+  value === "rejected" ? "rejected" : value === "allowed_warning" ? "warning" : value === "allowed" ? "allowed" : null;
+
+/** Whole percent, 100 at most, from the share of a window Claude Code says is used (0 to 1). */
+const percent = (share: unknown): number | null =>
+  typeof share === "number" && Number.isFinite(share) ? Math.min(100, Math.round(share * 100)) : null;
+
+/** A Claude Code rate limit message's reports (rate_limit_event), one per window it names. The message is about one
+ *  window, and newer versions also list how much of each window is used in unifiedWindows. */
+export function claudeUsage(info: unknown): UsageReport[] {
+  if (typeof info !== "object" || info === null) return [];
   const i = info as Record<string, unknown>;
-  const status = i.status === "rejected" ? "rejected" : i.status === "allowed_warning" ? "warning" : i.status === "allowed" ? "allowed" : null;
-  if (!status) return null;
-  const u = typeof i.utilization === "number" && Number.isFinite(i.utilization) ? i.utilization : null;
-  return { provider: "claude", window: typeof i.rateLimitType === "string" ? i.rateLimitType : "five_hour",
-    usedPercent: u === null ? null : Math.round(u <= 1 ? u * 100 : u), resetsAt: seconds(i.resetsAt), status };
+  const out = new Map<string, UsageReport>();
+  const listed = typeof i.unifiedWindows === "object" && i.unifiedWindows !== null ? i.unifiedWindows : {};
+  for (const [window, value] of Object.entries(listed)) {
+    if (typeof value !== "object" || value === null) continue;
+    const w = value as Record<string, unknown>;
+    const usedPercent = percent(w.utilization);
+    const status = claudeStatus(w.status) ?? (usedPercent === null ? null : "allowed");
+    if (status) out.set(window, { provider: "claude", window, usedPercent, resetsAt: seconds(w.resetsAt), status });
+  }
+  const status = claudeStatus(i.status);
+  if (status) {
+    const window = typeof i.rateLimitType === "string" ? i.rateLimitType : "five_hour";
+    const same = out.get(window);
+    out.set(window, { provider: "claude", window, usedPercent: percent(i.utilization) ?? same?.usedPercent ?? null,
+      resetsAt: seconds(i.resetsAt) || (same?.resetsAt ?? 0), status });
+  }
+  return [...out.values()];
 }
 
 /** A Codex rate limit update's reports, one per window it names (account/rateLimits/updated). */
