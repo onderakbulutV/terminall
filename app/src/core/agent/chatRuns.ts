@@ -259,8 +259,8 @@ export class BackgroundRuns {
       card.setState(DELIVERED, left + `${name} finished in the background.`, now);
     } else if (stopped) {
       card.stoppedAt = now;
-      card.setState(FAILED, left + `${card.stopWhy || "You stopped the background run."} Check the project, then retry it or `
-        + "remove the card.", now);
+      card.setState(FAILED, left + (card.stopWhy || "You stopped the background run.")
+        + (card.workdir ? "" : " Check the project, then retry it or remove the card."), now);
     } else {
       card.resume = "";                                 // a retry starts fresh
       card.signIn = event.signIn ?? "";

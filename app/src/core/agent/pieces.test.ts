@@ -612,7 +612,7 @@ describe("putting the steps' work together", () => {
     await refresh(t);
     await refresh(t);
     expect(t.m.state).toBe(DONE);
-    expect(t.m.note).toContain(`Not used, and kept in worktrees of their own: terminall/${t.m.id}-r1-ui.`);
+    expect(t.m.note).toContain(`Not in the project, and kept in worktrees of their own: terminall/${t.m.id}-r1-ui.`);
     expect(t.joins.forgotten).toEqual([`terminall/${t.m.id}-r1-api`]);
     expect(t.m.pieces.map((p) => p.commit)).toEqual(["", ""]);
   });
@@ -787,6 +787,137 @@ describe("putting the steps' work together", () => {
     await refresh(back);
     expect([back.m.state, states(back.m), back.runs.made]).toEqual([NEEDS_YOU, [JOINED, FAILED], []]);
     expect(back.m.note).toContain("terminALL stopped while it ran.");
+  });
+});
+
+describe("a step that fails or is stopped beside others", () => {
+  it("is stopped alone: the other one goes on and its work goes in, then the agent waits for you", async () => {
+    const t = await running();
+    const { m, chat, api, ui, git, agents } = t;
+    changed(git, api, "src/api/half.ts");
+    expect(await chat.stopRun(m.pieces[0].card)).toEqual({ ok: true });
+    await refresh(t);
+    expect([api.stopped, ui.stopped, m.state, states(m)]).toEqual([true, false, STEP, [FAILED, WORKING]]);
+    changed(git, ui, "src/ui/page.tsx");
+    ui.emit(finished(true, report("Built the page")));
+    await settle();
+    await refresh(t);
+    expect([m.state, states(m), m.pieces[0].path, t.trees.dropped]).toEqual([NEEDS_YOU, [FAILED, JOINED], api.root, []]);
+    expect(chat.find(m.pieces[0].card)!.note).toBe("You stopped the background run.");
+    expect(m.note).toBe("Round 1's step api didn't go through. You stopped it. Reply with what to do next.");
+    expect(agents.reply(m.id, "Do the API again")).toEqual({ ok: true });
+    expect(m.state).toBe(PLANNING);
+  });
+
+  it("asks you to sign in when that is why it failed, once the other one has ended", async () => {
+    const t = await running();
+    t.api.emit({ ...finished(false, "", "Claude Code isn't signed in."), signIn: "claude" });
+    await settle();
+    await refresh(t);
+    expect(t.m.state).toBe(STEP);
+    changed(t.git, t.ui, "src/ui/page.tsx");
+    t.ui.emit(finished(true, report("Built the page")));
+    await settle();
+    await refresh(t);
+    expect([t.m.state, t.m.signIn, states(t.m)]).toEqual([NEEDS_YOU, "claude", [FAILED, JOINED]]);
+  });
+
+  it("can't be run again from its card, as nothing would read what it did", async () => {
+    const t = await running();
+    t.api.emit(finished(false, "", "It broke."));
+    await settle();
+    await refresh(t);
+    const card = t.chat.find(t.m.pieces[0].card)!;
+    expect(t.chat.approve(card.id, true)).toMatchObject({ ok: false, why: expect.stringContaining("Reply to its agent") });
+    expect(t.chat.view().cards.find((c) => c.id === card.id)!.retry).toBe(false);
+    expect(t.runs.made.length).toBe(2);
+  });
+
+  it("can't be approved by hand either, when it ended before it was sent", async () => {
+    const off = await setup([both()]);
+    await refresh(off);                                     // their cards are there, not sent
+    await off.agents.setMode(off.m.id, "ask");
+    await refresh(off);
+    expect(states(off.m)).toEqual([FAILED, FAILED]);
+
+    const queued = await setup([both()]);
+    await refresh(queued);
+    const [first, second] = queued.agents.tick().send;
+    await queued.chat.send(first);
+    await queued.agents.stop(queued.m.id);
+    await queued.chat.send(second);
+    for (const { chat, runs } of [off, queued]) {
+      const made = runs.made.length;
+      for (const card of [...chat.cards]) {
+        expect(chat.approve(card.id)).toMatchObject({ ok: false });
+        expect(chat.view().cards.find((c) => c.id === card.id)).toMatchObject({ approvable: false, retry: false });
+      }
+      for (const card of chat.approveReady()) await chat.send(card);
+      expect(runs.made.length).toBe(made);
+    }
+  });
+
+  it("raises only its own sub-agent's next step", async () => {
+    const three = [both(), decision("send", { task: { ...EMPTY, project: "terminall", slot: "ui", goal: "Menu" } }),
+      decision("send", { task: { ...EMPTY, project: "terminall", slot: "api", goal: "Orders" } })];
+    const t = await running({}, three);
+    const { m, chat, api, ui, git, runs } = t;
+    for (const id of ["a1", "a2", "a3"]) {                  // denied three times in a row: its run is stopped
+      api.emit(approval(id, "command", "run a command", "git push"));
+      chat.answerRun(m.pieces[0].card, id, false);
+    }
+    await settle();
+    changed(git, ui);
+    ui.emit(finished(true, report("Nothing")));
+    await settle();
+    await refresh(t);
+    expect(m.state).toBe(NEEDS_YOU);
+    t.agents.reply(m.id, "Go on");
+    await refresh(t);
+    await refresh(t);
+    expect([runs.made[2].root, runs.made[2].effort]).toEqual([TERMINALL, ""]);
+    changed(git, runs.made[2]);
+    runs.made[2].emit(finished(true, report("Menu")));
+    await settle();
+    await refresh(t);
+    await refresh(t);
+    await refresh(t);
+    expect([chat.find(m.card)!.goal, runs.made[3]?.effort]).toEqual(["Orders", "xhigh"]);
+  });
+
+  it("is named with where its work is when the agent is stopped, and again when it is removed", async () => {
+    const t = await running();
+    changed(t.git, t.api, "src/api/half.ts");
+    changed(t.git, t.ui);
+    await t.agents.stop(t.m.id);
+    const branch = `terminall/${t.m.id}-r1-api`;
+    expect(t.m.note).toBe(`You stopped the agent. Not in the project, and kept in worktrees of their own: ${branch}.`);
+    expect(await t.agents.remove(t.m.id)).toEqual({ ok: true, removed: 2, kept: [branch] });
+    expect([t.trees.dropped, t.chat.missions]).toEqual([[t.ui.root], []]);
+  });
+
+  it("is named when the agent gives up", async () => {
+    const t = await running({}, [both(), decision("fail", { summary: "It can't be done." })]);
+    changed(t.git, t.api, "src/api/half.ts");
+    t.api.emit(finished(false, "", "It broke."));
+    changed(t.git, t.ui);
+    t.ui.emit(finished(true, report("Nothing")));
+    await settle();
+    await refresh(t);
+    await refresh(t);
+    expect(t.m.note).toBe(`It can't be done. Not in the project, and kept in worktrees of their own: terminall/${t.m.id}-r1-api.`);
+  });
+
+  it("leaves no branch to name when an agent that did everything is removed", async () => {
+    const t = await running();
+    for (const [run, path] of [[t.api, "src/api/orders.ts"], [t.ui, "src/ui/page.tsx"]] as const) {
+      changed(t.git, run, path);
+      run.emit(finished(true, report("Done")));
+    }
+    await settle();
+    await refresh(t);
+    expect(await t.agents.remove(t.m.id)).toEqual({ ok: true, removed: 2 });
+    expect(t.joins.forgotten.length).toBe(2);
   });
 });
 

@@ -371,6 +371,8 @@ export class AgentChat {
   approve(cardId: string, retry = false, shown?: [string, string]): Approved {
     const card = this.find(cardId);
     if (!card) return { ok: false, why: "No such card.", card: null };
+    // its agent sends it, once: nothing would read another run
+    if (card.workdir) return { ok: false, why: "This step ran beside others. Reply to its agent to have it done again.", card: null };
     const busy = this.paused();
     if (busy) return { ok: false, why: busy.reason, card: null };
     const out = this.approveWithChainRevision(card, { retry, shown });
@@ -383,7 +385,7 @@ export class AgentChat {
   approveReady(shown?: Map<string, [string, string]>): Card[] {
     const out: Card[] = [];
     for (const card of this.cards) {
-      if (card.state !== AWAITING || card.sentText) continue;
+      if (card.state !== AWAITING || card.sentText || card.workdir) continue;
       if (shown && !shown.has(card.id)) continue;
       if (this.paused()) break;                     // a chain step approved just now: the rest wait for it
       if (this.approveCard(card, { shown: shown?.get(card.id) })) out.push(card);

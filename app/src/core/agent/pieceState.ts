@@ -52,8 +52,14 @@ export const roundUnderWay = (m: Mission): boolean => m.state === STEP && !m.car
 /** The pieces whose work can be used and isn't in the project yet. */
 export const apart = (m: Mission): Piece[] => m.pieces.filter((p) => p.path !== "" && p.state === READY);
 
-/** The pieces whose work was left out and is only in their own worktrees. */
-export const leftOut = (m: Mission): Piece[] => m.pieces.filter((p) => p.path !== "" && (p.state === OUTSIDE || p.state === FAILED));
+/** Where an agent that ended left work that isn't in the project, for its note ("" when there is none). */
+export function leftOutLine(m: Mission): string {
+  const branches = m.pieces.filter((p) => p.path !== "" && p.state !== JOINED).map((p) => p.branch);
+  return branches.length ? ` Not in the project, and kept in worktrees of their own: ${branches.join(", ")}.` : "";
+}
+
+/** The local branches that still hold an agent's work, also what is in the project but not committed there. */
+export const keptBranches = (m: Mission): string[] => m.pieces.filter((p) => p.branch !== "" && (p.path !== "" || p.commit !== "")).map((p) => p.branch);
 
 /** The cards of the agent's current step, or of its steps that run side by side. */
 export function currentCards(chat: Pick<AgentChat, "find">, m: Mission): Card[] {

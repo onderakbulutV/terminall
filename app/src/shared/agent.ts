@@ -433,7 +433,8 @@ export interface AgentActions {
   agentsPause: { args: { id: string; paused: boolean }; result: Ok | Failed };
   agentsMode: { args: { id: string; mode: AgentMode }; result: Ok | Failed };
   agentsStop: { args: { id: string }; result: Ok | Failed };
-  agentsRemove: { args: { id: string }; result: { ok: true; removed: number } | Failed };
+  /** `kept`: the local branches that still hold work of it that is only there, or not committed in the project yet. */
+  agentsRemove: { args: { id: string }; result: { ok: true; removed: number; kept?: string[] } | Failed };
   agentTypeSave: { args: { data: Record<string, unknown> }; result: { ok: true; id: string; warning?: string } | Failed };
   agentTypeDelete: { args: { id: string }; result: Ok | Failed };
   /** What delivering an agent's branch would push and open (nothing is pushed). */

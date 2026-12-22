@@ -154,7 +154,8 @@ export class Pieces {
       } else if (card.state === DELIVERED) {
         this.answered(m, p, card);
       } else {
-        this.failed(m, p, card, card.state === AWAITING ? "terminALL stopped while it ran." : card.note);
+        this.failed(m, p, card, card.state === AWAITING ? "terminALL stopped while it ran."
+          : card.stoppedAt ? card.stopWhy || "You stopped it." : card.note);
       }
     }
     const left = underWay(m);
@@ -191,7 +192,7 @@ export class Pieces {
   private failed(m: Mission, p: Piece, card: Card | undefined, why: string): void {
     p.state = FAILED;
     p.note = why;
-    if (card && /requests .*were denied/.test(card.stopWhy)) this.host.escalate?.(m, "its requests were denied too often");
+    if (card && /requests .*were denied/.test(card.stopWhy)) this.host.escalate?.(m, "its requests were denied too often", p.slot);
     this.job(this.close(p, card));
   }
 

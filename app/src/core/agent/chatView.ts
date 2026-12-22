@@ -78,8 +78,8 @@ export function cardJson(chat: AgentChat, c: Card): AgentCard {
     chainMode: (chainApproved ? c.chainMode : "") as AgentCard["chainMode"],
     chainRevision: rev,
     input: c.input, inputFrom: c.inputFrom, inputCut: c.inputCut,
-    approvable: !c.sentText && [AWAITING, BLOCKED, FAILED].includes(c.state) && (!c.chain || chainApproved),
-    retry: Boolean(c.sentText) && [AWAITING, BLOCKED, FAILED, UNCERTAIN].includes(c.state),
+    approvable: !c.sentText && !c.workdir && [AWAITING, BLOCKED, FAILED].includes(c.state) && (!c.chain || chainApproved),
+    retry: Boolean(c.sentText) && !c.workdir && [AWAITING, BLOCKED, FAILED, UNCERTAIN].includes(c.state),
     editable: !settled,
     // a card on its own can be taken off the list once it is no longer on its way (a chain's steps go with it)
     removable: !c.chain && !c.owner && !IN_FLIGHT.includes(c.state) && !running,
