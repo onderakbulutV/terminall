@@ -45,6 +45,11 @@ export interface AgentSettings {
   /** Minutes an agent works on its own since you last answered, and a step's background run may take (0: no limit). */
   agent_minutes: number;
   step_minutes: number;
+  /** Before an agent's branch is pushed, each commit message and the pull request are checked against the commit
+   *  rules: one English sentence, no trailer lines, nothing about where or how it was tried (Settings › Agents). */
+  commit_rules: boolean;
+  /** While terminALL watches an agent's pull request, it asks before it pushes each fix (off: up to three are pushed). */
+  watch_asks: boolean;
 }
 
 export interface WindowSettings {

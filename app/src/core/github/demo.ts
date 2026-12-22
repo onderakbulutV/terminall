@@ -7,7 +7,7 @@ const minutesAgo = (now: number, minutes: number) => new Date(now - minutes * 60
 function rows(now: number): Record<string, PullDetail[]> {
   const pr = (p: Partial<PullDetail> & Pick<PullRow, "number" | "title" | "head">): PullDetail => ({
     author: "demo", base: "main", state: "open", draft: false, updated: minutesAgo(now, 30), merged: null, additions: 12,
-    deletions: 3, review: "", checks: "passing", body: "", url: "", mergeable: "yes", blocked: "", files: [], checkList: [], ...p,
+    deletions: 3, review: "", checks: "passing", body: "", url: "", mergeable: "yes", blocked: "", files: [], checkList: [], headSha: "", ...p,
   });
   return {
     "acme/acme-api": [
@@ -35,12 +35,20 @@ const DIFF: Record<number, string> = {
 
 type PullNew = NewPull & { number: number };
 
-/** A pull request opened in the demo, as GitHub would list it. */
+/** The commit every branch pushed in the demo is at. */
+export const DEMO_HEAD = "de30".padEnd(40, "0");
+
+/** Seconds the checks of a pull request opened in the demo run before they pass. */
+const DEMO_CHECKS_SECONDS = 20;
+
+/** A pull request opened in the demo, as GitHub would list it: its checks pass a little after it was opened. */
 function openedRow(p: PullNew & { at: number }, now: number): PullDetail {
   const at = new Date(Math.min(p.at, now)).toISOString();
+  const passed = now - p.at >= DEMO_CHECKS_SECONDS * 1000;
   return { number: p.number, title: p.title, author: "demo", head: p.head, base: p.base, state: "open", draft: p.draft, updated: at,
-    merged: null, additions: 0, deletions: 0, review: "", checks: "pending", body: p.body, url: "", mergeable: "unknown", blocked: "",
-    files: [], checkList: [{ name: "test", state: "pending" }] };
+    merged: null, additions: 0, deletions: 0, review: "", checks: passed ? "passing" : "pending", body: p.body, url: "",
+    mergeable: passed ? "yes" : "unknown", blocked: p.draft ? "It is a draft." : "",
+    files: [], checkList: [{ name: "test", state: passed ? "passing" : "pending" }], headSha: DEMO_HEAD };
 }
 
 /** A GitHub client with made-up pull requests, signed in as "demo"; merging one only marks it merged here. */
@@ -80,11 +88,22 @@ export function demoGitHub(clock: () => number = Date.now): GitHubClient {
       opened.set(slug, [{ ...pull, number, at: clock() }, ...list]);
       return number;
     },
-    merge: async (slug, number) => {
+    merge: async (slug, number, _method, head) => {
       const pull = find(slug, number);
       if (pull.state !== "open") throw new Error("That pull request isn't open.");
       if (pull.blocked) throw new Error(`GitHub won't merge it. ${pull.blocked}`);
+      if (head && pull.headSha && head !== pull.headSha) throw new Error("Its branch moved on since it was checked.");
       merged.set(`${slug}#${number}`, clock());
     },
+    ready: async (slug, number) => {
+      const p = (opened.get(slug) ?? []).find((o) => o.number === number);
+      if (!p) throw new Error("GitHub doesn't know that pull request.");
+      p.draft = false;
+    },
+    rules: async () => ({ pullRequests: true, approvals: 0, methods: ["rebase", "squash", "merge"], checks: ["test"] }),
+    checkRuns: async () => [],
+    runLog: async () => "",
+    rerun: async () => {},
+    reviewThreads: async () => [],
   };
 }

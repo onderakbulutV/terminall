@@ -14,6 +14,7 @@ import { shortPath } from "@shared/format";
 import { ASKING, RUNNING, type Card } from "./drafts";
 import { MAX_INSTRUCTIONS } from "./missions";
 import type { Agents } from "./supervisor";
+import type { Deliveries } from "./delivery/delivery";
 
 export const OFF = "Agents are off — turn them on in Settings › Supervisor.";
 
@@ -28,6 +29,8 @@ export interface AgentServiceOptions {
   newId?: () => string;
   /** The models each CLI lists; missing: only each CLI's default. */
   models?: Pick<ModelCatalog, "lists">;
+  /** Pushing an agent's branch and its pull request; missing: agents can't deliver. */
+  deliveries?: Deliveries;
 }
 
 const errorName = (e: unknown): string => (e instanceof Error ? e.name : typeof e);
@@ -37,6 +40,7 @@ export class AgentService {
   readonly agents: Agents;
   readonly notices: AgentNotices;
   readonly demo: boolean;
+  readonly deliveries: Deliveries | null;
   private current: AgentSettings;
   private readonly work = new Set<Promise<unknown>>();
   private inboxTold = 0;
@@ -45,6 +49,7 @@ export class AgentService {
     this.chat = options.chat;
     this.agents = options.agents;
     this.demo = options.demo ?? false;
+    this.deliveries = options.deliveries ?? null;
     this.current = options.settings;
     this.notices = new AgentNotices(options.notify);
     for (const p of this.agents.types.problems) this.notices.say(p, "warning", 12, "Agent types");
@@ -112,7 +117,10 @@ export class AgentService {
     const { types } = this.agents;
     return {
       enabled: true, ...base, ...this.chat.view(),
-      agents: this.agents.view(),
+      agents: this.agents.view().map((a) => {
+        const m = this.deliveries ? this.agents.find(a.id) : undefined;
+        return m && this.deliveries ? { ...a, deliverable: this.deliveries.deliverable(m), pullBusy: this.deliveries.isBusy(a.id) } : a;
+      }),
       described: Object.fromEntries(this.agents.described),
       supervisor: this.demo ? "Built-in demo supervisor (no AI)" : s.provider !== "fake" && Object.hasOwn(PROVIDER_LABELS, s.provider) ? base.providerLabel : "",
       agentTypes: types.view() as unknown as AgentTypeView[],
@@ -160,6 +168,7 @@ export class AgentService {
     }
     this.send(send);
     this.tellAgents();
+    this.deliveries?.tick(this.agents.missions);
   }
 
   private tellAgents(): void {

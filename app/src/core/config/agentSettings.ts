@@ -50,6 +50,10 @@ export interface AgentSettings {
   /** Minutes an agent works on its own since you last answered, and a step's background run may take (0: no limit). */
   agent_minutes: (typeof AGENT_MINUTES)[number];
   step_minutes: (typeof STEP_MINUTES)[number];
+  /** Before an agent's branch is pushed, its commit messages and pull request are checked against the commit rules. */
+  commit_rules: boolean;
+  /** While terminALL watches an agent's pull request, it asks before it pushes each fix. */
+  watch_asks: boolean;
 }
 
 export const DEFAULT_AGENT: Readonly<AgentSettings> = {
@@ -64,6 +68,8 @@ export const DEFAULT_AGENT: Readonly<AgentSettings> = {
   checks: {},
   agent_minutes: 0,
   step_minutes: 0,
+  commit_rules: true,
+  watch_asks: false,
 };
 
 export const defaultAgent = (): AgentSettings => ({ ...DEFAULT_AGENT, claude_models: [], codex_models: [], grok_models: [],
@@ -135,6 +141,8 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   if (oneOf(STEP_LIMITS as readonly number[], value.step_limit)) out.step_limit = value.step_limit as AgentSettings["step_limit"];
   else if (has("step_limit")) problems.push(`agent.step_limit: not one of ${STEP_LIMITS.join(", ")} — using ${DEFAULT_AGENT.step_limit}`);
   if (typeof value.step_models === "boolean") out.step_models = value.step_models;
+  if (typeof value.commit_rules === "boolean") out.commit_rules = value.commit_rules;
+  if (typeof value.watch_asks === "boolean") out.watch_asks = value.watch_asks;
   for (const key of Object.values(STEP_MODEL_KEYS)) if (has(key)) out[key] = cleanModels(value[key]);
   if (sameList(out.claude_models, OLD_DEFAULT_CLAUDE_MODELS)) out.claude_models = [];     // never edited: every listed one
   if (oneOf(STEP_EFFORTS as readonly string[], value.step_effort)) out.step_effort = value.step_effort as AgentSettings["step_effort"];

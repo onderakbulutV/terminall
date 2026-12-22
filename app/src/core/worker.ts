@@ -62,8 +62,8 @@ const gitPanel = new GitPanel({
 // GitHub through the user's own gh sign-in (the demo's is made up); gh and the git it runs are found even when the
 // app was opened from the Finder, whose PATH is short
 const ghPath = [process.env.PATH ?? "", ...CLI_DIRS.map((d) => d.replace(/^~/, home)), "/usr/bin", "/bin"].filter(Boolean).join(":");
-const github = new GitHubService((id) => gitPanel.repo(id),
-  init.demo ? demoGitHub() : ghClient(findCli("gh", ghPath, home), spawnCli({ ...cliEnv(process.env), PATH: ghPath }), home));
+const githubClient = init.demo ? demoGitHub() : ghClient(findCli("gh", ghPath, home), spawnCli({ ...cliEnv(process.env), PATH: ghPath }), home);
+const github = new GitHubService((id) => gitPanel.repo(id), githubClient);
 const gitActions = new GitActions();
 const executables = init.agent?.executables ?? { claude: findCli("claude", ghPath, home) ?? "claude", codex: findCli("codex", ghPath, home) ?? "codex",
   grok: findCli("grok", ghPath, home) ?? "" };
@@ -77,7 +77,7 @@ const views: ViewServices = {
 const agents = startAgentWorker({
   init: init.agent, demo: Boolean(init.demo), home, dashboard, git, settings, terminalOnTty: () => terminalOnTty,
   ttyProcesses: sources.ttyProcesses, terminalFolders: () => sources.workingDirs(shells.map((t) => t.pid)), workspaceFolders: () => workspaceFolders, postTerminal: (id, op) => send({ type: "terminal", id, op }),
-  notify: (notice) => send({ type: "notify", notice }),
+  notify: (notice) => send({ type: "notify", notice }), github: githubClient,
 });
 
 let workspaces: Workspace[] = [];

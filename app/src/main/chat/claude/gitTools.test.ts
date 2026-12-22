@@ -41,7 +41,7 @@ describe("a Claude chat's Git tools", () => {
 
   it("list, read and merge pull requests through the Git panel's queries", async () => {
     const detail: PullDetail = { ...pull, body: "Why", url: "https://github.com/acme/api/pull/7", mergeable: "yes", blocked: "",
-      files: [{ path: "a.ts", additions: 5, deletions: 1 }], checkList: [{ name: "test", state: "passing" }] };
+      files: [{ path: "a.ts", additions: 5, deletions: 1 }], checkList: [{ name: "test", state: "passing" }], headSha: "" };
     const { ask, asked } = fakeAsk({
       gitRepos: { repos: [repo({})] }, githubPulls: { slug: "acme/api", open: [pull], merged: [] },
       githubPull: detail, githubMerge: { merged: true },
