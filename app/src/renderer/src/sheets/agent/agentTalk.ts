@@ -14,6 +14,7 @@ export interface Bubble {
 
 type Body = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const isObject = (v: unknown): v is Body => typeof v === "object" && v !== null && !Array.isArray(v);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 /** One message as a bubble. `agentName` names the supervisor; `labels`: its sub-agents' names by id. */
@@ -59,13 +60,22 @@ export function bubbleFor(m: Pick<AgentMessage, "type" | "from" | "body">, agent
       detail: false };
   }
   const text = str(b.text);
+  if (isObject(b.ended)) {               // how a round's steps side by side ended, and their work together
+    const states = Object.entries(b.ended);
+    const joined = states.filter(([, s]) => s === "joined").length;
+    const lost = states.some(([, s]) => s === "failed" || s === "outside" || s === "stopped");
+    const check = /project's check on all of it together, and it (passed|failed)/.exec(text)?.[1];
+    return { side: "system", who: "terminALL", tone: lost || check === "failed" ? "warn" : "", detail: false, lines: [],
+      title: `${joined === states.length ? "The steps' work is in the project, uncommitted." : joined ? `The work of ${joined} of ${states.length} steps is in the project, uncommitted.` : "Nothing of this round's steps is in the project."}`
+        + (check ? ` The project's check ${check}.` : "") };
+  }
   const warn = /refused|didn't get an answer|no usable answer|has closed/.test(text);
   const held = /^Auto mode left this for you/.test(text);     // the safety check stopped it: yours to answer
   const auto = /^Auto mode /.test(text);                     // what auto mode allowed, and when it changed
   // each thing auto mode allowed is routine (you turned it on): shown only with every message
   const allowed = /^Auto mode allowed:/.test(text);
   return { side: "system", who: "terminALL", tone: warn || held ? "warn" : auto ? "auto" : "", title: text, lines: [],
-    detail: !warn && (!auto || allowed) };
+    detail: !warn && (!auto || allowed || (held && Boolean(laneId(m)))) };      // a step beside others asks in the dock
 }
 
 /** The divider that starts round `m.round` when the conversation's last round was `last`, or "" for none. */
@@ -78,17 +88,32 @@ export function newMessages<M extends Pick<AgentMessage, "key">>(messages: M[], 
   return messages.filter((m) => !shown.has(m.key));
 }
 
-export type TalkItem = { kind: "round"; key: string; label: string } | { kind: "message"; key: string; message: AgentMessage };
+export type TalkItem = { kind: "round"; key: string; label: string } | { kind: "message"; key: string; message: AgentMessage }
+  | { kind: "steps"; key: string; round: number; briefs: AgentMessage[]; end: AgentMessage | null };
 
-/** The conversation in order: a divider before each new round, then the messages. */
-export function talkItems(messages: AgentMessage[]): TalkItem[] {
+/** The id of a step that ran beside others, on what it was sent and on its report ("" for any other message). */
+export const laneId = (m: Pick<AgentMessage, "body">): string => str(m.body?.step);
+
+/** The conversation in order: a divider before each new round, then the messages. A round's steps side by side are one
+ *  item, with how they ended; `going`: the round whose steps are shown now, also before the first of them was sent. */
+export function talkItems(messages: AgentMessage[], going = 0): TalkItem[] {
   const items: TalkItem[] = [];
+  const stepsOf = (round: number) => items.find((i) => i.kind === "steps" && i.round === round) as Extract<TalkItem, { kind: "steps" }> | undefined;
   let last: number | undefined;
   for (const m of messages) {
     const label = roundBreak(last, m);
     if (label) items.push({ kind: "round", key: `round-${m.key}`, label });
     if (m.round > 0) last = m.round;
-    items.push({ kind: "message", key: m.key, message: m });
+    const steps = stepsOf(m.round);
+    if (m.type === "brief" && laneId(m)) {
+      if (steps) steps.briefs.push(m);
+      else items.push({ kind: "steps", key: `steps-${m.round}`, round: m.round, briefs: [m], end: null });
+    } else if (steps && isObject(m.body?.ended)) steps.end = m;
+    else items.push({ kind: "message", key: m.key, message: m });
+  }
+  if (going && !stepsOf(going)) {
+    if (going !== last) items.push({ kind: "round", key: `round-steps-${going}`, label: `Round ${going}` });
+    items.push({ kind: "steps", key: `steps-${going}`, round: going, briefs: [], end: null });
   }
   return items;
 }
@@ -98,12 +123,17 @@ export function talkItems(messages: AgentMessage[]): TalkItem[] {
 export type StepState = "done" | "partial" | "failed" | "running" | "stopped";
 
 /** The state of the step `messages[index]` (a brief) sent, by the report that answers it (the next one of its round
- *  and sub-agent). `active`: the agent is still at work. */
+ *  and sub-agent), or for a step beside others by how its round ended. `active`: the agent is still at work. */
 export function stepState(messages: readonly AgentMessage[], index: number, active: boolean): StepState {
   const brief = messages[index];
   const slot = (m: AgentMessage) => (typeof m.body?.slot === "string" ? m.body.slot : "");
   for (let i = index + 1; i < messages.length; i++) {
     const m = messages[i];
+    if (m.round === brief.round && laneId(m) !== laneId(brief)) {          // another step of its round
+      const ended = laneId(brief) ? (m.body?.ended as Body | undefined)?.[laneId(brief)] : undefined;
+      if (ended === undefined) continue;
+      return ended === "stopped" ? "stopped" : ended === "failed" || ended === "outside" ? "failed" : "done";
+    }
     if (m.type === "report" && m.round === brief.round && slot(m) === slot(brief)) {
       const status = typeof m.body?.status === "string" ? m.body.status : "";
       return status === "done" ? "done" : status === "partial" ? "partial" : "failed";

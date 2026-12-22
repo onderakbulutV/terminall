@@ -22,6 +22,7 @@ export interface PieceStart {
   base: string;
   into: string;
   problem: string;           // why they can't ("" when they can)
+  window?: boolean;          // it is a plan window that is nearly used up
 }
 
 export interface PieceTrees {

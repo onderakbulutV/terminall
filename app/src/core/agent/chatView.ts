@@ -68,7 +68,7 @@ export function cardJson(chat: AgentChat, c: Card): AgentCard {
     assumptions: c.assumptions, source: c.source,
     target: t ? { ...targetJson(chat, c, t), available: !c.targetLost, lost: c.targetLost } : null,
     choices: c.choices.map((x) => targetJson(chat, c, x)),
-    retargetable: !settled && !c.sentText,
+    retargetable: !settled && !c.sentText && !c.workdir,
     sessionHint: sessionHint(c),
     projects: c.projects.map((p) => ({ root: p.root, label: `${p.name} — ${shortPath(p.root, chat.home)}` })),
     state: c.state, note: c.note, prompt: c.prompt(),
@@ -80,7 +80,7 @@ export function cardJson(chat: AgentChat, c: Card): AgentCard {
     input: c.input, inputFrom: c.inputFrom, inputCut: c.inputCut,
     approvable: !c.sentText && !c.workdir && [AWAITING, BLOCKED, FAILED].includes(c.state) && (!c.chain || chainApproved),
     retry: Boolean(c.sentText) && !c.workdir && [AWAITING, BLOCKED, FAILED, UNCERTAIN].includes(c.state),
-    editable: !settled,
+    editable: !settled && !c.workdir,
     // a card on its own can be taken off the list once it is no longer on its way (a chain's steps go with it)
     removable: !c.chain && !c.owner && !IN_FLIGHT.includes(c.state) && !running,
     owner: c.owner, round: c.round, slot: c.slot,

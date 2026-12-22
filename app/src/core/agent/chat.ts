@@ -186,6 +186,7 @@ export class AgentChat {
   edit(cardId: string, fields: unknown): Result<{ rejected: string[] }> {
     const card = this.find(cardId);
     if (!card) return { error: "No such card." };
+    if (card.workdir) return { error: BESIDE_OTHERS };
     if (IN_FLIGHT.includes(card.state) || card.state === DELIVERED) {
       return { error: "This card was already sent — draft a new one to change it." };
     }
@@ -199,6 +200,7 @@ export class AgentChat {
   chooseProject(cardId: string, root: string): Result {
     const card = this.find(cardId);
     const project = this.known().find((p) => p.root === root);
+    if (card?.workdir) return { error: BESIDE_OTHERS };
     if (!card || !project || settled(card)) return { error: "Can't change this card's project." };
     place(card, project, this.clock());
     this.unapproveChain(card);
@@ -210,6 +212,7 @@ export class AgentChat {
    *  takes back any approval of the card (and of its chain). A card that was typed into a session stays with it. */
   chooseTarget(cardId: string, sid: string): Result {
     const card = this.find(cardId);
+    if (card?.workdir) return { error: BESIDE_OTHERS };
     if (!card || settled(card)) return { error: "Can't change this card's session." };
     if (card.sentText) {
       const name = card.target ? card.target.name : "its session";
@@ -449,4 +452,6 @@ export class AgentChat {
 }
 
 /** On its way, or delivered: no longer changed by the user. */
+const BESIDE_OTHERS = "This step runs beside others in a worktree of its own, so it can't be changed. Reply to its agent instead.";
+
 export const settled = (card: Card): boolean => IN_FLIGHT.includes(card.state) || card.state === DELIVERED;

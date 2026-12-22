@@ -1,7 +1,7 @@
 // How an agent stands, without the page: whether an agent waits for you, where its
 // current step goes in the dock, and the line about a step under way. The core decides and checks everything; this
 // only sorts and words. DOM-free, so it is tested in node (the Python window's agentlog.js).
-import type { AgentCard, AgentMission } from "@shared/agent";
+import type { AgentCard, AgentLane, AgentMission, AgentRunApproval } from "@shared/agent";
 
 export type Worker = "claude" | "codex" | "grok";
 /** The workers the forms always offer; Grok is offered besides them where its CLI is installed. */
@@ -36,7 +36,7 @@ export function autoGoesOn(a: AgentMission): boolean {
 }
 
 /** What the dock says over a request auto mode left for you, or "" when there is none. */
-export function heldLine(a: AgentMission): string {
+export function heldLine(a: Pick<AgentMission, "held">): string {
   if (!a.held.length) return "";
   const why = [...new Set(a.held.map((h) => h.why))].join("; ");
   return `Auto mode didn't allow this because ${why}. Allow or deny it yourself.`;
@@ -80,11 +80,51 @@ export function stepOf(a: AgentMission, cards: AgentCard[]): AgentCard | null {
   return a.card ? cards.find((c) => c.id === a.card) ?? null : null;
 }
 
+/** Whether one of its steps side by side asks you something: its run's request, unless auto mode is about to allow it. */
+export function laneAsks(a: AgentMission, lane: AgentLane, card: AgentCard | null): boolean {
+  return card?.state === ASKING && dockMode(card, autoGoesOn(a) && !lane.held.length) === "decide";
+}
+
+export interface LaneRequest {
+  key: string;
+  card: string;
+  /** The step that asks. */
+  label: string;
+  approval: AgentRunApproval;
+  /** Why auto mode left it for you ("" when it isn't on). */
+  why: string;
+}
+
+/** What the steps side by side ask you: one at a time in the dock, the oldest first. `before`: the keys as they were
+ *  shown last, so a new request waits behind the one you are reading. */
+export function laneRequests(a: AgentMission, cards: AgentCard[], before: readonly string[] = []): LaneRequest[] {
+  const now = (a.lanes?.lanes ?? []).flatMap((l) => {
+    const card = cards.find((c) => c.id === l.card);
+    if (!card || !laneAsks(a, l, card)) return [];
+    return card.approvals.map((approval) => ({ key: `${card.id}:${approval.id}`, card: card.id, label: l.label, approval,
+      why: l.held.find((h) => h.id === approval.id)?.why ?? "" })).filter((r) => r.why || !autoGoesOn(a));
+  });
+  const at = (r: LaneRequest) => (before.includes(r.key) ? before.indexOf(r.key) : before.length);
+  return now.sort((x, y) => at(x) - at(y));
+}
+
+/** The dock's line about steps side by side while none of them asks you anything ("" once they have ended). */
+export function lanesLine(a: AgentMission): string {
+  if (!a.lanes) return "";
+  const of = (states: AgentLane["state"][]) => a.lanes!.lanes.filter((l) => states.includes(l.state)).length;
+  const going = of(["starting", "working", "settling"]);
+  if (!going) return a.lanes.joining;
+  return of(["starting"]) === going ? "Getting the steps ready…" : `${going} step${going === 1 ? "" : "s"} working`;
+}
+
+const anyLaneAsks = (a: AgentMission, cards: AgentCard[]): boolean =>
+  (a.lanes?.lanes ?? []).some((l) => laneAsks(a, l, cards.find((c) => c.id === l.card) ?? null));
+
 /** Whether an agent waits for you now (a step to approve, a question, its step waiting for you). */
 export function needsYou(a: AgentMission, cards: AgentCard[]): boolean {
   if (a.paused || a.over) return false;
   if (a.state === NEEDS_YOU || a.state === APPROVE_STEP) return true;
-  return dockMode(stepOf(a, cards), autoGoesOn(a)) === "decide";
+  return dockMode(stepOf(a, cards), autoGoesOn(a)) === "decide" || anyLaneAsks(a, cards);
 }
 
 /** How many agents need you now. */
@@ -122,7 +162,7 @@ export function navRow(a: AgentMission, cards: AgentCard[]): NavRow {
   const need = needsYou(a, cards);
   const card = stepOf(a, cards);
   const label = !need ? s.label
-    : card && card.state === ASKING ? "Asks you"
+    : (card && card.state === ASKING) || anyLaneAsks(a, cards) ? "Asks you"
       : a.state === APPROVE_STEP ? "To approve"
         : a.state === NEEDS_YOU ? s.label : "Check the step";
   return { name: a.name, tone: need ? "attention" : s.tone, label, need, line: a.note || a.goal || "" };

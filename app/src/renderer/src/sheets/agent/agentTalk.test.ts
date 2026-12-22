@@ -76,6 +76,46 @@ describe("an agent's conversation", () => {
   });
 });
 
+describe("steps that ran side by side", () => {
+  const brief = (key: string, step: string, round = 1, slot = "") => makeMessage({ key, type: "brief", round, body: { step, slot, card: key, goal: step } });
+  const ended = (states: Record<string, string>, text = "", round = 1) => makeMessage({ key: "end", type: "note", round, body: { text, ended: states } });
+
+  it("are one item of the conversation that stays in its place, with how they ended and a step that settles a conflict", () => {
+    const messages = [makeMessage({ key: "d", type: "decision", round: 1 }), brief("a", "api"), brief("b", "ui"), makeMessage({ key: "n", round: 1 }), brief("c", "api"),
+      ended({ api: "joined", ui: "joined" }), brief("e", "next", 2)];
+    const items = talkItems(messages);
+    expect(items.map((i) => [i.kind, i.key])).toEqual([["round", "round-d"], ["message", "d"], ["steps", "steps-1"], ["message", "n"], ["round", "round-e"], ["steps", "steps-2"]]);
+    expect(items[2]).toMatchObject({ briefs: [{ key: "a" }, { key: "b" }, { key: "c" }], end: { key: "end" } });
+    expect(talkItems([], 1).map((i) => i.key)).toEqual(["round-steps-1", "steps-1"]);           // their worktrees are still being made
+    expect(talkItems(messages.slice(0, 3), 1).map((i) => i.key)).toEqual(["round-d", "d", "steps-1"]);
+    const alone = [makeMessage({ key: "1", type: "brief", round: 1 }), makeMessage({ key: "2", type: "brief", round: 1 })];
+    expect(talkItems(alone).map((i) => i.kind)).toEqual(["round", "message", "message"]);
+  });
+
+  it("each stand by their own report, or by how their round ended when they gave none", () => {
+    const report = (step: string, status: string) => makeMessage({ key: `r-${step}`, type: "report", round: 1, body: { step, slot: "", status } });
+    const going = [brief("a", "api"), brief("b", "ui"), report("ui", "done")];
+    expect([stepState(going, 0, true), stepState(going, 1, true)]).toEqual(["running", "done"]);
+    const over = [...going, ended({ api: "failed", ui: "joined" }), brief("c", "next", 2)];
+    expect([stepState(over, 0, true), stepState(over, 1, true), stepState(over, 4, true)]).toEqual(["failed", "done", "running"]);
+    expect(stepState([brief("a", "api"), ended({ api: "stopped" })], 0, true)).toBe("stopped");
+  });
+
+  it("leave what auto mode held to the dock, which asks it", () => {
+    const text = "Auto mode left this for you: run a command — it pushes to a remote. Allow or deny it yourself.";
+    expect([bubbleFor(makeMessage({ body: { text, step: "api" } }), "R").detail, bubbleFor(makeMessage({ body: { text } }), "R").detail]).toEqual([true, false]);
+  });
+
+  it("end with one line on their work: what is in the project, what was left out and what the check says", () => {
+    const line = (states: Record<string, string>, text = "") => { const b = bubbleFor(ended(states, text), "R"); return [b.title, b.tone, b.detail]; };
+    expect(line({ api: "joined", ui: "joined" }, "terminALL ran the project's check on all of it together, and it passed: npm test."))
+      .toEqual(["The steps' work is in the project, uncommitted. The project's check passed.", "", false]);
+    expect(line({ api: "joined", ui: "failed" })).toEqual(["The work of 1 of 2 steps is in the project, uncommitted.", "warn", false]);
+    expect(line({ api: "joined", ui: "stopped" })[1]).toBe("warn");
+    expect(line({ api: "outside", ui: "failed" })).toEqual(["Nothing of this round's steps is in the project.", "warn", false]);
+  });
+});
+
 describe("a step with a chosen model", () => {
   it("names the model in its line and says why first", () => {
     const b = bubbleFor(makeMessage({ type: "brief", body: { slot: "planner", worker: "Claude Code · in the background", goal: "Plan it",

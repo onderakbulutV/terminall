@@ -921,6 +921,96 @@ describe("a step that fails or is stopped beside others", () => {
   });
 });
 
+describe("what the window shows of steps side by side", () => {
+  const lanes = (t: { agents: Agents }) => t.agents.view()[0].lanes;
+
+  it("is a lane for each: who has it, its files and worktree, and how it stands", async () => {
+    const t = await running();
+    const { m, git, api, ui, chat } = t;
+    expect(lanes(t)).toMatchObject({ round: 1, joining: "" });
+    expect(lanes(t)!.lanes[0]).toEqual({ id: "api", slot: "api", label: "Api", card: m.pieces[0].card, state: "working", note: "", goal: "Build the api",
+      worker: "Claude Code", model: "", effort: chat.find(m.pieces[0].card)!.effort, writes: ["src/api"], folder: `${m.id}-r1-api`,
+      branch: `terminall/${m.id}-r1-api`, kept: false, held: [] });
+    expect(lanes(t)!.lanes[1]).toMatchObject({ label: "Ui", worker: "Codex", state: "working" });
+    changed(git, api, "src/api/half.ts");
+    await chat.stopRun(m.pieces[0].card);
+    await refresh(t);
+    expect(lanes(t)!.lanes.map((l) => [l.state, l.note, l.kept])).toEqual([["stopped", "You stopped it.", true], ["working", "", false]]);
+    changed(git, ui, "src/ui/page.tsx");
+    ui.emit(finished(true, report("Built the page")));
+    await settle();
+    await refresh(t);
+    expect([m.state, lanes(t)!.lanes.map((l) => l.state)]).toEqual([NEEDS_YOU, ["stopped", "joined"]]);
+    expect(m.messages.at(-1)!.body.ended).toEqual({ api: "stopped", ui: "joined" });
+    t.agents.reply(m.id, "Go on");
+    expect(lanes(t)).toBeNull();
+  });
+
+  it("holds what auto mode left for you in the lane that asks, and counts the agent as waiting only for that", async () => {
+    const t = await running();
+    t.api.emit(approval("a1", "command", "run a command", "git push"));
+    t.agents.tick();
+    expect(lanes(t)!.lanes.map((l) => l.held.map((h) => h.id))).toEqual([["a1"], []]);
+    expect(t.agents.waiting()).toBe(1);
+    expect(t.m.messages.at(-1)!.body).toEqual({ text: expect.stringContaining("Auto mode left this for you"), step: "api" });
+    t.chat.answerRun(t.m.pieces[0].card, "a1", false);
+    t.ui.emit(finished(false, "", "It broke."));
+    await settle();
+    expect(t.agents.waiting()).toBe(0);                    // its round goes on without the one that broke
+  });
+
+  it("says what terminALL does with their work once they have ended", async () => {
+    const t = await running();
+    let go = () => {};
+    const held = new Promise<void>((resolve) => { go = resolve; });
+    const put = t.joins.put;
+    t.joins.put = async (...args) => { await held; return put(...args); };
+    for (const [run, path] of [[t.api, "src/api/a.ts"], [t.ui, "src/ui/a.tsx"]] as const) {
+      changed(t.git, run, path);
+      run.emit(finished(true, report("Done")));
+    }
+    await settle();
+    t.agents.tick();
+    expect(lanes(t)).toMatchObject({ joining: "Round 1: putting its steps' work together…", lanes: [{ state: "ready" }, { state: "ready" }] });
+    go();
+    await t.agents.pieces.settled();
+    await settle();
+    expect([t.m.state, lanes(t)]).toEqual([PLANNING, null]);
+    await refresh(t);                                      // it asks something else: all of their work is in the project
+    expect([t.m.state, t.m.round, lanes(t)]).toEqual([NEEDS_YOU, 1, null]);
+  });
+
+  it("is nothing for an agent that takes one step at a time, or that you stopped", async () => {
+    const one = await setup([decision("send", { task: { ...EMPTY, project: "terminall", slot: "api", goal: "Orders" } })]);
+    await refresh(one);
+    expect(lanes(one)).toBeNull();
+    const t = await running();
+    await t.agents.stop(t.m.id);
+    expect(lanes(t)).toBeNull();
+  });
+
+  it("never lets a step's text, project or session be changed: it runs as it was checked", async () => {
+    const t = await setup([both()]);
+    await refresh(t);
+    const card = t.chat.find(t.m.pieces[0].card)!;
+    const no = { error: expect.stringContaining("runs beside others") };
+    expect([t.chat.edit(card.id, { goal: "Other" }), t.chat.chooseProject(card.id, TERMINALL), t.chat.chooseTarget(card.id, "background:codex")]).toEqual([no, no, no]);
+    expect([card.goal, t.chat.view().cards.find((c) => c.id === card.id)]).toMatchObject(["Build the api", { editable: false, retargetable: false }]);
+  });
+
+  it("tells you once when a plan window makes steps go one at a time, and for no other reason", async () => {
+    const t = await setup([both()]);
+    t.chat.usage.near = () => true;
+    await refresh(t);
+    expect(t.agents.takeTold()).toEqual([[t.m, "Its steps go one at a time for now: Claude's plan window is nearly used up."]]);
+    expect(t.agents.takeTold()).toEqual([]);
+    const dirty = await setup([both()]);
+    dirty.trees.problem = "the project has uncommitted changes";
+    await refresh(dirty);
+    expect(dirty.agents.takeTold()).toEqual([]);
+  });
+});
+
 describe("steps side by side in a real repository", () => {
   /** A run that writes files in its folder, then answers. */
   async function work(run: FakeRun, files: Record<string, string>): Promise<void> {

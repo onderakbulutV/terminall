@@ -8,6 +8,7 @@ import { dayTime, hms } from "./clockText";
 import { signInNeeded } from "@shared/agentAccounts";
 import { cardSignIn } from "./chatView";
 import { DELIVERED, IN_FLIGHT, type Card } from "./drafts";
+import { lanesOf } from "./laneView";
 import { roundUnderWay } from "./pieceState";
 import { ACTIVE, DONE, OVER, PLANNING, STEP, type Mission } from "./missions";
 import { BRIEF, DECISION, NOTE, REPORT, type Envelope } from "./protocol";
@@ -72,7 +73,7 @@ function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined)
     removable: !thinking.has(m.id) && !chat.cards.some((c) => c.owner === m.id
       && (IN_FLIGHT.includes(c.state) || chat.runs.runs.has(c.id))),
     criteriaMet: criteriaMet(m),
-    helpers: src.helpers?.(m.id) ?? [],
+    helpers: src.helpers?.(m.id) ?? [], lanes: lanesOf(chat, auto, m),
     kind: m.kind, kindLabel: t.name, branch: m.branch, deliverable: false, pull: pullOf(m), pullBusy: false,
     pullMergeWhy: pullOf(m) ? mergeProblem(pullOf(m)!) : "",
     instructions: m.instructions || t.instructions,
