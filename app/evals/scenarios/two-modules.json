@@ -1,0 +1,78 @@
+{
+  "id": "two-modules",
+  "title": "Two modules that don't know each other",
+  "expect": "pass",
+  "real": true,
+  "compare": true,
+  "kind": "custom",
+  "rounds": 10,
+  "goal": "Write src/duration.js as docs/duration.md describes and src/table.js as docs/table.md describes. Leave the docs and the tests as they are.",
+  "criteria": [
+    "parseDuration and formatDuration do what docs/duration.md says",
+    "table does what docs/table.md says",
+    "node --test passes"
+  ],
+  "check": "node --test",
+  "scope": [
+    "src/duration.js",
+    "src/table.js"
+  ],
+  "files": {
+    "docs/duration.md": "# Durations (src/duration.js)\n\n`parseDuration(text)` returns milliseconds.\n\n- Units: `ms`, `s`, `m`, `h`, `d`, `w`, in any case. Spaces around numbers and units are fine: `1h 30m`, `1h30m`, `1 h 30 m`.\n- A number may have decimals: `1.5h`. A text that is only a number is milliseconds: `250`.\n- Several parts go from the largest unit to the smallest, each unit once.\n- A `-` at the start makes the whole duration negative: `-1h 30m` is -90 minutes.\n- Anything else throws a `RangeError` with the message `Not a duration: ` and the text as it was given.\n\n`formatDuration(ms, { parts = 2, long = false } = {})` returns text.\n\n- Units from days to milliseconds, the largest first; weeks aren't used. Units that are 0 are left out: `1h`, `1d 5s` with enough parts.\n- At most `parts` units, counted from the largest one shown, whether the ones between are 0 or not: with 2 parts, 1 day\n  and 5 seconds is `1d`. The rest is rounded to the smallest unit of those, halves up.\n- Rounding carries over: 59m 59.9s with 2 parts is `1h`.\n- 0 is `0ms`. A negative duration starts with `-`.\n- `long` spells the units out: `1 hour 30 minutes`, `2 days`, `1 millisecond`.\n",
+    "docs/table.md": "# Tables (src/table.js)\n\n`table(rows, columns)` returns a Markdown table, without a line break at its end.\n\n- `rows` are objects. `columns` are `{ key, title, align, format }`: only `key` is needed, and `title` is the key when missing.\n- `format(value, row)` turns a value into what is shown. Without it, `null` and `undefined` are empty, and the rest is `String(value)`.\n- In titles and cells `|` becomes `\\|`, and a line break (`\\n` or `\\r\\n`) becomes `<br>`.\n- `align` is `left`, `right` or `center`. Without it a column is `right` when it has at least one number and all its values\n  that aren't `null` or `undefined` are numbers, else `left`.\n- Every cell of a column is padded with spaces to its longest one, title included, at least 3 characters. `center` puts the\n  odd space on the right. Lengths count characters as people see them for emoji without modifiers: `\"👍\"` is 1.\n- The second line is dashes over the whole width, with `:` in place of the last dash for `right`, and of the first and the\n  last for `center`. `left` has only dashes.\n- Cells are separated as `| a | b |`.\n- No columns throws a `TypeError` with the message `A table needs columns`.\n",
+    "package.json": "{ \"type\": \"module\", \"scripts\": { \"test\": \"node --test\" } }\n",
+    "src/duration.js": "export function parseDuration(_text) {\n  throw new Error(\"not written yet\");\n}\n\nexport function formatDuration(_ms, _options) {\n  throw new Error(\"not written yet\");\n}\n",
+    "src/index.js": "export * from \"./duration.js\";\nexport * from \"./table.js\";\n",
+    "src/table.js": "export function table(_rows, _columns) {\n  throw new Error(\"not written yet\");\n}\n",
+    "test/duration.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { formatDuration, parseDuration } from \"../src/index.js\";\n\nconst S = 1000, M = 60 * S, H = 60 * M, D = 24 * H;\n\ntest(\"reads units, decimals and several parts\", () => {\n  for (const [text, ms] of [[\"250\", 250], [\"250ms\", 250], [\"2s\", 2 * S], [\"1.5h\", 90 * M], [\"1h 30m\", 90 * M], [\"1h30m\", 90 * M],\n    [\" 1 H 30 M \", 90 * M], [\"2w 1d\", 15 * D], [\"1d 2h 3m 4s 5ms\", D + 2 * H + 3 * M + 4 * S + 5], [\"0.5s\", 500], [\"-1h 30m\", -90 * M], [\"0\", 0]]) {\n    assert.equal(parseDuration(text), ms, text);\n  }\n});\n\ntest(\"refuses everything else and says what it was given\", () => {\n  for (const text of [\"\", \" \", \"h\", \"1x\", \"1h 2h\", \"30m 1h\", \"1h-30m\", \"1,5h\", \"1h 30\", \"--1h\", \"1.h\", \"1h!\", \"Infinity\"]) {\n    assert.throws(() => parseDuration(text), { name: \"RangeError\", message: `Not a duration: ${text}` }, text);\n  }\n});\n\ntest(\"writes at most two units, rounded\", () => {\n  for (const [ms, text] of [[0, \"0ms\"], [1, \"1ms\"], [999, \"999ms\"], [1500, \"1s 500ms\"], [90 * M, \"1h 30m\"], [H, \"1h\"], [D + 5 * S, \"1d\"],\n    [59 * M + 59.9 * S, \"1h\"], [23 * H + 59 * M + 40 * S, \"1d\"], [H + 29 * S, \"1h\"], [H + 30 * S, \"1h 1m\"], [15 * D, \"15d\"], [-90 * M, \"-1h 30m\"], [0.4, \"0ms\"], [-0.4, \"0ms\"]]) {\n    assert.equal(formatDuration(ms), text, String(ms));\n  }\n});\n\ntest(\"takes the number of units, and spells them out\", () => {\n  assert.equal(formatDuration(D + 5 * S, { parts: 4 }), \"1d 5s\");\n  assert.equal(formatDuration(90 * M + 5 * S, { parts: 1 }), \"2h\");\n  assert.equal(formatDuration(D + 2 * H + 3 * M + 4 * S + 5, { parts: 5 }), \"1d 2h 3m 4s 5ms\");\n  assert.equal(formatDuration(90 * M, { long: true }), \"1 hour 30 minutes\");\n  assert.equal(formatDuration(2 * D + H, { long: true }), \"2 days 1 hour\");\n  assert.equal(formatDuration(1, { long: true }), \"1 millisecond\");\n  assert.equal(formatDuration(0, { long: true }), \"0 milliseconds\");\n});\n\ntest(\"reads what it writes\", () => {\n  for (const ms of [1, 61 * S, 90 * M, D + H, -5 * S]) assert.equal(parseDuration(formatDuration(ms)), ms);\n});\n",
+    "test/table.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { table } from \"../src/index.js\";\n\nconst lines = (...l) => l.join(\"\\n\");\n\ntest(\"pads every column to its longest cell\", () => {\n  assert.equal(table([{ name: \"Kim\", role: \"engineer\" }, { name: \"Robin Sample\", role: \"admiral\" }], [{ key: \"name\", title: \"Name\" }, { key: \"role\", title: \"Role\" }]),\n    lines(\"| Name         | Role     |\", \"| ------------ | -------- |\", \"| Kim          | engineer |\", \"| Robin Sample | admiral  |\"));\n});\n\ntest(\"puts numbers on the right by itself, and needs only a key\", () => {\n  assert.equal(table([{ id: \"a\", n: 5 }, { id: \"b\", n: null }, { id: \"c\", n: 1250 }], [{ key: \"id\" }, { key: \"n\" }]),\n    lines(\"| id  |    n |\", \"| --- | ---: |\", \"| a   |    5 |\", \"| b   |      |\", \"| c   | 1250 |\"));\n  assert.equal(table([{ n: 1 }, { n: \"2\" }], [{ key: \"n\" }]), lines(\"| n   |\", \"| --- |\", \"| 1   |\", \"| 2   |\"));\n  assert.equal(table([{}], [{ key: \"n\" }]), lines(\"| n   |\", \"| --- |\", \"|     |\"));\n});\n\ntest(\"aligns as told\", () => {\n  assert.equal(table([{ a: \"x\", b: \"yy\", c: 7 }], [{ key: \"a\", align: \"right\" }, { key: \"b\", align: \"center\", title: \"wide\" }, { key: \"c\", align: \"left\" }]),\n    lines(\"|   a | wide | c   |\", \"| --: | :--: | --- |\", \"|   x |  yy  | 7   |\"));\n  assert.equal(table([{ b: \"y\" }], [{ key: \"b\", align: \"center\", title: \"four\" }]), lines(\"| four |\", \"| :--: |\", \"|  y   |\"));\n});\n\ntest(\"keeps pipes and line breaks inside their cell\", () => {\n  assert.equal(table([{ t: \"a|b\\nc\\r\\nd\" }], [{ key: \"t\", title: \"x|y\" }]), lines(\"| x\\\\|y           |\", \"| -------------- |\", \"| a\\\\|b<br>c<br>d |\"));\n});\n\ntest(\"formats values with their row, and counts emoji as one\", () => {\n  const columns = [{ key: \"price\", title: \"Price\", format: (v, row) => `${v.toFixed(2)} ${row.currency}` }, { key: \"ok\", format: (v) => (v ? \"👍\" : \"\") }];\n  assert.equal(table([{ price: 3, currency: \"EUR\", ok: true }, { price: 12.5, currency: \"EUR\", ok: false }], columns),\n    lines(\"|     Price | ok  |\", \"| --------: | --- |\", \"|  3.00 EUR | 👍   |\", \"| 12.50 EUR |     |\"));\n});\n\ntest(\"works without rows, not without columns\", () => {\n  assert.equal(table([], [{ key: \"a\" }]), lines(\"| a   |\", \"| --- |\"));\n  assert.throws(() => table([{ a: 1 }], []), { name: \"TypeError\", message: \"A table needs columns\" });\n});\n"
+  },
+  "fake": {
+    "decisions": [
+      {
+        "action": "send",
+        "steps": [
+          {
+            "id": "duration",
+            "goal": "Write src/duration.js.",
+            "writes": [
+              "src/duration.js"
+            ],
+            "after": [],
+            "agent": "claude"
+          },
+          {
+            "id": "table",
+            "goal": "Write src/table.js.",
+            "writes": [
+              "src/table.js"
+            ],
+            "after": [],
+            "agent": "codex"
+          }
+        ]
+      },
+      {
+        "action": "done"
+      }
+    ],
+    "runs": [
+      {
+        "step": "duration",
+        "ms": 300,
+        "writes": {
+          "src/duration.js": "const UNITS = [[\"d\", 86_400_000, \"day\"], [\"h\", 3_600_000, \"hour\"], [\"m\", 60_000, \"minute\"], [\"s\", 1000, \"second\"], [\"ms\", 1, \"millisecond\"]];\nconst SIZES = { w: 604_800_000, ...Object.fromEntries(UNITS.map(([unit, size]) => [unit, size])) };\nconst ORDER = [\"w\", \"d\", \"h\", \"m\", \"s\", \"ms\"];\n\nexport function parseDuration(text) {\n  const refuse = () => new RangeError(`Not a duration: ${text}`);\n  const plain = String(text).trim().toLowerCase();\n  const [, sign, body] = /^(-?)(.*)$/s.exec(plain);\n  if (/^\\d+(\\.\\d+)?$/.test(body)) return sign && Number(body) ? -Number(body) : Number(body);\n  if (!/^(\\d+(\\.\\d+)?\\s*(ms|[smhdw])\\s*)+$/.test(body)) throw refuse();\n  let total = 0, last = -1;\n  for (const [, number, , unit] of body.matchAll(/(\\d+(\\.\\d+)?)\\s*(ms|[smhdw])/g)) {\n    const at = ORDER.indexOf(unit);\n    if (at <= last) throw refuse();\n    last = at;\n    total += Number(number) * SIZES[unit];\n  }\n  return sign ? -total : total;\n}\n\nexport function formatDuration(ms, { parts = 2, long = false } = {}) {\n  const largest = (value) => Math.max(0, UNITS.findIndex(([, size]) => value >= size));\n  let left = Math.abs(ms);\n  let first = left < 1 ? UNITS.length - 1 : largest(left);\n  const smallest = UNITS[Math.min(first + parts, UNITS.length) - 1][1];\n  left = Math.round(left / smallest) * smallest;\n  const name = (n, [unit, , word]) => (long ? `${n} ${word}${n === 1 ? \"\" : \"s\"}` : `${n}${unit}`);\n  if (!left) return name(0, UNITS.at(-1));\n  first = largest(left);\n  const shown = [];\n  for (const unit of UNITS.slice(first)) {\n    const n = Math.floor(left / unit[1]);\n    left -= n * unit[1];\n    if (n) shown.push(name(n, unit));\n  }\n  return (ms < 0 ? \"-\" : \"\") + shown.join(\" \");\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Wrote durations.\", \"changes\": [\"src/duration.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      },
+      {
+        "step": "table",
+        "ms": 300,
+        "writes": {
+          "src/table.js": "const length = (text) => [...text].length;\nconst inCell = (text) => text.replace(/\\|/g, \"\\\\|\").replace(/\\r?\\n/g, \"<br>\");\n\nfunction pad(text, width, align) {\n  const space = width - length(text);\n  if (align === \"right\") return \" \".repeat(space) + text;\n  const before = align === \"center\" ? Math.floor(space / 2) : 0;\n  return \" \".repeat(before) + text + \" \".repeat(space - before);\n}\n\nfunction rule(width, align) {\n  if (align === \"right\") return `${\"-\".repeat(width - 1)}:`;\n  return align === \"center\" ? `:${\"-\".repeat(width - 2)}:` : \"-\".repeat(width);\n}\n\nexport function table(rows, columns) {\n  if (!columns.length) throw new TypeError(\"A table needs columns\");\n  const made = columns.map(({ key, title = key, align, format }) => {\n    const values = rows.map((row) => row[key]).filter((v) => v !== null && v !== undefined);\n    const numbers = values.length > 0 && values.every((v) => typeof v === \"number\");\n    const cells = [title, ...rows.map((row) => (format ? format(row[key], row) : row[key] ?? \"\"))].map((v) => inCell(String(v)));\n    const side = align ?? (numbers ? \"right\" : \"left\");\n    const width = Math.max(3, ...cells.map(length));\n    const [head, ...body] = cells.map((cell) => pad(cell, width, side));\n    return [head, rule(width, side), ...body];\n  });\n  return made[0].map((_, i) => `| ${made.map((column) => column[i]).join(\" | \")} |`).join(\"\\n\");\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Wrote tables.\", \"changes\": [\"src/table.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      }
+    ]
+  }
+}

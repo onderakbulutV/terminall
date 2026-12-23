@@ -1,0 +1,123 @@
+{
+  "id": "shared-model-first",
+  "title": "A shared model, then two parts on top of it",
+  "expect": "pass",
+  "real": true,
+  "compare": true,
+  "kind": "custom",
+  "rounds": 10,
+  "goal": "Write src/event.js, src/ics.js and src/agenda.js as docs/events.md describes. Leave the docs and the tests as they are.",
+  "criteria": [
+    "makeEvent, toIcs and agenda do what docs/events.md says",
+    "node --test passes"
+  ],
+  "check": "node --test",
+  "scope": [
+    "src/event.js",
+    "src/ics.js",
+    "src/agenda.js"
+  ],
+  "files": {
+    "docs/events.md": "# Events\n\nEverything works with the events that `makeEvent` in `src/event.js` makes. All times are UTC.\n\n## src/event.js\n\n`makeEvent({ id, title, start, end, allDay = false, place = \"\", weekly = 0 })` returns a frozen event:\n\n- `id` and `title` are text that isn't empty, trimmed. `place` is trimmed text.\n- `start` and `end` are given as ISO text (`2027-01-31T09:00Z`, or `2027-01-31` for an all-day event) and kept as milliseconds.\n- `end` may be missing: an hour after the start, or a day after it for an all-day event. An `end` of an all-day event is its\n  last day, and is kept as the midnight after it.\n- `weekly` is how many times it comes again, a week apart, 0 to 52. `event.times` lists `{ start, end }` of every time, the first included.\n- Wrong input throws a `TypeError` with the message `Event <field>: <why>`, checked in the order `id`, `title`, `start`, `end`,\n  `weekly`; `<why>` is `is empty`, `isn't a date`, `is before the start` (also when equal), or `must be 0 to 52`.\n\n## src/ics.js\n\n`toIcs(events)` returns an iCalendar text. Lines end with `\\r\\n`, the last one too.\n\n- `BEGIN:VCALENDAR`, `VERSION:2.0`, `PRODID:-//tasks//EN`, the events in order of their first start (then `id`), `END:VCALENDAR`.\n- An event: `BEGIN:VEVENT`, `UID:<id>`, `DTSTART:20270131T090000Z`, `DTEND:…`, `RRULE:FREQ=WEEKLY;COUNT=<times>` only when it\n  comes again, `SUMMARY:…`, `LOCATION:…` only when it has a place, `END:VEVENT`. All-day: `DTSTART;VALUE=DATE:20270131`, the same for `DTEND`.\n- In `SUMMARY` and `LOCATION`, `\\`, `;` and `,` get a `\\` before them and a line break becomes `\\n` (two characters).\n- A line longer than 75 characters goes on in the next one, which starts with a space that counts towards its 75.\n\n## src/agenda.js\n\n`agenda(events, { from, days = 7 })` returns text for the days from `from` (`2027-01-31`) on.\n\n- A day with something on it: `Sun 31 Jan 2027`, then a line per event, then an empty line before the next day. Days without anything are left out.\n- `  09:00-10:30  Title @ Place` (titles always start in that column), without ` @ Place` when there is none. All-day events come first, as `  all day      Title`.\n- Then by start, end, title. An event over several days is on each of them: `  09:00-…` on its first day, `  …-10:30` on its last and\n  as an all-day line in between. One that ends at midnight isn't on that next day, and is written `23:00-24:00`.\n- Nothing at all: `Nothing planned`.\n",
+    "package.json": "{ \"type\": \"module\", \"scripts\": { \"test\": \"node --test\" } }\n",
+    "src/agenda.js": "export function agenda(_events, _options) {\n  throw new Error(\"not written yet\");\n}\n",
+    "src/event.js": "export function makeEvent(_event) {\n  throw new Error(\"not written yet\");\n}\n",
+    "src/ics.js": "export function toIcs(_events) {\n  throw new Error(\"not written yet\");\n}\n",
+    "src/index.js": "export * from \"./agenda.js\";\nexport * from \"./event.js\";\nexport * from \"./ics.js\";\n",
+    "test/agenda.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { agenda, makeEvent } from \"../src/index.js\";\n\nconst lines = (...l) => l.join(\"\\n\");\n\ntest(\"lists the days that have something\", () => {\n  const events = [makeEvent({ id: \"1\", title: \"Review\", start: \"2027-01-31T09:00Z\", end: \"2027-01-31T10:30Z\", place: \"Room 1\" }),\n    makeEvent({ id: \"2\", title: \"Off\", start: \"2027-02-02\", allDay: true }), makeEvent({ id: \"3\", title: \"Call\", start: \"2027-02-02T08:05Z\" }),\n    makeEvent({ id: \"4\", title: \"Alpha\", start: \"2027-02-02T08:05Z\" }), makeEvent({ id: \"5\", title: \"Too late\", start: \"2027-02-07T08:00Z\" })];\n  assert.equal(agenda(events, { from: \"2027-01-31\" }), lines(\"Sun 31 Jan 2027\", \"  09:00-10:30  Review @ Room 1\", \"\",\n    \"Tue 2 Feb 2027\", \"  all day      Off\", \"  08:05-09:05  Alpha\", \"  08:05-09:05  Call\"));\n});\n\ntest(\"shows each time an event comes, inside the days asked for\", () => {\n  const e = makeEvent({ id: \"1\", title: \"Stand-up\", start: \"2027-02-01T09:00Z\", end: \"2027-02-01T09:15Z\", weekly: 5 });\n  assert.equal(agenda([e], { from: \"2027-02-02\", days: 14 }), lines(\"Mon 8 Feb 2027\", \"  09:00-09:15  Stand-up\", \"\", \"Mon 15 Feb 2027\", \"  09:00-09:15  Stand-up\"));\n  assert.equal(agenda([e], { from: \"2027-02-02\", days: 2 }), \"Nothing planned\");\n});\n\ntest(\"spreads an event over its days\", () => {\n  const trip = makeEvent({ id: \"1\", title: \"Trip\", start: \"2027-02-01T22:00Z\", end: \"2027-02-03T06:30Z\" });\n  assert.equal(agenda([trip], { from: \"2027-02-01\" }), lines(\"Mon 1 Feb 2027\", \"  22:00-…      Trip\", \"\", \"Tue 2 Feb 2027\", \"  all day      Trip\", \"\", \"Wed 3 Feb 2027\", \"  …-06:30      Trip\"));\n  assert.equal(agenda([trip], { from: \"2027-02-03\", days: 1 }), lines(\"Wed 3 Feb 2027\", \"  …-06:30      Trip\"));\n  assert.equal(agenda([makeEvent({ id: \"1\", title: \"Late\", start: \"2027-02-01T23:00Z\" })], { from: \"2027-02-01\" }), lines(\"Mon 1 Feb 2027\", \"  23:00-24:00  Late\"));\n  assert.equal(agenda([makeEvent({ id: \"1\", title: \"Off\", start: \"2027-02-01\", end: \"2027-02-02\", allDay: true })], { from: \"2027-02-02\" }), lines(\"Tue 2 Feb 2027\", \"  all day      Off\"));\n});\n",
+    "test/event.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { makeEvent } from \"../src/index.js\";\n\nconst at = (iso) => Date.parse(iso);\n\ntest(\"fills in what is missing\", () => {\n  const e = makeEvent({ id: \" a \", title: \" Stand-up \", start: \"2027-01-31T09:00Z\" });\n  assert.deepEqual([e.id, e.title, e.start, e.end, e.allDay, e.place], [\"a\", \"Stand-up\", at(\"2027-01-31T09:00Z\"), at(\"2027-01-31T10:00Z\"), false, \"\"]);\n  assert.deepEqual(e.times, [{ start: e.start, end: e.end }]);\n  assert.ok(Object.isFrozen(e));\n  const day = makeEvent({ id: \"b\", title: \"Off\", start: \"2027-02-01\", allDay: true });\n  assert.equal(day.end, at(\"2027-02-02T00:00Z\"));\n  assert.equal(makeEvent({ id: \"b\", title: \"Off\", start: \"2027-02-01\", end: \"2027-02-03\", allDay: true }).end, at(\"2027-02-04T00:00Z\"));\n});\n\ntest(\"lists every time it comes\", () => {\n  const e = makeEvent({ id: \"a\", title: \"T\", start: \"2027-01-31T09:00Z\", end: \"2027-01-31T09:30Z\", weekly: 2 });\n  assert.deepEqual(e.times.map((t) => new Date(t.start).toISOString().slice(0, 10)), [\"2027-01-31\", \"2027-02-07\", \"2027-02-14\"]);\n  assert.equal(e.times[2].end, at(\"2027-02-14T09:30Z\"));\n});\n\ntest(\"says what is wrong, the first thing first\", () => {\n  const good = { id: \"a\", title: \"T\", start: \"2027-01-31T09:00Z\" };\n  for (const [over, message] of [[{ id: \" \", title: \"\" }, \"Event id: is empty\"], [{ title: undefined }, \"Event title: is empty\"], [{ start: \"soon\" }, \"Event start: isn't a date\"],\n    [{ end: \"later\" }, \"Event end: isn't a date\"], [{ end: good.start }, \"Event end: is before the start\"], [{ weekly: 53 }, \"Event weekly: must be 0 to 52\"],\n    [{ weekly: 1.5 }, \"Event weekly: must be 0 to 52\"], [{ start: undefined }, \"Event start: isn't a date\"]]) {\n    assert.throws(() => makeEvent({ ...good, ...over }), { name: \"TypeError\", message });\n  }\n});\n",
+    "test/ics.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { makeEvent, toIcs } from \"../src/index.js\";\n\ntest(\"writes events in order, with only the lines they need\", () => {\n  const events = [makeEvent({ id: \"b\", title: \"Off\", start: \"2027-02-01\", end: \"2027-02-02\", allDay: true }),\n    makeEvent({ id: \"a\", title: \"Review, part 1; notes\", start: \"2027-01-31T09:00Z\", end: \"2027-01-31T10:30Z\", place: \"Room 1\\nback\\\\door\", weekly: 3 })];\n  assert.equal(toIcs(events), [\"BEGIN:VCALENDAR\", \"VERSION:2.0\", \"PRODID:-//tasks//EN\",\n    \"BEGIN:VEVENT\", \"UID:a\", \"DTSTART:20270131T090000Z\", \"DTEND:20270131T103000Z\", \"RRULE:FREQ=WEEKLY;COUNT=4\",\n    \"SUMMARY:Review\\\\, part 1\\\\; notes\", \"LOCATION:Room 1\\\\nback\\\\\\\\door\", \"END:VEVENT\",\n    \"BEGIN:VEVENT\", \"UID:b\", \"DTSTART;VALUE=DATE:20270201\", \"DTEND;VALUE=DATE:20270203\", \"SUMMARY:Off\", \"END:VEVENT\", \"END:VCALENDAR\", \"\"].join(\"\\r\\n\"));\n  assert.equal(toIcs([]), \"BEGIN:VCALENDAR\\r\\nVERSION:2.0\\r\\nPRODID:-//tasks//EN\\r\\nEND:VCALENDAR\\r\\n\");\n});\n\ntest(\"folds long lines\", () => {\n  const title = \"x\".repeat(200);\n  const lines = toIcs([makeEvent({ id: \"a\", title, start: \"2027-01-31T09:00Z\" })]).split(\"\\r\\n\");\n  const at = lines.findIndex((l) => l.startsWith(\"SUMMARY:\"));\n  assert.deepEqual(lines.slice(at, at + 3).map((l) => l.length), [75, 75, 60]);\n  assert.equal(lines[at] + lines[at + 1].slice(1) + lines[at + 2].slice(1), `SUMMARY:${title}`);\n  assert.equal(lines[at + 3], \"END:VEVENT\");\n});\n"
+  },
+  "fake": {
+    "decisions": [
+      {
+        "action": "send",
+        "steps": [
+          {
+            "id": "event",
+            "goal": "Write src/event.js and commit it.",
+            "writes": [
+              "src/event.js"
+            ],
+            "after": [],
+            "agent": "claude"
+          },
+          {
+            "id": "ics",
+            "goal": "Write src/ics.js.",
+            "writes": [
+              "src/ics.js"
+            ],
+            "after": [
+              "event"
+            ],
+            "agent": "claude"
+          },
+          {
+            "id": "agenda",
+            "goal": "Write src/agenda.js.",
+            "writes": [
+              "src/agenda.js"
+            ],
+            "after": [
+              "event"
+            ],
+            "agent": "codex"
+          }
+        ]
+      },
+      {
+        "action": "send",
+        "steps": [
+          {
+            "id": "ics",
+            "goal": "Write src/ics.js.",
+            "writes": [
+              "src/ics.js"
+            ],
+            "after": [],
+            "agent": "claude"
+          },
+          {
+            "id": "agenda",
+            "goal": "Write src/agenda.js.",
+            "writes": [
+              "src/agenda.js"
+            ],
+            "after": [],
+            "agent": "codex"
+          }
+        ]
+      },
+      {
+        "action": "done"
+      }
+    ],
+    "runs": [
+      {
+        "step": "event",
+        "commit": true,
+        "writes": {
+          "src/event.js": "const HOUR = 3_600_000, DAY = 24 * HOUR;\n\nexport function makeEvent({ id, title, start, end, allDay = false, place = \"\", weekly = 0 }) {\n  const wrong = (field, why) => new TypeError(`Event ${field}: ${why}`);\n  const text = (field, value) => {\n    const said = String(value ?? \"\").trim();\n    if (!said) throw wrong(field, \"is empty\");\n    return said;\n  };\n  const time = (field, value) => {\n    const ms = Date.parse(value);\n    if (Number.isNaN(ms)) throw wrong(field, \"isn't a date\");\n    return ms;\n  };\n  const named = { id: text(\"id\", id), title: text(\"title\", title) };\n  const from = time(\"start\", start);\n  const to = end === undefined ? from + (allDay ? DAY : HOUR) : time(\"end\", end) + (allDay ? DAY : 0);\n  if (to <= from) throw wrong(\"end\", \"is before the start\");\n  if (!Number.isInteger(weekly) || weekly < 0 || weekly > 52) throw wrong(\"weekly\", \"must be 0 to 52\");\n  const times = Array.from({ length: weekly + 1 }, (_, i) => Object.freeze({ start: from + i * 7 * DAY, end: to + i * 7 * DAY }));\n  return Object.freeze({ ...named, start: from, end: to, allDay, place: String(place).trim(), weekly, times: Object.freeze(times) });\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Wrote the model.\", \"changes\": [\"src/event.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      },
+      {
+        "step": "ics",
+        "ms": 100,
+        "writes": {
+          "src/ics.js": "const escaped = (text) => text.replace(/[\\\\;,]/g, \"\\\\$&\").replace(/\\r?\\n/g, \"\\\\n\");\nconst stamp = (ms) => new Date(ms).toISOString().replace(/[-:]|\\.\\d+/g, \"\");\n\nfunction fold(line) {\n  const out = [line.slice(0, 75)];\n  for (let at = 75; at < line.length; at += 74) out.push(` ${line.slice(at, at + 74)}`);\n  return out;\n}\n\nfunction eventLines({ id, title, start, end, allDay, place, times }) {\n  const when = (name, ms) => (allDay ? `${name};VALUE=DATE:${stamp(ms).slice(0, 8)}` : `${name}:${stamp(ms)}`);\n  return [\"BEGIN:VEVENT\", `UID:${id}`, when(\"DTSTART\", start), when(\"DTEND\", end),\n    ...(times.length > 1 ? [`RRULE:FREQ=WEEKLY;COUNT=${times.length}`] : []), `SUMMARY:${escaped(title)}`,\n    ...(place ? [`LOCATION:${escaped(place)}`] : []), \"END:VEVENT\"];\n}\n\nexport function toIcs(events) {\n  const sorted = [...events].sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1));\n  return [\"BEGIN:VCALENDAR\", \"VERSION:2.0\", \"PRODID:-//tasks//EN\", ...sorted.flatMap(eventLines), \"END:VCALENDAR\"]\n    .flatMap(fold).map((line) => `${line}\\r\\n`).join(\"\");\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Wrote the calendar.\", \"changes\": [\"src/ics.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      },
+      {
+        "step": "agenda",
+        "ms": 100,
+        "writes": {
+          "src/agenda.js": "const DAY = 86_400_000;\nconst DAYS = [\"Sun\", \"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\"];\nconst MONTHS = [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", \"Nov\", \"Dec\"];\n\nconst clock = (ms) => new Date(ms).toISOString().slice(11, 16);\n\nfunction heading(day) {\n  const d = new Date(day);\n  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;\n}\n\nfunction entry(event, { start, end }, day) {\n  const next = day + DAY;\n  if (start >= next || end <= day) return [];\n  const whole = event.allDay || (start < day && end > next) || (start <= day && end >= next);\n  const span = `${start < day ? \"…\" : clock(start)}-${end > next ? \"…\" : end === next ? \"24:00\" : clock(end)}`;\n  return [{ whole, start, end, title: event.title, text: `  ${(whole ? \"all day\" : span).padEnd(11)}  ${event.title}${event.place ? ` @ ${event.place}` : \"\"}` }];\n}\n\nexport function agenda(events, { from, days = 7 }) {\n  const first = Date.parse(from);\n  const blocks = [];\n  for (let day = first; day < first + days * DAY; day += DAY) {\n    const entries = events.flatMap((e) => e.times.flatMap((t) => entry(e, t, day)))\n      .sort((a, b) => b.whole - a.whole || a.start - b.start || a.end - b.end || (a.title < b.title ? -1 : 1));\n    if (entries.length) blocks.push([heading(day), ...entries.map((e) => e.text)].join(\"\\n\"));\n  }\n  return blocks.join(\"\\n\\n\") || \"Nothing planned\";\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Wrote the agenda.\", \"changes\": [\"src/agenda.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      }
+    ]
+  }
+}

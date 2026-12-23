@@ -1,0 +1,78 @@
+{
+  "id": "ini-and-wrap",
+  "title": "A settings reader and a text wrapper",
+  "expect": "pass",
+  "real": true,
+  "compare": true,
+  "kind": "custom",
+  "rounds": 10,
+  "goal": "Write src/ini.js as docs/ini.md describes and src/wrap.js as docs/wrap.md describes. Leave the docs and the tests as they are.",
+  "criteria": [
+    "parseIni does what docs/ini.md says",
+    "wrap does what docs/wrap.md says",
+    "node --test passes"
+  ],
+  "check": "node --test",
+  "scope": [
+    "src/ini.js",
+    "src/wrap.js"
+  ],
+  "files": {
+    "docs/ini.md": "# Settings files (src/ini.js)\n\n`parseIni(text)` returns an object.\n\n- `key = value` sets a key. Spaces around the key and the value don't count. Lines end with `\\n` or `\\r\\n`.\n- Empty lines, and lines that start with `;` or `#`, are skipped.\n- `[section]` puts the keys after it into an object of that name, and `[a.b]` into `b` inside `a`. A section may come back later.\n- Values: `true` and `false` are booleans, `null` is null, and plain decimal numbers (`-3`, `0.5`) are numbers. Everything\n  else is text, also `007`, `1e3` and `.5`. An empty value is `\"\"`.\n- A value in double quotes is always text: the quotes go, and `\\n`, `\\t`, `\\\"` and `\\\\` inside it are read. Nothing may follow\n  the closing quote except spaces and a comment.\n- After a value that isn't quoted, ` ;` or ` #` (with a space before it) starts a comment.\n- `key[] = value` adds to a list. A key that is set twice keeps the last value.\n- A wrong line throws a `SyntaxError` with the message `Line <n>: <why>`, where `<why>` is `no \"=\"`, `no key`,\n  `a section isn't closed`, `a quote isn't closed`, `text after the closing quote`, or `\"<name>\" is already a value` (a section\n  or a list under a name that holds something else).\n- The names `__proto__`, `constructor` and `prototype` throw `Line <n>: \"<name>\" can't be a name`.\n",
+    "docs/wrap.md": "# Wrapping text (src/wrap.js)\n\n`wrap(text, width, { indent = \"\", hanging = indent, breakWords = true } = {})` returns the text in lines of at most `width` characters.\n\n- Paragraphs are separated by one or more empty lines and stay apart by exactly one empty line. Inside a paragraph, line\n  breaks and runs of spaces count as one space. Empty lines at the start and the end go away.\n- The first line of each paragraph starts with `indent`, the others with `hanging`; both count towards the width.\n- As many words go on a line as fit. No line ends with a space.\n- A paragraph line that starts with `- ` or `* ` (after any spaces) starts a list item: it never joins the line before it, and\n  its further lines are indented two more characters than the item's first line, which starts with `indent`.\n- A word longer than what fits on a line of its own is cut into pieces of the space there is, starting on a new line unless\n  the line is empty. With `breakWords: false` it stays whole on a line of its own.\n- A width that isn't larger than both indents throws a `RangeError` with the message `The width leaves no room for text`. For\n  a list item, its two characters count too.\n",
+    "package.json": "{ \"type\": \"module\", \"scripts\": { \"test\": \"node --test\" } }\n",
+    "src/index.js": "export * from \"./ini.js\";\nexport * from \"./wrap.js\";\n",
+    "src/ini.js": "export function parseIni(_text) {\n  throw new Error(\"not written yet\");\n}\n",
+    "src/wrap.js": "export function wrap(_text, _width, _options) {\n  throw new Error(\"not written yet\");\n}\n",
+    "test/ini.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { parseIni } from \"../src/index.js\";\n\nconst read = (...lines) => JSON.parse(JSON.stringify(parseIni(lines.join(\"\\n\"))));\n\ntest(\"reads keys, comments and sections\", () => {\n  assert.deepEqual(read(\"# top\", \"name = Kim Example\", \"\", \"; more\", \"[server]\", \"port=8080\", \"[server.tls]\", \"on = true\", \"[other]\", \"a = 1\", \"[server]\", \"host = local\"),\n    { name: \"Kim Example\", server: { port: 8080, tls: { on: true }, host: \"local\" }, other: { a: 1 } });\n  assert.deepEqual({ ...parseIni(\"a = 1\\r\\nb = 2\\r\\n\") }, { a: 1, b: 2 });\n  assert.deepEqual(read(\"\"), {});\n});\n\ntest(\"tells values apart\", () => {\n  assert.deepEqual(read(\"a = -3\", \"b = 0.5\", \"c = 007\", \"d = 1e3\", \"e = .5\", \"f =\", \"g = null\", \"h = False\", \"i = false\", \"j = a = b\", \"k = 0\", \"l = -0.25\"),\n    { a: -3, b: 0.5, c: \"007\", d: \"1e3\", e: \".5\", f: \"\", g: null, h: \"False\", i: false, j: \"a = b\", k: 0, l: -0.25 });\n});\n\ntest(\"reads quotes and comments behind values\", () => {\n  assert.deepEqual(read('a = \"true\"', 'b = \" x ; y \" ; note', 'c = \"q\\\\\"\\\\\\\\\\\\n\\\\t\"', \"d = red # note\", \"e = a#b;c\", 'f = say \"hi\"', 'g = \"\"', \"h = ; nothing\"),\n    { a: \"true\", b: \" x ; y \", c: 'q\"\\\\\\n\\t', d: \"red\", e: \"a#b;c\", f: 'say \"hi\"', g: \"\", h: \"\" });\n});\n\ntest(\"builds lists, and keeps the last of a key\", () => {\n  assert.deepEqual(read(\"a[] = 1\", \"a[] = two\", \"b = 1\", \"b = 2\", \"[s]\", \"a[] = 3\"), { a: [1, \"two\"], b: 2, s: { a: [3] } });\n});\n\ntest(\"names the line that is wrong\", () => {\n  for (const [lines, why] of [[[\"a = 1\", \"nothing here\"], 'Line 2: no \"=\"'], [[\"= 3\"], \"Line 1: no key\"], [[\"[] = 3\"], \"Line 1: no key\"], [[\"[open\"], \"Line 1: a section isn't closed\"],\n    [['a = \"open'], \"Line 1: a quote isn't closed\"], [['a = \"x\" y'], \"Line 1: text after the closing quote\"], [[\"a = 1\", \"[a]\"], 'Line 2: \"a\" is already a value'],\n    [[\"a = 1\", \"a[] = 2\"], 'Line 2: \"a\" is already a value'], [[\"[s]\", \"x = 1\", \"[s.x.y]\"], 'Line 3: \"x\" is already a value'],\n    [[\"__proto__ = 1\"], 'Line 1: \"__proto__\" can\\'t be a name'], [[\"\", \"[a.constructor]\"], 'Line 2: \"constructor\" can\\'t be a name']]) {\n    assert.throws(() => parseIni(lines.join(\"\\n\")), { name: \"SyntaxError\", message: why });\n  }\n  assert.equal({}.polluted, undefined);\n});\n",
+    "test/wrap.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { wrap } from \"../src/index.js\";\n\nconst lines = (...l) => l.join(\"\\n\");\n\ntest(\"puts as many words on a line as fit\", () => {\n  assert.equal(wrap(\"the quick brown fox jumps over\", 10), lines(\"the quick\", \"brown fox\", \"jumps over\"));\n  assert.equal(wrap(\"a  b\\nc\", 80), \"a b c\");\n  assert.equal(wrap(\"\", 10), \"\");\n  assert.equal(wrap(\"\\n\\n \\n\", 10), \"\");\n});\n\ntest(\"keeps paragraphs apart by one empty line\", () => {\n  assert.equal(wrap(\"\\n\\none two\\nthree\\n\\n   \\n\\nfour\\n\", 8), lines(\"one two\", \"three\", \"\", \"four\"));\n});\n\ntest(\"indents the first line and the others\", () => {\n  assert.equal(wrap(\"one two three four\", 9, { indent: \"  \" }), lines(\"  one two\", \"  three\", \"  four\"));\n  assert.equal(wrap(\"one two three\\n\\nfour five\", 9, { indent: \"\", hanging: \"    \" }), lines(\"one two\", \"    three\", \"\", \"four five\"));\n});\n\ntest(\"starts list items on lines of their own\", () => {\n  assert.equal(wrap(\"Buy:\\n- red apples and pears\\n* milk\", 12), lines(\"Buy:\", \"- red apples\", \"  and pears\", \"* milk\"));\n  assert.equal(wrap(\"- one two\\nthree\\n- four\", 9, { indent: \" \" }), lines(\" - one\", \"   two\", \"   three\", \" - four\"));\n  assert.equal(wrap(\"a - b\\n-c\", 20), \"a - b -c\");\n});\n\ntest(\"cuts words that don't fit anywhere, or leaves them whole\", () => {\n  assert.equal(wrap(\"go abcdefghij on\", 4), lines(\"go\", \"abcd\", \"efgh\", \"ij\", \"on\"));\n  assert.equal(wrap(\"go abcdefghi on\", 4), lines(\"go\", \"abcd\", \"efgh\", \"i on\"));\n  assert.equal(wrap(\"go abcdefghij on\", 4, { breakWords: false }), lines(\"go\", \"abcdefghij\", \"on\"));\n  assert.equal(wrap(\"abcdef\", 4, { indent: \"> \", hanging: \" \" }), lines(\"> ab\", \" cde\", \" f\"));\n});\n\ntest(\"needs room for text\", () => {\n  for (const [text, width, options] of [[\"a\", 0, {}], [\"a\", 2, { indent: \"  \" }], [\"a\", 2, { hanging: \"   \" }], [\"- a\", 2, {}]]) {\n    assert.throws(() => wrap(text, width, options), { name: \"RangeError\", message: \"The width leaves no room for text\" });\n  }\n});\n"
+  },
+  "fake": {
+    "decisions": [
+      {
+        "action": "send",
+        "steps": [
+          {
+            "id": "ini",
+            "goal": "Write src/ini.js.",
+            "writes": [
+              "src/ini.js"
+            ],
+            "after": [],
+            "agent": "claude"
+          },
+          {
+            "id": "wrap",
+            "goal": "Write src/wrap.js.",
+            "writes": [
+              "src/wrap.js"
+            ],
+            "after": [],
+            "agent": "codex"
+          }
+        ]
+      },
+      {
+        "action": "done"
+      }
+    ],
+    "runs": [
+      {
+        "step": "ini",
+        "ms": 100,
+        "writes": {
+          "src/ini.js": "const ESCAPES = { n: \"\\n\", t: \"\\t\", '\"': '\"', \"\\\\\": \"\\\\\" };\nconst BAD = new Set([\"__proto__\", \"constructor\", \"prototype\"]);\n\nfunction readValue(raw, fail) {\n  if (raw.startsWith('\"')) {\n    let text = \"\", i = 1;\n    for (; i < raw.length && raw[i] !== '\"'; i += 1) {\n      if (raw[i] === \"\\\\\" && raw[i + 1] in ESCAPES) text += ESCAPES[raw[(i += 1)]];\n      else text += raw[i];\n    }\n    if (i >= raw.length) fail(\"a quote isn't closed\");\n    const rest = raw.slice(i + 1).trim();\n    if (rest && !/^[;#]/.test(rest)) fail(\"text after the closing quote\");\n    return text;\n  }\n  const text = ` ${raw}`.replace(/\\s[;#].*$/, (m, at) => (at >= 0 ? \"\" : m)).trim();\n  if (text === \"true\" || text === \"false\") return text === \"true\";\n  if (text === \"null\") return null;\n  return /^-?(0|[1-9]\\d*)(\\.\\d+)?$/.test(text) ? Number(text) : text;\n}\n\nconst isSection = (value) => typeof value === \"object\" && value !== null && !Array.isArray(value);\n\nexport function parseIni(text) {\n  const top = {};\n  let into = top;\n  for (const [i, raw] of text.split(/\\r?\\n/).entries()) {\n    const fail = (why) => {\n      throw new SyntaxError(`Line ${i + 1}: ${why}`);\n    };\n    const named = (name) => (BAD.has(name) ? fail(`\"${name}\" can't be a name`) : name);\n    const line = raw.trim();\n    if (!line || /^[;#]/.test(line)) continue;\n    const eq = line.indexOf(\"=\");\n    if (line.startsWith(\"[\") && (eq < 0 || line.indexOf(\"]\") > 1)) {\n      if (!line.endsWith(\"]\")) fail(\"a section isn't closed\");\n      into = top;\n      for (const name of line.slice(1, -1).split(\".\").map((n) => named(n.trim()))) {\n        if (!Object.hasOwn(into, name)) into[name] = {};\n        else if (!isSection(into[name])) fail(`\"${name}\" is already a value`);\n        into = into[name];\n      }\n      continue;\n    }\n    if (eq < 0) fail('no \"=\"');\n    const list = /\\[\\]\\s*$/.test(line.slice(0, eq));\n    const key = line.slice(0, eq).replace(/\\[\\]\\s*$/, \"\").trim();\n    if (!key) fail(\"no key\");\n    named(key);\n    const value = readValue(line.slice(eq + 1).trim(), fail);\n    if (!list) into[key] = value;\n    else if (!Object.hasOwn(into, key)) into[key] = [value];\n    else if (Array.isArray(into[key])) into[key].push(value);\n    else fail(`\"${key}\" is already a value`);\n  }\n  return top;\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Wrote the reader.\", \"changes\": [\"src/ini.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      },
+      {
+        "step": "wrap",
+        "ms": 100,
+        "writes": {
+          "src/wrap.js": "/** One block of words in lines: the first after `first`, the others after `next`. */\nfunction fill(words, width, first, next, breakWords) {\n  if (width <= Math.max(first.length, next.length)) throw new RangeError(\"The width leaves no room for text\");\n  const lines = [];\n  let line = first, empty = true;\n  const end = () => {\n    lines.push(line);\n    line = next;\n    empty = true;\n  };\n  for (let word of words) {\n    if (!empty && line.length + 1 + word.length > width) end();\n    while (breakWords && empty && line.length + word.length > width) {\n      const room = width - line.length;\n      line += word.slice(0, room);\n      word = word.slice(room);\n      end();\n    }\n    line += (empty ? \"\" : \" \") + word;\n    empty = false;\n  }\n  if (!empty) end();\n  return lines;\n}\n\nexport function wrap(text, width, { indent = \"\", hanging = indent, breakWords = true } = {}) {\n  if (width <= Math.max(indent.length, hanging.length)) throw new RangeError(\"The width leaves no room for text\");\n  const paragraphs = text.split(/\\n\\s*\\n/).map((p) => p.trim()).filter(Boolean);\n  return paragraphs.map((paragraph) => {\n    const blocks = [];\n    for (const line of paragraph.split(\"\\n\")) {\n      const item = /^\\s*([-*]) +(.*)$/.exec(line);\n      if (item) blocks.push({ mark: `${item[1]} `, text: item[2] });\n      else if (blocks.length) blocks.at(-1).text += ` ${line}`;\n      else blocks.push({ mark: \"\", text: line });\n    }\n    return blocks.flatMap(({ mark, text: said }) => fill(said.split(/\\s+/).filter(Boolean), width, indent + mark, mark ? `${indent}  ` : hanging, breakWords)).join(\"\\n\");\n  }).join(\"\\n\\n\");\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Wrote the wrapper.\", \"changes\": [\"src/wrap.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      }
+    ]
+  }
+}
