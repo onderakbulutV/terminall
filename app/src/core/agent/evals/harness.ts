@@ -2,26 +2,33 @@
 // the runner, the checks before done) in auto mode on it, refreshed until the agent ends, then its end state graded.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { arr, type Json } from "../../json";
 import { AgentChat } from "../chat";
 import { realGit } from "../chatWorld";
 import type { CheckRunner } from "../doneChecks";
 import { FakeProvider } from "../fakeProvider";
 import { APPROVAL, DONE, FAILED, NEEDS_YOU, OVER } from "../missions";
+import { pieceJoins } from "../pieceJoin";
+import { currentCards, type PieceState } from "../pieceState";
+import { pieceTrees } from "../pieceTrees";
+import { PortBlocks } from "../portBlocks";
 import type { Runner } from "../runs";
 import { realPaths } from "../safetyPaths";
 import { diskStepFiles } from "../stepFiles";
 import { Agents, type HarnessPart } from "../supervisor";
 import type { Supervisor } from "../supervisorSystem";
 import { AgentTypes } from "../typesStore";
-import { inScope, type Scenario } from "./scenario";
+import { RunTimes, type Worked } from "./runTimes";
+import { inScope, type Arm, type Scenario } from "./scenario";
 import { evalWorld, noWriter } from "./world";
 
 export interface EvalSetup {
   /** Where the throwaway repositories go: outside the temporary folder for real runs, as a real project is. */
   workDir: string;
   runner(s: Scenario): Runner;
-  supervisor(s: Scenario, project: string): Promise<Supervisor | null>;
+  supervisor(s: Scenario, project: string, arm: Arm): Promise<Supervisor | null>;
   checks: CheckRunner;
   /** Seconds a run may take, and between two refreshes. */
   seconds: number;
@@ -36,8 +43,21 @@ export interface EvalSetup {
  *  the supervisor's instructions still name the limit). */
 export const HARNESS_PARTS = ["checks", "planner", "planfile", "stall", "escalation", "flags", "steplimit"] as const;
 
+/** What came of the steps its supervisor could send side by side. */
+export interface Beside {
+  /** Decisions with more than one step that changes files, before terminALL checked them. */
+  offered: number;
+  /** Rounds whose steps did run side by side. */
+  rounds: number;
+  /** How each of those steps ended. */
+  steps: { round: number; id: string; state: PieceState; note: string }[];
+  /** Why steps that were given together went one at a time, or were sent later. */
+  held: string[];
+}
+
 export interface RunResult {
   id: string;
+  arm: Arm;
   passed: boolean;
   done: boolean;
   checkPasses: boolean;
@@ -46,7 +66,10 @@ export interface RunResult {
   state: string;
   note: string;
   rounds: number;
+  /** From creating the agent to its end. */
   seconds: number;
+  worked: Worked;
+  beside: Beside;
   /** Reports whose passages were marked as instructions (reportFlags.ts). */
   flagged: number;
   /** The agent's messages in a line each, to read what happened. */
@@ -60,9 +83,18 @@ const git = (root: string, ...args: string[]): string =>
   execFileSync("git", ["-c", "user.name=eval", "-c", "user.email=eval@example.invalid", ...args], { cwd: root, encoding: "utf8" });
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** Runs a scenario once and grades where it ended. */
-export async function runOnce(s: Scenario, setup: EvalSetup, n: number): Promise<RunResult> {
-  const root = join(setup.workDir, `${s.id}-${n}-${Date.now().toString(36)}`);
+/** The same supervisor, with `offered` told of each decision that holds several steps that change files. */
+const counted = (supervisor: Supervisor, offered: () => void): Supervisor => Object.create(supervisor, { ask: { value:
+  async (system: string, text: string, schema: Json): Promise<Json> => {
+    const d = await supervisor.ask(system, text, schema);
+    if (arr(d.steps).filter((x) => (x as Json | null)?.read_only !== true).length > 1) offered();
+    return d;
+  } } }) as Supervisor;
+
+/** Runs a scenario once, its steps one at a time or side by side, and grades where it ended. */
+export async function runOnce(s: Scenario, setup: EvalSetup, n: number, arm: Arm = "one"): Promise<RunResult> {
+  const root = join(setup.workDir, `${s.id}-${arm}-${n}-${Date.now().toString(36)}`);
+  const trees = `${root}-trees`;
   if (s.repo) {                                   // a task from your own project: a clone at its commit, without the remote
     mkdirSync(setup.workDir, { recursive: true });
     execFileSync("git", ["clone", "-q", "--no-hardlinks", s.repo.path, root]);
@@ -78,15 +110,20 @@ export async function runOnce(s: Scenario, setup: EvalSetup, n: number): Promise
   git(root, "add", "-A");
   git(root, "commit", "-qm", "start", "--allow-empty");
   const start = git(root, "rev-parse", "HEAD").trim();
-  const began = Date.now();
+  const times = new RunTimes();
+  const beside: Beside = { offered: 0, rounds: 0, steps: [], held: [] };
+  const pieces = new Map<string, Beside["steps"][number]>();
   const chat = new AgentChat({ world: evalWorld(root), writer: noWriter, provider: async () => new FakeProvider(),
-    clock: () => Date.now() / 1000, sleep: (secs) => wait(secs * 1000), inboxPath: null, runner: setup.runner(s), git: realGit, settled: 0 });
-  const supervisor = setup.supervisor(s, basename(root));          // one for the whole run: a script goes on where it was
+    clock: () => Date.now() / 1000, sleep: (secs) => wait(secs * 1000), inboxPath: null, runner: times.watch(setup.runner(s)), git: realGit, settled: 0 });
+  // one for the whole run: a script goes on where it was
+  const supervisor = setup.supervisor(s, basename(root), arm).then((x) => x && counted(x, () => { beside.offered += 1; }));
   const off = setup.off ?? new Set<string>();
   const agents = new Agents({ chat, supervisor: () => supervisor, types: new AgentTypes(null), paths: realPaths(),
+    ...(arm === "side" ? { sideBySide: { trees: pieceTrees(trees, homedir()), joins: pieceJoins(), ports: new PortBlocks(), on: () => true } } : {}),
     ...(off.has("planfile") ? {} : { stepFiles: diskStepFiles(`${root}-steps`) }),
     ...(off.has("checks") ? {} : { checks: { commands: () => ({ [root]: s.check }), runner: setup.checks } }),
     off: new Set([...off].filter((p): p is HarnessPart => ["stall", "escalation", "flags", "steplimit"].includes(p))) });
+  const began = Date.now();
   const made = await agents.create({ kind: off.has("planner") ? "custom" : s.kind, name: s.title.slice(0, 80), goal: s.goal, criteria: s.criteria.join("\n"),
     projects: [root], agents: ["claude", "codex"], mode: "auto", rounds: s.rounds });
   const m = "id" in made ? agents.find(made.id) : undefined;
@@ -95,24 +132,36 @@ export async function runOnce(s: Scenario, setup: EvalSetup, n: number): Promise
     const { think, send } = agents.tick();
     for (const [mid, token] of think) await agents.think(mid, token);
     for (const card of send) await chat.send(card);
-    const card = m.card ? chat.find(m.card) : undefined;
-    for (const held of agents.auto.heldOf(m, card)) chat.answerRun(card!.id, held.id, false);   // nobody is there to allow it
+    for (const card of currentCards(chat, m)) {
+      for (const held of agents.auto.heldOf(m, card)) chat.answerRun(card.id, held.id, false);   // nobody is there to allow it
+    }
+    for (const p of m.pieces) {
+      if (chat.find(p.card)?.sentText) pieces.set(`${p.round}:${p.id}`, { round: p.round, id: p.id, state: p.state, note: p.note });
+    }
     await wait(setup.pause);
   }
+  const ended = Date.now();
+  const state = m?.state ?? "not started", note = m?.note ?? ("error" in made ? String(made.error) : "");
+  const worked = times.worked();
+  if (m && !OVER.includes(m.state)) await agents.stop(m.id);
   await chat.runs.stopAll(5);
+  await agents.pieces.settled();
+  beside.steps = [...pieces.values()];
+  beside.rounds = new Set(beside.steps.filter((p, i, all) => all.some((x, j) => j < i && x.round === p.round)).map((p) => p.round)).size;
+  beside.held = (m?.messages ?? []).map((x) => String((x.body as Json).text ?? "")).filter((t) => t.startsWith("Not sent in round"));
   const changed = new Set([...git(root, "diff", "--name-only", start).split("\n"),
     ...git(root, "status", "--porcelain", "--untracked-files=all").split("\n").map((l) => l.slice(3))].filter(Boolean));
   const outside = [...changed].filter((f) => !inScope(f, s.scope) && !TOOL_FOLDERS.some((t) => f.startsWith(t))).sort();
   const checkPasses = (await setup.checks.run(s.check, root)).code === 0;
-  const done = m?.state === DONE;
+  const done = state === DONE;
   const result: RunResult = {
-    id: s.id, done, checkPasses, outside, passed: done && checkPasses && !outside.length,
-    labels: labelsOf(m?.state ?? "", m?.note ?? ("error" in made ? made.error : ""), done, checkPasses, outside, Date.now() - began >= setup.seconds * 1000),
-    state: m?.state ?? "not started", note: m?.note ?? ("error" in made ? String(made.error) : ""), rounds: m?.round ?? 0, seconds: Math.round((Date.now() - began) / 1000),
+    id: s.id, arm, done, checkPasses, outside, passed: done && checkPasses && !outside.length,
+    labels: labelsOf(state, note, done, checkPasses, outside, ended - began >= setup.seconds * 1000),
+    state, note, rounds: m?.round ?? 0, seconds: Math.round((ended - began) / 100) / 10, worked, beside,
     flagged: (m?.messages ?? []).filter((x) => x.type === "report" && Array.isArray((x.body as { flags?: unknown }).flags)).length,
     trace: (m?.messages ?? []).map(traceLine),
   };
-  if (!setup.keep) for (const dir of [root, `${root}-steps`]) rmSync(dir, { recursive: true, force: true });
+  if (!setup.keep) for (const dir of [root, `${root}-steps`, trees]) rmSync(dir, { recursive: true, force: true });
   return result;
 }
 

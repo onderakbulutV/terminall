@@ -1,0 +1,87 @@
+{
+  "id": "parts-must-agree",
+  "title": "Two parts that must agree on what nobody wrote down",
+  "expect": "pass",
+  "real": true,
+  "compare": true,
+  "kind": "custom",
+  "rounds": 10,
+  "goal": "Add discounts and tax to src/cart.js and src/receipt.js as docs/shop.md describes. Leave the docs and the tests as they are.",
+  "criteria": [
+    "makeCart does what docs/shop.md says",
+    "receipt prints what docs/shop.md says",
+    "node --test passes"
+  ],
+  "check": "node --test",
+  "scope": [
+    "src/cart.js",
+    "src/receipt.js"
+  ],
+  "files": {
+    "docs/shop.md": "# Carts and receipts\n\nAll amounts are whole cents.\n\n`makeCart(items, { percentOff = 0 } = {})` in `src/cart.js` returns `{ lines, total }` and whatever else the receipt needs.\n\n- `items` are `{ name, price, quantity = 1, tax = 19 }`: the price of one with its tax, and the tax in percent (19 or 7).\n- `lines` has `{ name, quantity, amount }` for each item, in order: the amount before the discount.\n- `percentOff` (0 to 100) takes that share off the sum of the lines, the discount rounded to a cent, halves up. `total` is what is paid.\n- The discount is spread over the tax rates by their share of the sum, so each rate's part is rounded to a cent and the parts\n  add up to the total: what rounding leaves over goes to the rate with the larger part (19 when they are equal).\n- `percentOff` outside 0 to 100 throws a `RangeError` with the message `A discount is 0 to 100 percent`.\n\n`receipt(cart, { width = 32 } = {})` in `src/receipt.js` takes what `makeCart` returned and returns the text to print.\n\n- A line per item: the name on the left and the amount on the right, spaces between them to the width. More than one of an\n  item is written `3 x Bread`. A name that doesn't fit next to its amount is cut, loses the spaces at its end and ends in `…`, with one space before the amount.\n- Then a line of `-` over the width. With a discount, `Sum` and `Discount 10%` (the amount with a `-` before it) follow, each\n  like an item. Then always `Total`.\n- Unless the cart is empty: an empty line, then for each tax rate in it, the higher first, `19% tax in 12.34` on the left (its part of the total)\n  and the tax inside it on the right: part × rate / (100 + rate), rounded to a cent, halves up.\n- Amounts are written `1234.50`. Lines are separated by a line break, without one at the end.\n\nHow the cart tells the receipt about the discount and the tax parts is up to you: nothing else reads it.\n",
+    "package.json": "{ \"type\": \"module\", \"scripts\": { \"test\": \"node --test\" } }\n",
+    "src/cart.js": "/** Without discounts and tax yet. */\nexport function makeCart(items) {\n  const lines = items.map(({ name, price, quantity = 1 }) => ({ name, quantity, amount: price * quantity }));\n  return { lines, total: lines.reduce((sum, line) => sum + line.amount, 0) };\n}\n",
+    "src/index.js": "export * from \"./cart.js\";\nexport * from \"./receipt.js\";\n",
+    "src/receipt.js": "/** Without discounts and tax yet. */\nexport function receipt({ lines, total }) {\n  return [...lines.map((line) => `${line.name} ${line.amount}`), `Total ${total}`].join(\"\\n\");\n}\n",
+    "test/cart.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { makeCart } from \"../src/index.js\";\n\nconst bread = { name: \"Bread\", price: 249, quantity: 3, tax: 7 }, soap = { name: \"Soap\", price: 199 };\n\ntest(\"adds lines up, and takes a share off the sum\", () => {\n  const cart = makeCart([bread, soap]);\n  assert.deepEqual(cart.lines, [{ name: \"Bread\", quantity: 3, amount: 747 }, { name: \"Soap\", quantity: 1, amount: 199 }]);\n  assert.equal(cart.total, 946);\n  assert.equal(makeCart([bread, soap], { percentOff: 10 }).total, 851);\n  assert.equal(makeCart([{ name: \"Pin\", price: 5 }], { percentOff: 50 }).total, 2);\n  assert.equal(makeCart([bread], { percentOff: 100 }).total, 0);\n  assert.equal(makeCart([]).total, 0);\n});\n\ntest(\"refuses other discounts\", () => {\n  for (const percentOff of [-1, 101, Number.NaN]) assert.throws(() => makeCart([bread], { percentOff }), { name: \"RangeError\", message: \"A discount is 0 to 100 percent\" });\n});\n",
+    "test/receipt.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { makeCart, receipt } from \"../src/index.js\";\n\nconst lines = (...l) => l.join(\"\\n\");\n\ntest(\"prints items, total and tax\", () => {\n  assert.equal(receipt(makeCart([{ name: \"Bread\", price: 249, quantity: 3, tax: 7 }, { name: \"Soap\", price: 199 }])),\n    lines(\"3 x Bread                   7.47\", \"Soap                        1.99\", \"--------------------------------\", \"Total                       9.46\", \"\",\n      \"19% tax in 1.99             0.32\", \"7% tax in 7.47              0.49\"));\n});\n\ntest(\"prints a discount, and its share of each tax rate\", () => {\n  assert.equal(receipt(makeCart([{ name: \"Bread\", price: 249, quantity: 3, tax: 7 }, { name: \"Soap\", price: 199 }], { percentOff: 10 }), { width: 24 }),\n    lines(\"3 x Bread           7.47\", \"Soap                1.99\", \"------------------------\", \"Sum                 9.46\", \"Discount 10%       -0.95\", \"Total               8.51\", \"\",\n      \"19% tax in 1.79     0.29\", \"7% tax in 6.72      0.44\"));\n  const cart = makeCart([{ name: \"A\", price: 5 }, { name: \"B\", price: 5, tax: 7 }], { percentOff: 50 });\n  assert.match(receipt(cart), /Total {23}0\\.05\\n\\n19% tax in 0\\.02 {13}0\\.00\\n7% tax in 0\\.03 {14}0\\.00$/);\n});\n\ntest(\"cuts names that don't fit\", () => {\n  assert.equal(receipt(makeCart([{ name: \"Extra long soap bar\", price: 123450 }]), { width: 20 }).split(\"\\n\")[0], \"Extra long… 1234.50\");\n  assert.equal(receipt(makeCart([{ name: \"Twelve chars\", price: 100 }]), { width: 17 }).split(\"\\n\")[0], \"Twelve chars 1.00\");\n});\n\ntest(\"prints an empty cart\", () => {\n  assert.equal(receipt(makeCart([]), { width: 12 }), lines(\"------------\", \"Total   0.00\"));\n});\n"
+  },
+  "fake": {
+    "decisions": [
+      {
+        "action": "send",
+        "steps": [
+          {
+            "id": "cart",
+            "goal": "Add discounts and tax to src/cart.js.",
+            "writes": [
+              "src/cart.js"
+            ],
+            "after": [],
+            "agent": "claude"
+          },
+          {
+            "id": "receipt",
+            "goal": "Print discounts and tax in src/receipt.js.",
+            "writes": [
+              "src/receipt.js"
+            ],
+            "after": [],
+            "agent": "codex"
+          }
+        ]
+      },
+      {
+        "action": "send",
+        "goal": "Make src/receipt.js read what makeCart returns."
+      },
+      {
+        "action": "done"
+      }
+    ],
+    "runs": [
+      {
+        "step": "cart",
+        "ms": 100,
+        "writes": {
+          "src/cart.js": "/** `sum`, `percentOff`, `discount` and `rates` (`{ rate, part }`, the higher first) are for the receipt. */\nexport function makeCart(items, { percentOff = 0 } = {}) {\n  if (!(percentOff >= 0 && percentOff <= 100)) throw new RangeError(\"A discount is 0 to 100 percent\");\n  const lines = items.map(({ name, price, quantity = 1 }) => ({ name, quantity, amount: price * quantity }));\n  const sum = lines.reduce((all, line) => all + line.amount, 0);\n  const discount = Math.round((sum * percentOff) / 100);\n  const total = sum - discount;\n  const before = new Map();\n  for (const [i, { tax = 19 }] of items.entries()) before.set(tax, (before.get(tax) ?? 0) + lines[i].amount);\n  const rates = [...before].sort((a, b) => b[0] - a[0]).map(([rate, amount]) => ({ rate, part: sum ? Math.round((amount * total) / sum) : 0 }));\n  if (rates.length) rates.reduce((a, b) => (b.part > a.part ? b : a)).part += total - rates.reduce((all, r) => all + r.part, 0);\n  return { lines, total, sum, percentOff, discount, rates };\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"The cart has discounts and tax.\", \"changes\": [\"src/cart.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      },
+      {
+        "step": "receipt",
+        "ms": 100,
+        "writes": {
+          "src/receipt.js": "const money = (cents) => (cents / 100).toFixed(2);\n\nfunction row(left, right, width) {\n  const room = width - right.length - 1;\n  const text = left.length > room ? `${left.slice(0, room - 1).trimEnd()}…` : left;\n  return left.length > room ? `${text} ${right}` : text + \" \".repeat(width - text.length - right.length) + right;\n}\n\nexport function receipt({ lines, total, sum, off: percentOff = 0, discount = 0, taxes: rates = [] }, { width = 32 } = {}) {\n  return [\n    ...lines.map(({ name, quantity, amount }) => row(quantity > 1 ? `${quantity} x ${name}` : name, money(amount), width)),\n    \"-\".repeat(width),\n    ...(percentOff ? [row(\"Sum\", money(sum), width), row(`Discount ${percentOff}%`, `-${money(discount)}`, width)] : []),\n    row(\"Total\", money(total), width),\n    ...(rates.length ? [\"\"] : []),\n    ...rates.map(({ rate, part }) => row(`${rate}% tax in ${money(part)}`, money(Math.round((part * rate) / (100 + rate))), width)),\n  ].join(\"\\n\");\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"The receipt prints them, from cart.off and cart.taxes.\", \"changes\": [\"src/receipt.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      },
+      {
+        "writes": {
+          "src/receipt.js": "const money = (cents) => (cents / 100).toFixed(2);\n\nfunction row(left, right, width) {\n  const room = width - right.length - 1;\n  const text = left.length > room ? `${left.slice(0, room - 1).trimEnd()}…` : left;\n  return left.length > room ? `${text} ${right}` : text + \" \".repeat(width - text.length - right.length) + right;\n}\n\nexport function receipt({ lines, total, sum, percentOff, discount, rates }, { width = 32 } = {}) {\n  return [\n    ...lines.map(({ name, quantity, amount }) => row(quantity > 1 ? `${quantity} x ${name}` : name, money(amount), width)),\n    \"-\".repeat(width),\n    ...(percentOff ? [row(\"Sum\", money(sum), width), row(`Discount ${percentOff}%`, `-${money(discount)}`, width)] : []),\n    row(\"Total\", money(total), width),\n    ...(rates.length ? [\"\"] : []),\n    ...rates.map(({ rate, part }) => row(`${rate}% tax in ${money(part)}`, money(Math.round((part * rate) / (100 + rate))), width)),\n  ].join(\"\\n\");\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"The receipt reads what the cart gives.\", \"changes\": [\"src/receipt.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      }
+    ]
+  }
+}

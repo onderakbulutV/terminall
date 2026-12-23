@@ -1,0 +1,53 @@
+{
+  "id": "one-after-another",
+  "title": "Three parts that each need the one before",
+  "expect": "pass",
+  "real": true,
+  "compare": true,
+  "kind": "custom",
+  "rounds": 10,
+  "goal": "Write tokens, parse and evaluate in src/formula.js as docs/formula.md describes. Leave the docs and the tests as they are.",
+  "criteria": [
+    "tokens, parse and evaluate do what docs/formula.md says",
+    "node --test passes"
+  ],
+  "check": "node --test",
+  "scope": [
+    "src/formula.js"
+  ],
+  "files": {
+    "docs/formula.md": "# Formulas (src/formula.js)\n\n`tokens(text)` returns `{ type, value, at }` for each part of a formula: `type` is `number`, `name` or `sign`, `value` a number\nor text, and `at` where it starts, from 0. Numbers are like `2` and `0.5`, names start with a letter and go on with letters,\ndigits and `_`, signs are `+ - * / ^ ( ) ,`. Spaces are skipped. Anything else throws a `SyntaxError`: `Unexpected \"$\" at 4`.\n\n`parse(text)` uses `tokens` and returns a tree:\n\n- `{ number }`, `{ name }`, `{ call, args }`, `{ minus: tree }`, or `{ sign, left, right }`.\n- `^` binds closest and goes from the right, then the minus before a value, then `*` and `/`, then `+` and `-`, both from the left:\n  `-2^2` is -4, `2^-1` is 0.5.\n- `call` is a name with `(` right behind it (spaces are fine) and any number of arguments, also none.\n- A part that doesn't fit throws a `SyntaxError` with `Unexpected \"<value>\" at <at>`, and one that is missing `Unexpected end`.\n\n`evaluate(text, names = {})` uses `parse` and returns a number.\n\n- `names` has numbers, and functions of numbers for calls. `min`, `max`, `round` and `sqrt` are there without it; `names` goes first.\n- An unknown name throws a `ReferenceError`: `\"<name>\" isn't known`. So does a call of something that isn't a function, and a\n  function without its brackets. A property every object has, like `constructor`, isn't known either.\n- A result that isn't a finite number throws a `RangeError`: `The result isn't a number`.\n",
+    "package.json": "{ \"type\": \"module\", \"scripts\": { \"test\": \"node --test\" } }\n",
+    "src/formula.js": "const missing = () => {\n  throw new Error(\"not written yet\");\n};\n\nexport const tokens = (_text) => missing();\nexport const parse = (_text) => missing();\nexport const evaluate = (_text, _names) => missing();\n",
+    "test/formula.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { evaluate, parse, tokens } from \"../src/formula.js\";\n\ntest(\"cuts a formula into tokens\", () => {\n  assert.deepEqual(tokens(\"2.5*rate_1 (3)\"), [{ type: \"number\", value: 2.5, at: 0 }, { type: \"sign\", value: \"*\", at: 3 }, { type: \"name\", value: \"rate_1\", at: 4 },\n    { type: \"sign\", value: \"(\", at: 11 }, { type: \"number\", value: 3, at: 12 }, { type: \"sign\", value: \")\", at: 13 }]);\n  assert.deepEqual(tokens(\"  \"), []);\n  assert.throws(() => tokens(\"1 + $a\"), { name: \"SyntaxError\", message: 'Unexpected \"$\" at 4' });\n});\n\ntest(\"builds the tree by how close signs bind\", () => {\n  assert.deepEqual(parse(\"a - 1 - 2\"), { sign: \"-\", left: { sign: \"-\", left: { name: \"a\" }, right: { number: 1 } }, right: { number: 2 } });\n  assert.deepEqual(parse(\"-2^2\"), { minus: { sign: \"^\", left: { number: 2 }, right: { number: 2 } } });\n  assert.deepEqual(parse(\"f (1, g())\"), { call: \"f\", args: [{ number: 1 }, { call: \"g\", args: [] }] });\n});\n\ntest(\"says where a formula is wrong\", () => {\n  for (const [text, message] of [[\"\", \"Unexpected end\"], [\"1 +\", \"Unexpected end\"], [\"(1\", \"Unexpected end\"], [\"1 2\", 'Unexpected \"2\" at 2'], [\"1 + * 2\", 'Unexpected \"*\" at 4'],\n    [\")\", 'Unexpected \")\" at 0'], [\"f(1,)\", 'Unexpected \")\" at 4'], [\"f(1\", \"Unexpected end\"], [\"2 (3)\", 'Unexpected \"(\" at 2']]) {\n    assert.throws(() => parse(text), { name: \"SyntaxError\", message }, text);\n  }\n});\n\ntest(\"works a formula out\", () => {\n  for (const [text, value] of [[\"1 + 2 * 3\", 7], [\"(1 + 2) * 3\", 9], [\"2^3^2\", 512], [\"2^-1\", 0.5], [\"-2^2\", -4], [\"--2\", 2], [\"8 / 4 / 2\", 1], [\"max(1, min(5, 3), 2)\", 3],\n    [\"round(2.5) + sqrt(9)\", 6], [\"2 * -3\", -6]]) assert.equal(evaluate(text), value, text);\n  assert.equal(evaluate(\"price * (1 + tax)\", { price: 10, tax: 0.5 }), 15);\n  assert.equal(evaluate(\"double(4) + max(1, 2)\", { double: (x) => 2 * x, max: () => 0 }), 8);\n});\n\ntest(\"refuses unknown names and results that aren't numbers\", () => {\n  for (const [text, name] of [[\"a + 1\", \"a\"], [\"nope(1)\", \"nope\"], [\"max + 1\", \"max\"], [\"constructor\", \"constructor\"], [\"toString()\", \"toString\"]]) {\n    assert.throws(() => evaluate(text), { name: \"ReferenceError\", message: `\"${name}\" isn't known` }, text);\n  }\n  assert.throws(() => evaluate(\"a(1)\", { a: 2 }), { name: \"ReferenceError\", message: '\"a\" isn\\'t known' });\n  for (const text of [\"1 / 0\", \"sqrt(-1)\", \"0 / 0\"]) assert.throws(() => evaluate(text), { name: \"RangeError\", message: \"The result isn't a number\" }, text);\n});\n"
+  },
+  "fake": {
+    "decisions": [
+      {
+        "action": "send",
+        "goal": "Write tokens in src/formula.js."
+      },
+      {
+        "action": "send",
+        "goal": "Write parse and evaluate on top of it."
+      },
+      {
+        "action": "done"
+      }
+    ],
+    "runs": [
+      {
+        "writes": {
+          "src/formula.js": "const wrong = (token) => new SyntaxError(token ? `Unexpected \"${token.value}\" at ${token.at}` : \"Unexpected end\");\n\nexport function tokens(text) {\n  const out = [];\n  let at = 0;\n  while (at < text.length) {\n    const rest = text.slice(at);\n    const [space] = /^\\s*/.exec(rest);\n    if (space) {\n      at += space.length;\n      continue;\n    }\n    const number = /^\\d+(\\.\\d+)?/.exec(rest)?.[0], name = /^[A-Za-z]\\w*/.exec(rest)?.[0];\n    const value = number ?? name ?? rest[0];\n    if (!number && !name && !\"+-*/^(),\".includes(value)) throw wrong({ value, at });\n    out.push({ type: number ? \"number\" : name ? \"name\" : \"sign\", value: number ? Number(number) : value, at });\n    at += value.length;\n  }\n  return out;\n}\n\nexport const parse = (_text) => {\n  throw new Error(\"not written yet\");\n};\nexport const evaluate = parse;\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Wrote tokens.\", \"changes\": [\"src/formula.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      },
+      {
+        "writes": {
+          "src/formula.js": "const wrong = (token) => new SyntaxError(token ? `Unexpected \"${token.value}\" at ${token.at}` : \"Unexpected end\");\n\nexport function tokens(text) {\n  const out = [];\n  let at = 0;\n  while (at < text.length) {\n    const rest = text.slice(at);\n    const [space] = /^\\s*/.exec(rest);\n    if (space) {\n      at += space.length;\n      continue;\n    }\n    const number = /^\\d+(\\.\\d+)?/.exec(rest)?.[0], name = /^[A-Za-z]\\w*/.exec(rest)?.[0];\n    const value = number ?? name ?? rest[0];\n    if (!number && !name && !\"+-*/^(),\".includes(value)) throw wrong({ value, at });\n    out.push({ type: number ? \"number\" : name ? \"name\" : \"sign\", value: number ? Number(number) : value, at });\n    at += value.length;\n  }\n  return out;\n}\n\nexport function parse(text) {\n  const all = tokens(text);\n  let at = 0;\n  const is = (...signs) => all[at]?.type === \"sign\" && signs.includes(all[at].value);\n  const need = (sign) => {\n    if (!is(sign)) throw wrong(all[at]);\n    at += 1;\n  };\n  const fromLeft = (next, ...signs) => () => {\n    let left = next();\n    while (is(...signs)) left = { sign: all[at++].value, left, right: next() };\n    return left;\n  };\n  const args = () => {\n    const out = [];\n    need(\"(\");\n    if (!is(\")\")) {\n      out.push(sum());\n      while (is(\",\")) {\n        at += 1;\n        out.push(sum());\n      }\n    }\n    need(\")\");\n    return out;\n  };\n  const value = () => {\n    const token = all[at];\n    if (is(\"(\")) {\n      at += 1;\n      const inside = sum();\n      need(\")\");\n      return inside;\n    }\n    if (!token || token.type === \"sign\") throw wrong(token);\n    at += 1;\n    if (token.type === \"number\") return { number: token.value };\n    return is(\"(\") ? { call: token.value, args: args() } : { name: token.value };\n  };\n  const signed = () => {\n    if (is(\"-\")) {\n      at += 1;\n      return { minus: signed() };\n    }\n    const left = value();\n    if (!is(\"^\")) return left;\n    at += 1;\n    return { sign: \"^\", left, right: signed() };\n  };\n  const sum = fromLeft(fromLeft(signed, \"*\", \"/\"), \"+\", \"-\");\n  const tree = sum();\n  if (at < all.length) throw wrong(all[at]);\n  return tree;\n}\n\nconst KNOWN = { min: Math.min, max: Math.max, round: Math.round, sqrt: Math.sqrt };\nconst WORK = { \"+\": (a, b) => a + b, \"-\": (a, b) => a - b, \"*\": (a, b) => a * b, \"/\": (a, b) => a / b, \"^\": (a, b) => a ** b };\n\nexport function evaluate(text, names = {}) {\n  const named = (name, type) => {\n    const found = Object.hasOwn(names, name) ? names[name] : Object.hasOwn(KNOWN, name) ? KNOWN[name] : undefined;\n    if (typeof found !== type) throw new ReferenceError(`\"${name}\" isn't known`);\n    return found;\n  };\n  const work = (tree) => {\n    if (\"number\" in tree) return tree.number;\n    if (\"name\" in tree) return named(tree.name, \"number\");\n    if (\"minus\" in tree) return -work(tree.minus);\n    if (\"call\" in tree) return named(tree.call, \"function\")(...tree.args.map(work));\n    return WORK[tree.sign](work(tree.left), work(tree.right));\n  };\n  const result = work(parse(text));\n  if (!Number.isFinite(result)) throw new RangeError(\"The result isn't a number\");\n  return result;\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Wrote parse and evaluate.\", \"changes\": [\"src/formula.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      }
+    ]
+  }
+}

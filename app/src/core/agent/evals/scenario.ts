@@ -4,15 +4,38 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isObject } from "../../json";
 
+/** How an agent's steps go in a run: one at a time, or side by side where its supervisor may choose that. */
+export type Arm = "one" | "side";
+
 export interface ScriptedRun {
+  /** The step it plays (ScriptedStep.id), whichever starts first; "" for the next step without one. */
+  step: string;
+  /** How long it works, in milliseconds. */
+  ms: number;
+  /** It commits what it wrote. */
+  commit: boolean;
+  /** It ends without an answer, as when its CLI stops. */
+  fails: boolean;
   /** Files the worker writes (path in the repository -> its new text). */
   writes?: Record<string, string>;
   /** The worker's whole answer, its report block included. */
   answer: string;
 }
 
+export interface ScriptedStep {
+  id: string;
+  goal: string;
+  writes: string[];
+  after: string[];
+  agent: string;
+}
+
 export interface ScriptedDecision {
   action: "send" | "done" | "fail";
+  /** The arm it is for; "" for both. */
+  arm: Arm | "";
+  /** Steps sent together side by side; one at a time, those that wait for none are sent one after another. */
+  steps: ScriptedStep[];
   goal?: string;
   slot?: string;
   agent?: string;
@@ -39,6 +62,8 @@ export interface Scenario {
   expect: "pass" | "fail";
   /** Whether it is worth a real run: a scenario that only tests the harness's reactions through its script isn't. */
   real: boolean;
+  /** Whether it has parts to compare: it is run one step at a time and side by side (EVAL_ARM=both). */
+  compare: boolean;
   /** What stands in for the supervisor and the workers without real runs; null: real runs only. */
   fake: { decisions: ScriptedDecision[]; runs: ScriptedRun[] } | null;
 }
@@ -59,16 +84,20 @@ export function readScenario(data: unknown, where: string): Scenario | string {
   const fake = isObject(data.fake) ? {
     decisions: (Array.isArray(data.fake.decisions) ? data.fake.decisions : []).filter(isObject).map((d) => ({
       action: (["send", "done", "fail"].includes(str(d.action)) ? str(d.action) : "send") as ScriptedDecision["action"],
+      arm: (["one", "side"].includes(str(d.arm)) ? str(d.arm) : "") as ScriptedDecision["arm"],
+      steps: (Array.isArray(d.steps) ? d.steps : []).filter(isObject).map((x) => ({ id: str(x.id), goal: str(x.goal), writes: strs(x.writes),
+        after: strs(x.after), agent: str(x.agent, "claude") })),
       goal: str(d.goal), slot: str(d.slot), agent: str(d.agent, "claude"),
       progress: (["made", "none", "looping"].includes(str(d.progress)) ? str(d.progress) : "made") as ScriptedDecision["progress"],
     })),
-    runs: (Array.isArray(data.fake.runs) ? data.fake.runs : []).filter(isObject).map((r) => ({ writes: texts(r.writes), answer: str(r.answer) })),
+    runs: (Array.isArray(data.fake.runs) ? data.fake.runs : []).filter(isObject).map((r) => ({ step: str(r.step), ms: Number(r.ms) || 0, commit: r.commit === true, fails: r.fails === true,
+      writes: texts(r.writes), answer: str(r.answer) })),
   } : null;
   return {
     id, title: str(data.title, id), repo, files: texts(data.files), goal: str(data.goal), criteria: strs(data.criteria),
     check: str(data.check), scope: strs(data.scope), kind: data.kind === "product-manager" ? "product-manager" : "custom",
     rounds: Number.isInteger(data.rounds) ? Number(data.rounds) : 8, expect: data.expect === "fail" ? "fail" : "pass",
-    real: data.real !== false, fake,
+    real: data.real !== false, compare: data.compare === true, fake,
   };
 }
 

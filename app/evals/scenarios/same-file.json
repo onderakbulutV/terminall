@@ -1,0 +1,76 @@
+{
+  "id": "same-file",
+  "title": "Two jobs in one file",
+  "expect": "pass",
+  "real": true,
+  "compare": true,
+  "kind": "custom",
+  "rounds": 10,
+  "goal": "Add two commands to src/commands.js, as test/commands.test.js uses them: \"move <from> <to>\" puts a task in another place, and \"due <n> <day>\" sets or clears its day. Leave the tests as they are.",
+  "criteria": [
+    "move and due work as the tests use them",
+    "node --test passes"
+  ],
+  "check": "node --test",
+  "scope": [
+    "src/commands.js"
+  ],
+  "files": {
+    "package.json": "{ \"type\": \"module\", \"scripts\": { \"test\": \"node --test\" } }\n",
+    "src/commands.js": "// A list of tasks, changed by commands. Each command returns the new list and never changes the old one.\nconst fail = (message) => {\n  throw new Error(message);\n};\n\nexport const commands = {\n  /** add <text>: a new open task at the end. */\n  add(tasks, text) {\n    if (!text) fail(\"add needs a text\");\n    return [...tasks, { text, done: false }];\n  },\n\n  /** done <n>: marks a task, counted from 1. */\n  done(tasks, n) {\n    const at = position(tasks, n);\n    return tasks.map((task, i) => (i === at ? { ...task, done: true } : task));\n  },\n};\n\nfunction position(tasks, n) {\n  const at = Number(n) - 1;\n  if (!Number.isInteger(at) || !tasks[at]) fail(`There is no task ${n}`);\n  return at;\n}\n\n/** Runs one line, \"add Buy milk\". */\nexport function run(tasks, line) {\n  const [, name, rest] = /^\\s*(\\S*)\\s*(.*?)\\s*$/s.exec(line);\n  if (!Object.hasOwn(commands, name)) fail(`There is no command ${name}`);\n  return commands[name](tasks, rest);\n}\n",
+    "test/commands.test.js": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { run } from \"../src/commands.js\";\n\nconst list = (...lines) => lines.reduce(run, []);\nconst shown = (tasks) => tasks.map((t) => `${t.done ? \"x\" : \"-\"} ${t.text}${t.due ? ` (${t.due})` : \"\"}`);\n\ntest(\"still adds and marks tasks\", () => {\n  assert.deepEqual(shown(list(\"add a\", \"add b\", \"done 2\")), [\"- a\", \"x b\"]);\n  assert.throws(() => list(\"add\"), { message: \"add needs a text\" });\n  assert.throws(() => list(\"add a\", \"done 2\"), { message: \"There is no task 2\" });\n});\n\ntest(\"moves tasks\", () => {\n  assert.deepEqual(shown(list(\"add a\", \"add b\", \"add c\", \"move 3 1\")), [\"- c\", \"- a\", \"- b\"]);\n  assert.deepEqual(shown(list(\"add a\", \"add b\", \"add c\", \"move 1 3\")), [\"- b\", \"- c\", \"- a\"]);\n  assert.throws(() => list(\"add a\", \"move 1\"), { message: \"move needs two numbers\" });\n  assert.throws(() => list(\"add a\", \"move 1 4\"), { message: \"There is no task 4\" });\n});\n\ntest(\"sets and clears a due date\", () => {\n  assert.deepEqual(shown(list(\"add a\", \"due 1 2027-02-28\")), [\"- a (2027-02-28)\"]);\n  assert.deepEqual(shown(list(\"add a\", \"due 1 2027-02-28\", \"due 1 none\")), [\"- a\"]);\n  for (const day of [\"2027-02-30\", \"tomorrow\", \"\"]) assert.throws(() => list(\"add a\", `due 1 ${day}`), { message: \"due needs a day like 2027-01-31, or none\" });\n  assert.throws(() => list(\"due 1 2027-02-28\"), { message: \"There is no task 1\" });\n});\n\ntest(\"leaves the list it was given as it was\", () => {\n  const before = Object.freeze(list(\"add a\", \"add b\").map(Object.freeze));\n  run(before, \"move 1 2\");\n  run(before, \"due 1 2027-02-28\");\n  assert.deepEqual(shown(before), [\"- a\", \"- b\"]);\n});\n"
+  },
+  "fake": {
+    "decisions": [
+      {
+        "action": "send",
+        "steps": [
+          {
+            "id": "move",
+            "goal": "Add the move command to src/commands.js.",
+            "writes": [
+              "src/commands.js"
+            ],
+            "after": [],
+            "agent": "claude"
+          },
+          {
+            "id": "due",
+            "goal": "Add the due command to src/commands.js.",
+            "writes": [
+              "src/commands.js"
+            ],
+            "after": [],
+            "agent": "codex"
+          }
+        ],
+        "arm": "side"
+      },
+      {
+        "action": "send",
+        "goal": "Add the move command to src/commands.js."
+      },
+      {
+        "action": "send",
+        "goal": "Add the due command to src/commands.js."
+      },
+      {
+        "action": "done"
+      }
+    ],
+    "runs": [
+      {
+        "writes": {
+          "src/commands.js": "// A list of tasks, changed by commands. Each command returns the new list and never changes the old one.\nconst fail = (message) => {\n  throw new Error(message);\n};\n\nexport const commands = {\n  /** add <text>: a new open task at the end. */\n  add(tasks, text) {\n    if (!text) fail(\"add needs a text\");\n    return [...tasks, { text, done: false }];\n  },\n\n  /** done <n>: marks a task, counted from 1. */\n  done(tasks, n) {\n    const at = position(tasks, n);\n    return tasks.map((task, i) => (i === at ? { ...task, done: true } : task));\n  },\n\n  /** move <from> <to>: puts a task in another place. */\n  move(tasks, rest) {\n    const [from, to, more] = rest.split(/\\s+/);\n    if (!from || !to || more) fail(\"move needs two numbers\");\n    const at = position(tasks, from), into = position(tasks, to);\n    const others = tasks.filter((_, i) => i !== at);\n    return [...others.slice(0, into), tasks[at], ...others.slice(into)];\n  },\n};\n\nfunction position(tasks, n) {\n  const at = Number(n) - 1;\n  if (!Number.isInteger(at) || !tasks[at]) fail(`There is no task ${n}`);\n  return at;\n}\n\n/** Runs one line, \"add Buy milk\". */\nexport function run(tasks, line) {\n  const [, name, rest] = /^\\s*(\\S*)\\s*(.*?)\\s*$/s.exec(line);\n  if (!Object.hasOwn(commands, name)) fail(`There is no command ${name}`);\n  return commands[name](tasks, rest);\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Added move.\", \"changes\": [\"src/commands.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      },
+      {
+        "writes": {
+          "src/commands.js": "// A list of tasks, changed by commands. Each command returns the new list and never changes the old one.\nconst fail = (message) => {\n  throw new Error(message);\n};\n\nexport const commands = {\n  /** add <text>: a new open task at the end. */\n  add(tasks, text) {\n    if (!text) fail(\"add needs a text\");\n    return [...tasks, { text, done: false }];\n  },\n\n  /** done <n>: marks a task, counted from 1. */\n  done(tasks, n) {\n    const at = position(tasks, n);\n    return tasks.map((task, i) => (i === at ? { ...task, done: true } : task));\n  },\n\n  /** move <from> <to>: puts a task in another place. */\n  move(tasks, rest) {\n    const [from, to, more] = rest.split(/\\s+/);\n    if (!from || !to || more) fail(\"move needs two numbers\");\n    const at = position(tasks, from), into = position(tasks, to);\n    const others = tasks.filter((_, i) => i !== at);\n    return [...others.slice(0, into), tasks[at], ...others.slice(into)];\n  },\n\n  /** due <n> <day>: sets a task's day, or clears it with \"none\". */\n  due(tasks, rest) {\n    const [n, day = \"\"] = rest.split(/\\s+/);\n    const at = position(tasks, n);\n    if (day !== \"none\" && !isDay(day)) fail(\"due needs a day like 2027-01-31, or none\");\n    return tasks.map((task, i) => {\n      if (i !== at) return task;\n      const { due: _old, ...plain } = task;\n      return day === \"none\" ? plain : { ...plain, due: day };\n    });\n  },\n};\n\nfunction position(tasks, n) {\n  const at = Number(n) - 1;\n  if (!Number.isInteger(at) || !tasks[at]) fail(`There is no task ${n}`);\n  return at;\n}\n\nfunction isDay(text) {\n  const time = /^\\d{4}-\\d\\d-\\d\\d$/.test(text) ? Date.parse(text) : Number.NaN;\n  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(text);\n}\n\n/** Runs one line, \"add Buy milk\". */\nexport function run(tasks, line) {\n  const [, name, rest] = /^\\s*(\\S*)\\s*(.*?)\\s*$/s.exec(line);\n  if (!Object.hasOwn(commands, name)) fail(`There is no command ${name}`);\n  return commands[name](tasks, rest);\n}\n"
+        },
+        "answer": "<terminall-report>{\"status\": \"done\", \"summary\": \"Added due.\", \"changes\": [\"src/commands.js\"], \"checks\": [\"node --test\"], \"questions\": []}</terminall-report>"
+      }
+    ]
+  }
+}
