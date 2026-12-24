@@ -30,6 +30,9 @@ import { AgentTypes } from "./typesStore";
 import type { GitHubClient } from "../github/gh";
 import { Deliveries } from "./delivery/delivery";
 import { helperTrees } from "./helperTrees";
+import { pieceJoins } from "./pieceJoin";
+import { pieceTrees } from "./pieceTrees";
+import { PortBlocks } from "./portBlocks";
 import { TERMINALL } from "./protocol";
 import { deliveryGit, demoDeliveryGit } from "./delivery/deliveryGit";
 import { userInfo } from "node:os";
@@ -106,6 +109,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   // steps longer than the limit and agents' plans go whole to files next to the settings, outside every project
   const stepsDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-steps") : "";
   const helpersDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-helpers") : "";
+  const piecesDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-worktrees") : "";
   const chat = new AgentChat({
     world: dashboardWorld(deps.dashboard, deps.git, clock, cached(() => [...deps.terminalFolders().values(), ...(deps.workspaceFolders?.() ?? [])], FOLDERS_EVERY, clock)),
     writer: new TerminalWriter(appTerminals(requests.ask, deps.terminalOnTty, deps.ttyProcesses)),
@@ -127,7 +131,10 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
       codexWindows: limitWindows(deps.dashboard.codexLimits, clock()) }),
     // read-only helpers work in copies next to the settings, outside every project
     helpers: helpersDir ? { create: (agent, root, onEvent) => chat.runner.create(agent, root, onEvent), trees: helperTrees(helpersDir),
-      on: () => settings().helpers } : undefined });
+      on: () => settings().helpers } : undefined,
+    // never swept: a worktree left there may hold the only copy of a step's work
+    sideBySide: piecesDir ? { trees: pieceTrees(piecesDir, home), joins: pieceJoins(), ports: new PortBlocks(), on: () => settings().side_by_side }
+      : undefined });
   if (helpersDir) void helperTrees(helpersDir).sweep(chat.known().map((p) => p.root)).catch(() => undefined);   // left by an earlier run
   const notify = (title: string, message: string) => {
     if (deps.settings.notify && !demo) {

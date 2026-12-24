@@ -52,6 +52,8 @@ export interface AgentSettings {
   watch_asks: boolean;
   /** Read-only helpers may run beside an agent's step while it works on its own (Settings › Agents; off by default). */
   helpers: boolean;
+  /** An agent that works on its own may run steps that change different files at the same time (off by default). */
+  side_by_side: boolean;
 }
 
 export interface WindowSettings {

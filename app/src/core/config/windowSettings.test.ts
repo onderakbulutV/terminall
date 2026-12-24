@@ -194,7 +194,7 @@ describe("window settings", () => {
     const loaded = loadWindowSettings(path);
     expect(loaded.problems).toEqual([]);
     expect(loaded.settings.agent).toEqual({ ...old, model: undefined, claude_model: "claude-sonnet-5-5", codex_model: "", grok_model: "",
-      grok_models: [], checks: {}, agent_minutes: 0, step_minutes: 0, commit_rules: true, watch_asks: false, helpers: false });
+      grok_models: [], checks: {}, agent_minutes: 0, step_minutes: 0, commit_rules: true, watch_asks: false, helpers: false, side_by_side: false });
     expect(loaded.settings.agent).not.toHaveProperty("model");
     // saved again as the page sends it back, nothing changes
     expect(saveWindowSettings(path, loaded.settings).settings).toEqual(loaded.settings);

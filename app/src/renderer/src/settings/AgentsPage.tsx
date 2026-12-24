@@ -58,7 +58,10 @@ export function AgentsPage({ view }: { view: SettingsView }) {
       <Group title="Working side by side" tip={"While an agent works on its own, its supervisor may add up to two read-only helpers "
         + "beside a step that changes files: a reviewer or explorer that reads a copy of the branch's last commit at the same time. "
         + "They may only read, and their answers reach the supervisor before its next decision. They use your plan's usage too."}>
-        <Field name="Read-only helpers" help="Off: every step runs one after another. A helper doesn't start while that plan's window is nearly used up.">
+        <Field name="Steps side by side" help="Two steps that change different files may run at the same time, each in a worktree of its own. Off: one after the other.">
+          <Toggle label="Steps side by side" on={s.side_by_side} onChange={(side_by_side) => void set({ side_by_side })} />
+        </Field>
+        <Field name="Read-only helpers" help="Off: nothing reads beside a step. A helper doesn't start while that plan's window is nearly used up.">
           <Toggle label="Read-only helpers" on={s.helpers} onChange={(helpers) => void set({ helpers })} />
         </Field>
       </Group>

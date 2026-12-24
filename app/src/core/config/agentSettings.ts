@@ -56,6 +56,8 @@ export interface AgentSettings {
   watch_asks: boolean;
   /** Read-only helpers may run beside an agent's step while it works on its own. */
   helpers: boolean;
+  /** An agent that works on its own may run steps that change different files at the same time. */
+  side_by_side: boolean;
 }
 
 export const DEFAULT_AGENT: Readonly<AgentSettings> = {
@@ -73,6 +75,7 @@ export const DEFAULT_AGENT: Readonly<AgentSettings> = {
   commit_rules: true,
   watch_asks: false,
   helpers: false,
+  side_by_side: false,
 };
 
 export const defaultAgent = (): AgentSettings => ({ ...DEFAULT_AGENT, claude_models: [], codex_models: [], grok_models: [],
@@ -147,6 +150,7 @@ export function cleanAgent(value: unknown): Cleaned<AgentSettings> {
   if (typeof value.commit_rules === "boolean") out.commit_rules = value.commit_rules;
   if (typeof value.watch_asks === "boolean") out.watch_asks = value.watch_asks;
   if (typeof value.helpers === "boolean") out.helpers = value.helpers;
+  if (typeof value.side_by_side === "boolean") out.side_by_side = value.side_by_side;
   for (const key of Object.values(STEP_MODEL_KEYS)) if (has(key)) out[key] = cleanModels(value[key]);
   if (sameList(out.claude_models, OLD_DEFAULT_CLAUDE_MODELS)) out.claude_models = [];     // never edited: every listed one
   if (oneOf(STEP_EFFORTS as readonly string[], value.step_effort)) out.step_effort = value.step_effort as AgentSettings["step_effort"];
