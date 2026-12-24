@@ -87,9 +87,16 @@ export function helpersLine(t: AgentType): string {
 }
 
 /** How steps that run side by side work: replaces "one task at a time" for the rounds that need it. */
-export const SIDE_BY_SIDE = `A send decision may hold several steps in "steps", in place of the one task (then leave task empty).
-Use it only when the work has separate parts that change different files and none needs another's result, and while the
-project has no uncommitted changes; one task at a time stays the usual way, and "steps" is then []. Each step has the fields of a task, and:
+export const SIDE_BY_SIDE = `Here you aren't held to one task at a time: a send decision may hold several steps in "steps", in place of the one
+task (then leave task empty), and they run at the same time. Before each send decision, look at the work that is left:
+- It has parts that change different files and none needs another's result: send those parts together. This is the
+  usual way for such work, and it saves the developer's time; one part after another, or all of them in one task, is not.
+- Its parts change the same file, or build on each other: one task at a time, and "steps" is [].
+- One part comes first and the others build on it: send that one alone and have it commit its work, then the others together.
+- The goal itself shows that it is only a few lines in all, like a typo or a version number: one task. Writing a module, a
+  page or an endpoint is never that small: two of them in files of their own are two steps, also when each looks simple.
+Steps start from the project's last commit, so they can't go together while the project has uncommitted changes.
+Each step has the fields of a task, and:
 - id: a short name of its own ("api", "settings-page")
 - writes: every file and folder it may change, from the project's root, no patterns ("src/api", "docs/api.md")
 - after: the ids of the steps whose work it needs first, [] for none
