@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { menuPlace } from "./menuPlace";
+import { menuPlace, submenuPlace } from "./menuPlace";
 
 const view = { width: 1000, height: 800 };
 const button = { left: 200, top: 100, right: 228, bottom: 128 };
@@ -27,5 +27,13 @@ describe("where a menu opens", () => {
     const p = menuPlace({ anchor: { left: 980, top: 400, right: 1000, bottom: 420 }, align: "left" }, 300, 700, view);
     expect(p.left + 300).toBeLessThanOrEqual(992);
     expect(p.top).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("where a submenu opens", () => {
+  it("opens beside its row, on the left when there's no room on the right, and stays inside the window", () => {
+    expect(submenuPlace({ left: 100, top: 300, right: 340, bottom: 336 }, 200, 150, view)).toEqual({ left: 340, top: 295 });
+    expect(submenuPlace({ left: 700, top: 300, right: 940, bottom: 336 }, 200, 150, view).left).toBe(500);
+    expect(submenuPlace({ left: 100, top: 760, right: 340, bottom: 796 }, 200, 300, view).top).toBe(492);
   });
 });

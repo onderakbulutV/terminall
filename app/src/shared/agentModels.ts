@@ -13,6 +13,8 @@ export interface AgentModel {
   isDefault: boolean;
   /** The efforts it supports, when the CLI says. */
   efforts?: string[];
+  /** The CLI itself lists it among its older ones. */
+  older?: true;
 }
 
 /** The model id that passes no model argument, so the CLI runs its own default. */

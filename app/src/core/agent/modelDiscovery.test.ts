@@ -128,12 +128,12 @@ describe("discovering Claude Code's models", () => {
       { value: "default", displayName: "Default (recommended)", resolvedModel: "claude-opus-9", description: "" },
       { value: "opus", displayName: "Opus", resolvedModel: "claude-opus-9", description: "", supportedEffortLevels: ["low", "high", "max"] },
       { value: "claude-opus-9", displayName: "Opus 9", resolvedModel: "claude-opus-9", description: "" },
-      { value: "sonnet[1m]", displayName: "Sonnet (1M context)", description: "" },
+      { value: "sonnet[1m]", displayName: "Sonnet (1M context)", description: "", overflow: true },
     ]);
     const models = await discoverClaude({ load, executable: "/app/claude", env: { HOME: "/h" }, cwd: "/drafts" });
     expect(models).toEqual([                                                 // "default" is what no model argument runs
       { id: "opus", label: "Opus", isDefault: true, efforts: ["low", "high", "max"] },
-      { id: "claude-opus-9", label: "Opus 9", isDefault: false }, { id: "sonnet[1m]", label: "Sonnet (1M context)", isDefault: false },
+      { id: "claude-opus-9", label: "Opus 9", isDefault: false }, { id: "sonnet[1m]", label: "Sonnet (1M context)", isDefault: false, older: true },
     ]);
     expect(seen.options).toMatchObject({ tools: [], mcpServers: {}, settingSources: [], persistSession: false, cwd: "/drafts",
       pathToClaudeCodeExecutable: "/app/claude" });

@@ -2,6 +2,7 @@
 // always, the listed models, and a saved id its CLI doesn't list now, marked. DOM-free, so it is tested in node.
 import { CLI_DEFAULT, CLI_DEFAULT_LABEL, type AgentModel, type ModelProvider, type ProviderModels } from "@shared/agentModels";
 import type { AgentSettings } from "@shared/settings";
+import { compareVersions, versionIn } from "@shared/versions";
 
 export type ModelLists = Partial<Record<ModelProvider, ProviderModels>>;
 export type DraftingCli = "claude-code" | "codex" | "grok";
@@ -23,6 +24,33 @@ export interface ModelChoice {
   label: string;
   /** False for a saved id its CLI doesn't list now. */
   listed: boolean;
+  /** Behind "Older models". */
+  older?: true;
+}
+
+export const OLDER_MODELS = "Older models";
+
+/** A model's name without its version: "Opus 5.6" and "Opus 5.5" are the same one, "Opus 5.6 (1M context)" another. */
+const familyOf = (label: string): string => label.replace(versionIn(label), " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** The ids of the older models: those the CLI calls older, and those with a newer version of the same model listed. */
+export function olderModels(models: readonly AgentModel[]): Set<string> {
+  const newest = new Map<string, string>();
+  for (const m of models) {
+    const version = versionIn(m.label), family = familyOf(m.label), best = newest.get(family);
+    if (version && (!best || compareVersions(version, best) > 0)) newest.set(family, version);
+  }
+  const old = models.filter((m) => {
+    const version = versionIn(m.label), best = newest.get(familyOf(m.label));
+    return m.older || (!!version && !!best && compareVersions(version, best) < 0);
+  });
+  return new Set(old.length < models.length ? old.map((m) => m.id) : []);
+}
+
+/** The rows shown at once and the ones behind "Older models"; the chosen model is always among the first. */
+export function splitOlder<T extends ModelChoice>(rows: readonly T[], chosen = CLI_DEFAULT): { current: T[]; older: T[] } {
+  const behind = (r: T) => !!r.older && r.id !== chosen;
+  return { current: rows.filter((r) => !behind(r)), older: rows.filter(behind) };
 }
 
 /** The CLI default's name, with the model it stands for when the CLI says which. */
@@ -40,8 +68,9 @@ export function modelLabel(id: string, models: readonly AgentModel[] = []): stri
 /** What a drafting model's menu offers: the CLI default, every listed model, and the saved one when it isn't listed. */
 export function draftChoices(list: ProviderModels | undefined, saved: string): ModelChoice[] {
   const models = list?.models ?? [];
+  const older = olderModels(models);
   const out: ModelChoice[] = [{ id: CLI_DEFAULT, label: defaultLabel(models), listed: true },
-    ...models.map((m) => ({ id: m.id, label: m.label, listed: true }))];
+    ...models.map((m) => ({ id: m.id, label: m.label, listed: true, ...(older.has(m.id) ? { older: true as const } : {}) }))];
   if (saved !== CLI_DEFAULT && !models.some((m) => m.id === saved)) {
     // marked only once the list has come: while it loads, nothing is known to be missing
     out.push(list ? { id: saved, label: `${saved} (${NOT_LISTED})`, listed: false } : { id: saved, label: saved, listed: true });
@@ -60,8 +89,9 @@ export interface StepRow extends ModelChoice {
 export function stepRows(list: ProviderModels | undefined, saved: readonly string[]): StepRow[] {
   if (!list) return [];
   const models = list.models;
+  const older = olderModels(models);
   const rows: StepRow[] = models.map((m) => ({ id: m.id, label: m.label, listed: true, isDefault: m.isDefault,
-    allowed: !saved.length || saved.includes(m.id) }));
+    allowed: !saved.length || saved.includes(m.id), ...(older.has(m.id) ? { older: true as const } : {}) }));
   for (const id of saved) {
     if (!models.some((m) => m.id === id)) rows.push({ id, label: id, listed: false, isDefault: false, allowed: true });
   }

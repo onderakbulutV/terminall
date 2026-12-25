@@ -15,6 +15,7 @@ export interface MenuSpot {
 
 const EDGE = 8;     // the least room kept between a menu and the window's edge
 const GAP = 4;      // between a menu and its anchor
+const PAD = 5;      // from a menu's edge to its first item
 
 /** The menu's top-left corner, for a menu `width` × `height` in a window `view` wide and high. */
 export function menuPlace(spot: MenuSpot, width: number, height: number, view: { width: number; height: number }): { left: number; top: number } {
@@ -33,5 +34,15 @@ export function menuPlace(spot: MenuSpot, width: number, height: number, view: {
   return {
     left: Math.max(EDGE, Math.min(left, view.width - width - EDGE)),
     top: Math.max(EDGE, Math.min(top, view.height - height - EDGE)),
+  };
+}
+
+/** A submenu's top-left corner: beside its row, its first item level with the row, on the left when there's no room on
+ *  the right. */
+export function submenuPlace(row: Box, width: number, height: number, view: { width: number; height: number }): { left: number; top: number } {
+  const right = row.right + width <= view.width - EDGE;
+  return {
+    left: Math.max(EDGE, right ? row.right : row.left - width),
+    top: Math.max(EDGE, Math.min(row.top - PAD, view.height - height - EDGE)),
   };
 }

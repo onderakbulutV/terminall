@@ -3,7 +3,8 @@
 // button and its menu together. An item closes its menu when chosen, so callers only say what it does.
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { menuPlace } from "./menuPlace";
+import { ChevronIcon } from "./icons";
+import { menuPlace, submenuPlace } from "./menuPlace";
 
 /** Closes the menu an item is in (a no-op outside one). */
 const CloseMenu = createContext<() => void>(() => undefined);
@@ -73,6 +74,57 @@ export function MenuItem({ icon, danger, disabled, keepOpen = false, onClick, ch
       {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
       {children}
     </button>
+  );
+}
+
+const LEAVE_MS = 300;      // the pointer may cut a corner on its way to the submenu
+
+/** An item that opens more items beside it: on hover, a click, Enter or the right arrow; the left arrow or Esc goes
+ *  back to it. */
+export function SubMenu({ icon, label, children }: { icon?: ReactNode; label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const row = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const byKey = useRef(false);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useLayoutEffect(() => {
+    if (!open || !row.current || !box.current) return setPlace(null);
+    const r = row.current.getBoundingClientRect();
+    setPlace(submenuPlace(r, box.current.offsetWidth, box.current.offsetHeight, { width: window.innerWidth, height: window.innerHeight }));
+  }, [open]);
+  useEffect(() => {
+    if (place && byKey.current) box.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    byKey.current = false;
+  }, [place]);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  const show = (key: boolean) => {
+    clearTimeout(leaving.current);
+    if (key && open) box.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    else byKey.current = key;
+    setOpen(true);
+  };
+  const back = () => { setOpen(false); row.current?.focus(); };
+  return (
+    <div onMouseEnter={() => show(false)} onMouseLeave={() => { leaving.current = setTimeout(() => setOpen(false), LEAVE_MS); }}
+      onKeyDown={(e) => {
+        if (open && (e.key === "ArrowLeft" || e.key === "Escape")) { e.preventDefault(); e.stopPropagation(); back(); }
+      }}>
+      <button ref={row} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} onClick={(e) => show(e.detail === 0)}
+        onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); show(true); } }}
+        className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left whitespace-nowrap text-text hover:bg-row-hover ${open ? "bg-row-hover" : ""}`}>
+        {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
+        <span className="flex-1">{label}</span>
+        <ChevronIcon open={false} className="size-3.5 text-muted" />
+      </button>
+      {open && (
+        <div ref={box} role="menu" aria-label={label}
+          style={{ position: "fixed", left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? "visible" : "hidden" }}
+          className="max-h-[calc(100vh-1rem)] min-w-44 max-w-96 overflow-y-auto rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl">
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
