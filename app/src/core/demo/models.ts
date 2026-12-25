@@ -7,9 +7,11 @@ const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const model = (id: string, label: string, isDefault = false): AgentModel => ({ id, label, isDefault, efforts: [...EFFORTS] });
 
 export const DEMO_MODELS: Record<ModelProvider, AgentModel[]> = {
-  claude: [model("claude-opus-5-5", "Claude Opus 5.5", true), model("claude-fable-5-2", "Claude Fable 5.2"),
-    model("claude-sonnet-5-5", "Claude Sonnet 5.5"), model("claude-haiku-5-5", "Claude Haiku 5.5")],
-  codex: [model("gpt-6.3-astra", "GPT-6.3 Astra"), model("gpt-6.2-sol", "GPT-6.2 Sol", true), model("gpt-6-luna", "GPT-6 Luna")],
+  claude: [model("claude-opus-5-6", "Opus 5.6", true), model("claude-opus-5-5", "Opus 5.5"), model("claude-fable-5-2", "Fable 5.2"),
+    model("claude-sonnet-5-6", "Sonnet 5.6"), model("claude-sonnet-5-5", "Sonnet 5.5"), model("claude-haiku-5-5", "Haiku 5.5"),
+    model("claude-fable-5-1", "Fable 5.1"), model("claude-opus-5", "Opus 5"), model("claude-sonnet-5", "Sonnet 5"), model("claude-haiku-4-5", "Haiku 4.5")],
+  codex: [model("gpt-6.3-astra", "GPT-6.3 Astra"), model("gpt-6.2-sol", "GPT-6.2 Sol", true), model("gpt-6.1-terra", "GPT-6.1 Terra"),
+    model("gpt-6-luna", "GPT-6 Luna"), model("gpt-6.2-astra", "GPT-6.2 Astra"), model("gpt-6.1-sol", "GPT-6.1 Sol")],
   grok: [],
 };
 

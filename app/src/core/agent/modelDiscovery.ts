@@ -185,7 +185,8 @@ export async function discoverClaude(d: ClaudeDiscovery): Promise<AgentModel[]> 
   return listed("Claude Code", rows.map(obj).filter((m) => m.value !== "default").map((m) => {
     const isDefault = !marked && !!standsFor && str(m.resolvedModel) === standsFor;
     marked ||= isDefault;
-    return model(m.value, m.displayName, isDefault, m.supportedEffortLevels);
+    const row = model(m.value, m.displayName, isDefault, m.supportedEffortLevels);
+    return row && m.overflow === true ? { ...row, older: true as const } : row;
   }));
 }
 

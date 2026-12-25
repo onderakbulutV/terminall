@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderModels } from "@shared/agentModels";
-import { canSwitchOff, draftChoices, isDraftingCli, listStatus, modelLabel, stepRows, switchStepModel } from "./modelChoices";
+import { canSwitchOff, draftChoices, isDraftingCli, listStatus, modelLabel, olderModels, splitOlder, stepRows, switchStepModel } from "./modelChoices";
 
 const list = (status: ProviderModels["status"], ids: string[] = [], defaultId = ""): ProviderModels => ({ provider: "claude", status,
   models: ids.map((id) => ({ id, label: id.toUpperCase(), isDefault: id === defaultId })), checkedAt: 3600, problem: "SECRET-PROBLEM" });
@@ -25,6 +25,28 @@ describe("a drafting model's choices", () => {
     expect(modelLabel("m-z", list("ready", ["m-a"]).models)).toBe("m-z");
     expect(modelLabel("")).toBe("CLI default");
     expect(["claude-code", "codex", "grok", "fake", "toString"].map(isDraftingCli)).toEqual([true, true, true, false, false]);
+  });
+});
+
+describe("older models", () => {
+  const model = (id: string, label: string, older?: true) => ({ id, label, isDefault: false, ...(older ? { older } : {}) });
+  const models = [model("opus", "Opus 5.6"), model("claude-opus-5-5", "Opus 5.5"), model("haiku", "Haiku 5.5"),
+    model("old-one", "Fable 5.1", true), model("opus[1m]", "Opus 5.6 (1M context)"), model("code-fast", "Code Fast")];
+
+  it("are those with a newer version listed and those the CLI calls older", () => {
+    expect([...olderModels(models)]).toEqual(["claude-opus-5-5", "old-one"]);
+    const names = ["GPT-6.3-Astra", "GPT-6.2-Astra", "GPT-6.2-Sol", "GPT-6.1 Terra", "GPT-6.1-Sol", "GPT-6-Luna", "GPT-5.6-Luna"];
+    expect([...olderModels(names.map((n) => model(n, n)))]).toEqual(["GPT-6.2-Astra", "GPT-6.1-Sol", "GPT-5.6-Luna"]);
+    expect(olderModels([model("a", "Opus 5", true)]).size).toBe(0);                  // never every model
+  });
+
+  it("stay behind their own row, except the chosen one", () => {
+    const ready: ProviderModels = { provider: "claude", status: "ready", models, checkedAt: 1, problem: "" };
+    const ids = (chosen: string) => { const s = splitOlder(draftChoices(ready, chosen), chosen); return [s.current.map((c) => c.id), s.older.map((c) => c.id)]; };
+    expect(ids("")).toEqual([["", "opus", "haiku", "opus[1m]", "code-fast"], ["claude-opus-5-5", "old-one"]]);
+    expect(ids("old-one")).toEqual([["", "opus", "haiku", "old-one", "opus[1m]", "code-fast"], ["claude-opus-5-5"]]);
+    expect(ids("gone")[0].at(-1)).toBe("gone");
+    expect(splitOlder(stepRows(ready, ["opus", "old-one"])).older.map((r) => [r.id, r.allowed])).toEqual([["claude-opus-5-5", false], ["old-one", true]]);
   });
 });
 
