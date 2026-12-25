@@ -31,7 +31,11 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Commit, sync and merge without leaving the window.** **Source Control** is one of the side panel's views: the changed files of each repository (a click shows the diff in the middle), one message field, and one button that commits, syncs or publishes the branch, with pull, push and fetch in its menu. Comment on a changed file's lines in its diff and send the comments to a Claude Code or Codex session in that repository as one message. Switch or create a branch from the branch in the status bar. Connect GitHub in Settings › GitHub, through your own GitHub CLI sign-in, to see a repository's pull requests, open one and merge it.
 
-**Orchestrate a feature with agents.** Give an agent a goal and the checks that mean it is done. Its supervisor works round by round, giving one task at a time to your sessions or to background runs and reading each answer before deciding the next step. The built-in **product manager** has a plan written and revised, then has the feature built, tested and committed on its own branch: by default Codex plans and Claude Code builds. For each step it runs in the background, an agent chooses the model from the ones you allow in Settings › Agents, the strongest for planning and review and a faster one for simple steps, and can give a sub-agent's step to the other kind of worker. You approve each step, or turn on **Auto mode**: it approves its own steps within the projects, workers and rounds you gave it, runs them in the background and allows what they ask unless it looks risky, and the Agents icon shows how many agents wait for you.
+**Orchestrate a feature with agents.** Give an agent a goal and the checks that mean it is done. Its supervisor works round by round, giving tasks to your sessions or to background runs and reading each answer before deciding the next step. The built-in **product manager** has a plan written and revised, then has the feature built, tested and committed on its own branch: by default Codex plans and Claude Code builds. For each step it runs in the background, an agent chooses the model from the ones you allow in Settings › Agents, the strongest for planning and review and a faster one for simple steps, and can give a sub-agent's step to the other kind of worker. You approve each step, approve only the plan, or turn on **Auto mode**: it approves its own steps within the projects, workers and rounds you gave it, runs them in the background and allows what they ask unless it looks risky, and the Agents icon shows how many agents wait for you. In Settings › Agents you can also let two steps that change different files run at the same time, each in a worktree of its own, and let read-only helpers work beside a step; both are off until you turn them on.
+
+**Know when it is really done.** Give a project a check command, such as its tests, in Settings › Supervisor: it runs before an agent counts as done, and a failed check goes back to the agent. An agent that stops making progress plans again or waits for you, and time limits say how long an agent and each of its steps may work.
+
+**Deliver as a pull request.** With GitHub connected, **Deliver…** on a finished agent shows its commits and the pull request's text, checks them for secrets and private paths, then pushes the branch and opens a draft pull request. **Watch** sends failing checks and review comments back to the agent, and nothing is merged until you click **Merge**.
 
 ![An agent's conversation, delivered: its phases from plan to delivery, and its rounds, with Codex planning and Claude Code building and testing in the background](docs/agents.png)
 
@@ -51,12 +55,12 @@ terminALL talks to its agents through one protocol of its own, so a chat and an 
 
 terminALL runs on macOS on Apple silicon.
 
-1. Download `terminALL-2.2.0-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
+1. Download `terminALL-2.3.0-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
 2. Open it and drag **terminALL** to **Applications**.
 3. Open terminALL. It is signed with an Apple Developer ID and notarized by Apple, so macOS only asks once whether
    to open an app downloaded from the internet.
 
-Claude Code and Codex come with terminALL, and chats and agents' steps use them. Sign in to each one with your own Claude or ChatGPT subscription in Settings › Coding Agents. terminALL has no API key option.
+Claude Code and Codex come with terminALL, and chats and agents' steps use them, or the ones you installed yourself when those are newer. Sign in to each one with your own Claude or ChatGPT subscription in Settings › Coding Agents. terminALL has no API key option.
 
 To work with an agent in terminALL's terminals, or to supervise agents with Codex, install it yourself too: [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`). Both use the same sign-in.
 

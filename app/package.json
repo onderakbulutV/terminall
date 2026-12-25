@@ -1,7 +1,7 @@
 {
   "name": "terminall",
   "productName": "terminALL",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "A live dashboard of your Claude Code, Codex and terminal sessions, with the terminals inside it.",
   "license": "MIT",
   "private": true,
