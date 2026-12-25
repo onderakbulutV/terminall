@@ -49,7 +49,7 @@ export class Runner {
   }
 }
 
-/** Where each agent's executable is: the ones terminALL ships ("" for Claude Code: its SDK's own), and the user's
+/** Where each agent's executable is: the ones terminALL runs ("" for Claude Code: its SDK's own), and the user's
  *  own Grok ("" when it isn't installed). */
 export interface Executables {
   claude: string;

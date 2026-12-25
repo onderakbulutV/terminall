@@ -76,17 +76,15 @@ export function isExecutable(path: string): boolean {
   }
 }
 
-/** The tool on PATH, or in the folders its installers use (a Finder-launched app has a short PATH). */
-export function findCli(name: string, path: string, home: string, canRun: (p: string) => boolean = isExecutable): string | null {
-  for (const dir of path.split(":").filter(Boolean)) {
-    if (canRun(join(dir, name))) return join(dir, name);
-  }
-  for (const dir of CLI_DIRS) {
-    const candidate = join(dir.startsWith("~/") ? join(home, dir.slice(2)) : dir, name);
-    if (canRun(candidate)) return candidate;
-  }
-  return null;
+/** Every copy of the tool on PATH, then in the folders its installers use (a Finder-launched app has a short PATH). */
+export function findClis(name: string, path: string, home: string, canRun: (p: string) => boolean = isExecutable): string[] {
+  const dirs = [...path.split(":").filter(Boolean), ...CLI_DIRS.map((dir) => (dir.startsWith("~/") ? join(home, dir.slice(2)) : dir))];
+  return [...new Set(dirs.map((dir) => join(dir, name)))].filter((p) => canRun(p));
 }
+
+/** The first of them. */
+export const findCli = (name: string, path: string, home: string, canRun: (p: string) => boolean = isExecutable): string | null =>
+  findClis(name, path, home, canRun)[0] ?? null;
 
 /** A RunCli that starts real processes, with no standard input and the environment `env`. */
 export function spawnCli(env: Record<string, string>): RunCli {
