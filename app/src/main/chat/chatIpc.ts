@@ -1,10 +1,13 @@
 // Lets the window start chats (Claude Code or Codex) and talk to them, only from the app's own page; each chat's state
 // goes back to the window as it changes.
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { app, ipcMain } from "electron";
 import { ChatChannel, type ChatAgent, type ChatStart } from "@shared/chat";
 import { FileChatArchive } from "./chatArchive";
 import { ChatService } from "./chatService";
+import { newerCli } from "../../core/agent/newerCli";
 import { claudeEngine, loadClaudeSdk } from "../../core/drivers/claude/claudeEngine";
 import { gitToolOptions } from "./claude/gitServer";
 import { toolLabel, type Ask } from "./claude/gitTools";
@@ -12,10 +15,31 @@ import { codexEngine, serverWire } from "../../core/drivers/codex/codexEngine";
 
 /** A package's file, unpacked next to the archive in the packaged app, where an executable can run. */
 const modules = (...parts: string[]): string => join(app.isPackaged ? `${app.getAppPath()}.unpacked` : app.getAppPath(), "node_modules", ...parts);
-/** Claude Code's executable, from the SDK's package for this Mac. */
-export const claudeExecutable = (): string => modules("@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude");
-/** Codex's executable, from the package that ships it for this Mac. */
-export const codexExecutable = (): string => modules("@openai", `codex-${process.platform}-${process.arch}`, "vendor", CODEX_TRIPLE, "bin", "codex");
+/** A field of a shipped package's package.json, "" when it can't be read. */
+function packageField(field: string, ...parts: string[]): string {
+  try {
+    const value = (JSON.parse(readFileSync(modules(...parts, "package.json"), "utf8")) as Record<string, unknown>)[field];
+    return typeof value === "string" ? value : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Decided once, so everything in one run of the app uses the same copy. */
+function once(decide: () => string): () => string {
+  let path: string | null = null;
+  return () => (path ??= decide());
+}
+const pick = (name: string, path: string, version: string) => newerCli(name, { path, version }, process.env.PATH ?? "", homedir());
+
+/** Claude Code's executable: the one from the SDK's package for this Mac, or the user's own when it is newer. */
+export const claudeExecutable = once(() => pick("claude",
+  modules("@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, "claude"),
+  packageField("claudeCodeVersion", "@anthropic-ai", "claude-agent-sdk")));
+/** Codex's executable: the one from the package that ships it for this Mac, or the user's own when it is newer. */
+export const codexExecutable = once(() => pick("codex",
+  modules("@openai", `codex-${process.platform}-${process.arch}`, "vendor", CODEX_TRIPLE, "bin", "codex"),
+  packageField("version", "@openai", `codex-${process.platform}-${process.arch}`)));
 const CODEX_TRIPLE = `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
 
 /** `kept`: the file the chats are kept in between runs; `ask`: the dashboard's queries, for the chats' Git tools. */

@@ -21,7 +21,7 @@
     "build:voice": "sh scripts/build-voice.sh"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.346",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.358",
     "@openai/codex": "^0.177.4",
     "@xterm/headless": "6.0.0",
     "node-pty": "1.1.0",

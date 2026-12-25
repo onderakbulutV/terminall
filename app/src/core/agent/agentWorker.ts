@@ -42,7 +42,7 @@ export interface AgentInit {
   settings: AgentSettings;
   inboxPath: string | null;          // agent-inbox.json next to the window's settings (null: kept in memory)
   typesPath: string | null;          // agent-types.json
-  executables?: Executables;         // the agents terminALL ships, for background runs
+  executables?: Executables;         // the agents terminALL runs, for background runs
   version?: string;                  // the app's version, told to a CLI asked for its models
 }
 

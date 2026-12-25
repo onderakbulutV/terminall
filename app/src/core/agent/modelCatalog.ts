@@ -113,7 +113,7 @@ export class ModelCatalog {
 // ---------------------------------------------------------------------------- the real CLIs
 
 export interface CliSources {
-  /** The executables terminALL ships ("" for Claude Code: the SDK's own) and the user's own; missing: found on PATH. */
+  /** The executables terminALL runs ("" for Claude Code: the SDK's own); missing: found on PATH. */
   executables?: { claude: string; codex: string; grok: string };
   tools: Pick<CliTools, "find" | "run">;
   loadClaude: () => Promise<ModelQuery>;

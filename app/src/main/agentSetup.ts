@@ -13,7 +13,7 @@ export interface AgentSetupDeps {
   language: () => string;
 }
 
-/** The Claude Code terminALL ships and the user's own codex and grok commands. */
+/** The Claude Code terminALL runs and the user's own codex and grok commands. */
 export function defaultAgentSetup(home: string, language: () => string): AgentSetupDeps {
   const env = cliEnv(process.env);
   const claude = claudeExecutable();
