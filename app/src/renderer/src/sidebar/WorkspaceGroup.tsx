@@ -1,27 +1,27 @@
 import { useState } from "react";
 import type { GitRepoRow } from "@shared/git";
 import { folderName, type Workspace } from "@shared/workspaces";
-import { BranchIcon, ChatIcon, ChevronIcon, DotsIcon, FolderIcon, PlusIcon, TerminalIcon } from "../components/icons";
-import { ClaudeMark, CodexMark } from "../components/ProviderMark";
+import { BranchIcon, ChevronIcon, DotsIcon, FolderIcon, PlusIcon, RobotIcon } from "../components/icons";
 import { useLayout } from "../store/layout";
 import { useWorkspaces } from "../store/workspaces";
 import type { Checkout, SidebarGroup } from "./groups";
 import { changeCount, repoAt } from "./checkoutInfo";
-import { openIn, removeWorkspace, removeWorktree } from "./worktreeActions";
+import { removeWorkspace, removeWorktree } from "./worktreeActions";
 import { openNewWorktree } from "../sheets/openWorkViews";
 import { useGitSelection } from "../git/selection";
 import { useTabs } from "../store/tabs";
-import { Menu, MenuItem } from "../components/Menu";
+import { Menu, MenuItem, MenuSection } from "../components/Menu";
+import { NewItems } from "./NewItems";
 import { SidebarRow } from "./SidebarRow";
-import { createAgentIn, openChatIn, openSessionIn } from "./workspaceActions";
+import { createAgentIn } from "./workspaceActions";
 import { IndentGuide } from "../components/IndentGuide";
 
 /** Where the lines run: down from the centre of a workspace's arrow, and of a checkout's (indented past it). */
 const WORKSPACE_GUIDE = 6 + 7;
 const CHECKOUT_GUIDE = 18 + 10;
 
-/** A workspace with the sessions in its folders. Its + starts a Claude Code or Codex session in its folder, or a new
- *  agent; its "More" menu renames it, adds a folder or removes it. The last group, Other, lists what belongs to no
+/** A workspace with the sessions in its folders. Its + starts a chat, a terminal or an agent in its folder, or a new
+ *  worktree; its "More" menu renames it, adds a folder or removes it. The last group, Other, lists what belongs to no
  *  workspace; each of its sessions can make a workspace of its folder. */
 export function WorkspaceGroup({ group, activeTab, repos }: { group: SidebarGroup; activeTab: string | null; repos: GitRepoRow[] }) {
   const w = group.workspace;
@@ -60,7 +60,7 @@ export function WorkspaceGroup({ group, activeTab, repos }: { group: SidebarGrou
         </button>
         {w && (
           <>
-            <HeaderButton label={`New session in ${w.name}`} pressed={menu === "new"} hidden onClick={() => setMenu(menu === "new" ? "" : "new")}>
+            <HeaderButton label={`New in ${w.name}`} pressed={menu === "new"} hidden onClick={() => setMenu(menu === "new" ? "" : "new")}>
               <PlusIcon className="size-4" />
             </HeaderButton>
             <HeaderButton label="More" pressed={menu === "more"} hidden onClick={() => setMenu(menu === "more" ? "" : "more")}>
@@ -68,14 +68,13 @@ export function WorkspaceGroup({ group, activeTab, repos }: { group: SidebarGrou
             </HeaderButton>
             {menu === "new" && (
               <Menu onClose={close}>
+                <NewItems w={w} folder={w.folders[0]} name={w.name} />
+                <MenuSection title="Agent" about="Works on a goal in steps.">
+                  <MenuItem icon={<RobotIcon />} onClick={() => createAgentIn(w)}>New agent</MenuItem>
+                </MenuSection>
                 {repoAt(w.folders[0], repos) && (
-                  <MenuItem icon={<BranchIcon />} onClick={() => { close(); openNewWorktree(w.id, w.folders[0]); }}>New worktree…</MenuItem>
+                  <MenuItem icon={<BranchIcon />} onClick={() => openNewWorktree(w.id, w.folders[0])}>New worktree…</MenuItem>
                 )}
-                <MenuItem icon={<ClaudeMark />} onClick={() => { close(); openChatIn(w, "claude"); }}>New Claude chat</MenuItem>
-                <MenuItem icon={<CodexMark />} onClick={() => { close(); openChatIn(w, "codex"); }}>New Codex chat</MenuItem>
-                <MenuItem icon={<ClaudeMark />} onClick={() => { close(); openSessionIn(w, "claude"); }}>Open new Claude session</MenuItem>
-                <MenuItem icon={<CodexMark />} onClick={() => { close(); openSessionIn(w, "codex"); }}>Open new Codex session</MenuItem>
-                <MenuItem icon={<ChatIcon />} onClick={() => { close(); createAgentIn(w); }}>Create agent</MenuItem>
               </Menu>
             )}
             {menu === "more" && (
@@ -137,7 +136,7 @@ function CheckoutRow({ w, checkout: c, repo }: { w: Workspace; checkout: Checkou
       </button>
       <span className={`absolute top-1/2 right-1 -translate-y-1/2 rounded-md bg-bar ${menu ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"}`}>
         <span className="flex rounded-md bg-row-hover">
-        <HeaderButton label={`New session in ${name}`} pressed={menu === "new"} onClick={() => setMenu(menu === "new" ? "" : "new")}>
+        <HeaderButton label={`New in ${name}`} pressed={menu === "new"} onClick={() => setMenu(menu === "new" ? "" : "new")}>
           <PlusIcon className="size-4" />
         </HeaderButton>
         <HeaderButton label={`More for ${name}`} pressed={menu === "more"} onClick={() => setMenu(menu === "more" ? "" : "more")}>
@@ -147,9 +146,7 @@ function CheckoutRow({ w, checkout: c, repo }: { w: Workspace; checkout: Checkou
       </span>
       {menu === "new" && (
         <Menu onClose={close}>
-          <MenuItem icon={<ClaudeMark />} onClick={() => openIn(w, c.path, "claude", name)}>New Claude Code session here</MenuItem>
-          <MenuItem icon={<CodexMark />} onClick={() => openIn(w, c.path, "codex", name)}>New Codex session here</MenuItem>
-          <MenuItem icon={<TerminalIcon />} onClick={() => openIn(w, c.path, "terminal", name)}>New terminal here</MenuItem>
+          <NewItems w={w} folder={c.path} name={name} />
           {!c.worktree && repo && <MenuItem icon={<BranchIcon />} onClick={() => openNewWorktree(w.id, c.path)}>New worktree from here…</MenuItem>}
         </Menu>
       )}

@@ -39,7 +39,7 @@ export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab
     <div ref={box}>
       {!rows.length && (
         <p className="p-6 text-body text-muted">
-          {empty || "No Claude Code session is open. Start one in a terminal tab (⌘T) with claude."}
+          {empty || "No session is open. In the sidebar, choose + beside a workspace to start Claude Code or Codex."}
         </p>
       )}
       {rows.length > 0 && (
