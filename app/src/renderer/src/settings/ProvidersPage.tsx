@@ -2,8 +2,9 @@ import { useEffect, useRef } from "react";
 import type { AgentAccount } from "@shared/agentAccounts";
 import type { AgentInstall } from "@shared/agentInstalls";
 import { AGENTS } from "@shared/terminal";
+import { buttonClass } from "../components/Button";
 import { signInAgent, signOutAgent, useAgentAccounts } from "./agentAccounts";
-import { installAgent, useAgentInstalls } from "./agentInstalls";
+import { installAgent, useAgentInstalls, useGrok } from "./agentInstalls";
 import { Button, Field, Group, Note } from "./controls";
 import { copyText, installText } from "./installText";
 
@@ -38,6 +39,7 @@ export function ProvidersPage() {
               : <Install install={i} />}
           </Field>
         ))}
+        {installs && <Grok />}
       </Group>
       <Note>Signing in opens a terminal here, and you finish in your browser. terminALL never sees your password or token.</Note>
     </>
@@ -59,6 +61,19 @@ function Account({ install, account, waiting }: { install: AgentInstall; account
         ? <Button onClick={() => void signOutAgent(account.agent)}>Sign Out…</Button>
         : <Button tone="primary" onClick={() => signInAgent(account.agent)}>Sign In…</Button>}
     </>
+  );
+}
+
+/** Grok, which you install yourself; agents can give it steps once it is there. */
+function Grok() {
+  const version = useGrok();
+  return (
+    <Field name="Grok" help={version ? `Version ${version.replace(/^v/, "")}, the copy you installed. Agents can give it steps in the background.`
+      : "terminALL finds Grok once you install it. Agents can then give it steps in the background."}>
+      <Status dot={version ? "bg-ok2" : "bg-faint"}>{version === undefined ? "Checking…" : version ? "Installed" : "Not installed"}</Status>
+      {version && <Button onClick={() => signInAgent("grok")}>Sign In…</Button>}
+      {version === null && <a href="https://docs.x.ai/build/overview" target="_blank" rel="noreferrer" className={buttonClass()}>How to install</a>}
+    </Field>
   );
 }
 

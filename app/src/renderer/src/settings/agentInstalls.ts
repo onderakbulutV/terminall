@@ -1,5 +1,5 @@
 // Claude Code and Codex on this Mac, as the main process last said, and installing them.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 import type { AgentInstall } from "@shared/agentInstalls";
 import { AGENTS, type Agent } from "@shared/terminal";
@@ -15,6 +15,22 @@ export function useAgentInstalls(): AgentInstall[] | null {
     return window.terminall.agentSetup.onInstalls(show);
   }, []);
   return useInstalls((s) => s.installs);
+}
+
+const GROK_EVERY_MS = 5000;
+
+/** Grok's version, null while it isn't installed, undefined until it is known; looked for again while the page is open,
+ *  as you install it yourself. */
+export function useGrok(): string | null | undefined {
+  const [version, setVersion] = useState<string | null>();
+  useEffect(() => {
+    let current = true;
+    const look = () => void window.terminall.agentSetup.grok().then((v) => current && setVersion(v));
+    look();
+    const timer = version ? null : setInterval(look, GROK_EVERY_MS);
+    return () => { current = false; if (timer) clearInterval(timer); };
+  }, [version]);
+  return version;
 }
 
 /** Downloads an agent; it says so when it is done, also when Settings was closed meanwhile. */

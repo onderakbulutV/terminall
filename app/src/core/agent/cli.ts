@@ -9,7 +9,7 @@ import type { ModelProvider } from "@shared/agentModels";
 import { ProviderError } from "./plan";
 
 export const CLI_TIMEOUT = 240;                 // seconds
-export const CLI_DIRS = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"];
+export const CLI_DIRS = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.grok/bin"];
 /** What the drafting commands may read from the environment to bill an API account instead of the plan, or to
  *  reach another host: removed, so "your plan" stays true whatever the shell exported. */
 export const CLI_ENV_DROP = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
@@ -85,6 +85,10 @@ export function findClis(name: string, path: string, home: string, canRun: (p: s
 /** The first of them. */
 export const findCli = (name: string, path: string, home: string, canRun: (p: string) => boolean = isExecutable): string | null =>
   findClis(name, path, home, canRun)[0] ?? null;
+
+/** Where the user's own Grok is, or where its installer will put it: a Grok installed while terminALL runs is used at
+ *  once. */
+export const grokPath = (path: string, home: string): string => findCli("grok", path, home) ?? join(home, ".grok/bin/grok");
 
 /** A RunCli that starts real processes, with no standard input and the environment `env`. */
 export function spawnCli(env: Record<string, string>): RunCli {

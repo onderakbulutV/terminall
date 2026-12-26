@@ -8,8 +8,7 @@ export const PROVIDER_CHOICES: [AgentSettings["provider"], string, string][] = [
   ["grok", "Grok", "Uses your Grok plan."],
 ];
 
-/** Each agent's name, and the command it is installed and signed in with. */
+/** Each agent's name. */
 export const PROVIDER_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", grok: "Grok" };
-export const PROVIDER_COMMANDS: Record<string, string> = { "claude-code": "claude", codex: "codex", grok: "grok" };
 
 export const languageName = (language: string): string => (language === "same" ? "The goal's own language" : language);
