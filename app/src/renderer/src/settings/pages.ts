@@ -2,7 +2,7 @@
 import type { SettingsView } from "@shared/settings";
 import { shortcutText } from "./shortcuts";
 
-export type PageId = "appearance" | "columns" | "tags" | "notifications" | "alerts" | "agent" | "agents" | "coding-agents" | "github" | "voice" | "shortcuts";
+export type PageId = "appearance" | "columns" | "tags" | "notifications" | "alerts" | "agents" | "supervisor" | "providers" | "github" | "voice" | "shortcuts";
 
 export interface SettingsPage {
   id: PageId;
@@ -25,15 +25,15 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
       keywords: "sound banner notify" },
     { id: "alerts", title: "Alerts", about: "When the sessions table warns about a session.", keywords: "context stuck warning threshold" },
   ]],
-  ["Agent", [
-    { id: "agent", title: "Supervisor", about: "Turns agents on, and chooses who supervises them.",
-      keywords: "ai agents supervisor claude codex subscription plan model instructions prompt provider language rules" },
-    { id: "agents", title: "Agents", about: "How long a step may be, how long an agent and a step may take, how its pull requests are checked, whether steps and read-only helpers work side by side, and the models an agent may choose for each step.",
-      keywords: "agent agents step steps prompt length limit characters long short file model models claude codex sonnet opus haiku time minutes hours" },
+  ["Automation", [
+    { id: "agents", title: "Agents", about: "Turn agents on, and choose their limits, their models and how their pull requests are checked.",
+      keywords: "agent agents turn on off enable step steps prompt length limit characters long short file model models claude codex sonnet opus haiku time minutes hours side by side helpers" },
+    { id: "supervisor", title: "Supervisor", about: "Who plans an agent's steps and reads their answers, and what it is told.",
+      keywords: "ai agents supervisor claude codex subscription plan model instructions prompt provider language rules check checks" },
   ]],
   ["Accounts", [
-    { id: "coding-agents", title: "Coding Agents", about: "Install each agent, and sign in with your own subscription.",
-      keywords: "install download update claude code codex agent agents account sign in sign out log in login logout subscription plan chatgpt max pro" },
+    { id: "providers", title: "Providers", about: "Install Claude Code and Codex, and sign in with your own subscription.",
+      keywords: "install download update claude code codex coding agent agents account sign in sign out log in login logout subscription plan chatgpt max pro" },
     { id: "github", title: "GitHub", about: "Your GitHub connection: sign in or out.",
       keywords: "github gh cli account sign in sign out log in logout connect disconnect pull request token" },
   ]],

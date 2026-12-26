@@ -3,7 +3,7 @@
 import type { AgentNotice } from "@shared/agent";
 import { tell } from "../../feedback/feedback";
 
-export const SIGN_IN_WHERE = "Use Sign In… in Settings › Coding Agents.";
+export const SIGN_IN_WHERE = "Use Sign In… in Settings › Providers.";
 
 /** The toast's text: its title over its message (a notice without a message shows nothing). */
 export const noticeText = (n: AgentNotice): string => (n.message ? (n.title ? `${n.title}\n${n.message}` : n.message) : "");

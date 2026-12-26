@@ -20,7 +20,7 @@ export interface AgentInstall {
 
 export const isAgent = (v: unknown): v is Agent => typeof v === "string" && Object.hasOwn(AGENTS, v);
 
-const ENDING = " isn't installed. Install it in Settings › Coding Agents.";
+const ENDING = " isn't installed. Install it in Settings › Providers.";
 
 /** What the window says when an agent has no copy to run. */
 export const notInstalled = (agent: Agent): string => AGENTS[agent] + ENDING;

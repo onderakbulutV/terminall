@@ -52,9 +52,10 @@ describe("override values", () => {
 describe("settings pages", () => {
   it("are found by their words and their settings' names", () => {
     expect(filterPages("", view).flatMap(([, p]) => p.map((x) => x.id))).toHaveLength(11);
-    expect(filterPages("sign out", view)[0][1].map((p) => p.id)).toEqual(["coding-agents", "github"]);
-    expect(filterPages("chatgpt", view)[0][1].map((p) => p.id)).toEqual(["coding-agents"]);
+    expect(filterPages("sign out", view)[0][1].map((p) => p.id)).toEqual(["providers", "github"]);
+    expect(filterPages("chatgpt", view)[0][1].map((p) => p.id)).toEqual(["providers"]);
     expect(filterPages("step limit", view)[0][1].map((p) => p.id)).toEqual(["agents"]);
+    expect(filterPages("turn on", view)[0][1].map((p) => p.id)).toEqual(["agents"]);
     expect(filterPages("theme", view)).toEqual([["General", [findPage("appearance")]]]);
     expect(filterPages("context_alert", view)[0][1].map((p) => p.id)).toEqual(["alerts"]);
     expect(filterPages("sidebar", view)[0][1].map((p) => p.id)).toEqual(["shortcuts"]);

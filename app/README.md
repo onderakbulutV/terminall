@@ -82,5 +82,5 @@ drivers; a background step also keeps the agent's processes in hand and words it
 check. `src/core/drivers/drivers.test.ts` runs the same checks on every driver: a new agent is a new driver that passes
 them. Each agent runs from the user's own copy when that is new enough (`src/core/agent/ownCli.ts`), else from one the
 app downloads when the user clicks Install (`src/main/agentClis.ts`), signed in with the user's own subscription
-(Settings › Coding Agents). `src/core/agent/agentPackages.ts` names the version, address and checksum of each download;
+(Settings › Providers). `src/core/agent/agentPackages.ts` names the version, address and checksum of each download;
 a test keeps them the same as `package-lock.json`, so change both together.

@@ -9,8 +9,8 @@ export function AgentOff() {
         An agent works on a goal one step at a time: its supervisor plans each step, a Claude Code or Codex session does
         it, and the supervisor reads the answer before the next one.
       </p>
-      <p className="text-muted">Agents are off. Turn them on in Settings › Supervisor.</p>
-      <div><Button primary onClick={() => openSettings("agent")}>Open Settings › Supervisor</Button></div>
+      <p className="text-muted">Agents are off. Turn them on in Settings › Agents.</p>
+      <div><Button primary onClick={() => openSettings("agents")}>Open Settings › Agents</Button></div>
     </div>
   );
 }

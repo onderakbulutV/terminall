@@ -39,9 +39,9 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 ![An agent's conversation, delivered: its phases from plan to delivery, and its rounds, with Codex planning and Claude Code building and testing in the background](docs/agents.png)
 
-**Build your own agents.** An agent type is defined once and used for any number of agents: its instructions, up to four sub-agents (each a part of the work with a session of its own), the checks that mean it is done, and its limits. Agents (`g`) are off until you turn them on in Settings › Supervisor, where you also choose who supervises them.
+**Build your own agents.** An agent type is defined once and used for any number of agents: its instructions, up to four sub-agents (each a part of the work with a session of its own), the checks that mean it is done, and its limits. Agents (`g`) are off until you turn them on in Settings › Agents; Settings › Supervisor is where you choose who supervises them.
 
-**Sign in with your own subscription.** Settings › Coding Agents shows each agent, the account and plan it is signed in with, and **Sign In…** or **Sign Out…** beside it. Signing in runs the agent's own sign-in in a terminal tab and finishes in your browser; terminALL never sees your password or token. When a chat or a step stops because an agent isn't signed in, **Sign In…** appears right there.
+**Sign in with your own subscription.** Settings › Providers shows each agent, the account and plan it is signed in with, and **Sign In…** or **Sign Out…** beside it. Signing in runs the agent's own sign-in in a terminal tab and finishes in your browser; terminALL never sees your password or token. When a chat or a step stops because an agent isn't signed in, **Sign In…** appears right there.
 
 **And more:** a Library of saved prompts and project presets (`s`, `p`), a command palette (⌘K), dictation into any message field (⌃⇧V, recognised on this Mac), and a right-click on a session to continue it in terminALL or close it.
 
@@ -60,7 +60,7 @@ terminALL runs on macOS on Apple silicon.
 3. Open terminALL. It is signed with an Apple Developer ID and notarized by Apple, so macOS only asks once whether
    to open an app downloaded from the internet.
 
-terminALL runs the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex](https://github.com/openai/codex) you already have, when they are new enough. If you don't have one, click **Install** beside it in Settings › Coding Agents: terminALL downloads a copy of its own (about 160 MB for Claude Code, 140 MB for Codex) from npm and checks it before it runs. Nothing is downloaded until you click. Then sign in there with your own Claude or ChatGPT subscription. terminALL has no API key option.
+terminALL runs the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex](https://github.com/openai/codex) you already have, when they are new enough. If you don't have one, click **Install** beside it in Settings › Providers: terminALL downloads a copy of its own (about 160 MB for Claude Code, 140 MB for Codex) from npm and checks it before it runs. Nothing is downloaded until you click. Then sign in there with your own Claude or ChatGPT subscription. terminALL has no API key option.
 
 The copy terminALL downloads is for its chats and agents. To type `claude` or `codex` in terminALL's terminals, install them yourself; both use the same sign-in.
 

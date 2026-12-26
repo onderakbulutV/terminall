@@ -150,7 +150,7 @@ describe("routing a card", () => {
     card.agent = "claude";
     route(card, projects(world), world.now);
     expect(card.target).toBeNull();
-    expect(card.note).toBe("Claude Code isn't installed. Install it in Settings › Coding Agents.");
+    expect(card.note).toBe("Claude Code isn't installed. Install it in Settings › Providers.");
   });
 });
 

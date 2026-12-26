@@ -49,7 +49,7 @@ export function openChat(chat: ChatState): void {
 /** Says why a chat didn't start; an agent that isn't installed is installed in Settings, so it opens there. */
 export function chatRefused(reply: Extract<ChatStarted, { error: string }>): void {
   warn(reply.error);
-  if (reply.notInstalled) openSettings("coding-agents");
+  if (reply.notInstalled) openSettings("providers");
 }
 
 /** Starts a chat with `agent` in `cwd` and shows it in a tab (under `workspace`, when started from one); returns its
