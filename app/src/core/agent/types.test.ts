@@ -30,7 +30,7 @@ describe("agent types", () => {
     expect(t!.id.startsWith("type-")).toBe(true);
     expect(t!.subAgents.map((s) => s.id)).toEqual(["reviewer", "fixer"]);
     expect(t!.sessions()).toEqual({ codex: 1, claude: 1 });
-    expect(t!.mechanics()).toContain("reviewer (Codex)");
+    expect(t!.mechanics()).toContain("- reviewer: ");
     expect(types.put({ ...REVIEWER, id: "product-manager" }).problem).toContain("can't be changed");
     expect(types.delete("custom")).toContain("can't be deleted");
     const again = new AgentTypes(path);                                     // kept on disk
@@ -80,7 +80,6 @@ describe("agent types", () => {
     expect(t!.subAgents.map((s) => [s.id, s.worker])).toEqual([["reviewer", "grok"], ["fixer", "claude"]]);
     expect(t!.workers()).toEqual(["claude", "grok"]);
     expect(t!.sessions()).toEqual({ grok: 1, claude: 1 });
-    expect(t!.mechanics()).toContain("reviewer (Grok)");
     const back = fromJson(JSON.parse(JSON.stringify(toJson(t!))));
     expect(back && toJson(back)).toEqual(toJson(t!));
   });

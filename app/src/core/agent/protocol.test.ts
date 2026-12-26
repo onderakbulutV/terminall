@@ -78,7 +78,7 @@ describe("decisions", () => {
   const slots = { planner: "codex", "developer-1": "claude", "developer-2": "claude" };
   it.each([
     [{ slot: "designer" }, "isn't one of this agent's sub-agents"],
-    [{ slot: "planner", agent: "claude" }, "planner is a codex sub-agent"],
+    [{ slot: "planner", agent: "grok" }, "may not use now (claude or codex can take its steps)"],
     [{ slot: "", agent: "claude" }, "no slot"],
   ])("refuses a task for a wrong slot or worker: %j", (task, problem) => {
     const d = protocol.validateDecision(decision("send", { project: "terminall", goal: "Do it", ...task }),
@@ -104,7 +104,7 @@ describe("decisions", () => {
     expect(grok("opus").why).toContain("which grok doesn't list (grok-4, grok-code-1)");
   });
 
-  it("lets the slot decide the worker, and leaves the slot out for an agent without sub-agents", () => {
+  it("leaves a step with the slot's worker when it names none, and leaves the slot out for an agent without sub-agents", () => {
     const d = protocol.validateDecision(decision("send", { project: "terminall", goal: "Plan it", slot: "planner" }),
       ["terminall"], ["claude", "codex"], [], slots);
     expect([d.ok?.task?.agent, d.ok?.task?.slot]).toEqual(["codex", "planner"]);
@@ -163,7 +163,7 @@ describe("an agent described in your own words", () => {
     expect(protocol.validateAgentDraft({ goal: "g", agents: ["grok", "codex"] }, []).fields?.agents).toEqual(["codex", "grok"]);
   });
 
-  it("takes a model its worker's CLI lists, or its default, refuses any other, and lets a sub-agent's step go to the other worker only then", () => {
+  it("takes a model its worker's CLI lists, or its default, and refuses any other", () => {
     const slots = { planner: "codex", "developer-1": "claude" };
     const roles = { planner: "plan", "developer-1": "build" } as const;
     const models = { claude: [listed("claude-opus-5-5"), listed("claude-sonnet-5-5")], codex: [listed("gpt-6.3-astra"), listed("gpt-6.2-sol")] };
@@ -180,7 +180,7 @@ describe("an agent described in your own words", () => {
       + "runs only on the strongest models. Choose one of gpt-6.3-astra, or \"\" for its default.");   // planning: the strongest only
     expect(ok({ agent: "claude", model: "claude-opus-5-5", model_reason: "Claude plans this better" }).ok!.task)
       .toMatchObject({ agent: "claude", slot: "planner", model: "claude-opus-5-5" });
-    expect(ok({ agent: "claude" }, null).why).toContain("planner is a codex sub-agent");             // no choosing: its own worker
+    expect(ok({ agent: "claude" }, null).ok!.task).toMatchObject({ agent: "claude", slot: "planner", model: "" });   // the worker is its choice also then
     expect(ok({ model: "gpt-6.2-sol" }, null).ok!.task!.model).toBe("");                           // no choosing: no model
   });
 

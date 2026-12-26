@@ -201,7 +201,8 @@ export interface AgentCriterion {
 export interface AgentSlotView {
   id: string;
   label: string;
-  worker: "claude" | "codex" | "grok";
+  /** Who did its last step and has its session, "" when nobody has yet. */
+  worker: "claude" | "codex" | "grok" | "";
   readOnly: boolean;
   keepsPlan: boolean;
   session: string;             // the session it is bound to ("" for none yet)

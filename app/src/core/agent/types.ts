@@ -52,12 +52,12 @@ export const PROJECT_RULES_RULE = "Before you commit, read the project's rules f
 
 export const isWorker = (value: unknown): value is Worker => (WORKERS as readonly unknown[]).includes(value);
 
-/** A part of an agent that takes steps: one kind of worker, one session. */
+/** A part of an agent that takes steps. The agent chooses the worker for each one (supervisorSystem.workersLine). */
 export class SubAgent {
   constructor(
     public id: string,                 // from its label: "planner", "developer-1"
     public label: string,              // "Planner"
-    public worker: Worker,             // claude / codex / grok: the only kind of session it takes
+    public worker: Worker,             // claude / codex / grok: who takes its first step when the agent doesn't say
     public instructions = "",          // added to every step it gets (one line, shown in the prompt you approve)
     public readOnly = false,           // its steps are told not to change files (an instruction, not a sandbox)
     public keepsPlan = false,          // its latest answer is kept whole as "the plan", which the supervisor reads
@@ -124,14 +124,14 @@ export class AgentType {
   /** How its sub-agents work, for its supervisor: always added after the instructions, whatever they say. */
   mechanics(): string {
     if (!this.subAgents.length) return "";
-    const lines = ["This agent works through these sub-agents, one step at a time; each keeps its own session:"];
+    const lines = ["This agent works through these sub-agents, one step at a time; each keeps its own session while the same worker has it:"];
     for (const s of this.subAgents) {
       const extra = (s.readOnly ? " It is told not to change files." : "") +
         (s.keepsPlan ? " Its latest answer is kept in full as the plan." : "") +
         (reviews(s) ? " It starts fresh for every review, without its earlier sessions: give it what to check." : "");
-      lines.push(`- ${s.id} (${WORKER_NAMES[s.worker]}): ${s.instructions || s.label}.${extra}`);
+      lines.push(`- ${s.id}: ${s.instructions || s.label}.${extra}`);
     }
-    lines.push("Set task.slot to the sub-agent that should do the step; its kind of worker is fixed.");
+    lines.push("Set task.slot to the sub-agent whose part the step is.");
     const keeper = this.planKeeper();
     if (keeper) {
       lines.push(`The latest plan is given to you in full as "plan". Only you and ${keeper.id} see it: no ` +
@@ -189,7 +189,7 @@ export const BUILTIN: readonly AgentType[] = Object.freeze([
   frozen(new AgentType({
     id: PRODUCT_MANAGER, name: "Product manager",
     description: "Plans a feature and revises the plan until it is right, then has it built, tested and delivered on its own " +
-      "branch. Codex plans and Claude Code builds by default; it can choose the model for each step.",
+      "branch. It chooses which worker and model does each step.",
     instructions: PM_INSTRUCTIONS,
     subAgents: [
       new SubAgent("planner", "Planner", "codex", "Writes and revises the implementation plan", true, true),

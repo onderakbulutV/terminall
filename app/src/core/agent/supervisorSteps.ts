@@ -95,13 +95,17 @@ function followDelivered(host: StepHost, m: Mission, card: Card): boolean {
   const n = m.round, worker = workerOf(card);
   // the slot keeps this session from now on; a background run starts fresh each time, so there is nothing to keep. A
   // reviewer keeps none: each review starts without the earlier steps' context
-  const ownWorker = !card.agent || m.type().sub(card.slot)?.worker === card.agent;   // not a step it gave the other kind
   const keeps = !reviews(m.type().sub(card.slot));
-  if (card.slot && card.target && ownWorker && keeps && !isBackground(card.target) && !Object.hasOwn(m.slots, card.slot)) {
-    m.slots[card.slot] = { sid: card.target.sid, name: worker, root: card.root };
+  if (card.slot && card.target && keeps) {
+    // given to another worker, it is that one's from now on: the earlier one's sessions are let go
+    if (m.lastWorker(card.slot) !== card.target.agent) delete m.slots[card.slot];
+    if (m.resumes[card.slot]?.agent !== card.target.agent) delete m.resumes[card.slot];
+    if (!isBackground(card.target) && !Object.hasOwn(m.slots, card.slot)) {
+      m.slots[card.slot] = { sid: card.target.sid, name: worker, root: card.root, agent: card.target.agent };
+    }
   }
   const { outcome, texts } = host.chat.turns.turn(card);
-  if (outcome === TURN_DONE && card.slot && keeps && ownWorker && isBackground(card.target) && card.runSession) {
+  if (outcome === TURN_DONE && card.slot && keeps && isBackground(card.target) && card.runSession) {
     // its next background step continues this session
     const last = m.resumes[card.slot];
     m.resumes[card.slot] = { session: card.runSession, agent: card.target!.agent, root: card.root,
@@ -197,7 +201,8 @@ function noteEdits(host: StepHost, m: Mission, card: Card): void {
 /** Why a task can't go to its slot ("" when it can): a slot bound to a session works in that session's project only. */
 export function slotProblem(m: Mission, task: Task): string {
   const bound = Object.hasOwn(m.slots, task.slot) ? m.slots[task.slot] : null;
-  if (bound && bound.root && m.rootOf(task.project) !== bound.root) {
+  const has = m.lastWorker(task.slot);                   // another worker starts without that session
+  if (bound && bound.root && (!has || !task.agent || task.agent === has) && m.rootOf(task.project) !== bound.root) {
     return `The supervisor gave ${task.slot} a task in ${task.project}, but ${task.slot} works in ${String(bound.name)}, `
       + "in another project.";
   }
@@ -275,6 +280,10 @@ export function pieceCard(host: StepHost, m: Mission, task: Task, piece: Piece):
   return card;
 }
 
+/** What a worker is told when it takes a sub-agent's part over from another. */
+const takeOver = (from: string): string => `You take this part over from ${agentLabel(from)}, whose session you can't see: read what is `
+  + "there already, committed and not, before you go on, and don't do it again.";
+
 /** A task card for the step, routed to the project's session (or a background run) like a drafted card, and owned
  *  by the agent. */
 export function stepCard(host: StepHost, m: Mission, task: Task): Card {
@@ -289,8 +298,9 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
   card.owner = m.id;
   card.round = m.round;
   const slot = m.type().sub(task.slot);
-  // a step the agent gave to the other kind of worker isn't held to the sub-agent's own session
-  const own = !task.agent || !slot || task.agent === slot.worker;
+  // a step the agent gave to another worker isn't held to the session the sub-agent had
+  const before = slot ? m.lastWorker(slot.id) : "";
+  const own = !task.agent || !before || task.agent === before;
   const fresh = reviews(slot);                               // a reviewer starts fresh every time
   const bound = own && slot && !fresh && Object.hasOwn(m.slots, slot.id) ? m.slots[slot.id] : null;
   const added: string[] = [];
@@ -301,6 +311,7 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
       .map(([, b]) => b.sid);                                 // and never takes another's
     if (slot.instructions) added.push(`Your part, as ${slot.label}: ${slot.instructions}`);
     if (slot.readOnly) added.push(READ_ONLY_RULE);
+    if (!own && !fresh) added.push(takeOver(before));
     if (fresh) {
       const changed = chat.cards.some((c) => c.owner === m.id && c.state === DELIVERED && !m.type().sub(c.slot)?.readOnly);
       added.push(reviewRule(m.branch, m.criteria, changed));
@@ -335,7 +346,7 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
       card.setState(NEEDS_INPUT, `${slot!.label}'s session (${String(bound.name)}) isn't open any more. Open it again, or `
         + "reply to the agent to let another session take over.", now);
     } else if (slot && card.target === null && !bound && !card.choices.length) {
-      card.setState(NEEDS_INPUT, `No ${agentLabel(slot.worker)} session is free for ${slot.label} in ${project.name}: open `
+      card.setState(NEEDS_INPUT, `No ${agentLabel(task.agent || slot.worker)} session is free for ${slot.label} in ${project.name}: open `
         + "another one, or reply to the agent to do without it.", now);
     }
   } else {

@@ -2,11 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { call, failed } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
 import { typePayload, type TypeEditing } from "../agentKinds";
-import { WORKERS, type Worker } from "../agentState";
 import { useAgents } from "../agentsStore";
 import { Button, IconButton, INPUT, LABEL } from "../ui";
 import { ListEditor } from "./ListEditor";
-import { Select } from "../../../components/Select";
 import { InfoTip } from "../../../components/InfoTip";
 import { succeed, warn } from "../../../feedback/feedback";
 
@@ -59,15 +57,12 @@ export function TypeEditor({ start }: { start: TypeEditing }) {
           onChange={(x) => change({ instructions: x.target.value })} className={INPUT} />
       </Field>
       <p className={`${LABEL} flex items-center gap-1.5`}>Sub-agents (optional, up to 4)
-        <InfoTip text="Each keeps its own session. Without them, any session of the chosen workers takes a step." label="About sub-agents" /></p>
+        <InfoTip text="Each is a part of the work with a session of its own; the agent chooses who does each step. Without them, any session of the chosen workers takes a step." label="About sub-agents" /></p>
       {e.subs.map((sub, i) => (
         <div key={i} className="flex flex-col gap-1 rounded-md border border-border px-2 py-2">
           <div className="flex items-center gap-1">
             <input type="text" maxLength={40} value={sub.label} placeholder="Name, e.g. Reviewer" aria-label={`Sub-agent ${i + 1} name`}
               onChange={(x) => setSub(i, { label: x.target.value })} className={`${INPUT} flex-1`} />
-            <Select value={sub.worker} aria-label={`Sub-agent ${i + 1} worker`} onChange={(x) => setSub(i, { worker: x.target.value as Worker })}>
-              {WORKERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </Select>
             <IconButton name="close" label={`Remove sub-agent ${i + 1}`} onClick={() => change({ subs: e.subs.filter((_, j) => j !== i) })} />
           </div>
           <input type="text" maxLength={600} value={sub.instructions} placeholder="What it does, e.g. Reviews the code and lists problems"

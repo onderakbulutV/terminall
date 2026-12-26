@@ -44,7 +44,8 @@ describe("how an agent stands", () => {
     expect(waitingCount([makeAgent({ state: "needs you" }), makeAgent({ state: "waiting for you to approve the step" }),
       makeAgent({ state: "needs you", paused: true }), makeAgent({ state: "done" })], [])).toBe(2);
     expect(slotsLine([{ label: "Planner", worker: "codex", session: "docs-site" },
-      { label: "Developer 1", worker: "claude", session: "" }])).toBe("Planner (Codex): docs-site · Developer 1 (Claude Code): not used yet");
+      { label: "Developer 1", worker: "claude", session: "" }, { label: "Developer 2", worker: "", session: "" }]))
+      .toBe("Planner (Codex): docs-site · Developer 1 (Claude Code): in the background · Developer 2: not used yet");
   });
 
   it("reads an agent's state as a short label and a tone", () => {

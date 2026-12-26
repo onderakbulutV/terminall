@@ -15,7 +15,7 @@ import { readPieces, piecesJson, restoredPiece, type Piece } from "./pieceState"
 import { isEnvelope, type Envelope } from "./protocol";
 import { rstrip, splitLines, strip } from "./runs/lines";
 import { cpSlice, fold } from "./text";
-import { AgentType, builtin, CUSTOM, fromJson as typeFromJson, isInt, isWorker, line, toJson as typeToJson, WORKERS } from "./types";
+import { AgentType, builtin, CUSTOM, fromJson as typeFromJson, isInt, isWorker, line, toJson as typeToJson, WORKERS, type Worker } from "./types";
 
 // What an agent is doing
 export const PLANNING = "planning the next step";      // the supervisor is (or is about to be) asked what to do next
@@ -64,7 +64,7 @@ export interface MissionFields {
   criteria: string[];                  // success criteria: when the goal counts as reached
   constraints: string[];
   projects: Project[];                 // the projects it may give tasks in
-  agents: string[];                    // "claude" / "codex" / "grok": the workers it may use
+  agents: string[];                    // "claude" / "codex" / "grok": the workers you chose (with sub-agents: their usual ones)
   mode: string;
   rounds: number;                      // rounds it may use before it asks you for more
   limit: number;                       // the current limit (grows by `rounds` when you allow more)
@@ -150,17 +150,33 @@ export class Mission implements MissionFields {
     return type;
   }
 
-  /** What the supervisor is told the agent is (no folder paths: only project and session names). */
-  definition(): Json {
+  /** The worker that did a sub-agent's last step, whose session it still has ("" when it has none). */
+  lastWorker(slotId: string): Worker | "" {
+    const bound = Object.hasOwn(this.slots, slotId) ? this.slots[slotId] : null;
+    const agent = bound ? bound.agent ?? this.type().sub(slotId)?.worker     // a binding saved before it named its worker
+      : Object.hasOwn(this.resumes, slotId) ? this.resumes[slotId].agent : "";
+    return isWorker(agent) ? agent : "";
+  }
+
+  /** Who takes a sub-agent's step when the supervisor doesn't say, of the `workers` that can take one: who has its
+   *  session, else its type's usual worker, else any that can. */
+  workerFor(slotId: string, workers: readonly string[]): string {
+    const usual = this.type().sub(slotId)?.worker ?? "";
+    return [this.lastWorker(slotId), usual].find((w) => w && workers.includes(w)) ?? workers[0] ?? usual;
+  }
+
+  /** What the supervisor is told the agent is (no folder paths: only project and session names). `workers`: who can take
+   *  a step now. */
+  definition(workers: readonly string[] = this.agents): Json {
     const t = this.type();
     const d: Json = {
       name: this.name, type: t.name, role: this.role, goal: this.goal, success_criteria: this.criteria,
-      constraints: this.constraints, projects: this.projects.map((p) => p.name), workers: this.agents,
+      constraints: this.constraints, projects: this.projects.map((p) => p.name), workers: [...workers],
       round: this.round, max_rounds: this.limit,
     };
     if (t.subAgents.length) {
       d.slots = t.subAgents.map((s) => ({
-        slot: s.id, worker: s.worker, does: s.instructions || s.label, told_not_to_change_files: s.readOnly,
+        slot: s.id, worker: this.workerFor(s.id, workers), does: s.instructions || s.label, told_not_to_change_files: s.readOnly,
         keeps_plan: s.keepsPlan, session: this.sessionOf(s.id) || "none yet",
       }));
     }

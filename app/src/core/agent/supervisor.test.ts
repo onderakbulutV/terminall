@@ -930,6 +930,55 @@ describe("a sub-agent's background steps", () => {
   });
 });
 
+describe("who does an agent's steps", () => {
+  const plan = (agent: string, o: Json = {}): Json => decision("send", { project: "terminall", agent, slot: "planner", goal: "Plan it", ...o });
+  /** An agent on its own with `installed` workers, whose steps end at once. */
+  const onItsOwn = async (installed: string[], decisions: Json[], kind: Json = { kind: PRODUCT_MANAGER }, more: Partial<AgentsOptions> = {}) => {
+    const runs = new Runs(installed);
+    const sup = new TestSupervisor(decisions);
+    const resumed: string[] = [];
+    const t = await setup(sup, { mode: "auto", rounds: 12, ...kind }, { runner: runs.runner }, more);
+    const step = async () => {
+      await run(t.agents);
+      const [card] = await run(t.agents);
+      expect(await t.chat.send(card)).toBe(RUNNING);
+      const made = runs.made.at(-1)!;
+      resumed.push(made.resume);
+      made.emit(started(made.resume || `s-${runs.made.length}`));
+      made.emit(finished(true, report("done", "Done")));
+      await new Promise((r) => setTimeout(r, 0));
+      return card;
+    };
+    return { ...t, sup, step, resumed, definition: (i: number) => (sup.asked[i] as { agent: { workers: string[]; slots: Json[] } }).agent };
+  };
+
+  it("is the agent's choice for every step, also of a type made for one kind of worker", async () => {
+    const types = new AgentTypes(null);
+    const { type } = types.put({ ...REVIEWER, sub_agents: [{ label: "Fixer", worker: "claude", instructions: "Fixes" }] });
+    const t = await onItsOwn(["claude", "codex"], [decision("send", { project: "terminall", agent: "codex", slot: "fixer", goal: "Fix it" })],
+      { kind: type!.id, criteria: "Fixed" }, { types });
+    expect((await t.step()).target!.agent).toBe("codex");
+    expect(t.definition(0).workers).toEqual(["claude", "codex"]);
+  });
+
+  it("goes on with what is installed when a sub-agent's usual worker isn't", async () => {
+    const t = await onItsOwn(["claude"], [plan("any")]);
+    expect((await t.step()).target!.agent).toBe("claude");
+    expect(t.definition(0)).toMatchObject({ workers: ["claude"], slots: [{ slot: "planner", worker: "claude" }, {}, {}] });
+  });
+
+  it("starts a new worker without the old one's session, tells it to look first, and leaves the part with it", async () => {
+    const t = await onItsOwn(["claude", "codex"], [plan("codex"), plan("codex"), plan("claude"), plan("any"), plan("codex")]);
+    const cards = [await t.step(), await t.step(), await t.step(), await t.step(), await t.step()];
+    expect(cards.map((c) => c.target!.agent)).toEqual(["codex", "codex", "claude", "claude", "codex"]);
+    const took = (from: string) => `You take this part over from ${from}, whose session you can't see`;
+    expect(cards.map((c) => /take this part over from (Codex|Claude)/.exec(c.constraints.join("\n"))?.[1] ?? "")).toEqual(["", "", "Codex", "", "Claude"]);
+    expect(cards[2].constraints.join("\n")).toContain(took("Codex"));
+    expect(t.resumed).toEqual(["", "s-1", "", "s-3", ""]);
+    expect(t.definition(3).slots[0]).toMatchObject({ slot: "planner", worker: "claude" });
+  });
+});
+
 describe("a step under way in the background", () => {
   it("takes your words into its turn, and the supervisor hears them next round", async () => {
     const runs = new Runs();

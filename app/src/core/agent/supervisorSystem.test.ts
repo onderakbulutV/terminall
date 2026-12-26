@@ -31,6 +31,19 @@ describe("the supervisor's instructions", () => {
     expect(systemFor({ language: "English", instructions: "" })).toContain(builtin(CUSTOM)!.instructions);
   });
 
+  it("let the agent choose who does each step among the workers that can take one now, with a whole handoff", () => {
+    const say = (workers: string[], type = PRODUCT_MANAGER) =>
+      systemFor({ language: "English", instructions: "" }, builtin(type), "", true, false, false, workers);
+    const both = say(["claude", "codex"]);
+    expect(both).toContain('no other: Claude Code ("claude"), Codex ("codex").');
+    expect(both).toContain("change a sub-agent's worker only for a reason");
+    expect(both).toContain("handoff: the goal, the agreed steps it needs, what is done and in which files");
+    expect(both).not.toMatch(/kind of worker is fixed|planner \(Codex\)/);
+    expect(say(["claude"])).toContain("Only Claude Code can take steps on this Mac now");
+    expect(say(["claude"])).not.toContain("Codex (\"codex\")");
+    expect(say(["claude", "codex"], CUSTOM)).not.toContain("You decide who does each step");   // you chose its workers
+  });
+
   it("tell an agent in auto mode to decide by itself, keeping to the rules", () => {
     const sup = { language: "English", instructions: "" };
     expect(systemFor(sup, builtin(PRODUCT_MANAGER), "", true)).toContain(AUTO_DECIDES);
