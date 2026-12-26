@@ -35,13 +35,18 @@ export interface AppearanceStyle {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-export function appearanceStyle(a: Appearance, fontSizes: readonly [number, number] = [11, 16]): AppearanceStyle {
-  const theme = THEMES.includes(a.theme) ? a.theme : "dark";
+/** The root font size in px: what one rem is. */
+export function rootFontPx(a: Pick<Appearance, "font_size">, fontSizes: readonly [number, number] = [11, 16]): number {
   const size = clamp(Number(a.font_size) || BASE_FONT_SIZE, fontSizes[0], fontSizes[1]);
+  return +((16 * size) / BASE_FONT_SIZE).toFixed(3);
+}
+
+export function appearanceStyle(a: Appearance, fontSizes?: readonly [number, number]): AppearanceStyle {
+  const theme = THEMES.includes(a.theme) ? a.theme : "dark";
   return {
     theme,
     accent: isColor(a.accent) ? tint(a.accent, theme) : null,
-    rootFontSize: `${+((16 * size) / BASE_FONT_SIZE).toFixed(3)}px`,
+    rootFontSize: `${rootFontPx(a, fontSizes)}px`,
     fontMono: FONT_STACKS[a.data_font] ?? FONT_STACKS["SF Mono"],
   };
 }

@@ -4,7 +4,9 @@ import { openChanges, toggleFiles } from "../sheets/openViews";
 import { FILES_SUB, freshEdit, toolTone } from "./recentPresent";
 import { HEAD_BUTTON, PanelHead } from "./PanelHead";
 
-const COLUMNS = ["When", "Action", "File", "Session", "Folder"];
+/** The folder shows only where it has room (the row's tooltip has the whole path). */
+const WIDE_ONLY = "hidden @xl:table-cell";
+const COLUMNS: [string, string][] = [["When", ""], ["Action", ""], ["File", ""], ["Session", ""], ["Folder", WIDE_ONLY]];
 
 /** The files sessions edited recently: by a tool, or changed on disk in their folders. */
 export function FilesPanel({ files, now, selected }: { files: Files; now: number; selected: string | null }) {
@@ -18,7 +20,7 @@ export function FilesPanel({ files, now, selected }: { files: Files; now: number
         {files.rows.length ? (
           <table className="w-full border-separate border-spacing-0 font-mono text-body">
             <thead className="sticky top-0 bg-panel text-left text-faint">
-              <tr>{COLUMNS.map((c) => <th key={c} scope="col" className="border-b border-border px-2 py-1.5 font-sans font-medium text-muted">{c}</th>)}</tr>
+              <tr>{COLUMNS.map(([c, look]) => <th key={c} scope="col" className={`border-b border-border px-2 py-1.5 font-sans font-medium text-muted ${look}`}>{c}</th>)}</tr>
             </thead>
             <tbody>
               {files.rows.map((f) => (
@@ -30,7 +32,7 @@ export function FilesPanel({ files, now, selected }: { files: Files; now: number
                   <td className={`px-2 py-0.5 ${toolTone(f.tool)}`}>{f.tool}</td>
                   <td className="px-2 py-0.5 font-semibold whitespace-nowrap" style={{ color: f.color }}>{f.name}</td>
                   <td className="px-2 py-0.5 whitespace-nowrap" style={{ color: f.color }}>{oneLine(f.session, 16)}</td>
-                  <td className="w-full max-w-0 truncate px-2 py-0.5 text-muted">{f.folder}</td>
+                  <td className={`w-full max-w-0 truncate px-2 py-0.5 text-muted ${WIDE_ONLY}`}>{f.folder}</td>
                 </tr>
               ))}
             </tbody>
