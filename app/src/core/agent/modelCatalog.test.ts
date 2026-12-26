@@ -151,7 +151,7 @@ describe("the real CLIs' locations", () => {
       tools: { find: (name) => (name === "grok" ? grok : null), run: async () => ({ code: 1, stdout: "", stderr: "" }) },
       loadClaude: async () => { throw new Error("not in tests"); },
     });
-    expect(sources.locate("claude")).toEqual({ path: "", version: "sdk" });      // the SDK's own executable
+    expect(sources.locate("claude")).toBeNull();
     expect(sources.locate("codex")).toBeNull();
     const before = sources.locate("grok")!;
     expect(before.path).toBe(grok);

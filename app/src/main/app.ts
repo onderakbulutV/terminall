@@ -3,18 +3,20 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, Menu, type MessageBoxSyncOptions } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, type MessageBoxSyncOptions } from "electron";
+import { AgentSetupChannel } from "@shared/agentSetup";
 import { FilesChannel } from "@shared/files";
 import { spawn } from "node-pty";
 import { CommandChannel } from "@shared/commands";
 import { DashboardChannel } from "@shared/dashboard";
 import { NotificationChannel, type NoticeTarget } from "@shared/notifications";
 import { WindowChannel } from "@shared/windowState";
-import { claudeExecutable, codexExecutable, registerChatIpc } from "./chat/chatIpc";
+import { registerChatIpc } from "./chat/chatIpc";
 import { registerTabLayoutIpc, TabLayoutStore } from "./tabLayout";
 import type { ChatService } from "./chat/chatService";
 import { windowBackground } from "../core/config/windowSettings";
 import { cliEnv, findCli } from "../core/agent/cli";
+import { AgentClis } from "./agentClis";
 import { defaultAgentSetup, registerAgentSetupIpc } from "./agentSetup";
 import { registerAnswerIpc } from "./answerIpc";
 import { taskCommand, TerminalChannel } from "@shared/terminal";
@@ -62,6 +64,8 @@ export function startApp(): void {
   const home = demo?.home ?? homedir();
   const configHome = configHomeFor(demo);
   const settings = new SettingsStore(settingsPaths(home, configHome));
+  const clis = new AgentClis({ root: join(configHome, "agent-clis"), home, path: process.env.PATH ?? "", demo: Boolean(demo),
+    fetch: (url, options) => net.fetch(url, options), changed: (installs) => send(AgentSetupChannel.installs, installs) });
 
   /** A clicked notification: the window comes to the front and shows that session. */
   function showSession(target: NoticeTarget): void {
@@ -101,7 +105,7 @@ export function startApp(): void {
     changed: () => dashboard.setShells(terminals.shells()),
   }, screens, 5, (task) => (demo                  // output is gathered for 5 ms and sent as one
     ? "echo 'The demo signs nothing in or out.'"
-    : taskCommand(task, { claude: claudeExecutable(), codex: codexExecutable(), grok: grokExecutable() || "grok" })));
+    : taskCommand(task, { claude: clis.executable("claude"), codex: clis.executable("codex"), grok: grokExecutable() || "grok" })));
 
   let chats: ChatService | null = null;
   const tabLayout = new TabLayoutStore(join(configHome, "tabs.json"));
@@ -154,7 +158,7 @@ export function startApp(): void {
     });
     registerTerminalIpc(terminals, isOwnPage);
     registerTabLayoutIpc(tabLayout, isOwnPage);
-    chats = registerChatIpc(isOwnPage, send, join(configHome, "chats.json"),
+    chats = registerChatIpc(isOwnPage, send, join(configHome, "chats.json"), (agent) => clis.executable(agent),
       (kind, args) => dashboard.query(kind, args) as never);
     registerLibraryIpc(library, isOwnPage);
     registerCommandBarIpc(commandBar, isOwnPage, () => {
@@ -169,7 +173,7 @@ export function startApp(): void {
     registerPageServices();
     dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
       tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window),
-        executables: { claude: claudeExecutable(), codex: codexExecutable(), grok: grokExecutable() },
+        executables: { claude: clis.executable("claude"), codex: clis.executable("codex"), grok: grokExecutable() },
         version: app.getVersion() } });
     // after the dashboard's thread is up: it gets the folders at once
     registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage,
@@ -183,7 +187,7 @@ export function startApp(): void {
       dashboard.setSettings(settings.core());
       agentIpc?.setSettings(settings.current.agent);
     });
-    const agentSetup = defaultAgentSetup(home, () => settings.current.agent.language);
+    const agentSetup = defaultAgentSetup(home, () => settings.current.agent.language, clis);
     registerAgentSetupIpc(isOwnPage, agentSetup);
     const voice = registerVoiceIpc(isOwnPage, () => settings.current.voice_locale, Boolean(demo));
     app.on("before-quit", () => voice.close());

@@ -7,8 +7,7 @@ import { FilesPanel } from "../files/FilesPanel";
 import { MenuButton, MenuItem } from "../components/Menu";
 import { AgentMark } from "../components/ProviderMark";
 import { GitTab } from "../git/GitTab";
-import { warn } from "../feedback/feedback";
-import { AGENT_NAMES, useChats } from "../store/chats";
+import { AGENT_NAMES, chatRefused, useChats } from "../store/chats";
 import { useDashboard } from "../store/dashboard";
 import { activeTab, chatTabId, followTabId, useTabs, type SideView } from "../store/tabs";
 import { useWorkspaces } from "../store/workspaces";
@@ -30,7 +29,7 @@ async function startSideChat(agent: Agent): Promise<void> {
     : tab?.kind === "chat" && tab.chat ? useChats.getState().chats[tab.chat]?.cwd : undefined;
   const place = newChatPlace(tab, folder, useWorkspaces.getState().workspaces, useDashboard.getState().state?.home ?? "~");
   const reply = await window.terminall.chat.start({ agent, cwd: place.cwd, workspace: place.workspace });
-  if ("error" in reply) { warn(reply.error); return; }
+  if ("error" in reply) { chatRefused(reply); return; }
   useTabs.getState().setSideChat(reply.id);
 }
 

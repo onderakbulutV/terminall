@@ -1,4 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ChatState } from "@shared/chat";
 import type { ChatArchive } from "./chatArchive";
@@ -7,6 +9,7 @@ import { claudeEngine } from "../../core/drivers/claude/claudeEngine";
 import { codexEngine, SANDBOX_NOTE } from "../../core/drivers/codex/codexEngine";
 import { fakeCodexServer } from "../../core/drivers/codex/fakeCodexServer";
 import { fakeClaude } from "../../core/drivers/claude/fakeClaude";
+import { needsCli } from "../../core/drivers/needsCli";
 
 
 const settle = () => new Promise((r) => setTimeout(r, 10));
@@ -25,6 +28,18 @@ function setup() {
 }
 
 describe("chats", () => {
+  it("says an agent isn't installed instead of starting it, and starts it once it is", async () => {
+    const { claude, codex } = setup();
+    const folder = mkdtempSync(join(tmpdir(), "chat-clis-")), path = join(folder, "claude");
+    const service = new ChatService({ claude: needsCli("claude", path, claudeEngine(async () => claude.start)), codex: codexEngine(codex.open) }, () => {}, 0);
+    expect(await service.start({ agent: "claude", cwd: tmpdir() }))
+      .toEqual({ error: "Claude Code isn't installed. Install it in Settings › Coding Agents.", notInstalled: true });
+    expect(claude.options).toEqual([]);
+    writeFileSync(path, "", { mode: 0o755 });
+    expect(await service.start({ agent: "claude", cwd: tmpdir() })).toHaveProperty("id");
+    rmSync(folder, { recursive: true });
+  });
+
   it("starts Claude Code in the folder with every tool asked first, and answers each message", async () => {
     const { claude, states, service, start } = setup();
     const id = await start("claude");

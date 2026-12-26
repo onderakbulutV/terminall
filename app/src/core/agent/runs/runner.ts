@@ -49,8 +49,8 @@ export class Runner {
   }
 }
 
-/** Where each agent's executable is: the ones terminALL runs ("" for Claude Code: its SDK's own), and the user's
- *  own Grok ("" when it isn't installed). */
+/** Where each agent's executable is, whether or not it is installed there yet, and the user's own Grok ("" when it
+ *  isn't installed). */
 export interface Executables {
   claude: string;
   codex: string;
@@ -61,13 +61,12 @@ export interface Executables {
 export function agentRunner(system: RunSystem, options: { executables?: Executables; installed?: (agent: string) => boolean;
   timing?: Timing; readable?: string[] } = {}): Runner {
   const timing = options.timing ?? TIMING;
-  const exe = options.executables ?? { claude: "", codex: system.findCli("codex") ?? "", grok: system.findCli("grok") ?? "" };
+  const exe = options.executables ?? { claude: system.findCli("claude") ?? "", codex: system.findCli("codex") ?? "", grok: system.findCli("grok") ?? "" };
   const agents = [claudeAgent(system, exe.claude, undefined, options.readable), codexAgent(exe.codex), grokAgent(exe.grok)];
   const adapters = new Map<string, RunFactory>(agents.map((agent) =>
     [agent.name, (root: string, sink: EventSink) => new DriverRun(root, sink, system, agent, timing)]));
   const paths: Record<string, string | undefined> = { claude: exe.claude, codex: exe.codex, grok: exe.grok };
-  const there = (path: string, own: boolean): boolean => (path ? existsSync(path) : own);
-  const installed = options.installed ?? ((agent: string) => there(paths[agent] ?? "", agent === "claude"));
+  const installed = options.installed ?? ((agent: string) => Boolean(paths[agent]) && existsSync(paths[agent]!));
   return new Runner(adapters, installed);
 }
 

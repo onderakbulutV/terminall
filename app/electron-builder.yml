@@ -7,15 +7,15 @@ files:
   - package.json
   # node-pty loads the copy built for Electron (build/Release); its prebuilt copies are never used
   - "!node_modules/node-pty/prebuilds/**"
+  # Claude Code itself isn't packed, only its SDK: terminALL runs the user's own copy or downloads one (agentPackages.ts)
+  - "!node_modules/@anthropic-ai/claude-agent-sdk-*/**"
 # node-pty's native module and its spawn-helper must be real files on disk, not inside app.asar
 asarUnpack:
   - node_modules/node-pty/**
-  # Claude Code's SDK runs its own executable, which can't run from inside the archive,
-  - node_modules/@anthropic-ai/claude-agent-sdk*/**
-  # and so does Codex's SDK
-  - node_modules/@openai/codex*/**
 # takes the build folder's paths out of the app, and stops the build when one is left
 afterPack: build/afterPack.cjs
+# makes the disk image smaller than electron-builder can
+afterAllArtifactBuild: build/afterDmg.cjs
 # the voice input helper (native/voice), built by scripts/build-voice.sh
 extraResources:
   - from: native/voice/build/terminall-voice

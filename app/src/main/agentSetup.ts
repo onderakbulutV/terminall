@@ -1,26 +1,32 @@
-// Settings › Supervisor's questions to the main process: the installed command-line tools and the built-in
-// instructions.
+// Settings' questions to the main process: the installed command-line tools, installing Claude Code and Codex, and the
+// built-in instructions.
 import { tmpdir } from "node:os";
 import { ipcMain, type IpcMainInvokeEvent } from "electron";
+import { isAgent, type AgentInstall } from "@shared/agentInstalls";
 import { AgentSetupChannel, type CliProvider } from "@shared/agentSetup";
+import { problemText } from "@shared/problems";
 import { cliEnv, cliVersion, draftsDir, findCli, isExecutable, spawnCli, type CliTools } from "../core/agent/cli";
-import { claudeExecutable } from "./chat/chatIpc";
 import { systemPrompt } from "../core/agent/prompts";
+import type { AgentClis } from "./agentClis";
 
 export interface AgentSetupDeps {
   tools: CliTools;
   /** The saved draft language (the built-in instructions name it). */
   language: () => string;
+  clis: Pick<AgentClis, "list" | "install" | "cancel">;
 }
 
-/** The Claude Code terminALL runs and the user's own codex and grok commands. */
-export function defaultAgentSetup(home: string, language: () => string): AgentSetupDeps {
+/** The Claude Code and Codex terminALL runs, and the user's own grok command. */
+export function defaultAgentSetup(home: string, language: () => string, clis: AgentClis): AgentSetupDeps {
   const env = cliEnv(process.env);
-  const claude = claudeExecutable();
-  const find = (name: string) => (name === "claude" ? (isExecutable(claude) ? claude : null) : findCli(name, env.PATH ?? "", home));
+  const find = (name: string) => {
+    if (!isAgent(name)) return findCli(name, env.PATH ?? "", home);
+    const path = clis.executable(name);
+    return isExecutable(path) ? path : null;
+  };
   return {
     tools: { run: spawnCli(env), find, draftsDir: draftsDir(tmpdir()) },
-    language,
+    language, clis,
   };
 }
 
@@ -33,5 +39,9 @@ export function registerAgentSetupIpc(isOwnPage: (url: string) => boolean, deps:
       cliVersion("grok", deps.tools)]);
     return { "claude-code": claude, codex, grok };
   });
+  ipcMain.handle(AgentSetupChannel.installs, (event): AgentInstall[] => (fromPage(event) ? deps.clis.list() : []));
+  ipcMain.handle(AgentSetupChannel.install, async (event, agent: unknown): Promise<string> =>
+    (fromPage(event) && isAgent(agent) ? problemText(await deps.clis.install(agent)) : ""));
+  ipcMain.handle(AgentSetupChannel.cancelInstall, (event, agent: unknown) => { if (fromPage(event) && isAgent(agent)) deps.clis.cancel(agent); });
   ipcMain.handle(AgentSetupChannel.builtin, (event) => (fromPage(event) ? systemPrompt("", deps.language()) : ""));
 }

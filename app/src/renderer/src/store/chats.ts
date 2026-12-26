@@ -1,10 +1,11 @@
 import { keepSame } from "@shared/keepSame";
 import { create } from "zustand";
-import type { ChatAgent, ChatState } from "@shared/chat";
+import type { ChatAgent, ChatStarted, ChatState } from "@shared/chat";
 import { AGENT_NAMES, chatTitle } from "../chat/chatTitle";
 import { askToConfirm } from "../dialogs/confirm";
 import { chatTabId, useTabs } from "./tabs";
 import { warn } from "../feedback/feedback";
+import { openSettings } from "../settings/openSettings";
 
 export { AGENT_NAMES };
 
@@ -45,11 +46,17 @@ export function openChat(chat: ChatState): void {
   useTabs.getState().openChat(chat.id, chatTitle(chat), chat.workspace);
 }
 
+/** Says why a chat didn't start; an agent that isn't installed is installed in Settings, so it opens there. */
+export function chatRefused(reply: Extract<ChatStarted, { error: string }>): void {
+  warn(reply.error);
+  if (reply.notInstalled) openSettings("coding-agents");
+}
+
 /** Starts a chat with `agent` in `cwd` and shows it in a tab (under `workspace`, when started from one); returns its
  *  tab's id, or null when it couldn't start. */
 export async function startChat(agent: ChatAgent, cwd: string, workspace?: string): Promise<string | null> {
   const reply = await window.terminall.chat.start({ agent, cwd, workspace });
-  if ("error" in reply) { warn(reply.error); return null; }
+  if ("error" in reply) { chatRefused(reply); return null; }
   useTabs.getState().openChat(reply.id, chatTitle({ agent, cwd, items: [] }), workspace);
   return chatTabId(reply.id);
 }
@@ -58,7 +65,7 @@ export async function startChat(agent: ChatAgent, cwd: string, workspace?: strin
  *  could. */
 export async function continueChat(chat: ChatState): Promise<boolean> {
   const reply = await window.terminall.chat.start({ agent: chat.agent, cwd: chat.cwd, from: chat.id });
-  if ("error" in reply) { warn(reply.error); return false; }
+  if ("error" in reply) { chatRefused(reply); return false; }
   return true;
 }
 
