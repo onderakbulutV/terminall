@@ -52,12 +52,13 @@ export function chatRefused(reply: Extract<ChatStarted, { error: string }>): voi
   if (reply.notInstalled) openSettings("providers");
 }
 
-/** Starts a chat with `agent` in `cwd` and shows it in a tab (under `workspace`, when started from one); returns its
- *  tab's id, or null when it couldn't start. */
-export async function startChat(agent: ChatAgent, cwd: string, workspace?: string): Promise<string | null> {
+/** Starts a chat with `agent` in `cwd` and shows it in a tab (under `workspace`, when started from one), with `first`
+ *  as its first message when given; returns its tab's id, or null when it couldn't start. */
+export async function startChat(agent: ChatAgent, cwd: string, workspace?: string, first = ""): Promise<string | null> {
   const reply = await window.terminall.chat.start({ agent, cwd, workspace });
   if ("error" in reply) { chatRefused(reply); return null; }
   useTabs.getState().openChat(reply.id, chatTitle({ agent, cwd, items: [] }), workspace);
+  if (first) void window.terminall.chat.send(reply.id, first);
   return chatTabId(reply.id);
 }
 

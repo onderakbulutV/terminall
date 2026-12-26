@@ -11,6 +11,7 @@ import { RepliesSheet } from "./RepliesSheet";
 import { TimelineSheet } from "./timeline/TimelineSheet";
 import { WorktreeSheet } from "./worktree/WorktreeSheet";
 import { NewWorktreeSheet } from "./worktree/NewWorktreeSheet";
+import { WelcomeView } from "../welcome/WelcomeView";
 import { SHEET_TITLES } from "./titles";
 
 export interface SheetProps {
@@ -34,4 +35,5 @@ export const SHEETS: Record<string, SheetDefinition> = {
   worktree: { title: SHEET_TITLES.worktree, component: WorktreeSheet },
   newWorktree: { title: SHEET_TITLES.newWorktree, component: NewWorktreeSheet },
   agents: { title: SHEET_TITLES.agents, component: AgentsSheet },
+  welcome: { title: SHEET_TITLES.welcome, component: WelcomeView },
 };

@@ -37,7 +37,7 @@ export async function signOutAgent(agent: Agent): Promise<void> {
   useWaiting.setState({ until: Date.now() + WAIT_MS, agent, expect: "out" });
 }
 
-const signedIn = (a: AgentAccount | undefined): boolean => a !== undefined && a.state !== "signed-out" && a.state !== "unknown";
+export const isSignedIn = (a: AgentAccount | undefined): boolean => a !== undefined && a.state !== "signed-out" && a.state !== "unknown";
 
 /** Each agent's sign-in: asked every minute, or every few seconds while one is signing in or out. `waiting`: the
  *  agent whose change hasn't shown yet. */
@@ -47,7 +47,7 @@ export function useAgentAccounts(): { accounts: AgentAccount[] | null; waiting: 
   const [loaded, reload] = useReloadable("agentAccounts", {}, pending ? CHECK_MS : EVERY_MS);
   const accounts = loaded.state === "ready" ? loaded.value : null;
   const now = accounts?.find((a) => a.agent === agent);
-  const done = Boolean(now && ((expect === "in" && signedIn(now)) || (expect === "out" && !signedIn(now))));
+  const done = Boolean(now && ((expect === "in" && isSignedIn(now)) || (expect === "out" && !isSignedIn(now))));
   useEffect(() => { if (done) useWaiting.setState({ until: 0, agent: null, expect: null }); }, [done]);
   return { accounts, waiting: pending && !done ? agent : null, reload };
 }

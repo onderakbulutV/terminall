@@ -85,7 +85,7 @@ interface TabsState {
 }
 
 const OVERVIEW: Tab = { id: OVERVIEW_ID, kind: "overview", name: "Overview", title: "" };
-const viewId = (kind: string) => `view:${kind}`;
+export const viewId = (kind: string) => `view:${kind}`;
 export const sessionTabId = (sid: string) => `session:${sid}`;
 export const chatTabId = (chat: string) => `chat:${chat}`;
 export const followTabId = (sid: string) => `follow:${sid}`;

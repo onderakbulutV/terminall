@@ -5,6 +5,7 @@ import { openLibrary, openPresets, openWorktree } from "../sheets/openWorkViews"
 import { useDashboard } from "../store/dashboard";
 import { useTabs } from "../store/tabs";
 import { terminals } from "../terminal/sessions";
+import { openWelcome } from "../welcome/welcome";
 import type { PaletteIconName, PaletteItem } from "./item";
 
 const go = (icon: PaletteIconName, label: string, sub: string, run: () => void, shortcut?: string): PaletteItem =>
@@ -24,6 +25,7 @@ export function goItems(): PaletteItem[] {
     go("settings", "Settings", "", () => openSettings(), "⌘,"),
     typed("terminal", "New terminal", "a shell in a new tab", () => terminals.open(), "⌘T"),
     typed("chat", "Current session chat", "the session in the middle, followed as a chat", () => useTabs.getState().showSideView("session")),
+    typed("view", "First steps", "welcome: connect an agent, choose a folder, ask for something", openWelcome),
     typed("library", "Project presets", "open a set of tabs in one go", openPresets, "p"),
     typed("branch", "Create worktree and open session", "a new branch and folder from the selected session's checkout", openWorktree),
     typed("view", includeClosed ? "Hide closed sessions" : "Show closed sessions", "in the overview",
