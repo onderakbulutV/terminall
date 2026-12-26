@@ -39,7 +39,7 @@ import type { HelperTrees } from "./helperTrees";
 import type { UsageProvider } from "./planUsage";
 import { cpSlice, pyDumps, squeeze } from "./text";
 import { AgentTypes } from "./typesStore";
-import { CUSTOM, READ_ONLY_RULE } from "./types";
+import { CUSTOM, READ_ONLY_RULE, WORKERS } from "./types";
 import { reportFlags } from "./reportFlags";
 
 const DESCRIBED_KEPT = 8;
@@ -524,6 +524,18 @@ export class Agents implements StepHost {
     return [m.id, token];
   }
 
+  /** Who can take the agent's steps now: what is installed on this Mac and, while you approve its steps, also what has a
+   *  session open in its projects. Without sub-agents, only the workers you chose. None of them: as it was made. */
+  private workersOf(m: Mission): string[] {
+    const can = new Set(this.chat.runner.available());
+    if (!m.autoNow() || !can.size) {
+      const roots = new Set(m.projects.map((p) => p.root));
+      for (const p of this.chat.known()) if (roots.has(p.root)) for (const s of p.sessions) can.add(s.agent);
+    }
+    const now = WORKERS.filter((w) => can.has(w) && (m.type().subAgents.length > 0 || m.agents.includes(w)));
+    return now.length ? now : [...m.agents];
+  }
+
   // ---- one round of the supervisor
   /** Asks the supervisor for the next decision and applies it, if the agent still waits for this call. Resolves to
    *  the agent's state afterwards ("" when the answer was for an earlier call). */
@@ -531,10 +543,11 @@ export class Agents implements StepHost {
     let m = this.find(mid);
     if (!m || this.thinking.get(mid) !== token || m.state !== PLANNING) return "";
     const kind = m.type();
-    const slots = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, sl.worker]));
+    const workers = this.workersOf(m);
+    const slots = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, m!.workerFor(sl.id, workers)]));
     const roles = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, roleOf(sl)]));
-    const ask = { definition: m.definition(), messages: [...m.messages] as unknown as Json[], plan: m.plan,
-      prompt: m.instructions, projects: m.projectNames(), agents: [...m.agents], criteria: [...m.criteria],
+    const ask = { definition: m.definition(workers), messages: [...m.messages] as unknown as Json[], plan: m.plan,
+      prompt: m.instructions, projects: m.projectNames(), agents: workers, criteria: [...m.criteria],
       auto: m.autoNow() };
     let decision: Decision | null = null, problem = "", label = "", limit = DEFAULT_STEP_LIMIT;
     let signIn: ModelProvider | "" = "";
@@ -545,7 +558,7 @@ export class Agents implements StepHost {
       limit = this.options.off?.has("steplimit") ? Number.MAX_SAFE_INTEGER : stepLimitOf(supervisor);
       const sideBySide = ask.auto && this.pieces.on();
       const system = systemFor(supervisor, kind, ask.prompt, ask.auto,
-        Boolean(this.helpers && ask.auto && this.options.helpers?.on()), sideBySide);
+        Boolean(this.helpers && ask.auto && this.options.helpers?.on()), sideBySide, workers);
       const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
         supervisorInput(ask.definition, messages, 40000, ask.plan), sideBySide ? GROUP_DECISION_SCHEMA : DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
         supervisor.models ?? null, roles, sideBySide);
@@ -789,8 +802,9 @@ export class Agents implements StepHost {
     const tasks: HelperTask[] = [];
     for (const h of asked) {
       const slot = t.sub(h.slot);
-      const why = all || helperProblem(slot, beside.slots[0], [...beside.slots, ...tasks.map((x) => x.slot)])
-        || (slot && this.chat.usage.near(slot.worker as UsageProvider, now) ? `${agentLabel(slot.worker)}'s plan window is nearly used up` : "");
+      const worker = h.agent || slot?.worker || "";
+      const why = all || helperProblem(slot && { ...slot, worker }, beside.slots[0], [...beside.slots, ...tasks.map((x) => x.slot)])
+        || (this.chat.usage.near(worker as UsageProvider, now) ? `${agentLabel(worker)}'s plan window is nearly used up` : "");
       if (why || !slot) {
         this.note(m, `Round ${m.round}'s helper for ${h.slot || "no sub-agent"} was left out: ${why || "it names no sub-agent"}.`);
         continue;
@@ -799,7 +813,7 @@ export class Agents implements StepHost {
       helper.rules = this.chat.rules();
       helper.constraints = [...helper.constraints, ...(slot.instructions ? [`Your part, as ${slot.label}: ${slot.instructions}`] : []),
         READ_ONLY_RULE, helperCopyRule(m.branch)];
-      tasks.push({ slot: slot.id, label: slot.label, worker: slot.worker as "claude" | "codex", goal: h.goal, prompt: helper.prompt(),
+      tasks.push({ slot: slot.id, label: slot.label, worker: worker as "claude" | "codex", goal: h.goal, prompt: helper.prompt(),
         model: h.model || "", effort: h.effort || "" });
     }
     if (!tasks.length) return;

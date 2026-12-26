@@ -54,12 +54,14 @@ export interface Supervisor {
  *  its type's sub-agents work (always, whatever the instructions say), the draft language, and the developer's
  *  standing instructions. */
 export function systemFor(supervisor: Pick<Supervisor, "language" | "instructions" | "stepLimit" | "models">, agentType: AgentType | null = null,
-  instructions = "", auto = false, helpers = false, sideBySide = false): string {
+  instructions = "", auto = false, helpers = false, sideBySide = false, workers: readonly string[] = []): string {
   const t = agentType ?? builtin(CUSTOM)!;
   let text = SUPERVISOR_SYSTEM + `\nThe step limit: ${stepLimitOf(supervisor)} characters of a task's goal and lists together.`;
   const ownPrompt = (instructions || "").trim() || t.instructions;
   if (ownPrompt) text += "\n\nThis agent's instructions, written by the developer:\n" + ownPrompt;
   if (t.mechanics()) text += "\n\n" + t.mechanics();
+  const who = workersLine(t, workers);
+  if (who) text += "\n\n" + who;
   const line = helpers ? helpersLine(t) : "";
   if (line) text += "\n\n" + line;
   if (sideBySide) text += "\n\n" + SIDE_BY_SIDE;
@@ -77,13 +79,13 @@ export function systemFor(supervisor: Pick<Supervisor, "language" | "instruction
 
 /** How read-only helpers work, when the agent has sub-agents that can be one ("" otherwise). */
 export function helpersLine(t: AgentType): string {
-  const can = t.subAgents.filter((s) => s.readOnly && !s.keepsPlan && (s.worker === "claude" || s.worker === "codex")).map((s) => s.id);
+  const can = t.subAgents.filter((s) => s.readOnly && !s.keepsPlan).map((s) => s.id);
   if (!can.length) return "";
   return `Beside a task for a sub-agent that changes files, you may add up to two helpers: tasks for ${can.join(" or ")}, which `
     + "run at the same time in a read-only copy of the branch's last commit. A copy has none of the uncommitted work, installed "
     + "packages or ignored files such as .env, so a helper can read, explore and review the committed code but can't run tests. "
     + "Use one only when its answer helps your next decision (a review of the last commit, finding where something is done); "
-    + "their answers reach you before you decide again. Leave helpers empty otherwise, and always for any other action.";
+    + "only Claude Code and Codex can be one; their answers reach you before you decide again. Leave helpers empty otherwise, and always for any other action.";
 }
 
 /** How steps that run side by side work: replaces "one task at a time" for the rounds that need it. */
@@ -114,6 +116,24 @@ export const stepLimitOf = (supervisor: Pick<Supervisor, "stepLimit">): number =
 
 const WORKER_NAMES: Record<ModelProvider, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
 
+/** How the supervisor chooses who does each step of its sub-agents, from the `workers` that can take one now, and hands
+ *  work over ("" for an agent without sub-agents: its steps go to the workers you chose). */
+export function workersLine(t: AgentType, workers: readonly string[]): string {
+  const can = MODEL_PROVIDERS.filter((p) => workers.includes(p));
+  if (!t.subAgents.length || !can.length) return "";
+  if (can.length === 1) return `Only ${WORKER_NAMES[can[0]]} can take steps on this Mac now: every sub-agent's step goes to it.`;
+  return [
+    `You decide who does each step. These can take one on this Mac now, and no other: ${can.map((p) => `${WORKER_NAMES[p]} ("${p}")`).join(", ")}.`,
+    "Set task.agent to the one that suits the step's work best, whatever the sub-agent is called; \"any\" leaves the step",
+    "with the worker its slot names.",
+    "A sub-agent's session belongs to its worker. Give its next step to another one and that one starts without it: it",
+    "knows nothing of what was said or done. So change a sub-agent's worker only for a reason (the other is better at this",
+    "work, or the one that had it failed or can't go on), say it in task.model_reason, and write that task as a complete",
+    "handoff: the goal, the agreed steps it needs, what is done and in which files, the branch, what is left, and the",
+    "checks that prove it.",
+  ].join("\n");
+}
+
 /** How the supervisor chooses a model for each step, from the ones each CLI lists now ("" when it may choose none). */
 export function modelsLine(models: StepModels): string {
   if (!models) return "";
@@ -130,8 +150,6 @@ export function modelsLine(models: StepModels): string {
     "for the CLI's default; a read-only helper step may use any listed model. Never choose a weaker model to save time",
     "or cost. A model below the step's tier is refused, so is one that isn't listed for the step's worker, and so is a",
     "model with task.agent \"any\".",
-    "A sub-agent's step may also go to the other kind of worker when that suits it better: set task.agent to it and",
-    "say why in task.model_reason; the sub-agent's part stays the same. A step that goes to a session already open",
-    "keeps that session's model.",
+    "A step that goes to a session already open keeps that session's model.",
   ].join("\n");
 }

@@ -209,7 +209,7 @@ export interface Task {
   acceptance: string[];
   /** The model this one step runs with, one its CLI lists (StepModels); "" keeps the CLI's own default. */
   model?: string;
-  /** Why that model (or, for a sub-agent's step, the other kind of worker), in a few words. */
+  /** Why that model, or why another worker than the one that had the sub-agent, in a few words. */
   modelReason?: string;
   /** What terminALL raised for this step after a failure, and why ("max effort, after its checks failed"). */
   escalated?: string;
@@ -218,8 +218,7 @@ export interface Task {
 }
 
 /** The models an agent may choose for a step, by kind of worker, as each CLI lists them (the model catalog); a worker
- *  missing or with an empty list runs only with its CLI's default (model ""). null: it chooses none, and each
- *  sub-agent's step goes to its own kind of worker. */
+ *  missing or with an empty list runs only with its CLI's default (model ""). null: it chooses none. */
 export type StepModels = Partial<Record<ModelProvider, AgentModel[]>> | null;
 
 export interface Decision {
@@ -275,16 +274,12 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
       return { ok: null, why: `The supervisor gave a task to “${slot || "no slot"}”, which isn't one of this agent's `
         + `sub-agents (${Object.keys(slots).join(", ")}).` };
     }
-    // with models to choose from, a sub-agent's step may go to the other kind of worker, for that step only
-    if (agent !== "any" && agent !== slots[slot] && !(models && agents.includes(agent))) {
-      return { ok: null, why: `The supervisor asked ${slot} for ${agent}, but ${slot} is a ${slots[slot]} sub-agent.` };
-    }
     if (agent === "any") agent = slots[slot];
   } else {
     slot = "";
   }
   if (agent === "any" && agents.length === 1) agent = agents[0];
-  if (agent !== "any" && !agents.includes(agent)) return { ok: null, why: `The supervisor asked for ${agent}, which this agent may not use.` };
+  if (agent !== "any" && !agents.includes(agent)) return { ok: null, why: `The supervisor asked for ${agent}, which this agent may not use now (${agents.join(" or ")} can take its steps).` };
   // a model must be one its worker's CLI lists, or "" for the CLI's own default
   const asked = models ? line(task.model, 80) : CLI_DEFAULT;
   if (asked !== CLI_DEFAULT) {
@@ -351,9 +346,9 @@ function checkSteps(raw: unknown[], check: (value: unknown) => Checked<Task>): C
 }
 
 /** A supervisor's answer, checked like any untrusted text. A task may only go to one of the agent's own projects
- *  and to one of its own kinds of worker, whatever a worker's report asked for. "done" needs every one of the
+ *  and to a worker that can take its steps (`agents`), whatever a worker's report asked for. "done" needs every one of the
  *  agent's success criteria (`required`) marked met, each by its own text. slots: the agent's sub-agents (slot id
- *  → its kind of worker), when it has any: a task must name one, and the slot decides the worker. sideBySide: it was
+ *  → the worker that takes its step when the task names none), when it has any: a task must name one. sideBySide: it was
  *  asked with GROUP_DECISION_SCHEMA, so its steps count when it gives any. */
 export function validateDecision(data: unknown, projects: string[], agents: string[], required: string[] = [],
   slots?: Record<string, string>, models: StepModels = null, roles: Record<string, StepRole> = {}, sideBySide = false): Checked<Decision> {

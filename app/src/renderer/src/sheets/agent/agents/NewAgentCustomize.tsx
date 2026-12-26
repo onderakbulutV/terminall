@@ -1,7 +1,6 @@
 import type { AgentDraft } from "../agentDraft";
 import { nameFrom, workerChoices } from "../agentDraft";
 import type { AgentKind } from "../agentKinds";
-import { workerName } from "../agentState";
 import { useAgentModels } from "../../../settings/useAgentModels";
 import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
@@ -27,18 +26,19 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
             className={`${INPUT} w-64`} />
         </Row>
         {slotted ? (
-          <Wide label="Works through" help="Each keeps its own session.">
+          <Wide label="Works through" help="Each is a part of the work with a session of its own.">
             <ul className="ml-4 list-disc text-text">
               {kind.slots.map((s) => {
                 const notes = [s.readOnly && "told not to change files", s.keepsPlan && "its answer is the plan"].filter(Boolean);
                 return (
                   <li key={s.id}>
-                    <b className="text-bright">{s.label}</b>{` — ${workerName(s.worker)}${s.instructions ? `: ${s.instructions}` : ""}`}
+                    <b className="text-bright">{s.label}</b>{s.instructions && `: ${s.instructions}`}
                     {notes.length > 0 && <span className="text-muted">{` (${notes.join(", ")})`}</span>}
                   </li>
                 );
               })}
             </ul>
+            <p className="mt-1.5 text-muted">The agent chooses who does each step, among the coding agents on this Mac.</p>
           </Wide>
         ) : (
           <Row label="Workers" help="Which kinds of session can take a step.">

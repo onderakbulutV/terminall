@@ -20,10 +20,10 @@ export function lanesOf(chat: Pick<AgentChat, "find">, auto: Pick<AutoMode, "hel
 
 function laneOf(m: Mission, p: Piece, card: Card | undefined, auto: Pick<AutoMode, "heldOf">): AgentLane {
   const slot = m.type().sub(p.slot);
-  const agent = card?.target?.agent || card?.agent;
+  const agent = card?.target?.agent || card?.agent || slot?.worker || "";
   return {
     id: p.id, slot: p.slot, label: slot?.label || p.id, card: card?.id ?? "", state: stateOf(p, card), note: p.note,
-    goal: card?.goal ?? "", worker: slot ? WORKER_NAMES[slot.worker] : agent && Object.hasOwn(WORKER_NAMES, agent) ? WORKER_NAMES[agent as keyof typeof WORKER_NAMES] : "",
+    goal: card?.goal ?? "", worker: Object.hasOwn(WORKER_NAMES, agent) ? WORKER_NAMES[agent as keyof typeof WORKER_NAMES] : "",
     model: card?.model ?? "", effort: card?.effort ?? "", writes: [...p.writes],
     folder: p.path ? basename(p.path) : "", branch: p.branch,
     kept: p.path !== "" && (p.state === FAILED || p.state === OUTSIDE), held: auto.heldOf(m, card),

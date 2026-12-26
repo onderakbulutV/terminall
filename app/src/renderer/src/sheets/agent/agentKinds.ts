@@ -1,7 +1,7 @@
 // Agent types as the page uses them: shown from the core's view, copied, and saved back in the shape the core
 // keeps them. DOM-free, so it is tested in node.
 import type { AgentTypeView } from "@shared/agent";
-import { workerName, type Worker } from "./agentState";
+import type { Worker } from "./agentState";
 
 export interface KindSlot {
   id: string;
@@ -34,14 +34,6 @@ export function typeView(t: AgentTypeView, maxInstructions = 6000): AgentKind {
   return { id: t.id, label: t.name, about: t.description, prompt: t.instructions, slots, criteria: [...t.checks],
     rounds: t.max_steps, oneProject: t.one_project, oneBranch: t.one_branch, builtin: t.builtin, sessions: t.sessions,
     maxPrompt: maxInstructions };
-}
-
-/** How many sessions an agent type needs at most: "1 Codex and 2 Claude Code sessions", or "" for none. */
-export function sessionsLine(sessions: Partial<Record<string, number>>): string {
-  const entries = Object.entries(sessions).filter((e): e is [string, number] => typeof e[1] === "number");
-  if (!entries.length) return "";
-  const total = entries.reduce((sum, [, n]) => sum + n, 0);
-  return entries.map(([w, n]) => `${n} ${workerName(w)}`).join(" and ") + ` session${total === 1 ? "" : "s"}`;
 }
 
 /** The type editor's fields. */
@@ -81,8 +73,7 @@ export function typePayload(e: TypeEditing): Record<string, unknown> {
 /** What a type works through, for its row in the list. */
 export function typeLine(t: AgentKind): string {
   const through = t.slots.length
-    ? "Works through " + t.slots.map((s) => `${s.label} (${workerName(s.worker)})`).join(", ") + " · needs at most "
-      + sessionsLine(t.sessions)
+    ? `Works through ${t.slots.map((s) => s.label).join(", ")}, and chooses who does each step`
     : "Any session of the workers you choose";
   return `${through} · up to ${t.rounds} steps`;
 }

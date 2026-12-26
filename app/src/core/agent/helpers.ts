@@ -25,7 +25,7 @@ export function helperProblem(slot: { id: string; readOnly: boolean; keepsPlan: 
   if (!slot.readOnly) return `${slot.id} may change files, and only a read-only sub-agent can help beside a step`;
   if (slot.keepsPlan) return `${slot.id} keeps the plan, which only its own step changes`;
   if (slot.id === writer || taken.includes(slot.id)) return `${slot.id} already works in this round`;
-  if (slot.worker !== "claude" && slot.worker !== "codex") return `${slot.id}'s kind of worker can't run read-only`;
+  if (slot.worker !== "claude" && slot.worker !== "codex") return `${slot.id}'s worker can't run read-only`;
   return "";
 }
 

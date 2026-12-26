@@ -77,7 +77,7 @@ function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined)
     kind: m.kind, kindLabel: t.name, branch: m.branch, deliverable: false, pull: pullOf(m), pullBusy: false,
     pullMergeWhy: pullOf(m) ? mergeProblem(pullOf(m)!) : "",
     instructions: m.instructions || t.instructions,
-    slots: t.subAgents.map((sl) => ({ id: sl.id, label: sl.label, worker: sl.worker, readOnly: sl.readOnly,
+    slots: t.subAgents.map((sl) => ({ id: sl.id, label: sl.label, worker: m.lastWorker(sl.id), readOnly: sl.readOnly,
       keepsPlan: sl.keepsPlan, session: m.sessionOf(sl.id) })),
     plan: m.plan ? { round: m.planRound, chars: [...m.plan].length, cut: m.planCut } : null,
     phases: t.planKeeper() ? [...PHASES] : [],

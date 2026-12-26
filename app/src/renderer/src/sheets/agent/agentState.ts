@@ -177,9 +177,9 @@ export function pickSelected(current: string | null, agents: AgentMission[], car
   return waiting ? waiting.id : agents.length ? agents[0].id : "new";
 }
 
-/** An agent's sub-agents in one line: "Planner (Codex): docs-site-2 · Developer 1 (Claude Code): not used yet". */
+/** An agent's sub-agents in one line, with who has each: "Planner (Codex): docs-site-2 · Developer 1: not used yet". */
 export function slotsLine(slots: { label: string; worker: string; session: string }[]): string {
-  return slots.map((s) => `${s.label} (${workerName(s.worker)}): ${s.session || "not used yet"}`).join(" · ");
+  return slots.map((s) => `${s.label}${s.worker ? ` (${workerName(s.worker)})` : ""}: ${s.session || (s.worker ? "in the background" : "not used yet")}`).join(" · ");
 }
 
 /** Where a removed agent's work is that isn't committed in its project, in one line ("" when there is none). */
