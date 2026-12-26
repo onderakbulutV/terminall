@@ -11,7 +11,7 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Website:** [terminall.io](https://terminall.io)
 
-![terminALL with three workspaces in the sidebar, each with its main branch and the sessions working in it, and the overview of Claude Code and Codex sessions, a session's details, edited files, the live feed and recent commits](docs/window.png)
+![terminALL with three workspaces in the sidebar, each with its main branch and the sessions working in it, and the overview: the session that waits for you first, then those working, a session's details, edited files and recent commits](docs/window.png)
 
 <sub>On made-up data from the demo (see [Try the demo](#try-the-demo)).</sub>
 
@@ -37,7 +37,7 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Deliver as a pull request.** With GitHub connected, **Deliver…** on a finished agent shows its commits and the pull request's text, checks them for secrets and private paths, then pushes the branch and opens a draft pull request. **Watch** sends failing checks and review comments back to the agent, and nothing is merged until you click **Merge**.
 
-![An agent's conversation, delivered: its phases from plan to delivery, and its rounds, with Codex planning and Claude Code building and testing in the background](docs/agents.png)
+![An agent's conversation, delivered: its phases from plan to delivery, and its rounds, with Codex planning and Claude Code building and testing in the background, ready to be delivered as a pull request](docs/agents.png)
 
 **Build your own agents.** An agent type is defined once and used for any number of agents: its instructions, up to four sub-agents (each a part of the work with a session of its own), the checks that mean it is done, and its limits. Agents (`g`) are off until you turn them on in Settings › Agents; Settings › Supervisor is where you choose who supervises them.
 
