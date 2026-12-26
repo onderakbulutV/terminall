@@ -1,27 +1,25 @@
-// The palette's actions for the timeline, git changes and answer views (the Python window's labels and keys).
-import { openAnswer, openChanges, openCompare, openTimeline, toggleFeed, toggleFiles } from "../sheets/openViews";
+import { openAnswer, openChanges, openCompare, openReplies, openTimeline, toggleFeed, toggleFiles } from "../sheets/openViews";
 import { useLayout } from "../store/layout";
-import type { PaletteItem } from "./items";
+import type { PaletteItem } from "./item";
 
-/** The overview's views and what it shows now. */
+const view = (label: string, sub: string, run: () => void, shortcut?: string): PaletteItem =>
+  ({ id: `view:${label}`, group: "Actions", icon: "view", label, sub, run, shortcut });
+
+/** The views of the selected session, and what the overview shows. */
 export function viewItems(): PaletteItem[] {
   const { sessionsOpen, idleOpen, feedShown, flip } = useLayout.getState();
   return [
-    { kind: "Action", label: sessionsOpen ? "Fold the sessions table" : "Open the sessions table",
-      sub: "in the overview: folded, the panels below it get the room", run: () => flip("sessionsOpen") },
-    { kind: "Action", label: idleOpen ? "Hide idle sessions" : "Show idle sessions", sub: "in the overview", run: () => flip("idleOpen") },
-    { kind: "Action", label: feedShown ? "Hide the live feed" : "Show the live feed", sub: "in the overview", run: () => flip("feedShown") },
-    { kind: "Action", label: "Timeline of the selected row", sub: "prompts, replies, tool activity and errors", shortcut: "l",
-      run: () => openTimeline() },
-    { kind: "Action", label: "Timeline of every session", sub: "search the whole history window", run: () => openTimeline(true) },
-    { kind: "Action", label: "Failed tools in the timeline", sub: "every session's recorded tool failures",
-      run: () => openTimeline(true, "is:error") },
-    { kind: "Action", label: "Answer the selected session's question", sub: "Claude Code and Codex questions", shortcut: "q",
-      run: () => void openAnswer() },
-    { kind: "Action", label: "Git changes", sub: "uncommitted changes and edited files", shortcut: "d", run: () => openChanges() },
-    { kind: "Action", label: "Compare with another session", sub: "replies and git changes side by side", shortcut: "c",
-      run: openCompare },
-    { kind: "Action", label: "Recently edited files: all / selected", sub: "", shortcut: "t", run: () => toggleFiles() },
-    { kind: "Action", label: "Live feed: all / selected", sub: "", shortcut: "f", run: () => toggleFeed() },
+    view("Replies of the selected session", "the last messages", openReplies, "y"),
+    view("Timeline of the selected session", "prompts, replies, tool activity and errors", () => openTimeline(), "l"),
+    view("Timeline of every session", "search the whole history window", () => openTimeline(true)),
+    view("Failed tools in the timeline", "every session's recorded tool failures", () => openTimeline(true, "is:error")),
+    view("Answer the selected session's question", "Claude Code and Codex questions", () => void openAnswer(), "q"),
+    view("Git changes of the selected session", "uncommitted changes and edited files", openChanges, "d"),
+    view("Compare with another session", "replies and git changes side by side", openCompare, "c"),
+    view("Recently edited files: all / selected", "in the overview", toggleFiles, "t"),
+    view("Live feed: all / selected", "in the overview", toggleFeed, "f"),
+    view(feedShown ? "Hide the live feed" : "Show the live feed", "in the overview", () => flip("feedShown")),
+    view(idleOpen ? "Hide idle sessions" : "Show idle sessions", "in the overview", () => flip("idleOpen")),
+    view(sessionsOpen ? "Fold the sessions table" : "Open the sessions table", "in the overview", () => flip("sessionsOpen")),
   ];
 }

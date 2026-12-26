@@ -10,7 +10,7 @@ export interface ShortcutGroup {
 
 export const SHORTCUTS: ShortcutGroup[] = [
   { title: "Window", about: "Anywhere in the window.", keys: [
-    ["⌘K", "Search sessions, terminals and actions"],
+    ["⌘K", "Search files, chats, sessions and actions"],
     ["⌘0", "Show the overview"],
     ["⌘T", "New terminal"],
     ["⌘W", "Close the tab"],

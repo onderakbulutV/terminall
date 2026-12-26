@@ -127,6 +127,8 @@ export interface Queries {
   worktreeRemoveCheck: { args: { workspace: string; path: string }; result: WorktreeRemoveCheck };
   worktreeRemove: { args: { workspace: string; path: string }; result: WorktreeRemoveOutcome };
   filesList: { args: FileRef; result: FileList };
+  /** The files whose name (or path, with a "/") matches, best first; those in `near` win a tie. */
+  filesFind: { args: { query: string; near: string }; result: FileRef[] };
   fileRead: { args: FileRef; result: FileContent };
   fileSave: { args: FileRef & { text: string; eol: "\n" | "\r\n"; version: string; force: boolean }; result: FileSaved };
   timeline: { args: TimelineArgs; result: Timeline };

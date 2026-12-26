@@ -15,9 +15,9 @@ export function NewItems({ w, folder, name }: { w: Workspace; folder: string; na
         <MenuItem icon={<CodexMark />} onClick={() => void startChat("codex", folder, w.id)}>New Codex chat</MenuItem>
       </MenuSection>
       <MenuSection title="Terminal" about="A command line, in a tab.">
-        <MenuItem icon={<ClaudeMark />} onClick={() => openIn(w, folder, "claude", name)}>Claude Code in a terminal</MenuItem>
-        <MenuItem icon={<CodexMark />} onClick={() => openIn(w, folder, "codex", name)}>Codex in a terminal</MenuItem>
-        <MenuItem icon={<TerminalIcon />} onClick={() => openIn(w, folder, "terminal", name)}>Empty terminal</MenuItem>
+        <MenuItem icon={<ClaudeMark />} onClick={() => openIn(w.id, folder, "claude", name)}>Claude Code in a terminal</MenuItem>
+        <MenuItem icon={<CodexMark />} onClick={() => openIn(w.id, folder, "codex", name)}>Codex in a terminal</MenuItem>
+        <MenuItem icon={<TerminalIcon />} onClick={() => openIn(w.id, folder, "terminal", name)}>Empty terminal</MenuItem>
       </MenuSection>
     </>
   );

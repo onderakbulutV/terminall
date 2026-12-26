@@ -10,10 +10,9 @@ import { GitTab } from "../git/GitTab";
 import { AGENT_NAMES, chatRefused, useChats } from "../store/chats";
 import { useDashboard } from "../store/dashboard";
 import { activeTab, chatTabId, followTabId, useTabs, type SideView } from "../store/tabs";
-import { useWorkspaces } from "../store/workspaces";
-import { terminals } from "../terminal/sessions";
 import { useShownWidths } from "./PaneRow";
-import { currentSession, newChatPlace, noSessionWhy } from "./sideChat";
+import { shownPlace } from "./shownPlace";
+import { currentSession, noSessionWhy } from "./sideChat";
 import { chatTitle } from "../chat/chatTitle";
 
 type Agent = "claude" | "codex";
@@ -24,10 +23,7 @@ const DIVIDER = 1;
 /** A chat of the side panel's own, in the folder of what the middle shows: started, then shown there. It has no tab
  *  (the sidebar lists it like every chat; choosing it there shows it in the side panel). */
 async function startSideChat(agent: Agent): Promise<void> {
-  const tab = activeTab(useTabs.getState());
-  const folder = tab?.kind === "terminal" ? terminals.get(tab.id)?.cwd
-    : tab?.kind === "chat" && tab.chat ? useChats.getState().chats[tab.chat]?.cwd : undefined;
-  const place = newChatPlace(tab, folder, useWorkspaces.getState().workspaces, useDashboard.getState().state?.home ?? "~");
+  const place = shownPlace();
   const reply = await window.terminall.chat.start({ agent, cwd: place.cwd, workspace: place.workspace });
   if ("error" in reply) { chatRefused(reply); return; }
   useTabs.getState().setSideChat(reply.id);
