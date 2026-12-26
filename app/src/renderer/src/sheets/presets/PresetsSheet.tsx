@@ -27,7 +27,7 @@ export function PresetsSheet(_props: SheetProps) {
   };
   useEffect(() => void reload(), []);
 
-  if (!view) return <p className="p-4 text-xs text-muted">Loading…</p>;
+  if (!view) return <p className="p-4 text-body text-muted">Loading…</p>;
   const index = Math.min(active, Math.max(0, view.presets.length - 1));
   const preset = view.presets[index];
 
@@ -60,7 +60,7 @@ export function PresetsSheet(_props: SheetProps) {
   const shown = preset ? results[preset.id] : undefined;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {!view.saved && <p className="border-b border-border px-4 py-1.5 text-[11px] text-faint">Changes last until terminALL quits</p>}
+      {!view.saved && <p className="border-b border-border px-4 py-1.5 text-body text-faint">Changes last until terminALL quits</p>}
       <div className="grid min-h-0 flex-1 grid-cols-[18rem_1fr]">
         <div className="flex min-h-0 flex-col gap-2 border-r border-border p-3">
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name for what is open now"
@@ -69,11 +69,11 @@ export function PresetsSheet(_props: SheetProps) {
           <ul className="min-h-0 flex-1 overflow-y-auto">
             {view.presets.map((p, i) => (
               <li key={p.id} onClick={() => setActive(i)}
-                className={`cursor-pointer truncate rounded px-2 py-1 text-xs ${i === index ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`}>
+                className={`cursor-pointer truncate rounded px-2 py-1 text-body ${i === index ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`}>
                 {p.name}
               </li>
             ))}
-            {!view.presets.length && <li className="px-2 py-1 text-xs text-muted">No presets yet</li>}
+            {!view.presets.length && <li className="px-2 py-1 text-body text-muted">No presets yet</li>}
           </ul>
         </div>
         <div className="min-h-0 overflow-y-auto p-4">
@@ -83,7 +83,7 @@ export function PresetsSheet(_props: SheetProps) {
               <Label>{shown ? "What happened"
                 : "What opening it would do (checked again when you open it: a window that closed since is opened anew)"}</Label>
               <PlanTable rows={shown ?? view.plans[preset.id] ?? []} />
-              {preset.layout && <p className="mt-2 text-[11px] text-muted">It has a dashboard layout saved with it, which this window doesn't use yet.</p>}
+              {preset.layout && <p className="mt-2 text-body text-muted">It has a dashboard layout saved with it, which this window doesn't use yet.</p>}
               <Actions>
                 <Button primary disabled={opening === preset.id} onClick={() => void open(preset.id)}>Open</Button>
                 <Button onClick={() => void remove(preset.id)}>Delete</Button>

@@ -36,10 +36,10 @@ export function ChangesSheet({ args, close }: SheetProps) {
   return (
     <div tabIndex={-1} onKeyDown={onKeyDown} className="flex h-full flex-col outline-none">
       <div className="shrink-0 border-b border-border px-4 py-1.5">
-        <p className="text-xs text-bright">{title}</p>
-        <p className="text-[11px] text-faint">{changesHelp(full, all)}</p>
+        <p className="text-body text-bright">{title}</p>
+        <p className="text-body text-faint">{changesHelp(full, all)}</p>
       </div>
-      {loaded.state === "error" && <p className="p-4 text-xs text-err">{loaded.error}</p>}
+      {loaded.state === "error" && <p className="p-4 text-body text-err">{loaded.error}</p>}
       <div className={`grid min-h-0 flex-1 ${full ? "grid-cols-1" : "grid-cols-[minmax(16rem,1fr)_2fr]"}`}>
         {!full && loaded.state === "ready" && (
           <ChangeList view={loaded.value} chosen={current} onChoose={setChosen}

@@ -3,7 +3,7 @@ import { insertOffered } from "./deliver";
 import { useVoice } from "./store";
 import { offerView, stillListed } from "./wording";
 
-const BUTTON = "cursor-pointer rounded-md border px-2.5 py-1 text-xs";
+const BUTTON = "cursor-pointer rounded-md border px-2.5 py-1 text-body";
 
 /** Dictated words whose field is gone (or now writes to another session): shown to copy, or to put back in their
  *  own field. They never go anywhere else. */
@@ -15,7 +15,7 @@ export function VoiceOffer() {
   const close = () => useVoice.setState({ offer: null });
   return (
     <section aria-label="Dictated text"
-      className="fixed top-[46px] right-3 z-40 w-[min(420px,calc(100vw-24px))] rounded-md border border-l-[3px] border-border border-l-accent bg-bar px-3 py-2.5 text-xs shadow-lg">
+      className="fixed top-[46px] right-3 z-40 w-[min(420px,calc(100vw-24px))] rounded-md border border-l-[3px] border-border border-l-accent bg-bar px-3 py-2.5 text-body shadow-lg">
       <div className="mb-1 font-semibold text-bright">{view.title}</div>
       <p className="mb-2 leading-relaxed [overflow-wrap:anywhere] text-text">{view.about}</p>
       <blockquote className="mb-2.5 max-h-40 overflow-auto border-l-2 border-border-focus px-2.5 py-1.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-bright select-text">

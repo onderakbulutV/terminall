@@ -34,7 +34,7 @@ export function WorktreeSheet({ args, close }: SheetProps) {
   return <Form sid={sid} start={start} close={close} />;
 }
 
-const Empty = ({ text }: { text: string }) => <p className="p-4 text-xs text-muted">{text}</p>;
+const Empty = ({ text }: { text: string }) => <p className="p-4 text-body text-muted">{text}</p>;
 
 function Form({ sid, start, close }: { sid: string; start: Ready; close(): void }) {
   const p = start.preview;
@@ -86,7 +86,7 @@ function Form({ sid, start, close }: { sid: string; start: Ready; close(): void 
   const locked = busy || uncertain !== null;
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-3 p-4 text-xs">
+    <div className="mx-auto flex max-w-3xl flex-col gap-3 p-4 text-body">
       <Row label="From">
         <span className="text-muted">{kindLabel(start.kind)}</span> <span className="text-bright">{start.name}</span>{" "}
         <span className="font-mono text-muted">{p.source}</span>
@@ -103,7 +103,7 @@ function Form({ sid, start, close }: { sid: string; start: Ready; close(): void 
       <Row label="Folder">
         <input type="text" value={form.dest} disabled={locked} spellCheck={false} autoComplete="off"
           onChange={(e) => setForm(withDest(form, e.target.value))} onKeyDown={onKey} className={`${INPUT} w-full font-mono`} />
-        <p className="mt-1 text-[11px] text-muted">A new folder next to the checkout. It must not exist yet.</p>
+        <p className="mt-1 text-body text-muted">A new folder next to the checkout. It must not exist yet.</p>
         <FieldError text={errors.destination} />
       </Row>
       <Row label="Open in">
@@ -118,7 +118,7 @@ function Form({ sid, start, close }: { sid: string; start: Ready; close(): void 
           ))}
         </div>
       </Row>
-      <p className="text-[11px] text-muted">The checkout you start from keeps its branch and uncommitted changes.</p>
+      <p className="text-body text-muted">The checkout you start from keeps its branch and uncommitted changes.</p>
       <FieldError text={errors.form ?? errors.source} />
       {uncertain !== null ? (
         <div className="rounded-md border border-warn/50 p-3">

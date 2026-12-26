@@ -47,14 +47,14 @@ function PaletteBox({ onClose }: { onClose(): void }) {
           {ranked.map(({ item, positions }, i) => (
             <li key={`${item.kind}-${item.label}-${i}`} role="option" aria-selected={i === active}
               onMouseEnter={() => setActive(i)} onClick={() => run(item)}
-              className={`flex cursor-pointer items-baseline gap-3 px-4 py-1.5 text-xs ${i === active ? "bg-accent/15" : ""}`}>
+              className={`flex cursor-pointer items-baseline gap-3 px-4 py-1.5 text-body ${i === active ? "bg-accent/15" : ""}`}>
               <span className="w-16 shrink-0 text-faint">{item.kind}</span>
               <span className="shrink-0 text-bright"><Highlight text={item.label} positions={positions} /></span>
               <span className="min-w-0 truncate text-muted">{item.sub}</span>
               {item.shortcut && <kbd className="ml-auto shrink-0 text-faint">{item.shortcut}</kbd>}
             </li>
           ))}
-          {!ranked.length && <li className="px-4 py-2 text-xs text-muted">Nothing matches.</li>}
+          {!ranked.length && <li className="px-4 py-2 text-body text-muted">Nothing matches.</li>}
         </ul>
       </div>
     </div>

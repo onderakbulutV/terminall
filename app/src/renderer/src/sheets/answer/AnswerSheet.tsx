@@ -20,8 +20,8 @@ export function AnswerSheet({ args, close }: SheetProps) {
     close();
   }, [asked, close]);
 
-  if (loaded.state === "loading") return <p className="p-4 text-xs text-muted">Loading…</p>;
-  if (loaded.state === "error") return <p className="p-4 text-xs text-err">{loaded.error}</p>;
+  if (loaded.state === "loading") return <p className="p-4 text-body text-muted">Loading…</p>;
+  if (loaded.state === "error") return <p className="p-4 text-body text-err">{loaded.error}</p>;
   if (!asked?.asking) return null;
   return <QuestionForm key={asked.view.fingerprint} sid={sid} view={asked.view} onAnswered={() => { answered.current = true; }} />;
 }

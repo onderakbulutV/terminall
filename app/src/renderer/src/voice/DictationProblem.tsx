@@ -5,7 +5,7 @@ import type { VoiceProblem } from "./phases";
 import { useVoice } from "./store";
 import { voice } from "./voiceInput";
 
-const BUTTON = "cursor-pointer rounded-md border px-2.5 py-1 text-xs";
+const BUTTON = "cursor-pointer rounded-md border px-2.5 py-1 text-body";
 
 /** Into the same field, while it is there. */
 function retry(): void {
@@ -19,7 +19,7 @@ export function DictationProblem({ view, ref }: { view: DictationView; ref: Ref<
   return (
     <section ref={ref} className="dictation-problem" role="alert">
       <div className="mb-1 font-semibold text-bright">{PROBLEM_TITLE[view.state as VoiceProblem]}</div>
-      <p className="mb-2 text-xs leading-relaxed [overflow-wrap:anywhere] text-text">{view.message}</p>
+      <p className="mb-2 text-body leading-relaxed [overflow-wrap:anywhere] text-text">{view.message}</p>
       <div className="flex justify-end gap-1.5">
         <button type="button" data-voice-control onClick={retry} {...keepFocus}
           className={`${BUTTON} border-border text-text hover:border-border-focus hover:text-bright`}>Try again</button>

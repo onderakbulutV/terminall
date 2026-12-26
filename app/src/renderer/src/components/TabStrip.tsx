@@ -89,7 +89,7 @@ export function TabStrip() {
               onDragLeave={() => { if (mark?.id === tab.id) setMark(null); }}
               onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); void closeTab(tab); } }}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ tab, at: { x: e.clientX, y: e.clientY } }); }}
-              className={`no-drag group flex max-w-56 min-w-0 items-center border-r border-border text-xs ${line} ${dragging === tab.id ? "opacity-40" : ""} ${
+              className={`no-drag group flex max-w-56 min-w-0 items-center border-r border-border text-body ${line} ${dragging === tab.id ? "opacity-40" : ""} ${
                 current ? "border-t-2 border-t-accent bg-bg text-bright" : shown ? "border-t-2 border-t-border-focus bg-bg/60 text-text" : "border-t-2 border-t-transparent text-muted hover:text-bright"}`}>
               <button type="button" role="tab" aria-selected={shown} title={hint} onClick={() => select(tab.id)}
                 className="flex h-full min-w-0 cursor-pointer items-center gap-2 pr-1 pl-3">

@@ -48,7 +48,7 @@ function FileDiff({ repo, path }: { repo: string; path: string }) {
   return (
     <>
       <ReviewBar repo={repo} />
-      <Change change={loaded.value} size="text-body" review={{ repo, path }} />
+      <Change change={loaded.value} review={{ repo, path }} />
     </>
   );
 }

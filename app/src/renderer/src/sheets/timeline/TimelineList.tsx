@@ -25,13 +25,13 @@ export function TimelineList({ timeline, active, open, scrollNext, onToggle }: P
 
   return (
     <>
-      <p className="text-[11px] text-faint">{timeline.title} · {timelineSub(timeline)}</p>
+      <p className="text-body text-faint">{timeline.title} · {timelineSub(timeline)}</p>
       <TimelineNotes timeline={timeline} />
       <ol ref={list} className="rounded-lg border border-border">
         {timeline.entries.map((x, i) => (
           <TimelineEntry key={x.id} entry={x} active={i === active} open={open.has(x.id)} onToggle={() => onToggle(i)} />
         ))}
-        {!timeline.entries.length && <li className="px-3 py-2 text-xs text-muted">{emptyText(timeline)}</li>}
+        {!timeline.entries.length && <li className="px-3 py-2 text-body text-muted">{emptyText(timeline)}</li>}
       </ol>
     </>
   );

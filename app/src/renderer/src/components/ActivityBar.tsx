@@ -23,7 +23,7 @@ export function ActivityBar() {
           on ? "border-accent text-bright" : "border-transparent text-muted hover:text-bright"}`}>
         {icon}
         {badge > 0 && (
-          <span className="absolute top-1.5 right-2 grid h-4 min-w-4 place-items-center rounded-full bg-warn px-1 text-[10px] font-semibold text-bg">
+          <span className="absolute top-0.5 right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-warn px-1 text-body leading-none font-semibold tabular-nums text-bg">
             {badge}
           </span>
         )}

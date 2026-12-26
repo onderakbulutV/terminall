@@ -12,7 +12,7 @@ export function ModeTabs() {
     setMode(mode === "session" ? "command" : "session", false);
   };
   return (
-    <div role="tablist" aria-label="Message field mode" className="mb-1.5 flex gap-1 text-[11px]">
+    <div role="tablist" aria-label="Message field mode" className="mb-1.5 flex gap-1 text-body">
       {MODES.map(([m, label]) => (
         <button key={m} type="button" role="tab" aria-selected={mode === m} tabIndex={mode === m ? 0 : -1}
           onClick={() => setMode(m)} onKeyDown={onKey}

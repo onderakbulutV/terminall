@@ -81,9 +81,9 @@ export function ReplyComposer({ sid, target }: { sid: string; target: ReplyTarge
           }
         }}
         aria-label={`Reply to ${name.current}`} aria-describedby="reply-info" placeholder={`Reply to ${target?.provider ?? "the session"}`}
-        className={`w-full resize-none rounded-md border border-border bg-bar px-2.5 py-1.5 text-xs text-bright outline-none placeholder:text-faint focus:border-accent ${dictating.className}`}
+        className={`w-full resize-none rounded-md border border-border bg-bar px-2.5 py-1.5 text-body text-bright outline-none placeholder:text-faint focus:border-accent ${dictating.className}`}
         style={dictating.style} />
-      <div className="mt-1 flex items-center gap-2 text-[11px]">
+      <div className="mt-1 flex items-center gap-2 text-body">
         <button type="button" aria-expanded={info} aria-controls="reply-info" title="Where this goes and how it is sent"
           onClick={() => setInfo(!info)} className="cursor-pointer rounded px-1.5 py-0.5 text-muted hover:bg-row-hover hover:text-bright">
           Info ⓘ
@@ -93,11 +93,11 @@ export function ReplyComposer({ sid, target }: { sid: string; target: ReplyTarge
         <span className="min-w-0 flex-1 truncate text-muted" aria-live="polite">{unavailable || note}</span>
         <MicButton field={field} />
         <button type="button" onClick={() => void send()} disabled={Boolean(unavailable)}
-          className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1 text-xs text-bright hover:border-accent disabled:cursor-default disabled:opacity-50">
+          className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1 text-body text-bright hover:border-accent disabled:cursor-default disabled:opacity-50">
           {replyAction(text, sid, typedFor)}
         </button>
       </div>
-      <ul id="reply-info" hidden={!info} className="mt-1 list-disc pl-5 text-[11px] text-muted">
+      <ul id="reply-info" hidden={!info} className="mt-1 list-disc pl-5 text-body text-muted">
         {replyInfo(name.current).map((line) => <li key={line}>{line}</li>)}
       </ul>
     </div>

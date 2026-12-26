@@ -11,7 +11,7 @@ interface Props {
 }
 
 const button = (on: boolean) =>
-  `cursor-pointer rounded-md border px-2 py-0.5 text-xs ${on ? "border-accent/60 bg-accent/15 text-bright" : "border-border text-muted hover:text-bright"}`;
+  `cursor-pointer rounded-md border px-2 py-0.5 text-body ${on ? "border-accent/60 bg-accent/15 text-bright" : "border-border text-muted hover:text-bright"}`;
 
 /** The search field, this row / all sessions, and the kind filters. */
 export function TimelineControls({ query, all, search, onQuery, onScope, onFilter }: Props) {

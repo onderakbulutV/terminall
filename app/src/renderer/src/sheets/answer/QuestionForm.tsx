@@ -90,9 +90,9 @@ export function QuestionForm({ sid, view, onAnswered }: Props) {
     <div ref={box} tabIndex={-1} onKeyDown={onKeyDown} className="mx-auto flex max-w-3xl flex-col gap-3 p-4 outline-none">
       <div>
         <p className="text-sm font-medium text-bright">{view.title}</p>
-        <p className="text-[11px] text-faint">{ANSWER_HELP}</p>
+        <p className="text-body text-faint">{ANSWER_HELP}</p>
       </div>
-      <div className="rounded-lg border border-border bg-panel px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap">
+      <div className="rounded-lg border border-border bg-panel px-3 py-2 font-mono text-body leading-5 whitespace-pre-wrap">
         {view.context.map((line, i) => (
           <p key={i} className={i === 0 || i === view.context.length - 1 ? "font-semibold text-bright" : "text-text"}>{line}</p>
         ))}
@@ -102,7 +102,7 @@ export function QuestionForm({ sid, view, onAnswered }: Props) {
       <input ref={field} type="text" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} hidden={!takesText}
         placeholder="Your answer — Enter, then Enter again to send"
         className="rounded-md border border-border bg-bg px-3 py-1.5 text-sm text-bright outline-none placeholder:text-faint focus:border-border-focus" />
-      <p className="min-h-5 text-xs text-muted">{shown}</p>
+      <p className="min-h-5 text-body text-muted">{shown}</p>
     </div>
   );
 }
