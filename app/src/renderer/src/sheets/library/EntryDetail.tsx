@@ -20,12 +20,12 @@ export function EntryDetail({ entry, values, onValues, target, onStage, actions 
   return (
     <div>
       <h3 className="text-sm font-medium text-bright">{entry.name}</h3>
-      <p className="mt-0.5 text-xs text-muted">{kindLine(entry)}</p>
-      <pre className="mt-3 rounded-md border border-border bg-panel p-2 font-mono text-xs whitespace-pre-wrap text-text">{entry.text}</pre>
+      <p className="mt-0.5 text-body text-muted">{kindLine(entry)}</p>
+      <pre className="mt-3 rounded-md border border-border bg-panel p-2 font-mono text-body whitespace-pre-wrap text-text">{entry.text}</pre>
       <ParamFields params={entry.params} values={values} onChange={onValues} />
       <Label>Exactly what goes into the message field</Label>
-      <pre className="rounded-md border border-border bg-panel p-2 font-mono text-xs whitespace-pre-wrap text-bright">{preview.text}</pre>
-      <p className="mt-1 text-[11px] text-muted">
+      <pre className="rounded-md border border-border bg-panel p-2 font-mono text-body whitespace-pre-wrap text-bright">{preview.text}</pre>
+      <p className="mt-1 text-body text-muted">
         {needs}Goes to the selected row: {target}. Enter in the message field, then Enter again, sends it.
       </p>
       <Actions>

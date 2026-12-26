@@ -29,7 +29,7 @@ export function WindowCorner() {
     <div style={sidebar ? { width: ACTIVITY_BAR + sidebar + DIVIDER } : undefined}
       className={`flex shrink-0 items-center gap-1.5 border-r border-border ${fullScreen ? "pl-4" : "pl-[88px]"} ${
       sidebar ? "" : "pr-2"}`}>
-      <span className="text-[13px] font-semibold tracking-tight text-bright select-none">terminALL</span>
+      <span className="text-body font-semibold tracking-tight text-bright select-none">terminALL</span>
       <SidebarToggle />
     </div>
   );

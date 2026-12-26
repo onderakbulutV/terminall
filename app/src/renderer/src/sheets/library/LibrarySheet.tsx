@@ -35,7 +35,7 @@ export function LibrarySheet({ close }: SheetProps) {
   };
   useEffect(() => void reload(), []);
 
-  if (!view) return <p className="p-4 text-xs text-muted">Loading…</p>;
+  if (!view) return <p className="p-4 text-body text-muted">Loading…</p>;
   const ranked = rankEntries(query, view.entries);
   const index = Math.min(active, Math.max(0, ranked.length - 1));
   const entry = ranked[index];
@@ -96,28 +96,28 @@ export function LibrarySheet({ close }: SheetProps) {
           setEditing(null);
         }
       }}>
-      <p className="border-b border-border px-4 py-1.5 text-[11px] text-faint">
+      <p className="border-b border-border px-4 py-1.5 text-body text-faint">
         {view.saved ? "" : "Changes last until terminALL quits · "}↑/↓ choose · Enter: put in the message field · Esc: close
       </p>
-      <div className="grid min-h-0 flex-1 grid-cols-[18rem_1fr]">
+      <div className="grid min-h-0 flex-1 grid-cols-[20rem_1fr]">
         <div className="flex min-h-0 flex-col gap-2 border-r border-border p-3">
           <input autoFocus type="text" value={query} placeholder="Search prompts and commands…" aria-label="Search the Library"
             onChange={(e) => { setQuery(e.target.value); choose(0); }} onKeyDown={onSearchKey} className={INPUT} />
           <div>
             <button type="button" onClick={() => setEditing(newDraft())}
-              className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-xs text-muted hover:text-bright">
+              className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-body text-muted hover:text-bright">
               + New entry
             </button>
           </div>
           <ul className="min-h-0 flex-1 overflow-y-auto">
             {ranked.map((e, i) => (
               <li key={e.id} onClick={() => choose(i)}
-                className={`flex cursor-pointer items-baseline gap-2 rounded px-2 py-1 text-xs ${i === index && !editing ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`}>
-                <span className="w-14 shrink-0 text-[10px] text-faint uppercase">{e.kind}</span>
+                className={`flex cursor-pointer items-baseline gap-2 rounded px-2 py-1 text-body ${i === index && !editing ? "bg-accent/15 text-bright" : "text-text hover:bg-row-hover"}`}>
+                <span className="w-[4.25rem] shrink-0 text-faint capitalize">{e.kind}</span>
                 <span className="truncate">{e.name}</span>
               </li>
             ))}
-            {!ranked.length && <li className="px-2 py-1 text-xs text-muted">Nothing matches</li>}
+            {!ranked.length && <li className="px-2 py-1 text-body text-muted">Nothing matches</li>}
           </ul>
         </div>
         <div ref={detail} className="min-h-0 overflow-y-auto p-4">

@@ -108,16 +108,16 @@ select:focus-visible { outline: none; }
 .tag-tone-3 { --tag: var(--color-pink); } .tag-tone-4 { --tag: var(--color-cyan); } .tag-tone-5 { --tag: var(--color-accent); }
 .tag-tone-6 { --tag: var(--color-warn); } .tag-tone-7 { --tag: var(--color-model); }
 .tag-chip {
-  display: inline-block; max-width: 14em; height: 16px; margin-right: 4px; padding: 0 7px; overflow: hidden;
+  display: inline-block; max-width: 14em; height: 1.25rem; margin-right: 4px; padding: 0 8px; overflow: hidden;
   vertical-align: middle; text-overflow: ellipsis; white-space: nowrap; border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--tag, var(--color-muted)) 38%, transparent);
   background: color-mix(in srgb, var(--tag, var(--color-muted)) 14%, transparent);
-  color: var(--tag, var(--color-muted)); font: 500 11px/14px var(--font-sans);
+  color: var(--tag, var(--color-muted)); font: 500 0.875rem/1.125rem var(--font-sans);
 }
 /* Settings › Tags: off, a tag is a dashed outline in its colour; on, it fills with that colour */
 .tag-toggle {
-  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; cursor: pointer;
-  border: 1px dashed color-mix(in srgb, var(--tag) 45%, transparent); color: var(--color-muted); font-size: 12px;
+  display: inline-flex; align-items: center; gap: 4px; height: 1.75rem; padding: 0 10px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed color-mix(in srgb, var(--tag) 45%, transparent); color: var(--color-muted); font-size: 0.875rem;
 }
 .tag-toggle:hover { color: var(--tag); border-style: solid; }
 .tag-toggle[aria-pressed="true"] {

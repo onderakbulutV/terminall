@@ -79,7 +79,7 @@ function Empty() {
     <div className="grid h-full place-items-center">
       <div className="text-center text-sm text-muted">
         <p>Open a session from a workspace in the sidebar, or a new terminal.</p>
-        <p className="mt-2 text-xs text-faint">⌘T new terminal · ⌘K search · ⌘0 overview · ⌘B sidebar</p>
+        <p className="mt-2 text-body text-faint">⌘T new terminal · ⌘K search · ⌘0 overview · ⌘B sidebar</p>
       </div>
     </div>
   );

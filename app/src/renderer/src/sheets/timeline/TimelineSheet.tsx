@@ -69,8 +69,8 @@ export function TimelineSheet({ args }: SheetProps) {
     <div tabIndex={-1} onKeyDown={onKeyDown} className="mx-auto flex max-w-6xl flex-col gap-2 p-4 outline-none">
       <TimelineControls query={query} all={all} search={searchField} onQuery={changeQuery} onScope={changeScope}
         onFilter={(token) => changeQuery(toggleToken(query, token))} />
-      {loaded.state === "loading" && <p className="text-xs text-muted">Loading…</p>}
-      {loaded.state === "error" && <p className="text-xs text-err">{loaded.error}</p>}
+      {loaded.state === "loading" && <p className="text-body text-muted">Loading…</p>}
+      {loaded.state === "error" && <p className="text-body text-err">{loaded.error}</p>}
       {loaded.state === "ready" && (
         <TimelineList timeline={loaded.value} active={active} open={open} scrollNext={scrollNext}
           onToggle={(i) => { highlight(i); toggle(entries[i].id); }} />

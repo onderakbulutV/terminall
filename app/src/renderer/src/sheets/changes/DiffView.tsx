@@ -7,17 +7,17 @@ import { countsText, DIFF_CLASS, TONE_CLASS } from "./changesLogic";
 /** One file of the list, by its id: its diff, or its contents when it has none. */
 export function DiffView({ id }: { id: string }) {
   const loaded = useQuery("change", { id });
-  if (loaded.state === "loading") return <p className="p-3 text-xs text-muted">Loading…</p>;
-  if (loaded.state === "error") return <p className="p-3 text-xs text-muted">{loaded.error}</p>;
+  if (loaded.state === "loading") return <p className="p-3 text-body text-muted">Loading…</p>;
+  if (loaded.state === "error") return <p className="p-3 text-body text-muted">{loaded.error}</p>;
   return <Change key={id} change={loaded.value} />;
 }
 
-/** A file's diff (or its contents), with its name, path and counts above it; `size` is its type size. */
-export function Change({ change: c, size = "text-xs", review }: { change: ChangeView; size?: string; review?: ReviewTarget }) {
+/** A file's diff (or its contents), with its name, path and counts above it. */
+export function Change({ change: c, review }: { change: ChangeView; review?: ReviewTarget }) {
   const badge = badgeOf(c.badge);
   const counts = countsText(c.adds, c.dels);
   return (
-    <div className={`font-mono ${size}`}>
+    <div className="font-mono text-body">
       <div className="border-b border-border px-3 py-2">
         <p className="font-semibold text-bright">{c.name}</p>
         <p className="text-faint">{c.path}</p>

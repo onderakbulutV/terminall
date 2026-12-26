@@ -7,7 +7,7 @@ const TONE: Record<string, string> = { failed: "text-err", skip: "text-muted", s
 /** A preset's items: what opening it would do, or what it did. */
 export function PlanTable({ rows }: { rows: (PlanRow | LaunchRow)[] }) {
   return (
-    <ul className="flex flex-col gap-1 text-xs">
+    <ul className="flex flex-col gap-1 text-body">
       {rows.map((r) => {
         const state = "result" in r ? r.result : r.action;
         return (

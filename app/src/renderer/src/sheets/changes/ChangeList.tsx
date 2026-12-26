@@ -17,7 +17,7 @@ export function ChangeList({ view, chosen, onChoose, onOpen }: Props) {
   }, [chosen]);
 
   return (
-    <div ref={list} className="min-h-0 overflow-y-auto border-r border-border py-1 font-mono text-xs">
+    <div ref={list} className="min-h-0 overflow-y-auto border-r border-border py-1 font-mono text-body">
       {view.repos.map((repo, r) => {
         const state = repoState(repo);
         return (

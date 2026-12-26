@@ -49,12 +49,12 @@ function ComparedReplies({ left, right }: Record<Side, string>) {
 }
 
 function RepliesColumn({ replies }: { replies: Replies | null }) {
-  if (!replies) return <p className="text-xs text-muted">No replies view for this row</p>;
+  if (!replies) return <p className="text-body text-muted">No replies view for this row</p>;
   return (
     <div className="min-h-0 overflow-y-auto">
-      <p className="mb-2 text-xs font-medium text-bright">{replies.title}</p>
+      <p className="mb-2 text-body font-medium text-bright">{replies.title}</p>
       <Turns replies={replies} turns={replies.turns.slice(-COMPARE_TURNS)} />
-      {!replies.turns.length && <p className="text-xs text-muted">No replies yet</p>}
+      {!replies.turns.length && <p className="text-body text-muted">No replies yet</p>}
     </div>
   );
 }
@@ -73,7 +73,7 @@ function ChangesColumn({ view }: { view: ChangesView }) {
   const [chosen, setChosen] = useState<string | null>(null);
   return (
     <div className="flex min-h-0 flex-col">
-      <p className="mb-1 shrink-0 text-xs font-medium text-bright">{view.title}</p>
+      <p className="mb-1 shrink-0 text-body font-medium text-bright">{view.title}</p>
       <div className="max-h-[40%] min-h-0 shrink-0 overflow-y-auto">
         <ChangeList view={view} chosen={chosen} onChoose={setChosen} onOpen={setChosen} />
       </div>
@@ -85,6 +85,6 @@ function ChangesColumn({ view }: { view: ChangesView }) {
 }
 
 function Status({ loaded }: { loaded: { state: "loading" } | { state: "error"; error: string } }) {
-  return loaded.state === "loading" ? <p className="text-xs text-muted">Loading…</p>
-    : <p className="text-xs text-err">{loaded.error}</p>;
+  return loaded.state === "loading" ? <p className="text-body text-muted">Loading…</p>
+    : <p className="text-body text-err">{loaded.error}</p>;
 }

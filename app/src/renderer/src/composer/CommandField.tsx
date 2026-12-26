@@ -92,13 +92,13 @@ export function CommandField({ selected }: { selected: SessionRow | null }) {
         <input ref={field} type="text" value={text} spellCheck={false} autoComplete="off"
           onChange={(e) => { setText(e.target.value); setMenu(null); }} onKeyDown={onKey} onBlur={() => setMenu(null)}
           aria-label="Terminall command" placeholder={wording.placeholder}
-          className="min-w-0 flex-1 rounded-md border border-border bg-bar px-2.5 py-1.5 font-mono text-xs text-bright outline-none placeholder:font-sans placeholder:text-faint focus:border-accent" />
+          className="min-w-0 flex-1 rounded-md border border-border bg-bar px-2.5 py-1.5 font-mono text-body text-bright outline-none placeholder:font-sans placeholder:text-faint focus:border-accent" />
         <button type="button" onClick={() => { field.current?.focus(); void run(); }}
-          className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs text-bright hover:border-accent">
+          className="cursor-pointer rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-body text-bright hover:border-accent">
           {wording.action}
         </button>
       </div>
-      {wording.note && <p className="mt-1 text-[11px] text-warn" aria-live="polite">{wording.note}</p>}
+      {wording.note && <p className="mt-1 text-body text-warn" aria-live="polite">{wording.note}</p>}
     </>
   );
 }
@@ -107,14 +107,14 @@ export function CommandField({ selected }: { selected: SessionRow | null }) {
 function CompletionList({ menu, onPick }: { menu: Menu; onPick(index: number): void }) {
   return (
     <div className="absolute bottom-full left-0 z-20 mb-1 w-[min(460px,100%)] rounded-md border border-border-focus bg-panel shadow-xl">
-      <p className="border-b border-border px-2.5 py-1 text-[11px] text-faint">
+      <p className="border-b border-border px-2.5 py-1 text-body text-faint">
         {menu.items.length} matches · ↑/↓ · Enter: pick · Esc: close
       </p>
       <ul role="listbox" className="max-h-48 overflow-y-auto py-1">
         {menu.items.map((item, i) => (
           <li key={item.value} role="option" aria-selected={i === menu.active}
             onMouseDown={(e) => { e.preventDefault(); onPick(i); }}
-            className={`cursor-pointer px-2.5 py-0.5 font-mono text-xs ${i === menu.active ? "bg-accent/15 text-bright" : "text-text"}`}>
+            className={`cursor-pointer px-2.5 py-0.5 font-mono text-body ${i === menu.active ? "bg-accent/15 text-bright" : "text-text"}`}>
             {item.label}
           </li>
         ))}

@@ -12,7 +12,7 @@ export function AgentBarItem() {
   if (!bar) return null;
   return (
     <button type="button" title={bar.title} onClick={openAgents}
-      className="cursor-pointer rounded px-1.5 font-mono text-xs hover:bg-row-hover">
+      className="cursor-pointer rounded px-1.5 font-mono text-body hover:bg-row-hover">
       {bar.parts.map((p, i) => <span key={i} className={TONE[p.tone]}>{p.text}</span>)}
     </button>
   );
