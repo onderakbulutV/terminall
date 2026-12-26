@@ -41,7 +41,7 @@ export function AgentInspector({ agent: a }: { agent: AgentMission }) {
         <p className="mb-1 text-body font-medium text-faint">Details</p>
         <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1">
           {facts.map(([k, v]) => <Fact key={k} name={k} value={v} />)}
-          {a.slots.length > 0 && <><dt className="text-muted">Sub-agents</dt><dd>{a.slots.map((s) => <div key={s.id}>{slotsLine([s])}</div>)}</dd></>}
+          {a.slots.length > 0 && <><dt className="text-muted">Sub-agents</dt><dd>{a.slots.filter((s) => !s.spare).map((s) => <div key={s.id}>{slotsLine([s])}</div>)}</dd></>}
         </dl>
       </div>
       {a.plan && <PlanText agent={a} />}

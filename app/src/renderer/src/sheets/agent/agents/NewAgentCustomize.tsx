@@ -29,7 +29,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
           <Wide label="Works through" help="Each is a part of the work with a session of its own.">
             <ul className="ml-4 list-disc text-text">
               {kind.slots.map((s) => {
-                const notes = [s.readOnly && "told not to change files", s.keepsPlan && "its answer is the plan"].filter(Boolean);
+                const notes = [s.upTo > 1 && `as many as the work needs, up to ${s.upTo}`, s.readOnly && "told not to change files", s.keepsPlan && "its answer is the plan"].filter(Boolean);
                 return (
                   <li key={s.id}>
                     <b className="text-bright">{s.label}</b>{s.instructions && `: ${s.instructions}`}

@@ -19,6 +19,8 @@ export type Worker = (typeof WORKERS)[number];
 export const WORKER_NAMES: Record<Worker, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
 export const MAX_TYPES = 50;
 export const MAX_SUB_AGENTS = 4;
+/** The most sub-agents an agent may have of one that it can have several of. */
+export const MAX_COPIES = 4;
 export const MAX_NAME = 80, MAX_LABEL = 40, MAX_DESCRIPTION = 300, MAX_SUB_INSTRUCTIONS = 600, MAX_INSTRUCTIONS = 6000;
 export const MAX_CHECKS = 12, MAX_CHECK = 600;
 export const MAX_STEPS = 30;
@@ -61,8 +63,13 @@ export class SubAgent {
     public instructions = "",          // added to every step it gets (one line, shown in the prompt you approve)
     public readOnly = false,           // its steps are told not to change files (an instruction, not a sandbox)
     public keepsPlan = false,          // its latest answer is kept whole as "the plan", which the supervisor reads
+    public upTo = 1,                   // above 1: the agent decides how many of it the work needs, at most this many
   ) {}
 }
+
+const copies = (s: SubAgent): SubAgent[] => (s.upTo > 1
+  ? Array.from({ length: s.upTo }, (_, i) => new SubAgent(`${s.id}-${i + 1}`, `${s.label} ${i + 1}`, s.worker, s.instructions, s.readOnly))
+  : [s]);
 
 export interface AgentTypeInit {
   id: string;
@@ -103,7 +110,12 @@ export class AgentType {
   }
 
   sub(subId: string): SubAgent | null {
-    return this.subAgents.find((s) => s.id === subId) ?? null;
+    return this.members().find((s) => s.id === subId) ?? null;
+  }
+
+  /** Its sub-agents one by one: of one it can have several of, each with a number ("developer-1", "Developer 1"). */
+  members(): SubAgent[] {
+    return this.subAgents.flatMap(copies);
   }
 
   planKeeper(): SubAgent | null {
@@ -117,7 +129,7 @@ export class AgentType {
   /** How many sessions of each kind it may use at most (sub-agents never share one). */
   sessions(): Partial<Record<Worker, number>> {
     const out: Partial<Record<Worker, number>> = {};
-    for (const s of this.subAgents) out[s.worker] = (out[s.worker] ?? 0) + 1;
+    for (const s of this.members()) out[s.worker] = (out[s.worker] ?? 0) + 1;
     return out;
   }
 
@@ -129,7 +141,10 @@ export class AgentType {
       const extra = (s.readOnly ? " It is told not to change files." : "") +
         (s.keepsPlan ? " Its latest answer is kept in full as the plan." : "") +
         (reviews(s) ? " It starts fresh for every review, without its earlier sessions: give it what to check." : "");
-      lines.push(`- ${s.id}: ${s.instructions || s.label}.${extra}`);
+      lines.push(s.upTo > 1
+        ? `- ${s.id}-1 to ${s.id}-${s.upTo}: ${s.instructions || s.label}.${extra} You decide how many of these the work needs: `
+          + `only ${s.id}-1, unless it has separate parts that change different files; then one for each part.`
+        : `- ${s.id}: ${s.instructions || s.label}.${extra}`);
     }
     lines.push("Set task.slot to the sub-agent whose part the step is.");
     const keeper = this.planKeeper();
@@ -162,9 +177,9 @@ Your responsibilities are:
    developer if it still isn't.
 3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your
    own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the
-   files they touch, what to keep to, and the tests that prove it. Give the whole feature to developer 1.
-   Only for a feature with two separate parts that touch different files, give one part to developer 1 and
-   the other to developer 2, one after the other, each step holding only that developer's part.
+   files they touch, what to keep to, and the tests that prove it. You decide how many developers the
+   feature needs. Most need one: give it the whole feature. Only when the feature has separate parts that
+   touch different files, use one developer for each part, each step holding only that developer's part.
 4. Verify. Have a developer add the tests the plan calls for, run the whole test suite, fix what fails, and
    commit. You may ask the planner to review the changes against the plan.
 5. Deliver. Say the feature is done only when every success criterion is shown met by a report. Your summary
@@ -189,12 +204,11 @@ export const BUILTIN: readonly AgentType[] = Object.freeze([
   frozen(new AgentType({
     id: PRODUCT_MANAGER, name: "Product manager",
     description: "Plans a feature and revises the plan until it is right, then has it built, tested and delivered on its own " +
-      "branch. It chooses which worker and model does each step.",
+      "branch. It chooses how many developers the work needs, and which worker and model does each step.",
     instructions: PM_INSTRUCTIONS,
     subAgents: [
       new SubAgent("planner", "Planner", "codex", "Writes and revises the implementation plan", true, true),
-      new SubAgent("developer-1", "Developer 1", "claude", "Builds the feature"),
-      new SubAgent("developer-2", "Developer 2", "claude", "Builds a separate part of the feature, in its own session"),
+      new SubAgent("developer", "Developer", "claude", "Builds the feature, or a separate part of it", false, false, MAX_COPIES),
     ],
     checks: ["The planner's implementation plan was reviewed and covers the whole request",
       "The feature is implemented as the plan describes",
@@ -245,8 +259,9 @@ export function check(data: unknown): Checked {
     if (!label || !slug(label)) return refuse("Give every sub-agent a name (letters or digits).");
     if (!isWorker(s.worker)) return refuse(`Choose Claude Code or Codex for ${label}.`);
     const sub = new SubAgent(slug(label), label, s.worker, line(s.instructions, MAX_SUB_INSTRUCTIONS),
-      s.read_only === true, s.keeps_plan === true);
-    if (subs.some((x) => x.id === sub.id)) return refuse(`Two sub-agents are called “${label}” — give each its own name.`);
+      s.read_only === true, s.keeps_plan === true, s.keeps_plan !== true && isInt(s.up_to) ? Math.max(1, Math.min(MAX_COPIES, s.up_to)) : 1);
+    const taken = new Set(subs.flatMap(copies).map((x) => x.id));
+    if (copies(sub).some((x) => taken.has(x.id))) return refuse(`Two sub-agents are called “${label}” — give each its own name.`);
     subs.push(sub);
   }
   if (subs.filter((s) => s.keepsPlan).length > 1) return refuse("Only one sub-agent's answer can be the plan.");
@@ -267,7 +282,7 @@ export function toJson(t: AgentType): Json {
   return {
     id: t.id, name: t.name, description: t.description, instructions: t.instructions,
     sub_agents: t.subAgents.map((s) => ({ id: s.id, label: s.label, worker: s.worker, instructions: s.instructions,
-      read_only: s.readOnly, keeps_plan: s.keepsPlan })),
+      read_only: s.readOnly, keeps_plan: s.keepsPlan, ...(s.upTo > 1 ? { up_to: s.upTo } : {}) })),
     checks: [...t.checks], max_steps: t.maxSteps, one_project: t.oneProject, one_branch: t.oneBranch,
     builtin: t.builtin,
   };

@@ -79,7 +79,7 @@ export function systemFor(supervisor: Pick<Supervisor, "language" | "instruction
 
 /** How read-only helpers work, when the agent has sub-agents that can be one ("" otherwise). */
 export function helpersLine(t: AgentType): string {
-  const can = t.subAgents.filter((s) => s.readOnly && !s.keepsPlan).map((s) => s.id);
+  const can = t.members().filter((s) => s.readOnly && !s.keepsPlan).map((s) => s.id);
   if (!can.length) return "";
   return `Beside a task for a sub-agent that changes files, you may add up to two helpers: tasks for ${can.join(" or ")}, which `
     + "run at the same time in a read-only copy of the branch's last commit. A copy has none of the uncommitted work, installed "

@@ -2,7 +2,7 @@
 // text adds, and what agentsCreate gets. The core checks everything again. DOM-free, so it is tested in node.
 import type { AgentDescribed, AgentForm, AgentMode, AgentProjectChoice } from "@shared/agent";
 import type { ProviderModels } from "@shared/agentModels";
-import type { AgentKind } from "./agentKinds";
+import { slotName, type AgentKind } from "./agentKinds";
 import { startApprovals } from "./agentModes";
 import { isWorker, WORKERS, workerName, type Worker } from "./agentState";
 
@@ -158,7 +158,7 @@ export function draftPayload(d: AgentDraft, kind: Pick<AgentKind, "id" | "slots"
 export function draftSummary(d: AgentDraft, kind: AgentKind, projects: AgentProjectChoice[]): string {
   if (!d.text.trim()) return "";
   const project = projects.find((p) => p.root === d.project);
-  const who = kind.slots.length ? kind.slots.map((s) => s.label).join(", ")
+  const who = kind.slots.length ? kind.slots.map(slotName).join(", ")
     : d.agents.map(workerName).join(" or ") || "no workers yet";
   return [d.name.trim() && `“${d.name.trim()}”`, project ? `in ${project.name}` : "", who, `up to ${d.rounds} steps`, kind.oneBranch && "on its own branch"]
     .filter(Boolean).join(" · ");

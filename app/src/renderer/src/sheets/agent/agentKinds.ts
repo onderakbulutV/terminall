@@ -10,7 +10,15 @@ export interface KindSlot {
   instructions: string;
   readOnly: boolean;
   keepsPlan: boolean;
+  /** Above 1: the agent decides how many of it the work needs, at most this many. */
+  upTo: number;
 }
+
+/** A sub-agent's name, with how many of it an agent may have ("Developer (up to 4)"). */
+export const slotName = (s: Pick<KindSlot, "label" | "upTo">): string => (s.upTo > 1 ? `${s.label} (up to ${s.upTo})` : s.label);
+
+/** The most of one sub-agent an agent type may ask for. */
+export const MAX_COPIES = 4;
 
 /** An agent type as the page uses it. */
 export interface AgentKind {
@@ -30,7 +38,7 @@ export interface AgentKind {
 
 export function typeView(t: AgentTypeView, maxInstructions = 6000): AgentKind {
   const slots = t.sub_agents.map((s) => ({ id: s.id, label: s.label, worker: s.worker, instructions: s.instructions,
-    readOnly: s.read_only, keepsPlan: s.keeps_plan }));
+    readOnly: s.read_only, keepsPlan: s.keeps_plan, upTo: s.up_to ?? 1 }));
   return { id: t.id, label: t.name, about: t.description, prompt: t.instructions, slots, criteria: [...t.checks],
     rounds: t.max_steps, oneProject: t.one_project, oneBranch: t.one_branch, builtin: t.builtin, sessions: t.sessions,
     maxPrompt: maxInstructions };
@@ -64,7 +72,7 @@ export function typePayload(e: TypeEditing): Record<string, unknown> {
   return {
     id: e.id || "", name: e.name.trim(), description: e.description.trim(), instructions: e.instructions.trim(),
     sub_agents: e.subs.map((s) => ({ label: s.label.trim(), worker: s.worker, instructions: s.instructions.trim(),
-      read_only: s.readOnly, keeps_plan: s.keepsPlan })),
+      read_only: s.readOnly, keeps_plan: s.keepsPlan, up_to: s.keepsPlan ? 1 : s.upTo })),
     checks: e.checks.map((c) => c.trim()).filter(Boolean), max_steps: Number.parseInt(e.steps, 10) || 6,
     one_project: e.oneProject, one_branch: e.oneBranch,
   };
@@ -73,7 +81,7 @@ export function typePayload(e: TypeEditing): Record<string, unknown> {
 /** What a type works through, for its row in the list. */
 export function typeLine(t: AgentKind): string {
   const through = t.slots.length
-    ? `Works through ${t.slots.map((s) => s.label).join(", ")}, and chooses who does each step`
+    ? `Works through ${t.slots.map(slotName).join(", ")}, and chooses who does each step`
     : "Any session of the workers you choose";
   return `${through} · up to ${t.rounds} steps`;
 }

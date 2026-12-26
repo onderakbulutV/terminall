@@ -206,6 +206,7 @@ export interface AgentSlotView {
   readOnly: boolean;
   keepsPlan: boolean;
   session: string;             // the session it is bound to ("" for none yet)
+  spare: boolean;              // one of several the agent may have, which it hasn't needed yet
 }
 
 /** One agent (Python's Agents.view()). */
@@ -384,7 +385,7 @@ export interface AgentTypeView {
   description: string;
   instructions: string;
   sub_agents: { id: string; label: string; worker: "claude" | "codex" | "grok"; instructions: string; read_only: boolean;
-    keeps_plan: boolean }[];
+    keeps_plan: boolean; up_to?: number }[];
   checks: string[];
   max_steps: number;
   one_project: boolean;

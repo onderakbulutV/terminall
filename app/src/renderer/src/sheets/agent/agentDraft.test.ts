@@ -9,7 +9,7 @@ const kind = (over: Partial<AgentKind>): AgentKind => ({ id: "custom", label: "C
   criteria: [], rounds: 6, oneProject: false, oneBranch: false, builtin: true, sessions: {}, maxPrompt: 6000, ...over });
 const PM = kind({ id: "product-manager", label: "Product manager", oneProject: true, oneBranch: true, rounds: 12,
   criteria: ["Plan agreed", "Tests pass"], prompt: "You plan",
-  slots: [{ id: "planner", label: "Planner", worker: "codex", instructions: "", readOnly: true, keepsPlan: true }] });
+  slots: [{ id: "planner", label: "Planner", worker: "codex", instructions: "", readOnly: true, keepsPlan: true, upTo: 1 }] });
 const CUSTOM = kind({});
 
 describe("a new agent's draft", () => {
