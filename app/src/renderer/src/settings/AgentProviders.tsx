@@ -37,7 +37,7 @@ export function AgentProviders({ provider, onChange }: { provider: AgentSettings
               <span className="mt-0.5 block text-body text-muted">{about}</span>
               {missing && (
                 <span className="mt-0.5 block text-body text-muted">
-                  {id === "grok" ? `Install it and sign in once with ${PROVIDER_COMMANDS[id]} in a terminal.` : "Install it in Settings › Coding Agents."}
+                  {id === "grok" ? `Install it and sign in once with ${PROVIDER_COMMANDS[id]} in a terminal.` : "Install it in Settings › Providers."}
                 </span>
               )}
             </span>

@@ -4,15 +4,15 @@ import { useSettings } from "../store/settings";
 import { languageName, PROVIDER_NAMES } from "./agentChoices";
 import { AgentChecks } from "./AgentChecks";
 import { AgentProviders } from "./AgentProviders";
-import { Field, Group, Note, Select, Toggle, Wide } from "./controls";
+import { Field, Group, Note, Select, Wide } from "./controls";
 import { DRAFT_LISTS, DRAFT_MODEL_KEYS, isDraftingCli } from "./modelChoices";
 import { DraftModelField } from "./ModelPickers";
 import { useAgentModels } from "./useAgentModels";
 import { TextSetting } from "./TextSetting";
 import { succeed } from "../feedback/feedback";
 
-/** Settings › Supervisor: whether agents are on, who supervises them, the model, the language and the instructions. */
-export function AgentPage({ view }: { view: SettingsView }) {
+/** Settings › Supervisor: who supervises agents, the model, the language and the instructions. */
+export function SupervisorPage({ view }: { view: SettingsView }) {
   const change = useSettings((s) => s.change);
   const s = view.settings.agent;
   const set = (part: Partial<AgentSettings>) => change({ agent: { ...s, ...part } });
@@ -20,11 +20,6 @@ export function AgentPage({ view }: { view: SettingsView }) {
   const { lists, loading } = useAgentModels(cli !== null);
   return (
     <>
-      <Group>
-        <Field name="Turn on" help="Agents open from the left bar, the command palette or g.">
-          <Toggle label="Turn on Agents" on={s.enabled} onChange={(enabled) => void set({ enabled })} />
-        </Field>
-      </Group>
       <section className="mb-5">
         <h3 className="mb-2 px-1 text-title font-semibold text-bright">Supervised by</h3>
         <AgentProviders provider={s.provider} onChange={(provider) => void set({ provider })} />

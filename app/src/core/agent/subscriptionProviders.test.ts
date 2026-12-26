@@ -151,7 +151,7 @@ describe("the tools themselves", () => {
   it("names Claude Code when it isn't installed yet, without starting its SDK", async () => {
     const { sdk, asked } = claudeSdk(answered(TASKS));
     await expect(new ClaudeCodeProvider({ sdk: { ...sdk, executable: "/no/such/claude" } }).plan("x", ["api"]))
-      .rejects.toThrow("Claude Code isn't installed. Install it in Settings › Coding Agents.");
+      .rejects.toThrow("Claude Code isn't installed. Install it in Settings › Providers.");
     expect(asked).toEqual([]);
   });
 

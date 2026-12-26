@@ -10,7 +10,7 @@ import { minutesLabel } from "./timeLimits";
 
 const EFFORT_NAMES: Record<string, string> = { high: "High", xhigh: "Extra high", max: "Max" };
 
-/** Settings › Agents: how long a step may be, how long an agent and a step may take, the commit rules its pull
+/** Settings › Agents: whether they are on, how long a step may be, how long an agent and a step may take, the commit rules its pull
  *  requests are checked against, and the models it may choose. */
 export function AgentsPage({ view }: { view: SettingsView }) {
   const change = useSettings((s) => s.change);
@@ -19,6 +19,11 @@ export function AgentsPage({ view }: { view: SettingsView }) {
   const { lists, loading } = useAgentModels(s.step_models);
   return (
     <>
+      <Group>
+        <Field name="Use agents" help="Agents open from the left bar, the command palette or g.">
+          <Toggle label="Use agents" on={s.enabled} onChange={(enabled) => void set({ enabled })} />
+        </Field>
+      </Group>
       <Group title="Steps">
         <Field name="Longest step" help="The most characters a step's goal, changes, constraints and checks may have together.">
           <Select aria-label="Longest step" value={String(s.step_limit)} onChange={(e) => void set({ step_limit: Number(e.target.value) })}>

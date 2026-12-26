@@ -16,7 +16,7 @@ import { MAX_INSTRUCTIONS } from "./missions";
 import type { Agents } from "./supervisor";
 import type { Deliveries } from "./delivery/delivery";
 
-export const OFF = "Agents are off — turn them on in Settings › Supervisor.";
+export const OFF = "Agents are off — turn them on in Settings › Agents.";
 
 export interface AgentServiceOptions {
   chat: AgentChat;

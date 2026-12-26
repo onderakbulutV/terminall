@@ -33,7 +33,7 @@ describe("chats", () => {
     const folder = mkdtempSync(join(tmpdir(), "chat-clis-")), path = join(folder, "claude");
     const service = new ChatService({ claude: needsCli("claude", path, claudeEngine(async () => claude.start)), codex: codexEngine(codex.open) }, () => {}, 0);
     expect(await service.start({ agent: "claude", cwd: tmpdir() }))
-      .toEqual({ error: "Claude Code isn't installed. Install it in Settings › Coding Agents.", notInstalled: true });
+      .toEqual({ error: "Claude Code isn't installed. Install it in Settings › Providers.", notInstalled: true });
     expect(claude.options).toEqual([]);
     writeFileSync(path, "", { mode: 0o755 });
     expect(await service.start({ agent: "claude", cwd: tmpdir() })).toHaveProperty("id");

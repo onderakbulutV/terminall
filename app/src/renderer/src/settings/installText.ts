@@ -1,4 +1,4 @@
-// What an agent's row in Settings › Coding Agents says about its copy. DOM-free.
+// What an agent's row in Settings › Providers says about its copy. DOM-free.
 import type { AgentInstall } from "@shared/agentInstalls";
 
 const megabytes = (bytes: number): string => `${Math.round(bytes / 1e6)} MB`;

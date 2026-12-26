@@ -16,8 +16,8 @@ function stateText(a: AgentAccount, waiting: boolean): string {
   return a.state === "unknown" ? "Couldn't check" : "Not signed in";
 }
 
-/** Settings › Coding Agents: each agent's copy on this Mac and its sign-in with your own subscription, one row each. */
-export function CodingAgentsPage() {
+/** Settings › Providers: each coding agent's copy on this Mac and its sign-in with your own subscription, one row each. */
+export function ProvidersPage() {
   const installs = useAgentInstalls();
   const { accounts, waiting, reload } = useAgentAccounts();
   // an agent that was just installed can be asked who is signed in
