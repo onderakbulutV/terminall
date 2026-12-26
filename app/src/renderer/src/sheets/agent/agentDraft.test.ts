@@ -59,7 +59,9 @@ describe("a new agent's draft", () => {
     expect([c.name, c.goal, c.project, c.agents, c.criteria]).toEqual(["Palette", "Ship a palette", "/r/other", ["codex"], ["tests pass", "⌘K opens it"]]);
     const p = draftPayload({ ...pm, mode: "auto" }, PM);
     expect([p.goal, p.mode, p.agents, p.projects, p.kind]).toEqual(["Add ⌘K", "auto", [], ["/r/m"], "product-manager"]);
-    expect(draftPayload({ ...draft, name: " " }, CUSTOM).name).toBe("Add K");
+    expect([p.name, p.autoName]).toEqual(["Mine", false]);
+    expect(draftPayload({ ...draft, name: " " }, CUSTOM)).toMatchObject({ name: "Add K", autoName: true });   // until it names itself
+    expect(draftPayload({ ...draft, name: "", text: "Can you…" }, CUSTOM)).toMatchObject({ name: "New agent", autoName: true });
     expect(draftPayload(draft, CUSTOM).mode).toBe("ask");
   });
 
@@ -95,7 +97,7 @@ describe("a new agent's draft", () => {
     expect([moved.kind, moved.criteria, moved.instructions, moved.rounds]).toEqual(["product-manager", ["Mine"], "You plan", "12"]);
     const projects = [{ root: "/r/m", name: "mobile-app", label: "mobile-app — ~/r/m" }];
     expect(draftSummary({ ...moved, text: "In mobile-app, retry a 429 once.", project: "/r/m" }, PM, projects))
-      .toBe("“Retry 429” · in mobile-app · Planner · up to 12 steps · on its own branch");
+      .toBe("in mobile-app · Planner · up to 12 steps · on its own branch");
     expect(draftSummary(moved, PM, projects)).toBe("");
     expect(startPrivacy("", "ask").warn).toBe(true);
     expect(startPrivacy("Claude Code", "auto").text).toMatch(/reads each step's answer\. Auto mode:/);

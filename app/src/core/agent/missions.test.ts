@@ -81,6 +81,8 @@ describe("a new agent", () => {
     expect(m!.type().subAgents.map((s) => s.id)).toEqual(["reviewer", "fixer"]);
     types.delete(t!.id);
     const back = restored(fromJson(JSON.parse(JSON.stringify(toJson(m!))))!);
+    expect(back.autoName).toBe(false);
+    expect(fromJson({ ...toJson(m!), auto_name: true })!.definition().name).toBe("to name");     // it still names itself after a restart
     expect(back.type().name).toBe("Reviewer and fixer");                 // its type is in its own copy
     expect(back.paused).toBe(true);
     expect(m!.type()).toBe(m!.type());                                   // read once, while the copy is the same

@@ -675,6 +675,7 @@ export class Agents implements StepHost {
     } else {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
       nameBranch(m, decision);
+      if (m.autoName && decision.name) Object.assign(m, { name: decision.name, autoName: false });
       this.apply(m, decision, checks, start);
     }
     this.chat.save();

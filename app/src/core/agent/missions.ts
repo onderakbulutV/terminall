@@ -59,6 +59,7 @@ export const MAX_RESUMES = 4;
 export interface MissionFields {
   id: string;
   name: string;
+  autoName: boolean;                   // its name is only your first words: the supervisor names it in its next decision
   role: string;                        // who the supervisor is ("a careful release engineer")
   goal: string;
   criteria: string[];                  // success criteria: when the goal counts as reached
@@ -100,6 +101,7 @@ export type MissionInit = Pick<MissionFields, "id" | "name" | "role" | "goal"> &
 export class Mission implements MissionFields {
   id = "";
   name = "";
+  autoName = false;
   role = "";
   goal = "";
   criteria: string[] = [];
@@ -170,7 +172,7 @@ export class Mission implements MissionFields {
   definition(workers: readonly string[] = this.agents): Json {
     const t = this.type();
     const d: Json = {
-      name: this.name, type: t.name, role: this.role, goal: this.goal, success_criteria: this.criteria,
+      name: this.autoName ? TO_NAME : this.name, type: t.name, role: this.role, goal: this.goal, success_criteria: this.criteria,
       constraints: this.constraints, projects: this.projects.map((p) => p.name), workers: [...workers],
       round: this.round, max_rounds: this.limit,
     };
@@ -181,7 +183,7 @@ export class Mission implements MissionFields {
       }));
     }
     if (this.branch) d.branch = this.branch;
-    else if (t.oneBranch) d.branch = BRANCH_TO_NAME;                // the supervisor names it in its next decision
+    else if (t.oneBranch) d.branch = TO_NAME;                // the supervisor names it in its next decision
     if (this.planCut) {
       d.plan_cut = `The plan's first ${this.planCut} characters didn't fit: the plan you get starts after ` +
         "them. Ask the planner for a shorter plan if what is missing matters; until a plan fits, " +
@@ -257,8 +259,8 @@ function lines(value: unknown): string[] {
   return items.map((x) => line(x, MAX_TEXT)).filter(Boolean).slice(0, MAX_LIST);
 }
 
-/** What an agent's definition says while the supervisor hasn't named its branch yet. */
-export const BRANCH_TO_NAME = "to name";
+/** What an agent's definition says while the supervisor hasn't named the agent or its branch yet. */
+export const TO_NAME = "to name";
 
 /** The branch an agent's work goes on when its supervisor didn't name one it may use: English, after its id. */
 export const fallbackBranch = (id: string): string => `feature/agent-${(id.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-") || "work"}`;
@@ -304,6 +306,7 @@ export function newMission(data: unknown, known: ReadonlyMap<string, string>, no
   });
   const own = typeof data.instructions === "string" ? strip(splitLines(data.instructions).map(rstrip).join("\n")) : "";
   m.instructions = cpSlice(own, 0, MAX_INSTRUCTIONS) || kind.instructions;
+  m.autoName = data.autoName === true;
   // every step that may change files works on one branch: the supervisor names it, in English, in its first decision
   return { mission: m, problem: "" };
 }
@@ -337,7 +340,7 @@ function fits(value: unknown, kind: Kind): boolean {
 
 /** An agent as it is saved (Python's field names, in Python's order). */
 export function toJson(m: Mission): Json {
-  return { ...Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]])), ...(m.signIn ? { sign_in: m.signIn } : {}),
+  return { ...Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]])), ...(m.autoName ? { auto_name: true } : {}), ...(m.signIn ? { sign_in: m.signIn } : {}),
     ...(m.pieces.length ? { pieces: piecesJson(m.pieces) } : {}), ...(Object.keys(m.pull).length ? { pull: m.pull } : {}) };
 }
 
@@ -362,6 +365,7 @@ export function fromJson(d: unknown): Mission | null {
   if (!MODES.includes(m.mode)) m.mode = ASK_EACH;
   if (!m.since) m.since = m.created;               // saved before it was kept
   m.signIn = isSignInProvider(d.sign_in) ? d.sign_in : "";
+  m.autoName = d.auto_name === true;
   m.pieces = readPieces(d.pieces);
   m.pull = isObject(d.pull) ? d.pull : {};
   if (![...ACTIVE, ...OVER, NEEDS_YOU].includes(m.state)) m.state = NEEDS_YOU;

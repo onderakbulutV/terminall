@@ -22,7 +22,7 @@ export async function startAgent(kind: AgentKind, reload: () => Promise<void>): 
   const now = useAgents.getState();
   if (now.draftSerial === serial) now.freshDraft(freshDraft(kind));    // the draft that was sent: done with it
   now.set({ selected: r.id, pending: r.id });
-  succeed(`“${payload.name}” started`, "It is planning its first step.");
+  succeed(payload.autoName ? "Agent started" : `“${payload.name}” started`, "It is planning its first step.");
   await reload();
 }
 
