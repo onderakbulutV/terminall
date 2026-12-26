@@ -152,6 +152,7 @@ export function startApp(): void {
    *  Library and the command bar. */
   function registerPageServices(): void {
     ipcMain.handle(WindowChannel.isFullScreen, () => Boolean(window?.isFullScreen()));
+    ipcMain.handle(WindowChannel.isDemo, () => Boolean(demo));
     ipcMain.on(FilesChannel.unsaved, (event, count: unknown) => {
       if (isOwnPage(event.senderFrame?.url ?? "")) unsavedFiles = Number.isInteger(count) && (count as number) > 0 ? (count as number) : 0;
     });

@@ -11,4 +11,5 @@ export const SHEET_TITLES: Record<string, string> = {
   worktree: "Create worktree",
   newWorktree: "New worktree",
   agents: "Agents",
+  welcome: "First steps",
 };

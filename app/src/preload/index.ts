@@ -112,6 +112,7 @@ const workspaces: WorkspacesApi = {
 
 const windowState: WindowApi = {
   isFullScreen: () => ipcRenderer.invoke(WindowChannel.isFullScreen),
+  isDemo: () => ipcRenderer.invoke(WindowChannel.isDemo),
   onFullScreen: (listener) => listen<[boolean]>(WindowChannel.fullScreen, listener),
 };
 
