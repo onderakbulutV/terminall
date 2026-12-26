@@ -10,25 +10,27 @@ import { CommitsPanel } from "./CommitsPanel";
 import { DetailsPanel } from "./DetailsPanel";
 import { Feed } from "./Feed";
 import { FilesPanel } from "./FilesPanel";
+import { groupShown } from "./columns";
+import { groupSessions } from "./sessionGroups";
 import { SessionsTable } from "./SessionsTable";
 import { useViewShortcuts } from "./useViewShortcuts";
 import { PanelHead } from "./PanelHead";
+import { ViewMenu } from "./ViewMenu";
 
-/** The dashboard: the sessions table, which folds to its header; under it Details | Recently edited files, Live feed |
- *  Recent commits, which take the room the table leaves. Where two don't fit side by side, the four are stacked and
- *  scroll. */
+/** The dashboard: the sessions table, which folds to its header; under it Details beside Recently edited files and
+ *  Recent commits, with the Live feed under Details when the View menu shows it. Where two don't fit side by side, the
+ *  panels are stacked and scroll. */
 export function DashboardView() {
   useViewShortcuts();
   const state = useDashboard((s) => s.state);
   const options = useDashboard((s) => s.options);
-  const showClosed = useDashboard((s) => s.showClosed);
   const focus = useDashboard((s) => s.focus);
-  const open = useLayout((s) => s.sessionsOpen);
-  const toggleOpen = useLayout((s) => s.toggleSessions);
+  const { sessionsOpen: open, idleOpen, feedShown, flip } = useLayout();
   const tabs = useTabs((s) => s.tabs);
   const selectTab = useTabs((s) => s.select);
   const hasTab = (id: string) => tabs.some((t) => t.id === id);
   const settings = useSettings((s) => s.view);
+  const hidden = settings?.settings.hidden_columns.sessions ?? [];
   const appearance = settings?.settings.appearance;
   const theme = appearance?.theme ?? "dark";
   const rem = rootFontPx(appearance ?? { font_size: BASE_FONT_SIZE });
@@ -38,39 +40,36 @@ export function DashboardView() {
   return (
     <div className="flex h-full flex-col">
       <section aria-label="Sessions" className={`flex shrink-0 flex-col border-b border-border ${open ? "max-h-[50%] min-h-40" : ""}`}>
-        <PanelHead title="Sessions" extra={<span className="tabular-nums">{state.sessions.length}</span>} divider={open}
-          fold={{ open, toggle: toggleOpen, controls: "overview-sessions", label: open ? "Fold the sessions table" : "Open the sessions table" }}
-          actions={open && (
-            <label className="flex cursor-pointer items-center gap-1.5 px-2 text-body text-muted hover:text-bright">
-              <input type="checkbox" className="cursor-pointer accent-accent" checked={options.includeClosed}
-                onChange={(e) => showClosed(e.target.checked)} />
-              Closed too
-            </label>
-          )} />
+        <PanelHead title="Sessions" extra={<span className="tabular-nums">{state.sessions.filter((r) => r.live).length}</span>} divider={open}
+          fold={{ open, toggle: () => flip("sessionsOpen"), controls: "overview-sessions", label: open ? "Fold the sessions table" : "Open the sessions table" }}
+          actions={<ViewMenu />} />
         {open && (
           <div id="overview-sessions" className="min-h-0 flex-1 overflow-auto">
-            <SessionsTable rows={state.sessions} empty="" now={state.now} selected={options.feedFor} onSelect={focus}
-              hasTab={hasTab} onShowTab={selectTab} hidden={settings?.settings.hidden_columns.sessions ?? []} rem={rem}
+            <SessionsTable groups={groupSessions(state.sessions, options.feedFor)} idleOpen={idleOpen} onToggleIdle={() => flip("idleOpen")}
+              now={state.now} selected={options.feedFor} onSelect={focus} hasTab={hasTab} onShowTab={selectTab} hidden={hidden} rem={rem}
               limits={alertLimits(settings)} tint={(color) => tint(color, theme)} />
           </div>
         )}
       </section>
       <div className="@container min-h-0 flex-1 overflow-y-auto">
         <div className="grid auto-rows-[16rem] grid-cols-1 @3xl:h-full @3xl:grid-cols-2 @3xl:grid-rows-2">
-          <Quarter side="left"><DetailsPanel details={state.details} now={state.now} home={state.home} limits={alertLimits(settings)} /></Quarter>
-          <Quarter side="right"><FilesPanel files={state.files} now={state.now} selected={options.feedFor} /></Quarter>
-          <Quarter side="left"><Feed lines={state.feed} all={state.feedAll} now={state.now} onToggle={toggleFeed} /></Quarter>
-          <Quarter side="right"><CommitsPanel commits={state.commits} now={state.now} /></Quarter>
+          <Area side="left" tall={!feedShown}>
+            <DetailsPanel details={state.details} now={state.now} home={state.home} limits={alertLimits(settings)}
+              cost={groupShown(hidden, "cost")} tokens={groupShown(hidden, "tokens")} />
+          </Area>
+          <Area side="right"><FilesPanel files={state.files} now={state.now} selected={options.feedFor} /></Area>
+          {feedShown && <Area side="left"><Feed lines={state.feed} all={state.feedAll} now={state.now} onToggle={toggleFeed} /></Area>}
+          <Area side="right"><CommitsPanel commits={state.commits} now={state.now} /></Area>
         </div>
       </div>
     </div>
   );
 }
 
-/** One of the four panels under the table, with the lines between it and its neighbours. */
-function Quarter({ side, children }: { side: "left" | "right"; children: ReactNode }) {
+/** A panel under the table, with the lines between it and its neighbours; a `tall` one has its side to itself. */
+function Area({ side, tall = false, children }: { side: "left" | "right"; tall?: boolean; children: ReactNode }) {
   return (
-    <div className={`@container flex min-h-0 min-w-0 flex-col border-b border-border *:flex-1 ${side === "left" ? "@3xl:border-r" : ""}`}>
+    <div className={`@container flex min-h-0 min-w-0 flex-col border-b border-border *:flex-1 ${side === "left" ? "@3xl:border-r" : ""} ${tall ? "@3xl:row-span-2" : ""}`}>
       {children}
     </div>
   );

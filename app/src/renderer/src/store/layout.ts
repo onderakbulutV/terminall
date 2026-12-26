@@ -7,6 +7,9 @@ const KEY = "terminall.layout";
 export type Activity = "workspaces" | "overview" | "agents";
 const ACTIVITIES: Activity[] = ["workspaces", "overview", "agents"];
 
+/** The parts of the overview that open and close. */
+export type OverviewPart = "sessionsOpen" | "idleOpen" | "feedShown";
+
 interface Saved {
   sidebar: boolean;
   activity: Activity;
@@ -17,6 +20,10 @@ interface Saved {
   sideWidth: number;
   /** The overview's sessions table is open (folded: only its header shows, and the panels below take the room). */
   sessionsOpen: boolean;
+  /** The idle sessions are listed in it (else only how many there are). */
+  idleOpen: boolean;
+  /** The overview has the live feed. */
+  feedShown: boolean;
 }
 
 function load(): Saved {
@@ -29,10 +36,12 @@ function load(): Saved {
       sidebarWidth: savedWidth(raw.sidebarWidth, SIDEBAR),
       sideWidth: savedWidth(raw.sideWidth, SIDE),
       sessionsOpen: raw.sessionsOpen !== false,
+      idleOpen: raw.idleOpen === true,
+      feedShown: raw.feedShown === true,
     };
   } catch {
     return { sidebar: true, activity: "workspaces", collapsed: [], sidebarWidth: SIDEBAR.initial, sideWidth: SIDE.initial,
-      sessionsOpen: true };
+      sessionsOpen: true, idleOpen: false, feedShown: false };
   }
 }
 
@@ -46,17 +55,17 @@ interface LayoutStore extends Saved {
   toggleGroup(id: string): void;
   setSidebarWidth(width: number): void;
   setSideWidth(width: number): void;
-  /** Folds or unfolds the overview's sessions table. */
-  toggleSessions(): void;
+  /** Opens or closes a part of the overview. */
+  flip(part: OverviewPart): void;
 }
 
 /** The window's own layout (the sidebar open or closed and what it shows, the workspaces folded, the sidebar's and
- *  the side panel's widths, the overview's sessions table open or folded), kept between launches. */
+ *  the side panel's widths, what the overview shows), kept between launches. */
 export const useLayout = create<LayoutStore>()((set, get) => {
   const keep = (change: Partial<Saved>) => {
     set(change);
-    const { sidebar, activity, collapsed, sidebarWidth, sideWidth, sessionsOpen } = get();
-    localStorage.setItem(KEY, JSON.stringify({ sidebar, activity, collapsed, sidebarWidth, sideWidth, sessionsOpen }));
+    const { sidebar, activity, collapsed, sidebarWidth, sideWidth, sessionsOpen, idleOpen, feedShown } = get();
+    localStorage.setItem(KEY, JSON.stringify({ sidebar, activity, collapsed, sidebarWidth, sideWidth, sessionsOpen, idleOpen, feedShown }));
   };
   return {
     ...load(),
@@ -65,7 +74,7 @@ export const useLayout = create<LayoutStore>()((set, get) => {
     showActivity: (activity) => keep(get().sidebar && get().activity === activity ? { sidebar: false } : { sidebar: true, activity }),
     setSidebarWidth: (width) => keep({ sidebarWidth: Math.round(width) }),
     setSideWidth: (width) => keep({ sideWidth: Math.round(width) }),
-    toggleSessions: () => keep({ sessionsOpen: !get().sessionsOpen }),
+    flip: (part) => keep({ [part]: !get()[part] }),
     toggleGroup: (id) => {
       const collapsed = get().collapsed;
       keep({ collapsed: collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id] });

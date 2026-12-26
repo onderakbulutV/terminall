@@ -20,6 +20,18 @@ export function shownColumns(hidden: readonly string[], rows: readonly SessionRo
   return new Set(SESSION_COLUMNS.map(([id]) => id).filter((id) => !off.has(id)));
 }
 
+/** Columns the overview's View menu shows and hides together. */
+const GROUPS = { cost: ["c5", "cost"], tokens: ["out"] } as const satisfies Record<string, readonly SessionColumn[]>;
+export type ColumnGroup = keyof typeof GROUPS;
+
+export const groupShown = (hidden: readonly string[], group: ColumnGroup): boolean => GROUPS[group].some((id) => !hidden.includes(id));
+
+/** The hidden columns once `group` is shown or hidden. */
+export function withGroup(hidden: readonly string[], group: ColumnGroup, shown: boolean): string[] {
+  const rest = hidden.filter((id) => !(GROUPS[group] as readonly string[]).includes(id));
+  return shown ? rest : [...rest, ...GROUPS[group]];
+}
+
 /** About how wide each column of the first line is, in rem (its padding included). */
 const WIDTH: Partial<Record<SessionColumn, number>> = {
   dot: 2.4, kind: 4.2, name: 10.7, tags: 7, project: 6.4, status: 6.9, up: 4.3, spark: 6.3, c5: 3.7, cost: 3.9, out: 3.7, ctx: 2.6,

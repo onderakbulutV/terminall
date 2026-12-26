@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OptionRow, SettingsView, WindowSettings } from "@shared/settings";
 import type { SessionRow } from "@shared/dashboard";
-import { firstLineColumns, shownColumns } from "../dashboard/columns";
+import { firstLineColumns, groupShown, shownColumns, withGroup } from "../dashboard/columns";
 import { filterPages, findPage } from "./pages";
 import { alertLimits, effectiveValue, isChanged, readNumber, shownValue, withOverride } from "./values";
 import { SHORTCUTS } from "./shortcuts";
@@ -72,6 +72,12 @@ describe("session columns", () => {
     expect(shownColumns([], [plain, tagged]).has("tags")).toBe(true);
     expect(shownColumns(["cost", "model"], [plain]).has("cost")).toBe(false);
     expect(shownColumns(["cost"], [plain]).has("name")).toBe(true);
+  });
+
+  it("show and hide cost and tokens together, leaving the rest", () => {
+    expect([groupShown(["c5", "cost"], "cost"), groupShown(["c5"], "cost"), groupShown(["c5"], "tokens")]).toEqual([false, true, true]);
+    expect(withGroup(["up", "cost"], "cost", false)).toEqual(["up", "c5", "cost"]);
+    expect(withGroup(["up", "c5", "cost", "out"], "cost", true)).toEqual(["up", "out"]);
   });
 
   it("fit the table's width, the ones that matter least left out first", () => {
