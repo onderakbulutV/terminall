@@ -6,7 +6,7 @@ export const HEAD_BUTTON = "cursor-pointer rounded-md px-2 py-0.5 text-body text
 
 /** Every overview panel's header, alike: its title (semibold), what it adds in secondary text (a count, a legend),
  *  and its buttons on the right. With `fold`, the title is a disclosure button: a chevron that turns as the panel
- *  opens and closes. */
+ *  opens and closes. Where there isn't room for all of it, the added text gives way first. */
 export function PanelHead({ title, extra, actions, fold, divider = true }: {
   title: ReactNode;
   extra?: ReactNode;
@@ -16,9 +16,9 @@ export function PanelHead({ title, extra, actions, fold, divider = true }: {
   divider?: boolean;
 }) {
   const heading = (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="truncate text-title font-semibold text-bright">{title}</span>
-      {extra && <span className="flex shrink-0 items-center gap-2.5 text-body text-muted">{extra}</span>}
+    <span className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
+      <span className="min-w-0 truncate text-title font-semibold text-bright">{title}</span>
+      {extra && <span className="flex min-w-0 shrink-[999] items-center overflow-hidden gap-2.5 text-body text-muted">{extra}</span>}
     </span>
   );
   return (

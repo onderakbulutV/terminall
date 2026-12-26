@@ -1,4 +1,5 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
+import { useWidth } from "../components/useWidth";
 import { useLayout } from "../store/layout";
 import { useTabs } from "../store/tabs";
 import { fitWidths, type Widths } from "./widths";
@@ -19,20 +20,10 @@ export function useShownWidths(): Shown {
  *  The row measures its own width as the window changes and fits the sidebar's and the side panel's chosen widths into
  *  it, so a narrower window narrows the panes instead of squeezing the middle. Both read the widths drawn. */
 export function PaneRow({ top, left, children }: { top: ReactNode; left: ReactNode; children: ReactNode }) {
-  const row = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState(0);
+  const [row, room] = useWidth<HTMLDivElement>();
   const sidebar = useLayout((s) => (s.sidebar ? s.sidebarWidth : 0));
   const sideOpen = useTabs((s) => s.sideOpen);
   const sideWidth = useLayout((s) => s.sideWidth);
-
-  useLayoutEffect(() => {
-    const box = row.current;
-    if (!box) return;
-    setRoom(box.clientWidth);
-    const watch = new ResizeObserver(([entry]) => setRoom(Math.round(entry.contentRect.width)));
-    watch.observe(box);
-    return () => watch.disconnect();
-  }, []);
 
   const chosen = { sidebar, side: sideOpen ? sideWidth : 0 };
   // before the first measure, draw the chosen widths

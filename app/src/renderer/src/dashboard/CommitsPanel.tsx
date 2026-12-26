@@ -5,7 +5,9 @@ import { ClaudeMark } from "../components/ProviderMark";
 import { ArrowUpIcon } from "../components/icons";
 import { PanelHead } from "./PanelHead";
 
-const COLUMNS = ["When", "Repo", "Message", "Commit", "Session"];
+/** The session shows only where the message keeps enough room beside it. */
+const WIDE_ONLY = "hidden @xl:table-cell";
+const COLUMNS: [string, string][] = [["When", ""], ["Repo", ""], ["Message", ""], ["Commit", ""], ["Session", WIDE_ONLY]];
 
 /** Recent commits in the repositories the sessions work in, newest first. */
 export function CommitsPanel({ commits, now }: { commits: CommitRow[]; now: number }) {
@@ -19,7 +21,7 @@ export function CommitsPanel({ commits, now }: { commits: CommitRow[]; now: numb
         {commits.length ? (
           <table className="w-full border-separate border-spacing-0 font-mono text-body">
             <thead className="sticky top-0 bg-panel text-left text-faint">
-              <tr>{COLUMNS.map((c) => <th key={c} scope="col" className="border-b border-border px-2 py-1.5 font-sans font-medium text-muted">{c}</th>)}</tr>
+              <tr>{COLUMNS.map(([c, look]) => <th key={c} scope="col" className={`border-b border-border px-2 py-1.5 font-sans font-medium text-muted ${look}`}>{c}</th>)}</tr>
             </thead>
             <tbody>
               {commits.map((c) => <Commit key={`${c.repo}:${c.hash}`} c={c} fresh={freshCommit(c.ts, now)} now={now} />)}
@@ -47,7 +49,7 @@ function Commit({ c, fresh, now }: { c: CommitRow; fresh: boolean; now: number }
         <b className="text-orange">{c.unpushed ? "↑" : " "}</b>
         <span className="text-warn">{c.hash.slice(0, 7)}</span>
       </td>
-      <td className="px-2 py-0.5 whitespace-nowrap text-muted">{oneLine(c.owner || "-", 16)}</td>
+      <td className={`px-2 py-0.5 whitespace-nowrap text-muted ${WIDE_ONLY}`}>{oneLine(c.owner || "-", 16)}</td>
     </tr>
   );
 }

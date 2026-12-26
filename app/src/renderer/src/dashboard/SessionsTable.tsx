@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { ago, fmtTok, oneLine } from "@shared/format";
 import type { SessionRow } from "@shared/dashboard";
 import { TagChip } from "../components/TagChip";
+import { useWidth } from "../components/useWidth";
 import type { AlertLimits } from "../settings/values";
-import { SESSION_COLUMNS, shownColumns, type SessionColumn } from "./columns";
+import { firstLineColumns, shownColumns, type SessionColumn } from "./columns";
 import { contextTone, dollars, modelName, sparkHeights, STATUS_TONE } from "./present";
 import { OpenIcon, StatusIcon } from "../components/icons";
 
@@ -17,6 +18,8 @@ interface Props {
   onShowTab(id: string): void;
   /** Columns hidden in Settings › Columns. */
   hidden: readonly string[];
+  /** The page's root font size in px, which the columns' widths follow. */
+  rem: number;
   /** Where context usage turns yellow and red (Settings › Alerts). */
   limits: AlertLimits;
   /** A session's colour as it reads on the theme. */
@@ -26,30 +29,36 @@ interface Props {
 }
 
 /** The sessions: working first, then waiting for you, idle and closed. Each takes two lines: its numbers, and
- *  under them what it is doing, so that stays in view at any width. A click selects the session (again: none). */
-export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab, hidden, limits, tint, empty }: Props) {
-  if (!rows.length) {
-    return <p className="p-6 text-body text-muted">
-      {empty || "No Claude Code session is open. Start one in a terminal tab (⌘T) with claude."}
-    </p>;
-  }
+ *  under them what it is doing, so that stays in view at any width. A narrow table leaves out the columns that
+ *  matter least (columns.ts). A click selects the session (again: none). */
+export function SessionsTable({ rows, now, selected, onSelect, hasTab, onShowTab, hidden, rem, limits, tint, empty }: Props) {
+  const [box, width] = useWidth<HTMLDivElement>();
   const shown = shownColumns(hidden, rows);
-  const columns = SESSION_COLUMNS.filter(([id]) => shown.has(id) && id !== "doing" && id !== "model");
+  const columns = firstLineColumns(shown, width / rem);
   return (
-    <table className="w-full border-separate border-spacing-0 font-mono text-body">
-      <thead className="sticky top-0 z-10 bg-panel text-left text-faint">
-        <tr>
-          {columns.map(([id, label]) => (
-            <th key={id} scope="col" className="border-b border-border px-2 py-1.5 font-sans font-medium whitespace-nowrap">{label}</th>
+    <div ref={box}>
+      {!rows.length && (
+        <p className="p-6 text-body text-muted">
+          {empty || "No Claude Code session is open. Start one in a terminal tab (⌘T) with claude."}
+        </p>
+      )}
+      {rows.length > 0 && (
+        <table className="w-full border-separate border-spacing-0 font-mono text-body">
+          <thead className="sticky top-0 z-10 bg-panel text-left text-faint">
+            <tr>
+              {columns.map(([id, label]) => (
+                <th key={id} scope="col" className="border-b border-border px-2 py-1.5 font-sans font-medium whitespace-nowrap">{label}</th>
+              ))}
+            </tr>
+          </thead>
+          {rows.map((row) => (
+            <Row key={row.sid} row={row} selected={row.sid === selected} onSelect={onSelect} span={columns.length}
+              cells={columns.map(([id]) => <Cell key={id} {...cell(id, row, now, limits, tint)} />)}
+              line={<SecondLine row={row} shown={shown} where={<OpenTab row={row} hasTab={hasTab} onShowTab={onShowTab} />} />} />
           ))}
-        </tr>
-      </thead>
-      {rows.map((row) => (
-        <Row key={row.sid} row={row} selected={row.sid === selected} onSelect={onSelect} span={columns.length}
-          cells={columns.map(([id]) => <Cell key={id} {...cell(id, row, now, limits, tint)} />)}
-          line={<SecondLine row={row} shown={shown} where={<OpenTab row={row} hasTab={hasTab} onShowTab={onShowTab} />} />} />
-      ))}
-    </table>
+        </table>
+      )}
+    </div>
   );
 }
 

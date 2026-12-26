@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OptionRow, SettingsView, WindowSettings } from "@shared/settings";
 import type { SessionRow } from "@shared/dashboard";
-import { shownColumns } from "../dashboard/columns";
+import { firstLineColumns, shownColumns } from "../dashboard/columns";
 import { filterPages, findPage } from "./pages";
 import { alertLimits, effectiveValue, isChanged, readNumber, shownValue, withOverride } from "./values";
 import { SHORTCUTS } from "./shortcuts";
@@ -71,6 +71,17 @@ describe("session columns", () => {
     expect(shownColumns([], [plain, tagged]).has("tags")).toBe(true);
     expect(shownColumns(["cost", "model"], [plain]).has("cost")).toBe(false);
     expect(shownColumns(["cost"], [plain]).has("name")).toBe(true);
+  });
+
+  it("fit the table's width, the ones that matter least left out first", () => {
+    const ids = (hidden: string[], room: number) => firstLineColumns(shownColumns(hidden, [plain]), room).map(([id]) => id);
+    const all = ["dot", "kind", "name", "project", "status", "up", "spark", "c5", "cost", "out", "ctx", "last"];
+    expect(ids([], 0)).toEqual(all);
+    expect(ids([], 60)).toEqual(all);
+    expect(ids([], 52)).toEqual(all.filter((id) => id !== "last" && id !== "up"));
+    expect(ids([], 26)).toEqual(["dot", "kind", "name", "status"]);
+    expect(ids([], 5)).toEqual(["dot", "name", "status"]);
+    expect(ids(["up", "spark"], 49)).toEqual(all.filter((id) => id !== "up" && id !== "spark"));   // hidden ones take no room
   });
 });
 
