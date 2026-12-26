@@ -30,9 +30,11 @@ export interface ProjectSource {
   folders: readonly string[];
   folderExists(path: string): boolean;
   gitRoot(path: string): string | null;
+  /** Whether `tty` is one of terminALL's own terminals (it types into no other app's). */
+  runsHere(tty: string): boolean;
 }
 
-/** A session terminALL can send to: an open Claude Code or Codex session in a known terminal. */
+/** An open Claude Code or Codex session in a known terminal, terminALL's own or another app's. */
 export const eligible = (s: SessionLike): boolean =>
   s.live && (s.agent === "claude" || s.agent === "codex") && s.tty !== "" && s.tty !== "-";
 
@@ -49,13 +51,13 @@ export function projects(source: ProjectSource, background: readonly string[] = 
   const project = (folder: string): Project | null => {
     if (!folder || isAgentScratch(folder) || !source.folderExists(folder)) return null;     // a folder that no longer exists isn't a project
     const root = source.gitRoot(folder) || trimSlash(folder);
-    if (!roots.has(root)) roots.set(root, { name: basename(root) || root, root, sessions: [], nearby: [], background: [] });
+    if (!roots.has(root)) roots.set(root, { name: basename(root) || root, root, sessions: [], elsewhere: [], nearby: [], background: [] });
     return roots.get(root)!;
   };
   for (const s of source.sessions) {          // closed ones too: their projects are known, just not sendable
     const p = project(s.cwd);
     if (p && eligible(s)) {
-      p.sessions.push({ sid: s.sid, name: s.name, agent: s.agent, pid: s.pid, tty: s.tty, root: p.root, linked: s.main !== null });
+      (source.runsHere(s.tty) ? p.sessions : p.elsewhere).push({ sid: s.sid, name: s.name, agent: s.agent, pid: s.pid, tty: s.tty, root: p.root, linked: s.main !== null });
     }
   }
   for (const folder of source.folders) project(folder);
@@ -97,9 +99,11 @@ export const sessionsFor = (card: Card, p: Project): Target[] => p.sessions.filt
 /** The background runs the card can go to: of the agent it named, else Claude Code first. */
 export const backgroundFor = (card: Card, p: Project): Target[] => p.background.filter((t) => fits(card, t));
 
+const elsewhereFor = (card: Card, p: Project): Target[] => p.elsewhere.filter((t) => fits(card, t));
+
 const nearbyFor = (card: Card, p: Project): Target[] => p.nearby.filter((t) => fits(card, t));
 
-/** What routing picks by itself: the project's only open session, or, with none open, a background run
+/** What routing picks by itself: the project's only session open in terminALL, or, with none open, a background run
  *  (nothing is started before the card is approved). Several open sessions are the user's choice. */
 export function defaultTarget(card: Card, p: Project): Target | null {
   const own = sessionsFor(card, p);
@@ -127,6 +131,7 @@ export function place(card: Card, p: Project, now: number): void {
   const own = sessionsFor(card, p);
   const runs = backgroundFor(card, p);
   const nearby = nearbyFor(card, p);
+  const elsewhere = elsewhereFor(card, p);
   card.choices = !own.length && nearby.length ? [...nearby, ...runs] : [...own, ...runs];
   card.target = defaultTarget(card, p);
   card.targetLost = "";
@@ -140,6 +145,8 @@ export function place(card: Card, p: Project, now: number): void {
     card.setState(NEEDS_INPUT, `No ${who} session is open in ${p.name} itself. `
       + `${nearby.length === 1 ? "A session" : "Sessions"} working in a folder above it can take it — choose one if it `
       + "should do this.", now);
+  } else if (!own.length && elsewhere.length) {
+    card.setState(NEEDS_INPUT, outsideNote(elsewhere), now);
   } else if (!own.length && card.agent === "grok") {      // Grok runs only in the background: it isn't installed
     card.setState(NEEDS_INPUT, "Grok isn't installed. Install it, sign in once with grok login, then retry.", now);
   } else if (!own.length && isAgent(card.agent) && !p.background.some((t) => t.agent === card.agent)) {
@@ -152,13 +159,20 @@ export function place(card: Card, p: Project, now: number): void {
   }
 }
 
+/** What to do when the only sessions that could take a card run in another app's terminal. */
+function outsideNote(elsewhere: readonly Target[]): string {
+  const [who, it] = elsewhere.length === 1 ? [`${elsewhere[0].name} runs`, "it"] : [`${elsewhere.length} sessions run`, "one"];
+  return `${who} outside terminALL. Right-click ${it} in the sidebar and choose Continue in terminALL.`;
+}
+
 /** Why a chosen session that is no longer among the open ones can't take the card. */
-function lostReason(card: Card, t: Target, open: readonly Target[], inProject: boolean): string {
+function lostReason(card: Card, t: Target, open: readonly Target[], p: Project | null): string {
+  if (p?.elsewhere.some((x) => x.sid === t.sid)) return outsideNote([t]);
   if (open.some((x) => x.sid === t.sid)) {
     return `${t.name} is no longer the session this card was set to (it restarted, or moved to another folder) — `
       + "choose a session.";
   }
-  if (!inProject) return `${t.name} is no longer open in ${card.project || "this project"} — choose a session.`;
+  if (!p) return `${t.name} is no longer open in ${card.project || "this project"} — choose a session.`;
   return `${t.name} has closed — choose another session.`;
 }
 
@@ -191,7 +205,7 @@ export function refreshChoices(card: Card, known: readonly Project[], now: numbe
     return;
   }
   if (card.targetLost) return;
-  card.targetLost = lostReason(card, t, open, Boolean(p));
+  card.targetLost = lostReason(card, t, open, p);
   if (!typed) {
     card.approved = "";
     check(card, now);

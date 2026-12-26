@@ -42,6 +42,7 @@ export class FakeWorld implements DispatchStore, ProjectSource {
   folders: string[] = [];
   repos = [`${CODE}/terminall`, `${CODE}/mobile-app`];
   gone = new Set<string>();               // folders that no longer exist
+  outside = new Set<string>();            // ttys of another app's terminals
   flows: [string, string][] = [];
   claude: FakeSession;
   codex: FakeSession;
@@ -65,6 +66,10 @@ export class FakeWorld implements DispatchStore, ProjectSource {
 
   gitRoot(path: string): string | null {
     return this.repos.find((r) => path === r || path.startsWith(r + "/")) ?? null;
+  }
+
+  runsHere(tty: string): boolean {
+    return !this.outside.has(tty);
   }
 
   async refresh(): Promise<void> {}

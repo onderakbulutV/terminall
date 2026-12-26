@@ -111,6 +111,30 @@ describe("routing a card", () => {
     expect(card.state).toBe(AWAITING);
   });
 
+  it("passes over a session outside terminALL for a background run, and doesn't offer it", () => {
+    world.outside.add(world.claude.tty);
+    const card = newCard(ids.next(), "terminall", "Fix it");
+    route(card, projects(world, ["claude"]), world.now);
+    expect([card.target?.sid, card.state]).toEqual(["background:claude", AWAITING]);
+    expect(card.choices.map((t) => t.sid)).toEqual(["background:claude"]);
+  });
+
+  it("picks the one session open in terminALL beside another outside it", () => {
+    world.sessions.push(claude2());
+    world.outside.add(claude2().tty);
+    const card = newCard(ids.next(), "terminall", "Fix it");
+    route(card, projects(world), world.now);
+    expect(card.target?.sid).toBe(CLAUDE_SID);
+  });
+
+  it("says how to bring in a session outside terminALL when nothing else can take the card", () => {
+    world.outside.add(world.claude.tty);
+    const card = newCard(ids.next(), "terminall", "Fix it");
+    route(card, projects(world), world.now);
+    expect([card.target, card.choices, card.state]).toEqual([null, [], NEEDS_INPUT]);
+    expect(card.note).toBe("terminall-7 runs outside terminALL. Right-click it in the sidebar and choose Continue in terminALL.");
+  });
+
   it("offers a session in a parent folder, never chooses it", () => {
     world.claude.live = false;
     world.sessions.push(claude2("/Users/test/code"));
@@ -131,6 +155,17 @@ describe("routing a card", () => {
 });
 
 describe("refreshing a card's sessions", () => {
+  it("holds a card whose session now runs outside terminALL, until it is back", async () => {
+    const t = byProject(await draft(world, ids)).terminall;
+    world.outside.add(world.claude.tty);
+    refreshChoices(t, projects(world), world.now);
+    expect([t.target?.sid, t.state]).toEqual([CLAUDE_SID, NEEDS_INPUT]);
+    expect(t.targetLost).toContain("runs outside terminALL");
+    world.outside.clear();
+    refreshChoices(t, projects(world), world.now);
+    expect([t.targetLost, t.state]).toEqual(["", AWAITING]);
+  });
+
   it("keeps the current choice when another session opens", async () => {
     const t = byProject(await draft(world, ids)).terminall;
     world.sessions.push(claude2());

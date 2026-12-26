@@ -9,6 +9,7 @@ export function evalWorld(root: string): ChatWorld {
     folders: [root],
     folderExists: (path) => existsSync(path),
     gitRoot: (path) => (path === root || path.startsWith(root + "/") ? root : null),
+    runsHere: () => false,
     find: () => undefined,
     refresh: async () => undefined,
     addFlow: () => undefined,

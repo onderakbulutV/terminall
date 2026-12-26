@@ -79,7 +79,8 @@ export const sameTarget = (a: Target, b: Target): boolean => identity(a) === ide
 export interface Project {
   name: string;
   root: string;
-  sessions: Target[];
+  sessions: Target[];      // open in terminALL's own terminals: the ones it can type into
+  elsewhere: Target[];     // open in another app's terminal: known, but nothing can be sent to them
   nearby: Target[];        // sessions working in a folder that contains it
   background: Target[];    // the agents that can run here without a window
 }

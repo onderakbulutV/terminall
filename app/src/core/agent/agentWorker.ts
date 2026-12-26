@@ -118,7 +118,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   const helpersDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-helpers") : "";
   const piecesDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-worktrees") : "";
   const chat = new AgentChat({
-    world: dashboardWorld(deps.dashboard, deps.git, clock, cached(() => [...deps.terminalFolders().values(), ...(deps.workspaceFolders?.() ?? [])], FOLDERS_EVERY, clock)),
+    world: dashboardWorld(deps.dashboard, deps.git, clock, deps.terminalOnTty, cached(() => [...deps.terminalFolders().values(), ...(deps.workspaceFolders?.() ?? [])], FOLDERS_EVERY, clock)),
     writer: new TerminalWriter(appTerminals(requests.ask, deps.terminalOnTty, deps.ttyProcesses)),
     provider: () => providerFor(settings(), providerDeps),
     clock, sleep: (s) => new Promise((resolve) => setTimeout(resolve, s * 1000)),
