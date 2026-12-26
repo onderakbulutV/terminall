@@ -62,6 +62,8 @@ terminALL runs on macOS on Apple silicon.
 
 terminALL runs the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex](https://github.com/openai/codex) you already have, when they are new enough. If you don't have one, click **Install** beside it in Settings › Providers: terminALL downloads a copy of its own (about 160 MB for Claude Code, 140 MB for Codex) from npm and checks it before it runs. Nothing is downloaded until you click. Then sign in there with your own Claude or ChatGPT subscription. terminALL has no API key option.
 
+The first time you open it, **First steps** takes you through it: connect a coding agent, choose a folder, and ask for something. Search for "first steps" (⌘K) to open it again.
+
 The copy terminALL downloads is for its chats and agents. To type `claude` or `codex` in terminALL's terminals, install them yourself; both use the same sign-in.
 
 `git` is used for the commit and diff panels.

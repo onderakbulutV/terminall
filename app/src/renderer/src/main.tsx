@@ -11,6 +11,7 @@ import { watchFullScreen } from "./store/layout";
 import { watchChats } from "./store/chats";
 import { watchUnexpected } from "./feedback/feedback";
 import { keepTabs } from "./terminal/keepTabs";
+import { welcomeIfNew } from "./welcome/welcome";
 
 window.terminall.dashboard.onState((state) => {
   useDashboard.getState().receive(state);
@@ -21,6 +22,6 @@ watchFullScreen();
 watchUnexpected();
 watchChats();
 watchUnsaved();
-void keepTabs();
+void keepTabs().finally(() => void welcomeIfNew());
 void useSettings.getState().load();
 createRoot(document.getElementById("root")!).render(<App />);
