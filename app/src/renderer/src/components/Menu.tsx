@@ -1,7 +1,7 @@
 // The window's one drop-down menu of actions (components/Select is the one drop-down for a choice): a menu under the
 // button that opened it (or above it, or at the pointer for a right click), its items, and MenuButton, which puts a
 // button and its menu together. An item closes its menu when chosen, so callers only say what it does.
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronIcon } from "./icons";
 import { menuPlace, submenuPlace } from "./menuPlace";
@@ -55,7 +55,7 @@ export function Menu({ onClose, at, up = false, align, children }:
   const menu = (
     <CloseMenu.Provider value={onClose}>
       <div ref={box} role="menu" style={{ position: "fixed", left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? "visible" : "hidden" }}
-        className="no-drag z-50 min-w-56 max-w-96 rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl">
+        className="no-drag z-50 max-h-[calc(100vh-1rem)] min-w-56 max-w-96 overflow-y-auto rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl">
         {children}
       </div>
     </CloseMenu.Provider>
@@ -124,6 +124,20 @@ export function SubMenu({ icon, label, children }: { icon?: ReactNode; label: st
           {children}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A titled group of items: under the title, what they have in common; after the group, a line, unless it is the last. */
+export function MenuSection({ title, about, children }: { title: string; about: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="mb-1 border-b border-border pb-1 last:mb-0 last:border-b-0 last:pb-0">
+      <div className="px-3 pt-1.5 pb-1">
+        <p id={id} className="font-semibold text-bright">{title}</p>
+        <p className="text-muted">{about}</p>
+      </div>
+      {children}
     </div>
   );
 }
