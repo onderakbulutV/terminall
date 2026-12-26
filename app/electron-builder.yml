@@ -14,6 +14,8 @@ asarUnpack:
   - node_modules/@anthropic-ai/claude-agent-sdk*/**
   # and so does Codex's SDK
   - node_modules/@openai/codex*/**
+# takes the build folder's paths out of the app, and stops the build when one is left
+afterPack: build/afterPack.cjs
 # the voice input helper (native/voice), built by scripts/build-voice.sh
 extraResources:
   - from: native/voice/build/terminall-voice
