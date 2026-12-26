@@ -14,7 +14,7 @@ function session(agent: "claude" | "codex", status: string): Session {
 }
 
 function world(s: Session): ChatWorld {
-  return { sessions: [s], folders: [], folderExists: () => true, gitRoot: () => null, find: (sid) => (sid === s.sid ? s : undefined),
+  return { sessions: [s], folders: [], folderExists: () => true, gitRoot: () => null, runsHere: () => true, find: (sid) => (sid === s.sid ? s : undefined),
     refresh: async () => {}, addFlow: () => {} };
 }
 

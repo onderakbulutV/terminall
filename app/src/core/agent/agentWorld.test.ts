@@ -33,10 +33,11 @@ describe("the dashboard as General Agent Chat sees it", () => {
   it("notes a card's typing and its Enter in the live feed", () => {
     const noted: unknown[][] = [];
     const dashboard = { sessions: [], addFlow: (...args: unknown[]) => noted.push(args) } as unknown as Dashboard;
-    const world = dashboardWorld(dashboard, new GitRoots("/home"), () => 0);
+    const world = dashboardWorld(dashboard, new GitRoots("/home"), () => 0, () => new Map([["ttys001", "t1"]]));
     world.addFlow(10, "s1", "api-refactor", "dash", "[acme-api] add a health check");
     world.addFlow(11, "s1", "api-refactor", "enter", "");
     expect(noted).toEqual([[10, "s1", "api-refactor", "dash", "[acme-api] add a health check"],
       [11, "s1", "api-refactor", "enter", ""]]);
+    expect([world.runsHere("ttys001"), world.runsHere("ttys009")]).toEqual([true, false]);
   });
 });

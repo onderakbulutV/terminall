@@ -10,6 +10,7 @@ import type { TerminalIo } from "./terminalWriter";
 
 /** The dashboard's sessions as the chat reads them. `refresh` reads them again, new transcripts included. */
 export function dashboardWorld(dashboard: Dashboard, git: GitRoots, clock: () => number,
+  terminalOnTty: () => ReadonlyMap<string, string>,
   folders: () => readonly string[] = () => []): ChatWorld {
   return {
     get sessions(): readonly ChatSession[] {
@@ -20,6 +21,7 @@ export function dashboardWorld(dashboard: Dashboard, git: GitRoots, clock: () =>
     },
     folderExists: (path) => existsSync(path),
     gitRoot: (path) => git.rootOf(path),
+    runsHere: (tty) => terminalOnTty().has(tty),
     find: (sid) => dashboard.sessions.find((s) => s.sid === sid),
     refresh: async () => {
       dashboard.rescan();                      // a first prompt creates the transcript, or links a Codex window
