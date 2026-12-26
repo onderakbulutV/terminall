@@ -39,13 +39,14 @@ const unknown = [...off].filter((p) => !(HARNESS_PARTS as readonly string[]).inc
 function realSetup(): EvalSetup {
   const env = cliEnv(process.env);
   const drafts = draftsDir(tmpdir());
+  // the copies terminALL is built and tested with (npm ci puts them there)
+  const claude = resolve("node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"), codex = resolve("node_modules/.bin/codex");
   const tools = { run: spawnCli(env), find: (name: string) => findCli(name, env.PATH ?? "", homedir()), draftsDir: drafts };
-  const deps = { demo: false, tools, claude: { load: () => loadClaudeSdk(), executable: "", env, draftsDir: drafts } } as unknown as ProviderDeps;
+  const deps = { demo: false, tools, claude: { load: () => loadClaudeSdk(), executable: claude, env, draftsDir: drafts } } as unknown as ProviderDeps;
   const provider = process.env.EVAL_SUPERVISOR === "codex" ? "codex" : "claude-code";
-  const codex = resolve("node_modules/.bin/codex");
   return {
     workDir: join(OWN, "repos"),                       // outside the temporary folder, as a real project is
-    runner: () => agentRunner(realSystem(process.env), { executables: { claude: "", codex, grok: "" } }),
+    runner: () => agentRunner(realSystem(process.env), { executables: { claude, codex, grok: "" } }),
     supervisor: () => supervisorFor({ ...defaultAgent(), provider, step_models: false }, deps),
     checks: shellCheckRunner(process.env, 120_000), seconds: 20 * 60, pause: 1000, keep: process.env.EVAL_KEEP === "1",
   };

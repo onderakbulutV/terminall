@@ -3,6 +3,7 @@
 // scripted supervisor and scripted background runs; nothing reaches a real agent).
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { isAgent } from "@shared/agentInstalls";
 import type { SessionNotice } from "@shared/notifications";
 import { defaultAgent, type AgentSettings } from "../config/agentSettings";
 import type { Dashboard } from "../dashboard";
@@ -13,7 +14,7 @@ import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders"
 import { AgentService } from "./agentService";
 import { appTerminals, dashboardWorld, MainRequests, type TerminalOp } from "./agentWorld";
 import { AgentChat } from "./chat";
-import { cliEnv, draftsDir, findCli, isDraftDir, spawnCli, workDir } from "./cli";
+import { cliEnv, draftsDir, findCli, isDraftDir, isExecutable, spawnCli, workDir } from "./cli";
 import { demoModelSources } from "../demo/models";
 import { cliSources, ModelCatalog } from "./modelCatalog";
 import type { ModelQuery } from "./modelDiscovery";
@@ -90,7 +91,13 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   const drafts = draftsDir(tmpdir());
   deps.dashboard.hide = (cwd) => isDraftDir(cwd, drafts);      // a draft in progress isn't one of your sessions
   const env = cliEnv(process.env);
-  const tools = { run: spawnCli(env), find: (name: string) => findCli(name, env.PATH ?? "", home), draftsDir: drafts };
+  const exe = deps.init?.executables;
+  // Claude Code and Codex are the copies terminALL runs, which may not be installed yet
+  const find = (name: string): string | null => {
+    if (!exe || !isAgent(name)) return findCli(name, env.PATH ?? "", home);
+    return isExecutable(exe[name]) ? exe[name] : null;
+  };
+  const tools = { run: spawnCli(env), find, draftsDir: drafts };
   // the demo lists made-up models and never starts a CLI to ask
   const models = new ModelCatalog({
     clock,

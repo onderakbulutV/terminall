@@ -55,8 +55,11 @@ export interface ChatStart {
   workspace?: string;
 }
 
+/** The chat's id, or why it didn't start (`notInstalled`: its agent has no copy to run). */
+export type ChatStarted = { id: string } | { error: string; notInstalled?: true };
+
 export interface ChatApi {
-  start(options: ChatStart): Promise<{ id: string } | { error: string }>;
+  start(options: ChatStart): Promise<ChatStarted>;
   send(id: string, text: string): Promise<void>;
   /** Answers a permission request. */
   answer(id: string, permissionId: string, allow: boolean): Promise<void>;

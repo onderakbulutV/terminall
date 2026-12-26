@@ -19,14 +19,14 @@ describe("the runner", () => {
     expect(() => r.create("other", "/tmp", new Recorder().sink)).toThrow("other can't run in the background.");
   });
 
-  it("offers an agent whose executable is there, Claude Code's own SDK one too", () => {
-    expect(agentRunner(NO_SYSTEM, { executables: { claude: "", codex: "/no/such/codex", grok: "" } }).available()).toEqual(["claude"]);
+  it("offers an agent whose executable is there", () => {
+    expect(agentRunner(NO_SYSTEM, { executables: { claude: "", codex: "/no/such/codex", grok: "" } }).available()).toEqual([]);
     expect(agentRunner(NO_SYSTEM, { executables: { claude: "/no/such/claude", codex: process.execPath, grok: "" } }).available())
       .toEqual(["codex"]);
   });
 
   it("offers an installed Grok after Claude Code and Codex, and runs it like them", () => {
-    const r = agentRunner(NO_SYSTEM, { executables: { claude: "", codex: process.execPath, grok: process.execPath } });
+    const r = agentRunner(NO_SYSTEM, { executables: { claude: process.execPath, codex: process.execPath, grok: process.execPath } });
     expect(r.available()).toEqual(["claude", "codex", "grok"]);
     const run = r.create("grok", "/tmp", new Recorder().sink, "grok-code-fast-1");
     expect(run).toBeInstanceOf(DriverRun);
@@ -54,17 +54,17 @@ describe("the runner", () => {
   });
 
   it("leaves a missing Grok out, whether Codex is there or not", () => {
-    expect(agentRunner(NO_SYSTEM, { executables: { claude: "", codex: process.execPath, grok: "" } }).available())
+    expect(agentRunner(NO_SYSTEM, { executables: { claude: process.execPath, codex: process.execPath, grok: "" } }).available())
       .toEqual(["claude", "codex"]);
-    expect(agentRunner(NO_SYSTEM, { executables: { claude: "", codex: process.execPath, grok: "/no/such/grok" } }).available())
+    expect(agentRunner(NO_SYSTEM, { executables: { claude: process.execPath, codex: process.execPath, grok: "/no/such/grok" } }).available())
       .toEqual(["claude", "codex"]);
     const lookedUp = agentRunner({ ...NO_SYSTEM, findCli: (name) => (name === "codex" ? process.execPath : null) });
-    expect(lookedUp.available()).toEqual(["claude", "codex"]);
+    expect(lookedUp.available()).toEqual(["codex"]);
   });
 
   it("finds Grok on PATH when no executables are given", () => {
     const r = agentRunner({ ...NO_SYSTEM, findCli: (name) => (name === "grok" ? process.execPath : null) });
-    expect(r.available()).toEqual(["claude", "grok"]);
+    expect(r.available()).toEqual(["grok"]);
   });
 
   it("offers every agent in the demo, Grok too, each as a short scripted run", () => {

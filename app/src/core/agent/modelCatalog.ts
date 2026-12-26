@@ -113,7 +113,7 @@ export class ModelCatalog {
 // ---------------------------------------------------------------------------- the real CLIs
 
 export interface CliSources {
-  /** The executables terminALL runs ("" for Claude Code: the SDK's own); missing: found on PATH. */
+  /** The executables terminALL runs; missing: found on PATH. */
   executables?: { claude: string; codex: string; grok: string };
   tools: Pick<CliTools, "find" | "run">;
   loadClaude: () => Promise<ModelQuery>;
@@ -135,14 +135,10 @@ function build(path: string): string {
 
 /** Discovery and location through the real CLIs. */
 export function cliSources(s: CliSources): Pick<CatalogDeps, "discover" | "locate"> {
-  const where = (provider: ModelProvider): string => {
-    if (provider === "claude") return s.executables?.claude ?? "";
-    return s.executables?.[provider] || s.tools.find(provider) || "";
-  };
+  const where = (provider: ModelProvider): string => s.executables?.[provider] || s.tools.find(provider) || "";
   return {
     locate: (provider) => {
       const path = where(provider);
-      if (provider === "claude" && !path) return { path: "", version: "sdk" };       // the SDK's own executable
       const version = path ? build(path) : "";
       return version ? { path, version } : null;
     },

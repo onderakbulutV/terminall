@@ -4,7 +4,8 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import type { ChatAgent, ChatStart, ChatState } from "@shared/chat";
+import { NotInstalled } from "@shared/agentInstalls";
+import type { ChatAgent, ChatStart, ChatStarted, ChatState } from "@shared/chat";
 import { noArchive, type ChatArchive } from "./chatArchive";
 import { Conversation } from "./conversation";
 import type { ChatEngine, EngineFactory } from "./engine";
@@ -35,7 +36,7 @@ export class ChatService {
     for (const chat of archive.all()) this.ended.set(chat.id, chat);       // newest first, as kept
   }
 
-  async start(options: ChatStart): Promise<{ id: string } | { error: string }> {
+  async start(options: ChatStart): Promise<ChatStarted> {
     const factory = this.engines[options.agent];
     if (!factory) return { error: "That agent can't chat here." };
     if (!isFolder(options.cwd)) return { error: "That folder can't be opened." };
@@ -62,6 +63,7 @@ export class ChatService {
     } catch (e) {
       this.chats.delete(id);
       if (earlier) this.remember(earlier);
+      if (e instanceof NotInstalled) return { error: e.message, notInstalled: true };
       return { error: `${NAMES[options.agent]} couldn't start: ${problemText(e)}` };
     }
     if (conversation.state().status === "starting") conversation.idle();   // its engine is ready for your first message

@@ -2,9 +2,10 @@
 // servers, no settings files and no saved session, so it can't read or change anything; terminALL passes in only
 // the request, the user's own instructions and the project names.
 import { signInMessage } from "@shared/agentAccounts";
+import { notInstalled } from "@shared/agentInstalls";
 import { isObject, type Json } from "../json";
 import { authFailure } from "./accounts";
-import { CLI_TIMEOUT, cliError, workDir } from "./cli";
+import { CLI_TIMEOUT, cliError, isExecutable, workDir } from "./cli";
 import { ProviderError, type Provider, type RawPlan } from "./plan";
 import { draftMessage, SCHEMA, systemPrompt } from "./prompts";
 
@@ -56,6 +57,8 @@ export class ClaudeCodeProvider implements Provider {
 
   /** One answer in `schema`, for a draft or an agent's supervisor. */
   async ask(system: string, text: string, schema: Json): Promise<Json> {
+    const { executable } = this.options.sdk;
+    if (executable && !isExecutable(executable)) throw new ProviderError(notInstalled("claude"));
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), (this.options.timeout ?? CLI_TIMEOUT) * 1000);
     let result: Json | null = null;

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import { AGENT_ACTIONS, AgentChannel, type AgentApi } from "@shared/agent";
+import type { AgentInstall } from "@shared/agentInstalls";
 import { AgentSetupChannel, type AgentSetupApi } from "@shared/agentSetup";
 import { CommandBarChannel, type CommandBarApi } from "@shared/commandBar";
 import { CommandChannel, type AppCommand, type CommandApi } from "@shared/commands";
@@ -64,6 +65,10 @@ const settings: SettingsApi = {
 const agentSetup: AgentSetupApi = {
   tools: () => ipcRenderer.invoke(AgentSetupChannel.tools),
   builtin: () => ipcRenderer.invoke(AgentSetupChannel.builtin),
+  installs: () => ipcRenderer.invoke(AgentSetupChannel.installs),
+  install: (agent) => ipcRenderer.invoke(AgentSetupChannel.install, agent),
+  cancelInstall: (agent) => ipcRenderer.invoke(AgentSetupChannel.cancelInstall, agent),
+  onInstalls: (listener) => listen<[AgentInstall[]]>(AgentSetupChannel.installs, listener),
 };
 
 const notifications: NotificationApi = {

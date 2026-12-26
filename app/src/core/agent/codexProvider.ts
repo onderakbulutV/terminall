@@ -4,6 +4,7 @@
 // and an agent's supervisor never touch each other's files).
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { notInstalled } from "@shared/agentInstalls";
 import { isObject, parseLine, type Json } from "../json";
 import { CLI_TIMEOUT, cliError, workDir, type CliTools } from "./cli";
 import { ProviderError, type Provider, type RawPlan } from "./plan";
@@ -55,7 +56,7 @@ export class CodexProvider implements Provider {
   private async run(schema: Json, argsFor: (binary: string, folder: string) => string[]): Promise<Json> {
     const { tools } = this.options;
     const binary = tools.find("codex");
-    if (!binary) throw new ProviderError("Codex isn't installed (no `codex` command found).");
+    if (!binary) throw new ProviderError(notInstalled("codex"));
     const folder = mkdtempSync(join(workDir(tools.draftsDir), "codex-"));
     try {
       writeFileSync(join(folder, "schema.json"), JSON.stringify(schema));

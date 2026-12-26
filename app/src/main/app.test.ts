@@ -51,6 +51,7 @@ vi.mock("electron", () => ({
     handle: (channel: string) => fake.log.push(`ipcMain.handle ${channel}`),
     on: (channel: string) => fake.log.push(`ipcMain.on ${channel}`),
   },
+  net: {},
   Menu: { setApplicationMenu: () => fake.log.push("Menu.setApplicationMenu") },
 }));
 
@@ -145,9 +146,8 @@ vi.mock("./chat/chatIpc", () => ({
     fake.paths.chats = kept;
     return { closeAll: () => fake.log.push("chats.closeAll") };
   },
-  claudeExecutable: () => "",
-  codexExecutable: () => "/codex",
 }));
+vi.mock("./agentClis", () => ({ AgentClis: class { executable = (agent: string) => `/${agent}`; } }));
 
 vi.mock("./workspaces", () => ({
   WorkspaceStore: class {

@@ -80,10 +80,10 @@ describe("Claude Code", () => {
 
   it("supervises with the same locked-down run as a draft, on the chosen model and executable", async () => {
     const { sdk, asked } = claudeSdk(answered({ action: "ask", question: "Which one?" }));
-    const p = new ClaudeCodeProvider({ sdk: { ...sdk, executable: "/app/claude" }, model: "claude-opus-5-5" });
+    const p = new ClaudeCodeProvider({ sdk: { ...sdk, executable: process.execPath }, model: "claude-opus-5-5" });
     expect((await p.ask("SYSTEM", "INPUT", DECISION_SCHEMA)).question).toBe("Which one?");
     expect(asked[0].prompt).toBe("INPUT");
-    expect(asked[0].options).toMatchObject({ systemPrompt: "SYSTEM", tools: [], model: "claude-opus-5-5", pathToClaudeCodeExecutable: "/app/claude",
+    expect(asked[0].options).toMatchObject({ systemPrompt: "SYSTEM", tools: [], model: "claude-opus-5-5", pathToClaudeCodeExecutable: process.execPath,
       outputFormat: { type: "json_schema", schema: DECISION_SCHEMA } });
   });
 });
@@ -148,6 +148,13 @@ describe("Codex", () => {
 });
 
 describe("the tools themselves", () => {
+  it("names Claude Code when it isn't installed yet, without starting its SDK", async () => {
+    const { sdk, asked } = claudeSdk(answered(TASKS));
+    await expect(new ClaudeCodeProvider({ sdk: { ...sdk, executable: "/no/such/claude" } }).plan("x", ["api"]))
+      .rejects.toThrow("Claude Code isn't installed. Install it in Settings › Coding Agents.");
+    expect(asked).toEqual([]);
+  });
+
   it("names a missing tool", async () => {
     const none = tools(ok(TASKS), () => null);
     await expect(new CodexProvider({ tools: none }).plan("x", ["api"])).rejects.toThrow("isn't installed");

@@ -60,9 +60,9 @@ terminALL runs on macOS on Apple silicon.
 3. Open terminALL. It is signed with an Apple Developer ID and notarized by Apple, so macOS only asks once whether
    to open an app downloaded from the internet.
 
-Claude Code and Codex come with terminALL, and chats and agents' steps use them, or the ones you installed yourself when those are newer. Sign in to each one with your own Claude or ChatGPT subscription in Settings › Coding Agents. terminALL has no API key option.
+terminALL runs the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex](https://github.com/openai/codex) you already have, when they are new enough. If you don't have one, click **Install** beside it in Settings › Coding Agents: terminALL downloads a copy of its own (about 160 MB for Claude Code, 140 MB for Codex) from npm and checks it before it runs. Nothing is downloaded until you click. Then sign in there with your own Claude or ChatGPT subscription. terminALL has no API key option.
 
-To work with an agent in terminALL's terminals, or to supervise agents with Codex, install it yourself too: [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`). Both use the same sign-in.
+The copy terminALL downloads is for its chats and agents. To type `claude` or `codex` in terminALL's terminals, install them yourself; both use the same sign-in.
 
 `git` is used for the commit and diff panels.
 
@@ -144,7 +144,7 @@ npm run dist       # an arm64 .dmg in app/dist (see app/README.md for signing)
 
 ## Third-party software
 
-terminALL includes the [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript), used under [Anthropic's Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms), [Codex](https://github.com/openai/codex), under the Apache License 2.0, and [PDF.js](https://github.com/mozilla/pdf.js), under the Apache License 2.0, to show PDF files. Its other dependencies are under MIT-style licences.
+terminALL includes the [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript), used under [Anthropic's Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms), and [PDF.js](https://github.com/mozilla/pdf.js), under the Apache License 2.0, to show PDF files. Its other dependencies are under MIT-style licences.
 
 ## License
 
