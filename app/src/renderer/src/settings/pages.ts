@@ -32,8 +32,8 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
       keywords: "ai agents supervisor claude codex subscription plan model instructions prompt provider language rules check checks" },
   ]],
   ["Accounts", [
-    { id: "providers", title: "Providers", about: "Install Claude Code and Codex, and sign in with your own subscription.",
-      keywords: "install download update claude code codex coding agent agents account sign in sign out log in login logout subscription plan chatgpt max pro" },
+    { id: "providers", title: "Providers", about: "Install your coding agents, and sign in to each with your own subscription.",
+      keywords: "install download update claude code codex grok coding agent agents account sign in sign out log in login logout subscription plan chatgpt max pro" },
     { id: "github", title: "GitHub", about: "Your GitHub connection: sign in or out.",
       keywords: "github gh cli account sign in sign out log in logout connect disconnect pull request token" },
   ]],
