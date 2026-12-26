@@ -1,5 +1,5 @@
 import type { AgentDraft } from "../agentDraft";
-import { nameFrom, workerChoices } from "../agentDraft";
+import { workerChoices } from "../agentDraft";
 import type { AgentKind } from "../agentKinds";
 import { useAgentModels } from "../../../settings/useAgentModels";
 import { useAgentContext } from "../AgentContext";
@@ -21,8 +21,8 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
     <div className="flex flex-col gap-1.5 pt-2">
       <Group>
         <Row label="Name">
-          <input type="text" data-field="name" maxLength={80} value={d.name || nameFrom(d.text)} aria-label="Name"
-            placeholder="Taken from what you write" onChange={(e) => update({ name: e.target.value, nameTouched: true })}
+          <input type="text" data-field="name" maxLength={80} value={d.name} aria-label="Name"
+            placeholder="The agent names itself" onChange={(e) => update({ name: e.target.value, nameTouched: true })}
             className={`${INPUT} w-64`} />
         </Row>
         {slotted ? (

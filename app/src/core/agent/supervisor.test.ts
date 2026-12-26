@@ -930,6 +930,33 @@ describe("a sub-agent's background steps", () => {
   });
 });
 
+describe("an agent's name", () => {
+  const named = (name: string): Json => ({ ...send(), name });
+  const names = (sup: TestSupervisor) => sup.asked.map((x) => (x as { agent: Json }).agent.name);
+
+  it("is the one its supervisor gives in its first decision, when you gave none", async () => {
+    const sup = new TestSupervisor([named("“Command palette for terminall.”"), named("Something else")]);
+    const { agents, m, chat } = await setup(sup, { name: "Add command palette opens", autoName: true });
+    expect([m.name, m.autoName]).toEqual(["Add command palette opens", true]);
+    await run(agents);
+    expect([m.name, m.autoName]).toEqual(["Command palette for terminall", false]);
+    expect(chat.find(m.card)!.source).toBe("Command palette for terminall · round 1");
+    agents.reply(m.id, "Write it again");
+    await run(agents);
+    expect(names(sup)).toEqual(["to name", "Command palette for terminall"]);
+    expect(m.name).toBe("Command palette for terminall");                       // once
+  });
+
+  it("stays yours when you gave one, and stays your first words until a name it may have comes", async () => {
+    const mine = await setup(new TestSupervisor([named("Another name")]), { name: "Palette" });
+    await run(mine.agents);
+    expect(mine.m.name).toBe("Palette");
+    const long = await setup(new TestSupervisor([named("x".repeat(61))]), { name: "Add palette", autoName: true });
+    await run(long.agents);
+    expect([long.m.name, long.m.autoName]).toEqual(["Add palette", true]);
+  });
+});
+
 describe("who does an agent's steps", () => {
   const plan = (agent: string, o: Json = {}): Json => decision("send", { project: "terminall", agent, slot: "planner", goal: "Plan it", ...o });
   /** An agent on its own with `installed` workers, whose steps end at once. */

@@ -31,7 +31,7 @@ export class ScriptedSupervisor implements Supervisor {
   async ask(_system: string, _text: string, _schema: Json): Promise<Json> {
     const d = this.script[this.next++];
     const blank = { project: "", agent: "any", slot: "", goal: "", changes: [], constraints: [], acceptance: [], model: "", model_reason: "" };
-    const base = { assessment: "", criteria: [] as Json[], task: blank, question: "", summary: "", branch: "", progress: d?.progress ?? "made" };
+    const base = { assessment: "", criteria: [] as Json[], task: blank, question: "", summary: "", branch: "", name: "", progress: d?.progress ?? "made" };
     if (!d || d.action === "fail") return { ...base, action: "fail", summary: d ? "The script gives up." : "The script has no more decisions." };
     if (d.action === "done") {
       return { ...base, action: "done", summary: "The goal is reached.",

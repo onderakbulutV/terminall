@@ -46,6 +46,8 @@ export function withKind(d: AgentDraft, to: AgentKind): AgentDraft {
 export interface AgentPayload {
   kind: string;
   name: string;
+  /** The name is only taken from your first words: the agent names itself in its first decision. */
+  autoName: boolean;
   goal: string;
   criteria: string[];
   constraints: string[];
@@ -104,7 +106,8 @@ const FILLER = new Set(["the", "a", "an", "to", "in", "of", "for", "on", "please
   "should", "that", "with", "and", "it", "its", "so", "can", "you", "my", "our", "have", "make", "let", "lets", "let's",
   "got", "get", "gets", "once", "after", "before", "when", "is", "are", "be"]);
 
-/** A short name from what you wrote: its first few words that say something ("Mobile app retry 429"). */
+/** What an agent is called until it names itself: the first few words you wrote that say something ("Mobile app retry
+ *  429"). */
 export function nameFrom(text: string): string {
   const first = text.split(/[.!?\n]/)[0].replace(/^\s*in\s+[\w.-]+\s*,\s*/i, "");
   const words = first.match(/[\p{L}\p{N}][\p{L}\p{N}'-]*/gu) ?? [];
@@ -143,22 +146,21 @@ export function mergeDescribed(draft: AgentDraft, kind: Pick<AgentKind, "slots">
 export function draftPayload(d: AgentDraft, kind: Pick<AgentKind, "id" | "slots" | "rounds">): AgentPayload {
   const slotted = kind.slots.length > 0;
   return {
-    kind: kind.id, name: d.name.trim() || nameFrom(d.text), goal: slotted ? d.text.trim() : (d.goal || d.text).trim(),
+    kind: kind.id, name: d.name.trim() || nameFrom(d.text) || "New agent", autoName: !d.name.trim(), goal: slotted ? d.text.trim() : (d.goal || d.text).trim(),
     criteria: d.criteria.map((c) => c.trim()).filter(Boolean), constraints: d.constraints.map((c) => c.trim()).filter(Boolean),
     projects: d.project ? [d.project] : [], agents: slotted ? [] : [...d.agents], mode: d.mode,
     rounds: Number.parseInt(d.rounds, 10) || kind.rounds, instructions: d.instructions.trim(),
   };
 }
 
-/** The one-line summary next to Start: “Name” · in project · who · up to n steps · on its own branch ("" before any
- *  text). The agent names that branch itself, in English, when it starts. */
+/** The one-line summary next to Start: “Name” (once you gave one) · in project · who · up to n steps · on its own branch
+ *  ("" before any text). The agent names itself and that branch when it starts. */
 export function draftSummary(d: AgentDraft, kind: AgentKind, projects: AgentProjectChoice[]): string {
   if (!d.text.trim()) return "";
-  const name = d.name || nameFrom(d.text);
   const project = projects.find((p) => p.root === d.project);
   const who = kind.slots.length ? kind.slots.map((s) => s.label).join(", ")
     : d.agents.map(workerName).join(" or ") || "no workers yet";
-  return [`“${name || "Untitled"}”`, project ? `in ${project.name}` : "", who, `up to ${d.rounds} steps`, kind.oneBranch && "on its own branch"]
+  return [d.name.trim() && `“${d.name.trim()}”`, project ? `in ${project.name}` : "", who, `up to ${d.rounds} steps`, kind.oneBranch && "on its own branch"]
     .filter(Boolean).join(" · ");
 }
 

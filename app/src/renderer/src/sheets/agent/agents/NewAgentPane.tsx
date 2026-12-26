@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentMode } from "@shared/agent";
 import { useAgentContext } from "../AgentContext";
 import { MODE_CHOICES } from "../agentModes";
-import { draftPayload, draftSummary, fieldFor, formProblem, nameFrom, projectIn, startPrivacy, withKind, type AgentDraft } from "../agentDraft";
+import { draftPayload, draftSummary, fieldFor, formProblem, projectIn, startPrivacy, withKind, type AgentDraft } from "../agentDraft";
 import { useAgents } from "../agentsStore";
 import { isSubmitKey } from "../requestRules";
 import { Button, useGrow } from "../ui";
@@ -47,7 +47,7 @@ export function NewAgentPane() {
       const found = projectIn(value, projects);
       if (found && found !== d.project) change.project = found;
     }
-    if (!d.nameTouched) change.name = nameFrom(value);
+    if (!d.nameTouched && d.name) change.name = "";              // it was prepared from the text before
     update(change);
   };
   const problem = !d.text.trim() || !view.supervisor ? "" : formProblem(draftPayload(d, kind), kind);

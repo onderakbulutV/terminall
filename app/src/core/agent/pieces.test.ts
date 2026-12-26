@@ -29,7 +29,7 @@ const TEAM = { name: "Two builders", description: "", instructions: "You have it
 
 const EMPTY = { project: "", agent: "any", slot: "", goal: "", changes: [], constraints: [], acceptance: [], model: "", model_reason: "" };
 const decision = (action: string, over: Json = {}): Json => ({ action, assessment: "", criteria: [], task: EMPTY, helpers: [], question: "",
-  summary: "", branch: "", progress: "made", steps: [], ...over });
+  summary: "", branch: "", name: "", progress: "made", steps: [], ...over });
 const step = (id: string, writes: string[], over: Json = {}): Json => ({ ...EMPTY, project: "terminall", agent: "any", slot: id, goal: `Build the ${id}`,
   id, writes, after: [], read_only: false, ...over });
 const both = (): Json => decision("send", { steps: [step("api", ["src/api"]), step("ui", ["src/ui"])] });
