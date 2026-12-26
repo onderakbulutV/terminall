@@ -10,9 +10,9 @@ import { cleanAgent, defaultAgent, type AgentSettings } from "./agentSettings";
 import { cleanAppearance, defaultAppearance, type Appearance } from "./appearance";
 import { quote, type Cleaned } from "./cleaning";
 import { cleanOverrides, noOverrides, prune, type Overrides } from "./overrides";
-import { cleanHiddenColumns, cleanLayout, defaultLayout, noHiddenColumns, type HiddenColumns, type Panel } from "./windowLayout";
+import { cleanHiddenColumns, cleanLayout, defaultHiddenColumns, defaultLayout, type HiddenColumns, type Panel } from "./windowLayout";
 
-export const VERSION = 1;
+export const VERSION = 2;
 
 /** Dictation languages (the voice module's list). */
 const VOICE_LOCALES = Object.keys(LOCALES) as VoiceLocale[];
@@ -38,7 +38,7 @@ export const windowSettingsPath = (configPath: string): string => join(dirname(c
 
 export function defaultWindowSettings(): WindowSettings {
   return {
-    version: VERSION, layout: defaultLayout(), hidden_columns: noHiddenColumns(), appearance: defaultAppearance(),
+    version: VERSION, layout: defaultLayout(), hidden_columns: defaultHiddenColumns(), appearance: defaultAppearance(),
     overrides: noOverrides(), agent: defaultAgent(), voice_locale: "en-US", voice_mode: "toggle",
   };
 }
@@ -53,7 +53,12 @@ export function cleanSettings(data: unknown): SettingsResult {
     return cleaned.value;
   };
   if (Object.hasOwn(data, "layout")) out.layout = take(cleanLayout(data.layout));
-  if (Object.hasOwn(data, "hidden_columns")) out.hidden_columns = take(cleanHiddenColumns(data.hidden_columns));
+  if (Object.hasOwn(data, "hidden_columns")) {
+    const { sessions, ...others } = take(cleanHiddenColumns(data.hidden_columns));
+    // version 1 hid nothing by default, so an empty list there was nobody's choice
+    const chosen = sessions.length > 0 || (typeof data.version === "number" && data.version >= 2);
+    out.hidden_columns = { ...others, sessions: chosen ? sessions : out.hidden_columns.sessions };
+  }
   if (Object.hasOwn(data, "appearance")) out.appearance = take(cleanAppearance(data.appearance));
   if (Object.hasOwn(data, "overrides")) out.overrides = take(cleanOverrides(data.overrides));
   if (Object.hasOwn(data, "agent")) out.agent = take(cleanAgent(data.agent));

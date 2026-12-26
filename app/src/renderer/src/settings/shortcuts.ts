@@ -28,7 +28,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ["l", "Timeline of the selected session"],
     ["c", "Compare two sessions"],
     ["t", "Recently edited files: all or the selected session's"],
-    ["f", "Live feed: all or the selected session's"],
+    ["f", "Live feed: show it, then all or the selected session's"],
     ["s", "Library"],
     ["p", "Project presets"],
     ["g", "Agents"],

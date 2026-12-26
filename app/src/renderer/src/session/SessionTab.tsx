@@ -40,7 +40,7 @@ export function SessionTab({ tab }: { tab: Tab }) {
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(320px,38%)_1fr]">
         <div className="flex min-h-0 flex-col border-r border-border">
-          <DetailsPanel details={state?.details?.sid === sid ? state.details : null} now={state?.now ?? 0} home={state?.home ?? ""} />
+          <DetailsPanel cost tokens details={state?.details?.sid === sid ? state.details : null} now={state?.now ?? 0} home={state?.home ?? ""} />
         </div>
         <div className="min-h-0 overflow-auto">
           <RepliesSheet args={{ sid }} close={() => {}} />

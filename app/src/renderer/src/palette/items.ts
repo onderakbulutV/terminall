@@ -6,7 +6,6 @@ import { openSettings } from "../settings/openSettings";
 import { openAgents } from "../sheets/agent/openAgent";
 import { openLibrary, openPresets, openWorktree } from "../sheets/openWorkViews";
 import { useDashboard } from "../store/dashboard";
-import { useLayout } from "../store/layout";
 import { useSheet } from "../store/sheet";
 import { useTabs, type Tab } from "../store/tabs";
 import { terminals } from "../terminal/sessions";
@@ -20,7 +19,7 @@ export interface PaletteItem {
   run(): void;
 }
 
-function actions(includeClosed: boolean, sessionsOpen: boolean): PaletteItem[] {
+function actions(includeClosed: boolean): PaletteItem[] {
   return [
     { kind: "Action", label: "Overview", sub: "sessions, details, edited files, the live feed and commits", shortcut: "⌘0",
       run: () => useTabs.getState().showOverview() },
@@ -30,7 +29,7 @@ function actions(includeClosed: boolean, sessionsOpen: boolean): PaletteItem[] {
         const sid = useDashboard.getState().options.feedFor;
         if (sid) useSheet.getState().open("replies", { sid });
       } },
-    ...viewItems(sessionsOpen),
+    ...viewItems(),
     { kind: "Action", label: "Library of prompts and commands", sub: "fill in, preview, then send with the usual two Enters",
       shortcut: "s", run: openLibrary },
     { kind: "Action", label: "Project presets", sub: "open a set of windows in one go", shortcut: "p", run: openPresets },
@@ -65,7 +64,7 @@ function tabItem(tab: Tab): PaletteItem {
 export function paletteItems(): PaletteItem[] {
   const { state, options } = useDashboard.getState();
   return [
-    ...actions(options.includeClosed, useLayout.getState().sessionsOpen),
+    ...actions(options.includeClosed),
     ...(state?.sessions ?? []).map(sessionItem),
     ...useTabs.getState().tabs.map(tabItem),
   ];

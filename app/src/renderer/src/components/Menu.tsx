@@ -3,7 +3,7 @@
 // button and its menu together. An item closes its menu when chosen, so callers only say what it does.
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronIcon } from "./icons";
+import { CheckIcon, ChevronIcon } from "./icons";
 import { menuPlace, submenuPlace } from "./menuPlace";
 
 /** Closes the menu an item is in (a no-op outside one). */
@@ -72,6 +72,17 @@ export function MenuItem({ icon, danger, disabled, keepOpen = false, onClick, ch
       onClick={() => { if (!keepOpen) close(); onClick(); }}
       className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left whitespace-nowrap hover:bg-row-hover disabled:cursor-default disabled:text-muted disabled:hover:bg-transparent ${danger ? "text-err" : "text-text"}`}>
       {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
+      {children}
+    </button>
+  );
+}
+
+/** A choice that is on or off; the menu stays open, so several can be changed at once. */
+export function MenuCheck({ on, onChange, children }: { on: boolean; onChange(on: boolean): void; children: ReactNode }) {
+  return (
+    <button type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => onChange(!on)}
+      className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left whitespace-nowrap text-text hover:bg-row-hover">
+      <span className="grid size-4 shrink-0 place-items-center text-accent">{on && <CheckIcon className="size-4" />}</span>
       {children}
     </button>
   );

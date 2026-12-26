@@ -35,6 +35,15 @@ describe("window settings", () => {
     expect(problems).toHaveLength(8);
   });
 
+  it("hides cost and tokens until they are chosen, and keeps what was chosen before", () => {
+    const sessions = (data: unknown) => cleanSettings(data).settings.hidden_columns.sessions;
+    const byDefault = ["c5", "cost", "out"];
+    expect(defaultWindowSettings().hidden_columns.sessions).toEqual(byDefault);
+    expect(sessions({ version: 1, hidden_columns: { sessions: [] } })).toEqual(byDefault);
+    expect(sessions({ version: 1, hidden_columns: { sessions: ["up"] } })).toEqual(["up"]);
+    expect(sessions({ version: 2, hidden_columns: { sessions: [] } })).toEqual([]);
+  });
+
   it("doesn't let a table hide every column", () => {
     const { settings, problems } = cleanSettings({ hidden_columns: { commits: [...TABLE_COLUMNS.commits] } });
     expect(settings.hidden_columns.commits).toEqual([]);

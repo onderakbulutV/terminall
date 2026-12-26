@@ -44,6 +44,8 @@ const isPanel = (id: unknown): id is PanelId => (PANELS as readonly unknown[]).i
 
 export const defaultLayout = (): Panel[] => DEFAULT_LAYOUT.map((p) => ({ ...p }));
 export const noHiddenColumns = (): HiddenColumns => ({ sessions: [], files: [], commits: [] });
+/** Cost and tokens are hidden until the overview's View menu shows them. */
+export const defaultHiddenColumns = (): HiddenColumns => ({ ...noHiddenColumns(), sessions: ["c5", "cost", "out"] });
 
 /** Panels that are known, inside the grid, at least the minimum size and not overlapping an earlier one.
  *  A panel left out is hidden; an empty list hides them all. */

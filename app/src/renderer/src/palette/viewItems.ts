@@ -3,11 +3,14 @@ import { openAnswer, openChanges, openCompare, openTimeline, toggleFeed, toggleF
 import { useLayout } from "../store/layout";
 import type { PaletteItem } from "./items";
 
-/** `sessionsOpen`: the overview's sessions table is open. */
-export function viewItems(sessionsOpen: boolean): PaletteItem[] {
+/** The overview's views and what it shows now. */
+export function viewItems(): PaletteItem[] {
+  const { sessionsOpen, idleOpen, feedShown, flip } = useLayout.getState();
   return [
     { kind: "Action", label: sessionsOpen ? "Fold the sessions table" : "Open the sessions table",
-      sub: "in the overview: folded, the panels below it get the room", run: () => useLayout.getState().toggleSessions() },
+      sub: "in the overview: folded, the panels below it get the room", run: () => flip("sessionsOpen") },
+    { kind: "Action", label: idleOpen ? "Hide idle sessions" : "Show idle sessions", sub: "in the overview", run: () => flip("idleOpen") },
+    { kind: "Action", label: feedShown ? "Hide the live feed" : "Show the live feed", sub: "in the overview", run: () => flip("feedShown") },
     { kind: "Action", label: "Timeline of the selected row", sub: "prompts, replies, tool activity and errors", shortcut: "l",
       run: () => openTimeline() },
     { kind: "Action", label: "Timeline of every session", sub: "search the whole history window", run: () => openTimeline(true) },

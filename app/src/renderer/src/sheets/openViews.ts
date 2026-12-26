@@ -1,5 +1,6 @@
 // Opening the views over the dashboard for the selected session (from the palette, the shortcuts and the panels).
 import { useDashboard } from "../store/dashboard";
+import { useLayout } from "../store/layout";
 import { useSheet } from "../store/sheet";
 import { comparePair, NOTHING_TO_COMPARE } from "./compare/compareLogic";
 import { fail, inform } from "../feedback/feedback";
@@ -48,8 +49,10 @@ export function toggleFiles(): void {
   inform("Recently edited files: " + (all ? "all" : "selected session only"));
 }
 
-/** Switches the live feed between every session and the selected one. */
+/** Shows the live feed when the overview has none, else switches it between every session and the selected one. */
 export function toggleFeed(): void {
+  const layout = useLayout.getState();
+  if (!layout.feedShown) return layout.flip("feedShown");
   const all = useDashboard.getState().options.feedAll === false;
   useDashboard.getState().showAllFeed(all);
   inform("Live feed: " + (all ? "all" : "selected session only"));
