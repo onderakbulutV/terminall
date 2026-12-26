@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { call, failed } from "../agentApi";
 import { useAgentContext } from "../AgentContext";
-import { typePayload, type TypeEditing } from "../agentKinds";
+import { MAX_COPIES, typePayload, type TypeEditing } from "../agentKinds";
 import { useAgents } from "../agentsStore";
 import { Button, IconButton, INPUT, LABEL } from "../ui";
 import { ListEditor } from "./ListEditor";
@@ -35,7 +35,7 @@ export function TypeEditor({ start }: { start: TypeEditing }) {
   const setSub = (i: number, patch: Partial<Sub>) => change({ subs: e.subs.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const addSub = () => {
     if (e.subs.length >= MAX_SUBS) { warn("An agent type has at most 4 sub-agents"); return; }
-    change({ subs: [...e.subs, { label: "", worker: "claude", instructions: "", readOnly: false, keepsPlan: false }] });
+    change({ subs: [...e.subs, { label: "", worker: "claude", instructions: "", readOnly: false, keepsPlan: false, upTo: 1 }] });
   };
   const save = async () => {
     const sent = e;
@@ -68,6 +68,7 @@ export function TypeEditor({ start }: { start: TypeEditing }) {
           <input type="text" maxLength={600} value={sub.instructions} placeholder="What it does, e.g. Reviews the code and lists problems"
             aria-label={`Sub-agent ${i + 1} instructions`} onChange={(x) => setSub(i, { instructions: x.target.value })} className={INPUT} />
           <Check on={sub.readOnly} onChange={(on) => setSub(i, { readOnly: on })}>Told not to change files</Check>
+          {!sub.keepsPlan && <Check on={sub.upTo > 1} onChange={(on) => setSub(i, { upTo: on ? MAX_COPIES : 1 })}>{`As many as the work needs, up to ${MAX_COPIES}`}</Check>}
           {/* only one sub-agent's answer is the plan */}
           <Check on={sub.keepsPlan} onChange={(on) => change({ subs: e.subs.map((s, j) => ({ ...s, keepsPlan: j === i ? on : false })) })}>Its answer is the plan</Check>
         </div>

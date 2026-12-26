@@ -96,6 +96,17 @@ describe("agent types", () => {
     expect(check({ ...REVIEWER, one_branch: true, sub_agents: [REVIEWER.sub_agents[0]] }).type!.oneBranch).toBe(false);
   });
 
+  it("may have several of one sub-agent, as many as its supervisor needs", () => {
+    const several = (up_to: unknown, more = {}) => check({ ...REVIEWER, sub_agents: [{ label: "Fixer", worker: "claude", instructions: "Fixes", up_to, ...more }] });
+    const t = several(3).type!;
+    expect(t.members().map((s) => [s.id, s.label])).toEqual([["fixer-1", "Fixer 1"], ["fixer-2", "Fixer 2"], ["fixer-3", "Fixer 3"]]);
+    expect([t.sub("fixer-3")?.instructions, t.sub("fixer-4"), t.sub("fixer")]).toEqual(["Fixes", null, null]);
+    expect(t.mechanics()).toContain("- fixer-1 to fixer-3: Fixes. You decide how many of these the work needs: only fixer-1, unless");
+    expect(fromJson(JSON.parse(JSON.stringify(toJson(t))))!.members()).toHaveLength(3);
+    expect([several(99), several(0), several("2"), several(4, { keeps_plan: true })].map((c) => c.type!.subAgents[0].upTo)).toEqual([4, 1, 1, 1]);   // one plan, one planner
+    expect(check({ ...REVIEWER, sub_agents: [{ label: "Fixer", worker: "claude", up_to: 2 }, { label: "Fixer 2", worker: "claude" }] }).problem).toContain("Two sub-agents");
+  });
+
   it("are removed, and a missing one is said plainly", () => {
     const types = new AgentTypes(null);
     const { type: t } = types.put(REVIEWER);

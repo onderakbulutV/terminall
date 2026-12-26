@@ -177,7 +177,7 @@ export class Mission implements MissionFields {
       round: this.round, max_rounds: this.limit,
     };
     if (t.subAgents.length) {
-      d.slots = t.subAgents.map((s) => ({
+      d.slots = t.members().map((s) => ({
         slot: s.id, worker: this.workerFor(s.id, workers), does: s.instructions || s.label, told_not_to_change_files: s.readOnly,
         keeps_plan: s.keepsPlan, session: this.sessionOf(s.id) || "none yet",
       }));

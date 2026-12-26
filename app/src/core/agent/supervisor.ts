@@ -544,8 +544,8 @@ export class Agents implements StepHost {
     if (!m || this.thinking.get(mid) !== token || m.state !== PLANNING) return "";
     const kind = m.type();
     const workers = this.workersOf(m);
-    const slots = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, m!.workerFor(sl.id, workers)]));
-    const roles = Object.fromEntries(kind.subAgents.map((sl) => [sl.id, roleOf(sl)]));
+    const slots = Object.fromEntries(kind.members().map((sl) => [sl.id, m!.workerFor(sl.id, workers)]));
+    const roles = Object.fromEntries(kind.members().map((sl) => [sl.id, roleOf(sl)]));
     const ask = { definition: m.definition(workers), messages: [...m.messages] as unknown as Json[], plan: m.plan,
       prompt: m.instructions, projects: m.projectNames(), agents: workers, criteria: [...m.criteria],
       auto: m.autoNow() };
