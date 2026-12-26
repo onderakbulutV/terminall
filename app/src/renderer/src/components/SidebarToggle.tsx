@@ -1,5 +1,6 @@
 import { useShownWidths } from "../panes/PaneRow";
 import { useLayout } from "../store/layout";
+import { SearchButton } from "../palette/SearchButton";
 import { SidebarIcon } from "./icons";
 
 /** Shows or hides the sidebar (⌘B). */
@@ -20,7 +21,7 @@ const ACTIVITY_BAR = 48;
 const DIVIDER = 1;
 
 /** The top-left corner: the window's own buttons (close, minimise, zoom; hidden in full screen), the app's name, then
- *  the sidebar button. With the sidebar open it is as wide as the activity bar, the sidebar and its divider together,
+ *  the sidebar and search buttons. With the sidebar open it is as wide as the activity bar, the sidebar and its divider together,
  *  so the tabs start where the middle does, however wide the sidebar is dragged. */
 export function WindowCorner() {
   const fullScreen = useLayout((s) => s.fullScreen);
@@ -31,6 +32,7 @@ export function WindowCorner() {
       sidebar ? "" : "pr-2"}`}>
       <span className="text-body font-semibold tracking-tight text-bright select-none">terminALL</span>
       <SidebarToggle />
+      <SearchButton />
     </div>
   );
 }

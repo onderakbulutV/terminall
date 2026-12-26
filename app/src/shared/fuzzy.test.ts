@@ -25,6 +25,12 @@ describe("fuzzy", () => {
     expect(rank("codex", items, byLabel, bySub).map((r) => r.item.label)).toEqual(["terminall"]);
   });
 
+  it("finds whole words in the other text, not letters scattered over it", () => {
+    const items = [{ label: "Git changes", sub: "uncommitted changes and edited files" }];
+    expect(rank("edited files", items, byLabel, bySub)).toHaveLength(1);
+    expect(rank("udf", items, byLabel, bySub)).toHaveLength(0);
+  });
+
   it("keeps the order without a query, and caps the list", () => {
     const items = Array.from({ length: 80 }, (_, i) => ({ label: `row ${i}` }));
     const ranked = rank("", items, byLabel);

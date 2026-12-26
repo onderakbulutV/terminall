@@ -1,9 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SearchIcon } from "../components/icons";
+import { shownFolder } from "../panes/shownPlace";
 import { usePalette } from "../store/palette";
-import { rank } from "./fuzzy";
-import { paletteItems, type PaletteItem } from "./items";
+import { arrange, type PaletteRow } from "./arrange";
+import { SEARCH_LABEL, type PaletteItem } from "./item";
+import { paletteItems } from "./items";
+import { fileItems } from "./openItems";
+import { PaletteIcon } from "./PaletteIcon";
+import { useFoundFiles } from "./useFoundFiles";
 
-/** ⌘K: type to find a view, an action, a session or a terminal; ↑/↓ choose, Enter runs, Esc closes. */
+const LIST = "palette-list";
+const rowId = (at: number) => `palette-row-${at}`;
+
+/** ⌘K: type to find a file, a chat, a session, a place or an action; ↑/↓ choose, Enter runs, Esc closes. */
 export function Palette() {
   const open = usePalette((s) => s.open);
   const hide = usePalette((s) => s.hide);
@@ -15,48 +24,70 @@ function PaletteBox({ onClose }: { onClose(): void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const items = useMemo(paletteItems, []);
-  const ranked = rank(query, items, (i) => i.label, (i) => [i.sub, i.kind]);
+  const near = useMemo(() => shownFolder() ?? "", []);
+  const files = useFoundFiles(query, near);
+  const blocks = useMemo(() => arrange(query, items, fileItems(files)), [query, items, files]);
+  const rows = blocks.flatMap((b) => b.rows);
+  const chosen = Math.max(0, Math.min(active, rows.length - 1));      // files that arrive later can shorten the list
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => input.current?.focus(), []);
-  useEffect(() => setActive(0), [query]);
 
   const run = (item: PaletteItem | undefined) => {
     if (!item) return;
     onClose();
     item.run();
   };
-
+  const choose = (at: number) => {
+    setActive(at);
+    document.getElementById(rowId(at))?.scrollIntoView({ block: "nearest" });
+  };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") onClose();
-    else if (e.key === "ArrowDown") setActive((a) => Math.min(a + 1, ranked.length - 1));
-    else if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0));
-    else if (e.key === "Enter" && !e.nativeEvent.isComposing) run(ranked[active]?.item);
+    else if (e.key === "ArrowDown") choose(Math.min(chosen + 1, rows.length - 1));
+    else if (e.key === "ArrowUp") choose(Math.max(chosen - 1, 0));
+    else if (e.key === "Enter" && !e.nativeEvent.isComposing) run(rows[chosen]?.item);
     else return;
     e.preventDefault();
   };
 
+  let at = 0;
   return (
     <div className="fixed inset-0 z-50 bg-black/50 pt-24" onMouseDown={onClose}>
       <div role="dialog" aria-label="Search" onMouseDown={(e) => e.stopPropagation()}
         className="mx-auto w-[min(640px,90vw)] overflow-hidden rounded-xl border border-border-focus bg-panel shadow-2xl">
-        <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey}
-          aria-label="Search sessions, terminals and actions" placeholder="Search sessions, terminals and actions"
-          className="w-full border-b border-border bg-transparent px-4 py-3 text-sm text-bright outline-none placeholder:text-faint" />
-        <ul role="listbox" className="max-h-[50vh] overflow-y-auto py-1">
-          {ranked.map(({ item, positions }, i) => (
-            <li key={`${item.kind}-${item.label}-${i}`} role="option" aria-selected={i === active}
-              onMouseEnter={() => setActive(i)} onClick={() => run(item)}
-              className={`flex cursor-pointer items-baseline gap-3 px-4 py-1.5 text-body ${i === active ? "bg-accent/15" : ""}`}>
-              <span className="w-16 shrink-0 text-faint">{item.kind}</span>
-              <span className="shrink-0 text-bright"><Highlight text={item.label} positions={positions} /></span>
-              <span className="min-w-0 truncate text-muted">{item.sub}</span>
-              {item.shortcut && <kbd className="ml-auto shrink-0 text-faint">{item.shortcut}</kbd>}
-            </li>
+        <label className="ring-on-box flex items-center gap-3 border-b border-border px-4 text-muted">
+          <SearchIcon className="size-4 shrink-0" />
+          <input ref={input} value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }} onKeyDown={onKey} spellCheck={false}
+            role="combobox" aria-expanded aria-controls={LIST} aria-activedescendant={rows.length ? rowId(chosen) : undefined}
+            aria-label={SEARCH_LABEL} placeholder={SEARCH_LABEL}
+            className="h-12 min-w-0 flex-1 bg-transparent text-title text-bright outline-none placeholder:text-faint" />
+        </label>
+        <div id={LIST} role="listbox" aria-label="Results" className="max-h-[min(28rem,60vh)] overflow-y-auto pb-1.5">
+          {blocks.map((block) => (
+            <div key={block.title} role="group" aria-label={block.title}>
+              <p className="px-4 pt-3 pb-1 text-body font-semibold text-faint">{block.title}</p>
+              {block.rows.map((row) => {
+                const place = at++;
+                return <Row key={row.item.id} id={rowId(place)} row={row} on={place === chosen} onPoint={() => setActive(place)} onRun={() => run(row.item)} />;
+              })}
+            </div>
           ))}
-          {!ranked.length && <li className="px-4 py-2 text-body text-muted">Nothing matches.</li>}
-        </ul>
+          {!rows.length && <p className="px-4 pt-3 pb-2 text-body text-muted">Nothing matches.</p>}
+        </div>
       </div>
+    </div>
+  );
+}
+
+function Row({ id, row: { item, positions }, on, onPoint, onRun }: { id: string; row: PaletteRow; on: boolean; onPoint(): void; onRun(): void }) {
+  return (
+    <div id={id} role="option" aria-selected={on} onMouseMove={onPoint} onClick={onRun}
+      className={`mx-1.5 flex h-9 cursor-pointer items-center gap-3 rounded-md px-2.5 text-body ${on ? "bg-accent/15" : ""}`}>
+      <PaletteIcon name={item.icon} />
+      <span className="max-w-[60%] shrink-0 truncate text-bright"><Highlight text={item.label} positions={positions} /></span>
+      <span className="min-w-0 flex-1 truncate text-muted">{item.sub}</span>
+      {item.shortcut && <kbd className="shrink-0 font-sans text-faint">{item.shortcut}</kbd>}
     </div>
   );
 }

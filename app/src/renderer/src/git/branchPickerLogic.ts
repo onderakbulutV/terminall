@@ -2,7 +2,7 @@
 // marked, then origin's not checked out yet), and creating a branch: "Create new branch…" when nothing is typed, or
 // "Create branch “name”" when what is typed is a new, valid name.
 import { isBranchName, type BranchList } from "@shared/git";
-import { rank } from "../palette/fuzzy";
+import { rank } from "@shared/fuzzy";
 
 export type PickerItem =
   | { kind: "create"; name: string; label: string }

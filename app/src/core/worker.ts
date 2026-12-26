@@ -22,6 +22,7 @@ import { DEFAULT_SETTINGS, type CoreSettings } from "./settings";
 import { SessionTags } from "./tags/sessionTags";
 import { Tags } from "./tags/tags";
 import { sourcesFor } from "./sources";
+import { FileFinder } from "./explorer/findFiles";
 import { terminalsByTty, type ShellProcess } from "./terminalLinks";
 import { answer } from "./queries";
 import { ChangeLists } from "./queries/changes";
@@ -81,6 +82,7 @@ const agents = startAgentWorker({
 });
 
 let workspaces: Workspace[] = [];
+const fileFinder = new FileFinder();
 let workspaceFolders: string[] = [];
 
 function post(): void {
@@ -118,7 +120,7 @@ parentPort?.on("message", (message: ToDashboard) => {
   if (message.type === "query") {
     void answer(message.kind, message.args as never,
       { dashboard, now: Date.now() / 1000, terminalOnTty, shells, home, tags, views, agent: agents.service,
-        closer: init.demo ? demoCloser : systemCloser, gitPanel, github, accounts, gitActions, workspaces: () => workspaces })
+        closer: init.demo ? demoCloser : systemCloser, gitPanel, github, accounts, gitActions, fileFinder, workspaces: () => workspaces })
       .then((reply) => {
         parentPort?.postMessage({ type: "answer", id: message.id, reply });
         if (changesState(message.kind)) post();           // the sessions table and the feed show it at once

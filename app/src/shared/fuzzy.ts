@@ -1,4 +1,4 @@
-// Fuzzy matching for the command palette, without any DOM. A query matches a text when its characters appear in
+// Fuzzy matching for the lists that are searched (the command palette, files, branches, the Library), without any DOM. A query matches a text when its characters appear in
 // it in order; matches at the start of words and in a row score higher, so "acapi" finds "acme-api" before
 // "a-cappella-api".
 
@@ -55,6 +55,14 @@ export interface Ranked<T> {
   order: number;
 }
 
+/** How well `query` matches a text other than the label: only when it has each of its words whole, as letters picked
+ *  from a long sentence match almost anything. */
+function matchWords(query: string, text: string): number | null {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const t = text.toLowerCase();
+  return words.every((w) => t.includes(w)) ? words.join("").length : null;
+}
+
 /** Items ranked for `query`, best first. The label weighs more than the other texts. Without a query, items keep
  *  their order. */
 export function rank<T>(
@@ -69,9 +77,9 @@ export function rank<T>(
     const onLabel = match(query, label(item));
     let score = onLabel ? onLabel.score * 2 : null;
     if (score === null) {
-      const other = others(item).map((text) => match(query, text)).filter((m): m is Match => m !== null);
+      const other = others(item).map((text) => matchWords(query, text)).filter((n): n is number => n !== null);
       if (!other.length) return;
-      score = Math.max(...other.map((m) => m.score));
+      score = Math.max(...other);
     }
     out.push({ item, score, positions: onLabel ? onLabel.positions : [], order });
   });
