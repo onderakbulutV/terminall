@@ -1,7 +1,7 @@
 // The Library view's rules, without the page: which entries a search finds, what an entry still needs, and
 // the drafts the editor starts from. DOM-free, so it is tested in node.
 import type { EntryDraft, EntryKind, LibraryEntry, ParamValues } from "@shared/library";
-import { rank } from "../../palette/fuzzy";
+import { rank } from "@shared/fuzzy";
 
 export const KIND_OPTIONS: [EntryKind, string][] = [
   ["prompt", "Prompt (Claude Code / Codex)"], ["command", "Command (terminal)"],

@@ -43,7 +43,7 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Sign in with your own subscription.** Settings › Providers shows each agent, the account and plan it is signed in with, and **Sign In…** or **Sign Out…** beside it. Signing in runs the agent's own sign-in in a terminal tab and finishes in your browser; terminALL never sees your password or token. When a chat or a step stops because an agent isn't signed in, **Sign In…** appears right there.
 
-**And more:** a Library of saved prompts and project presets (`s`, `p`), a command palette (⌘K), dictation into any message field (⌃⇧V, recognised on this Mac), and a right-click on a session to continue it in terminALL or close it.
+**And more:** a Library of saved prompts and project presets (`s`, `p`), a search (⌘K, or the magnifying glass at the top) that finds files, chats and sessions, starts a chat or an agent and goes to any view or Settings page, dictation into any message field (⌃⇧V, recognised on this Mac), and a right-click on a session to continue it in terminALL or close it.
 
 ![A Claude Code session in the middle, with its details and replies, and followed as a chat in the side panel: its messages, each tool it used and what it is doing now](docs/follow.png)
 
@@ -89,7 +89,7 @@ terminALL is an independent project. It is not affiliated with, endorsed by or s
 
 | Keys | What they do |
 |---|---|
-| ⌘K | Search sessions, terminals and actions |
+| ⌘K | Search files, chats, sessions and actions |
 | ⌘T, ⌘W | New terminal, close the tab |
 | ⌘1 … ⌘8, ⌘9 | The tab in that place, the last tab |
 | ⌘⇧] / ⌘⇧[ | Next or previous tab |

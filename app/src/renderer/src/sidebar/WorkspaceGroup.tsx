@@ -70,7 +70,7 @@ export function WorkspaceGroup({ group, activeTab, repos }: { group: SidebarGrou
               <Menu onClose={close}>
                 <NewItems w={w} folder={w.folders[0]} name={w.name} />
                 <MenuSection title="Agent" about="Works on a goal in steps.">
-                  <MenuItem icon={<RobotIcon />} onClick={() => createAgentIn(w)}>New agent</MenuItem>
+                  <MenuItem icon={<RobotIcon />} onClick={() => createAgentIn(w.folders[0])}>New agent</MenuItem>
                 </MenuSection>
                 {repoAt(w.folders[0], repos) && (
                   <MenuItem icon={<BranchIcon />} onClick={() => openNewWorktree(w.id, w.folders[0])}>New worktree…</MenuItem>

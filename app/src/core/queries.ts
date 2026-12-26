@@ -9,6 +9,7 @@ import { openNow, row } from "./queries/openNow";
 import { viewHandlers, type ViewServices } from "./queries/views";
 import { worktreeCreate, worktreeStart } from "./queries/worktree";
 import { createIn, removeCheck, removeIn, startIn } from "./worktrees/inWorkspace";
+import type { FileFinder } from "./explorer/findFiles";
 import { listFolder, readFile, saveFile } from "./explorer/workspaceFiles";
 import type { FileRef } from "@shared/files";
 import type { Workspace } from "@shared/workspaces";
@@ -45,6 +46,8 @@ export interface QueryContext {
   /** GitHub for the Git panel's repositories (absent where it isn't available). */
   github?: GitHubService;
   workspaces?: () => Workspace[];
+  /** Finds files in the workspaces (absent where they can't be searched). */
+  fileFinder?: FileFinder;
   /** What the Git panel does to a repository (absent where it can't). */
   gitActions?: GitActions;
 }
@@ -117,6 +120,7 @@ const handlers: Handlers = {
   worktreeCreateIn: (args, ctx) => createIn(ctx.workspaces?.() ?? [], cleanArgs(args), { home: ctx.home ?? "" }),
   worktreeRemoveCheck: ({ workspace, path }, ctx) => removeCheck(ctx.workspaces?.() ?? [], String(workspace), String(path), { home: ctx.home ?? "" }),
   filesList: (ref, ctx) => listFolder(ctx.workspaces?.() ?? [], cleanRef(ref)),
+  filesFind: ({ query, near }, ctx) => ctx.fileFinder?.find(ctx.workspaces?.() ?? [], String(query ?? ""), String(near ?? "")) ?? [],
   fileRead: (ref, ctx) => readFile(ctx.workspaces?.() ?? [], cleanRef(ref)),
   fileSave: (args, ctx) => saveFile(ctx.workspaces?.() ?? [], cleanRef(args), String(args.text ?? ""), args.eol === "\r\n" ? "\r\n" : "\n",
     String(args.version ?? ""), args.force === true),
