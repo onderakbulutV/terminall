@@ -49,8 +49,7 @@ export class Runner {
   }
 }
 
-/** Where each agent's executable is, whether or not it is installed there yet, and the user's own Grok ("" when it
- *  isn't installed). */
+/** Where each agent's executable is, whether or not it is installed there yet. */
 export interface Executables {
   claude: string;
   codex: string;

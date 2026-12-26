@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CliProvider } from "@shared/agentSetup";
 import type { AgentSettings } from "@shared/settings";
-import { PROVIDER_CHOICES, PROVIDER_COMMANDS } from "./agentChoices";
+import { PROVIDER_CHOICES } from "./agentChoices";
 
 type Tools = Record<CliProvider, string | null> | null;
 
@@ -37,7 +37,7 @@ export function AgentProviders({ provider, onChange }: { provider: AgentSettings
               <span className="mt-0.5 block text-body text-muted">{about}</span>
               {missing && (
                 <span className="mt-0.5 block text-body text-muted">
-                  {id === "grok" ? `Install it and sign in once with ${PROVIDER_COMMANDS[id]} in a terminal.` : "Install it in Settings › Providers."}
+                  Install it in Settings › Providers.
                 </span>
               )}
             </span>

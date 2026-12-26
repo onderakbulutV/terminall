@@ -15,7 +15,7 @@ import { registerChatIpc } from "./chat/chatIpc";
 import { registerTabLayoutIpc, TabLayoutStore } from "./tabLayout";
 import type { ChatService } from "./chat/chatService";
 import { windowBackground } from "../core/config/windowSettings";
-import { cliEnv, findCli } from "../core/agent/cli";
+import { cliEnv, grokPath } from "../core/agent/cli";
 import { AgentClis } from "./agentClis";
 import { defaultAgentSetup, registerAgentSetupIpc } from "./agentSetup";
 import { registerAnswerIpc } from "./answerIpc";
@@ -48,8 +48,7 @@ export function startApp(): void {
   // demo mode: made-up sessions in a temporary folder that stands in for the home folder (removed at quit)
   const demo = startDemo(process.argv, process.env);
 
-  /** The user's own grok command ("" when it isn't installed). */
-  const grokExecutable = (): string => findCli("grok", cliEnv(process.env).PATH ?? "", home) ?? "";
+  const grokExecutable = (): string => grokPath(cliEnv(process.env).PATH ?? "", home);
 
   const spawnShell: SpawnPty = ({ cols, rows }, cwd) => {
     const shell = loginShell();
@@ -105,7 +104,7 @@ export function startApp(): void {
     changed: () => dashboard.setShells(terminals.shells()),
   }, screens, 5, (task) => (demo                  // output is gathered for 5 ms and sent as one
     ? "echo 'The demo signs nothing in or out.'"
-    : taskCommand(task, { claude: clis.executable("claude"), codex: clis.executable("codex"), grok: grokExecutable() || "grok" })));
+    : taskCommand(task, { claude: clis.executable("claude"), codex: clis.executable("codex"), grok: grokExecutable() })));
 
   let chats: ChatService | null = null;
   const tabLayout = new TabLayoutStore(join(configHome, "tabs.json"));
@@ -187,7 +186,7 @@ export function startApp(): void {
       dashboard.setSettings(settings.core());
       agentIpc?.setSettings(settings.current.agent);
     });
-    const agentSetup = defaultAgentSetup(home, () => settings.current.agent.language, clis);
+    const agentSetup = defaultAgentSetup(home, () => settings.current.agent.language, clis, Boolean(demo));
     registerAgentSetupIpc(isOwnPage, agentSetup);
     const voice = registerVoiceIpc(isOwnPage, () => settings.current.voice_locale, Boolean(demo));
     app.on("before-quit", () => voice.close());

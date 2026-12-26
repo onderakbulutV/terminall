@@ -7,6 +7,7 @@ export type CliProvider = "claude-code" | "codex" | "grok";
 
 export const AgentSetupChannel = {
   tools: "agent-setup:tools",
+  grok: "agent-setup:grok",
   builtin: "agent-setup:builtin",
   installs: "agent-setup:installs",
   install: "agent-setup:install",
@@ -16,6 +17,8 @@ export const AgentSetupChannel = {
 export interface AgentSetupApi {
   /** The installed version of each command-line tool ("v2.1.3"), or null when it isn't installed. */
   tools(): Promise<Record<CliProvider, string | null>>;
+  /** Grok's version, or null when it isn't installed: the user installs it, not terminALL. */
+  grok(): Promise<string | null>;
   /** The instructions every draft starts with. */
   builtin(): Promise<string>;
   /** Claude Code and Codex on this Mac. */

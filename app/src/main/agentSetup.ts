@@ -14,10 +14,12 @@ export interface AgentSetupDeps {
   /** The saved draft language (the built-in instructions name it). */
   language: () => string;
   clis: Pick<AgentClis, "list" | "install" | "cancel">;
+  /** The demo starts no CLI: its versions are the ones it shows as installed, without Grok. */
+  demo: boolean;
 }
 
 /** The Claude Code and Codex terminALL runs, and the user's own grok command. */
-export function defaultAgentSetup(home: string, language: () => string, clis: AgentClis): AgentSetupDeps {
+export function defaultAgentSetup(home: string, language: () => string, clis: AgentClis, demo = false): AgentSetupDeps {
   const env = cliEnv(process.env);
   const find = (name: string) => {
     if (!isAgent(name)) return findCli(name, env.PATH ?? "", home);
@@ -26,8 +28,18 @@ export function defaultAgentSetup(home: string, language: () => string, clis: Ag
   };
   return {
     tools: { run: spawnCli(env), find, draftsDir: draftsDir(tmpdir()) },
-    language, clis,
+    language, clis, demo,
   };
+}
+
+/** The version of each command-line tool, null for one that isn't installed. */
+export async function toolVersions({ tools, clis, demo }: Pick<AgentSetupDeps, "tools" | "clis" | "demo">): Promise<Record<CliProvider, string | null>> {
+  if (demo) {
+    const shown = Object.fromEntries(clis.list().map((i) => [i.agent, `v${i.version}`]));
+    return { "claude-code": shown.claude ?? null, codex: shown.codex ?? null, grok: null };
+  }
+  const [claude, codex, grok] = await Promise.all([cliVersion("claude", tools), cliVersion("codex", tools), cliVersion("grok", tools)]);
+  return { "claude-code": claude, codex, grok };
 }
 
 export function registerAgentSetupIpc(isOwnPage: (url: string) => boolean, deps: AgentSetupDeps): void {
@@ -35,10 +47,10 @@ export function registerAgentSetupIpc(isOwnPage: (url: string) => boolean, deps:
 
   ipcMain.handle(AgentSetupChannel.tools, async (event): Promise<Record<CliProvider, string | null>> => {
     if (!fromPage(event)) return { "claude-code": null, codex: null, grok: null };
-    const [claude, codex, grok] = await Promise.all([cliVersion("claude", deps.tools), cliVersion("codex", deps.tools),
-      cliVersion("grok", deps.tools)]);
-    return { "claude-code": claude, codex, grok };
+    return toolVersions(deps);
   });
+  ipcMain.handle(AgentSetupChannel.grok, (event): Promise<string | null> | null =>
+    (fromPage(event) && !deps.demo ? cliVersion("grok", deps.tools) : null));
   ipcMain.handle(AgentSetupChannel.installs, (event): AgentInstall[] => (fromPage(event) ? deps.clis.list() : []));
   ipcMain.handle(AgentSetupChannel.install, async (event, agent: unknown): Promise<string> =>
     (fromPage(event) && isAgent(agent) ? problemText(await deps.clis.install(agent)) : ""));

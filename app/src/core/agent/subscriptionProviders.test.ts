@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "../testing/fixtures";
 import { ClaudeCodeProvider, type ClaudeSdk } from "./claudeCodeProvider";
-import { cliEnv, cliVersion, findCli, isDraftDir, spawnCli, type CliTools, type RunCli } from "./cli";
+import { cliEnv, cliVersion, findCli, grokPath, isDraftDir, spawnCli, type CliTools, type RunCli } from "./cli";
 import { CodexProvider } from "./codexProvider";
 import { ProviderError } from "./plan";
 import { DECISION_SCHEMA } from "./protocol";
@@ -178,6 +178,15 @@ describe("the tools themselves", () => {
     expect(findCli("claude", "/nowhere", dir)).toBe(join(local, "claude"));
     expect(findCli("codex", dir, "/nowhere", (p) => p === join(dir, "codex"))).toBe(join(dir, "codex"));
     expect(findCli("codex", dir, dir)).toBeNull();
+    // Grok's own folder is looked in too, and it is where a Grok installed later will be
+    const grok = join(dir, ".grok", "bin", "grok");
+    expect(findCli("grok", "/nowhere", dir)).toBeNull();
+    expect(grokPath("/nowhere", dir)).toBe(grok);
+    mkdirSync(join(dir, ".grok", "bin"), { recursive: true });
+    writeFileSync(grok, "", { mode: 0o755 });
+    expect(findCli("grok", "/nowhere", dir)).toBe(grok);
+    writeFileSync(join(local, "grok"), "", { mode: 0o755 });
+    expect(grokPath("/nowhere", dir)).toBe(join(local, "grok"));
   });
 
   it("runs a process with its own environment, and reports a timeout or a missing program", async () => {
