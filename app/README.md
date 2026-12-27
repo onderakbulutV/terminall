@@ -40,7 +40,8 @@ projects, with their costs, feed, commits and a question on screen. The demo wri
 new temporary folder that stands in for the home folder (`.claude`, `.codex`, `terminall-demo/` with small git
 repositories, and `.config/terminall` for the settings, library and tags), and the dashboard reads only that
 folder: its sessions' processes and screens are made up, so ps and lsof are never asked about yours. It posts no
-notifications, signs no agent in or out, and the terminals open in the demo's projects folder. The folder
+notifications, signs no agent in or out, and its terminals run nothing: a made-up prompt takes what is typed, and
+`claude` or `codex`, new or continuing one of the demo's sessions, plays a short scripted session (`src/core/demo/terminal.ts`). The folder
 is removed when the app quits; when the app is killed first (Ctrl-C in the terminal that runs `npm run demo`
 sends the signal twice), the next demo removes it. The window's own storage goes to
 `~/Library/Application Support/terminALL Demo`, apart from the real app's. The data is in `src/core/demo`.

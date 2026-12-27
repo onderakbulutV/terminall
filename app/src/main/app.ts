@@ -25,6 +25,7 @@ import { registerCommandBarIpc } from "./commandBarIpc";
 import { agentPaths, registerAgentIpc, type AgentIpc } from "./agentIpc";
 import { DashboardService } from "./dashboard";
 import { startDemo } from "./demo";
+import { DemoTerminal } from "../core/demo/terminal";
 import { registerTerminalIpc } from "./terminalIpc";
 import { LibraryService, libraryPaths } from "./library";
 import { registerLibraryIpc } from "./libraryIpc";
@@ -51,9 +52,10 @@ export function startApp(): void {
   const grokExecutable = (): string => grokPath(cliEnv(process.env).PATH ?? "", home);
 
   const spawnShell: SpawnPty = ({ cols, rows }, cwd) => {
+    if (demo) return new DemoTerminal(cwd ?? demo.projects, cols);
     const shell = loginShell();
     return spawn(shell.file, shell.args,
-      { name: "xterm-256color", cols, rows, cwd: cwd ?? demo?.projects ?? shell.cwd, env: shell.env });
+      { name: "xterm-256color", cols, rows, cwd: cwd ?? shell.cwd, env: shell.env });
   };
 
   const send = (channel: string, ...args: unknown[]) => {
