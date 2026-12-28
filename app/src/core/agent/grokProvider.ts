@@ -9,6 +9,8 @@ import { CLI_TIMEOUT, cliError, workDir, type CliTools } from "./cli";
 import { ProviderError, type Provider, type RawPlan } from "./plan";
 import { draftMessage, SCHEMA, systemPrompt } from "./prompts";
 import { fitsSchema } from "./schemaCheck";
+import { askUsage } from "./grokUsage";
+import type { UsageReport } from "./planUsage";
 
 /** What keeps a headless run from acting: one harmless tool allowed, no sub-agents, the read-only sandbox. */
 export const GROK_LOCKDOWN = ["--tools", "todo_write", "--disallowed-tools", "Agent", "--sandbox", "read-only"];
@@ -26,6 +28,8 @@ export interface GrokOptions {
   model?: string;            // "": Grok's own default
   instructions?: string;
   language?: string;
+  /** What Grok says about the plan's usage before it answers. */
+  usage?: (report: UsageReport) => void;
 }
 
 export class GrokProvider implements Provider {
@@ -58,6 +62,8 @@ export class GrokProvider implements Provider {
       const help = await tools.run([binary, "--help"], folder, 10);
       if (help.code !== 0) throw cliError("grok", help.code, help.stderr);
       if (!GROK_NEEDED_FLAGS.every((flag) => listsFlag(help.stdout + help.stderr, flag))) throw new ProviderError(GROK_TOO_OLD);
+      // Grok's background service has to run already: a run in the sandbox can't start it
+      if (/^\s+usage\s/m.test(help.stdout)) await askUsage(tools, binary, folder, this.options.usage);
       const prompt = `${system}\n\n${answerRules(schema)}\n\n${text}`;
       const { code, stdout, stderr } = await tools.run(this.askArgs(binary, prompt), folder, CLI_TIMEOUT);
       if (code !== 0) throw cliError("grok", code, stderr);
