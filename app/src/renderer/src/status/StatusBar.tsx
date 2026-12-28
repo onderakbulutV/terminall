@@ -3,6 +3,7 @@ import { WarningIcon } from "../components/icons";
 import { AgentBarItem } from "../sheets/agent/AgentBarItem";
 import { BranchStatus } from "../git/BranchStatus";
 import { useDashboard } from "../store/dashboard";
+import { UpdateItem } from "../updates/UpdateItem";
 import { claudeUsage, codexUsage, type Bar, type ProviderUsage } from "./usageBars";
 
 /** The thin bar along the bottom: the branch and the agents' work on the left; each provider's usage, as a mark with
@@ -22,6 +23,7 @@ export function StatusBar() {
         </span>
       )}
       <span className="flex-1" />
+      <UpdateItem />
       {providers.map((p) => <Provider key={p.provider} usage={p} />)}
     </footer>
   );

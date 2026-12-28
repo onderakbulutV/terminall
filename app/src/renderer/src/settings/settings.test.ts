@@ -56,7 +56,7 @@ describe("settings pages", () => {
     expect(filterPages("chatgpt", view)[0][1].map((p) => p.id)).toEqual(["providers"]);
     expect(filterPages("step limit", view)[0][1].map((p) => p.id)).toEqual(["agents"]);
     expect(filterPages("turn on", view)[0][1].map((p) => p.id)).toEqual(["agents"]);
-    expect(filterPages("theme", view)).toEqual([["General", [findPage("appearance")]]]);
+    expect(filterPages("theme", view)).toEqual([["terminALL", [findPage("appearance")]]]);
     expect(filterPages("context_alert", view)[0][1].map((p) => p.id)).toEqual(["alerts"]);
     expect(filterPages("sidebar", view)[0][1].map((p) => p.id)).toEqual(["shortcuts"]);
     expect(filterPages("nothing like this", view)).toEqual([]);

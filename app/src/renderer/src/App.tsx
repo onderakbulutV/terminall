@@ -21,6 +21,7 @@ import { focusedTab, useTabs } from "./store/tabs";
 import { PaneRow } from "./panes/PaneRow";
 import { Panes } from "./panes/Panes";
 import { terminals } from "./terminal/sessions";
+import { checkForUpdate, watchUpdates } from "./updates/updates";
 import { VoiceLayer } from "./voice/VoiceLayer";
 
 function runCommand(command: AppCommand): void {
@@ -34,6 +35,7 @@ function runCommand(command: AppCommand): void {
   } else if (command === "next-terminal") tabs.selectNext(1);
   else if (command === "previous-terminal") tabs.selectNext(-1);
   else if (command === "open-settings") openSettings();
+  else if (command === "check-updates") void checkForUpdate();
   else if (command === "toggle-sidebar") useLayout.getState().toggleSidebar();
   else if (command === "toggle-side-panel") tabs.toggleSide();
   else if (command.startsWith("select-tab-")) tabs.selectAt(Number(command.slice("select-tab-".length)));
@@ -46,6 +48,7 @@ export function App() {
 
   useEffect(() => window.terminall.commands.onCommand(runCommand), []);
   useEffect(watchInstalledAgents, []);
+  useEffect(watchUpdates, []);
   useDashboardKeys();
   useEffect(() => window.terminall.notifications.onShowSession(showNoticeTarget), []);
 

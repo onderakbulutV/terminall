@@ -118,6 +118,7 @@ The app answers on the command line and quits, without opening a window:
 
 - **Watching and the demo.** Session files and the screens of terminALL's own terminals are read on this Mac; Terminal.app's windows are never read or typed into. Use the demo for screenshots or recordings you plan to share.
 - **Chats and agents.** What you write in a chat, and an agent's goal and its messages, go to the agent you chose (Claude Code or Codex), which may read your project's files as it works, within the permissions you give it.
+- **Updates.** Once a day terminALL asks GitHub which version is the newest, and sends nothing about you or your sessions. It downloads an update only when you choose to, and you can turn the check off in Settings › General.
 - **Local records.** terminALL keeps its settings, chats, agents and Library in `~/Library/Application Support/terminALL`. Reports and JSON output can include prompts, paths and commit messages: review them before sharing.
 
 ## Build from source

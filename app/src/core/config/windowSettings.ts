@@ -26,6 +26,8 @@ export interface WindowSettings {
   agent: AgentSettings;
   voice_locale: VoiceLocale;
   voice_mode: VoiceMode;
+  /** Look for a newer terminALL once a day. */
+  check_updates: boolean;
 }
 
 export interface SettingsResult {
@@ -39,7 +41,7 @@ export const windowSettingsPath = (configPath: string): string => join(dirname(c
 export function defaultWindowSettings(): WindowSettings {
   return {
     version: VERSION, layout: defaultLayout(), hidden_columns: defaultHiddenColumns(), appearance: defaultAppearance(),
-    overrides: noOverrides(), agent: defaultAgent(), voice_locale: "en-US", voice_mode: "toggle",
+    overrides: noOverrides(), agent: defaultAgent(), voice_locale: "en-US", voice_mode: "toggle", check_updates: true,
   };
 }
 
@@ -64,6 +66,10 @@ export function cleanSettings(data: unknown): SettingsResult {
   if (Object.hasOwn(data, "agent")) out.agent = take(cleanAgent(data.agent));
   if (Object.hasOwn(data, "voice_locale")) out.voice_locale = take(cleanChoice("voice_locale", data.voice_locale, VOICE_LOCALES, "en-US"));
   if (Object.hasOwn(data, "voice_mode")) out.voice_mode = take(cleanChoice("voice_mode", data.voice_mode, VOICE_MODES, "toggle"));
+  if (Object.hasOwn(data, "check_updates")) {
+    if (typeof data.check_updates === "boolean") out.check_updates = data.check_updates;
+    else problems.push(`check_updates: ${quote(data.check_updates)} isn't allowed — using true`);
+  }
   return { settings: out, problems };
 }
 

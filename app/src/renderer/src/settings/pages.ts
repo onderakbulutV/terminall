@@ -13,9 +13,9 @@ export interface SettingsPage {
 }
 
 export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
-  ["General", [
-    { id: "appearance", title: "Appearance", about: "Theme, accent colour, text size and the font for data.",
-      keywords: "theme dark light dimmed colour color accent font size" },
+  ["terminALL", [
+    { id: "appearance", title: "General", about: "Theme, accent colour, text size, the font for data, and updates.",
+      keywords: "appearance look theme dark light dimmed colour color accent font size update updates version newer download automatic" },
     { id: "columns", title: "Columns", about: "Which columns the sessions table shows.", keywords: "table sessions hide" },
     { id: "tags", title: "Tags", about: "Create tags, then choose which sessions have them.",
       keywords: "tag tags label labels role roles session release developer rename delete create assign" },

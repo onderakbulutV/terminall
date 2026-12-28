@@ -2,7 +2,7 @@
 
 /* terminALL's colours and fonts (the same as the Python window's themes), as Tailwind tokens: bg-panel,
    text-muted, border-border-focus… Dark is the default; dimmed and light redefine the colours below, and
-   Settings › Appearance can set the accent, the data font and the text size over them (theme/applyAppearance.ts). */
+   Settings › General can set the accent, the data font and the text size over them (theme/applyAppearance.ts). */
 @theme {
   --color-bg: #0b0d10;
   --color-panel: #121418;
@@ -28,7 +28,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   /* the type of the sidebar and Settings, on Apple's scale and never below 14px at the default text size (in rem, so
-     Settings › Appearance › Text size scales it): a page's title, a section's or an agent's name, a row's name, then everything else */
+     Settings › General › Text size scales it): a page's title, a section's or an agent's name, a row's name, then everything else */
   --text-headline: 1.375rem;
   --text-headline--line-height: 1.75rem;
   --text-heading: 1.0625rem;

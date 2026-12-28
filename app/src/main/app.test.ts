@@ -132,6 +132,8 @@ vi.mock("./terminals", async (importOriginal) => ({
   },
 }));
 
+vi.mock("./updatesIpc", () => ({ registerUpdates: () => ({ stop: () => undefined }) }));
+
 vi.mock("./tabLayout", () => ({
   TabLayoutStore: class {
     constructor(path: string) { fake.paths.tabs = path; }
