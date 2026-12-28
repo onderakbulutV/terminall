@@ -6,7 +6,7 @@ import { cpLen, cpSlice } from "../text";
 import { oneLine, splitLines } from "./lines";
 
 const TITLE = 200;             // characters of an approval's title
-export const DETAIL = 4000;    // characters of an approval's detail
+export const DETAIL = 20_000;  // characters of an approval's detail: you see all of what you allow, or are told it is cut
 
 export interface Asked extends Checked {
   kind: string;
@@ -66,7 +66,7 @@ export function changeDetail(tool: string, input: Json): string {
     return capped(parts.join("\n\n"));
   }
   if (tool === "Write") return capped(`${path} (whole file)\n\n${text(input.content)}`);
-  return capped(toolDetail(tool, input));
+  return capped(toolDetail(tool, input, Infinity));
 }
 
 /** A field as text, "" when it is missing. */
