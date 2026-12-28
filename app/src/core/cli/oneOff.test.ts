@@ -23,7 +23,7 @@ function home(): Sources {
     user(during, "add a health check endpoint"),
     assistant(during + 30, "m1", [{ type: "text", text: "Added it." }], "end_turn"),
   ]);
-  return { home: root, claudeDir: join(root, ".claude"), codexHome: join(root, ".codex"),
+  return { home: root, claudeDir: join(root, ".claude"), codexHome: join(root, ".codex"), grokHome: join(root, ".grok"),
     processes: () => new Map(), ttyProcesses: () => new Map(), workingDirs: () => new Map(),
     screen: () => undefined, tick: () => {} };
 }

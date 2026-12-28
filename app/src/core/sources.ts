@@ -1,4 +1,5 @@
 // Where the dashboard's thread reads from: this Mac (the user's folders, ps and lsof), or the demo's world.
+import { grokHome } from "./grok/store";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { codexHome } from "./codex/codexHome";
@@ -12,6 +13,7 @@ export interface Sources {
   home: string;
   claudeDir: string;
   codexHome: string;
+  grokHome: string;
   processes: ProcessTable;
   ttyProcesses: TtyProcessTable;
   workingDirs: WorkingDirs;
@@ -24,7 +26,7 @@ export interface Sources {
 /** The user's own sessions on this Mac. */
 export function liveSources(env: Record<string, string | undefined>, home: string): Sources {
   return {
-    home, claudeDir: join(home, ".claude"), codexHome: codexHome(env, home),
+    home, claudeDir: join(home, ".claude"), codexHome: codexHome(env, home), grokHome: grokHome(env, home),
     processes: sharedProcessTable(processTable), ttyProcesses: ttyProcessTable, workingDirs,
     screen: () => undefined, tick: () => {},
   };

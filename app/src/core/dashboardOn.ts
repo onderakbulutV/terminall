@@ -1,9 +1,11 @@
-// The dashboard over one source's sessions (this Mac's or the demo's): Claude Code's, and Codex's when shown.
+// The dashboard over one source's sessions (this Mac's or the demo's): Claude Code's, Codex's when shown, and every other
+// agent's.
 import { ClaudeSessions, claudeFolders } from "./claude/sessions";
 import type { PriceTable } from "./claude/pricing";
 import { CodexSessions } from "./codex/sessions";
 import { Dashboard } from "./dashboard";
 import { readTail } from "./files";
+import { otherReaders } from "./readers";
 import { parseQuestion } from "./questions/parse";
 import type { ScreenOf } from "./questions/watch";
 import type { CoreSettings } from "./settings";
@@ -20,5 +22,5 @@ export function dashboardOn(sources: Sources, settings: CoreSettings, screen: Sc
     read: readTail, processes: sources.ttyProcesses, workingDirs: sources.workingDirs, home, settings,
     readOtherPrompt: parseQuestion, screen, trim,
   }) : null;
-  return new Dashboard(claude, settings, codex);
+  return new Dashboard(claude, settings, codex, otherReaders(sources, settings, trim));
 }

@@ -10,15 +10,15 @@ import { tagTone } from "./tone";
 /** How often the tags of Codex windows that exited are dropped, in seconds. */
 const CLEANUP_EVERY = 60;
 
-/** Who a session's tags belong to: a Claude Code session by its id; a Codex row as its scan said. */
-export function tagOwner(s: Session, codexOwners: Map<string, Owner>): Owner | null {
+/** Who a session's tags belong to: a Claude Code session by its id; any other row as its scan said. */
+export function tagOwner(s: Session, owners: Map<string, Owner>): Owner | null {
   if (s.agent === "claude") return { owner: `claude:${s.sid}`, durable: true };
-  return codexOwners.get(s.sid) ?? null;
+  return owners.get(s.sid) ?? null;
 }
 
-/** The pid of a Codex window's own owner ("codex-run:<pid>[:<start>]"), or null for any other owner. */
+/** The pid of a window's own owner ("codex-run:<pid>[:<start>]"), or null for any other owner. */
 export function windowPid(owner: string): number | null {
-  const m = /^codex-run:(\d+)(?::\d+)?$/.exec(owner);
+  const m = /^[a-z]+-run:(\d+)(?::\d+)?$/.exec(owner);
   return m ? Number(m[1]) : null;
 }
 
@@ -97,7 +97,7 @@ export class SessionTags {
    *  the tags of Codex windows that exited are dropped. Returns what went wrong, once ("" when nothing did, or
    *  when it was already told). */
   tick(now: number): string {
-    const problems = [...this.dashboard.codexAdoptions].map(([window, thread]) => this.tags.adopt(window, thread));
+    const problems = [...this.dashboard.adoptions].map(([window, thread]) => this.tags.adopt(window, thread));
     if (now - this.lastCleanup >= CLEANUP_EVERY) {
       this.lastCleanup = now;
       const gone = this.tags.owners().filter((o) => {
@@ -117,7 +117,7 @@ export class SessionTags {
   }
 
   private ownerOf(s: Session): Owner | null {
-    return tagOwner(s, this.dashboard.codexOwners);
+    return tagOwner(s, this.dashboard.owners);
   }
 
   private durableFor(sid: string, owner: string): boolean | null {
