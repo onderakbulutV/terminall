@@ -70,7 +70,7 @@ class GrokEngine implements AgentDriver {
     if (start.resume && obj(hello.agentCapabilities).loadSession !== true) {
       throw new Error("This Grok can't pick up an earlier session. Update it with `grok update`, or start a new chat.");
     }
-    const at = { cwd: start.cwd, mcpServers: [] };
+    const at = { cwd: start.cwd, mcpServers: [], _meta: { yoloMode: false } };        // it asks before its steps
     const reply = obj(await (start.resume ? rpc.request("session/load", { ...at, sessionId: start.resume }) : rpc.request("session/new", at)));
     this.session = start.resume || str(reply.sessionId);
     if (!this.session) throw new Error("Grok didn't open a session.");

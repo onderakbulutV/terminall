@@ -106,7 +106,7 @@ describe("discovering Grok's models", () => {
     const open = grokWire("/bin/grok", fake.start);
     const models = await discoverGrok({ open: (cwd) => open(cwd, ""), cwd: "/drafts", version: "1" });
     expect(models.map((m) => m.id)).toEqual(["grok-4", "grok-code-1"]);
-    expect(fake.started[0]).toMatchObject({ command: "/bin/grok", args: ["agent", "stdio"], cwd: "/drafts" });
+    expect(fake.started[0]).toMatchObject({ command: "/bin/grok", args: ["--permission-mode", "default", "agent", "stdio"], cwd: "/drafts" });
     expect(fake.received.every((m) => m.jsonrpc === "2.0")).toBe(true);
     expect(fake.killed()).toBe(1);
   });
