@@ -1,4 +1,5 @@
 // A Claude Code (or Codex) session: its live process record, its transcripts, and what it is doing right now.
+import type { AgentId } from "@shared/agents";
 import { crc32 } from "node:zlib";
 import { fmtDur, oneLine, roundHalfEven } from "@shared/format";
 import type { CoreSettings } from "../settings";
@@ -45,7 +46,7 @@ export interface SessionInit {
   main: Transcript | null;
   agents: Transcript[];
   largeContext?: boolean;    // Claude Code's settings choose a 1M-context model ("opus[1m]")
-  agent?: "claude" | "codex";
+  agent?: AgentId;
   /** Codex writes its context window down; Claude Code doesn't. */
   reportedWindow?: number;
   /** The id its agent continues it by, when it isn't its sid (a running Codex session's thread). */
@@ -69,7 +70,7 @@ export class Session {
   main: Transcript | null;
   agents: Transcript[];
   largeContext: boolean;
-  agent: "claude" | "codex";
+  agent: AgentId;
   reportedWindow: number;
   /** The id its agent continues it by ("" when not known): Claude Code's session id, Codex's thread id. */
   readonly resumeId: string;

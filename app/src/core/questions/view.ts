@@ -1,7 +1,8 @@
 // The question as the window shows it, and picking the parser for a session's agent.
+import { agentShort } from "@shared/agents";
 import type { QuestionRowView, QuestionView } from "@shared/questions";
 import { parseQuestion } from "./parse";
-import { AGENT_LABEL, fingerprint, rowTitle, takesText, type Question } from "./question";
+import { fingerprint, rowTitle, takesText, type Question } from "./question";
 
 /** Reads a Codex screen into a Question (Codex's own parser; not part of this module). */
 export type ScreenParser = (screen: string) => Question | null;
@@ -18,7 +19,7 @@ export type { QuestionRowView, QuestionView };
 /** The question for the window's answer view. */
 export function questionView(session: { name: string; agent: string }, q: Question): QuestionView {
   return {
-    title: `${AGENT_LABEL[session.agent] ?? session.agent} is asking · ${session.name}`,
+    title: `${agentShort(session.agent)} is asking · ${session.name}`,
     agent: session.agent,
     kind: q.kind,
     context: q.context,

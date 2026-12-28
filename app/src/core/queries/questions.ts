@@ -1,10 +1,11 @@
 // The answer view's queries: the question a session asks ("question"), and answering it in two steps for the main
 // process ("answerInput": the keys to write, checked against a fresh screen; "answerResult": what the answer did,
 // read from the screen shortly after). Nothing here writes to a terminal.
+import { agentShort } from "@shared/agents";
 import type { AnswerOutcome, AnswerRequest, AnswerSeverity, AskedQuestion, PreparedAnswer } from "@shared/questions";
 import { RAW_WAITING, type Session } from "../claude/session";
 import { answerResult, checkAnswer, confirmAnswer, type Notice } from "../questions/answer";
-import { AGENT_LABEL, answerable, fingerprint, questionPrompt, questionTitle, type Question } from "../questions/question";
+import { answerable, fingerprint, questionPrompt, questionTitle, type Question } from "../questions/question";
 import { questionView } from "../questions/view";
 import { readQuestion, type ScreenOf, type SessionQuestions } from "../questions/watch";
 
@@ -44,7 +45,7 @@ export function askedQuestion(sid: string, ctx: Pick<QuestionContext, "sessions"
   if (s && q && !answerable(s.agent, q)) {
     const why = q.note ? ` (${q.note})` : "";
     return { asking: false, reason: `${s.name} is asking: ${questionPrompt(q) || questionTitle(q)} — terminALL can't answer ` +
-      `this ${AGENT_LABEL[s.agent] ?? s.agent} prompt${why}; /focus opens its window` };
+      `this ${agentShort(s.agent)} prompt${why}; /focus opens its window` };
   }
   if (s && q) return { asking: true, view: questionView(s, q) };
   if (s?.live && s.status === RAW_WAITING) {

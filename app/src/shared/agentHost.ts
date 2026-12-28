@@ -40,7 +40,7 @@ export type AgentEvent =
   /** A step one of the agent's own sub-agents took. */
   | { type: "subagent.step"; id: string; text: string }
   /** How much of one of the plan's usage windows is used, as the CLI said (resetsAt in seconds, 0 not said). */
-  | { type: "usage"; provider: "claude" | "codex" | "grok"; window: string; usedPercent: number | null; resetsAt: number;
+  | { type: "usage"; provider: ModelProvider; window: string; usedPercent: number | null; resetsAt: number;
       status: "allowed" | "warning" | "rejected" }
   /** The agent's process ended. */
   | { type: "ended" };

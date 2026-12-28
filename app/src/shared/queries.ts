@@ -16,7 +16,7 @@ import type { WorkspaceWorktreeArgs, WorkspaceWorktreeOutcome, WorkspaceWorktree
   WorktreeRemoveCheck, WorktreeRemoveOutcome, WorktreeStart } from "./worktree";
 
 export interface ReplyTurn {
-  role: "you" | "claude";
+  role: "you" | "agent";
   time: string;    // "14:05", local time
   text: string;
 }

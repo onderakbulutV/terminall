@@ -1,5 +1,7 @@
 // Session tags as the window sees them: the tags, which sessions have which, and the replies to a change.
 
+import type { AgentId } from "./agents";
+
 /** A tag on a session: its id, name and colour (tone 0 to 7, from its id, so a rename keeps the colour). */
 export interface TagChip {
   id: string;
@@ -19,7 +21,7 @@ export interface TagRosterRow {
   /** False: its tags last until terminALL closes (it can't be recognised after a restart). */
   durable: boolean;
   name: string;
-  agent: "claude" | "codex";
+  agent: AgentId;
   project: string;
   /** Its terminal (tty), while it is open. */
   where: string;

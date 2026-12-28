@@ -1,5 +1,6 @@
 // A new agent, from what you write: its draft, the checks before it starts, what the supervisor's reading of your
 // text adds, and what agentsCreate gets. The core checks everything again. DOM-free, so it is tested in node.
+import { AGENT_IDS, isPackaged } from "@shared/agents";
 import type { AgentDescribed, AgentForm, AgentMode, AgentProjectChoice } from "@shared/agent";
 import type { ProviderModels } from "@shared/agentModels";
 import { slotName, type AgentKind } from "./agentKinds";
@@ -87,11 +88,11 @@ export function fieldFor(problem: string): DraftField {
   return "";
 }
 
-/** The workers a new agent may use: Claude Code and Codex, and Grok where its CLI is installed (or it is chosen
- *  already, so it can be taken off). */
-export function workerChoices(grok: Pick<ProviderModels, "status"> | undefined, chosen: readonly Worker[]): [Worker, string][] {
-  const installed = grok !== undefined && grok.status !== "unavailable";
-  return installed || chosen.includes("grok") ? [...WORKERS, ["grok", workerName("grok")]] : [...WORKERS];
+/** The workers a new agent may use: the ones terminALL installs, and each other one where it is installed (or it is chosen
+ *  already, so it can be taken off). `lists`: what each agent's CLI said of its models. */
+export function workerChoices(lists: Partial<Record<Worker, Pick<ProviderModels, "status">>>, chosen: readonly Worker[]): [Worker, string][] {
+  const own = AGENT_IDS.filter((a) => !isPackaged(a) && (chosen.includes(a) || (lists[a] && lists[a].status !== "unavailable")));
+  return [...WORKERS, ...own.map((a): [Worker, string] => [a, workerName(a)])];
 }
 
 /** The result of the description `pending`, once the core has finished it (matched by its id only), else null. */

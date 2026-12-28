@@ -1,7 +1,8 @@
 // Lets the window start chats (Claude Code or Codex) and talk to them, only from the app's own page; each chat's state
 // goes back to the window as it changes.
+import { isChatAgent } from "@shared/agents";
 import { app, ipcMain } from "electron";
-import { ChatChannel, type ChatAgent, type ChatStart } from "@shared/chat";
+import { ChatChannel, type ChatStart } from "@shared/chat";
 import { FileChatArchive } from "./chatArchive";
 import { ChatService } from "./chatService";
 import { claudeEngine, loadClaudeSdk } from "../../core/drivers/claude/claudeEngine";
@@ -23,12 +24,12 @@ export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (chan
   }, (state) => send(ChatChannel.state, state), 50, new FileChatArchive(kept));
   const own = (event: Electron.IpcMainInvokeEvent) => isOwnPage(event.senderFrame?.url ?? "");
   const text = (v: unknown) => (typeof v === "string" ? v : "");
-  const agent = (v: unknown): ChatAgent => (v === "codex" ? "codex" : "claude");
-
+  
   ipcMain.handle(ChatChannel.start, (event, options: unknown) => {
     if (!own(event)) return { error: "Chats are only for terminALL's own window." };
     const o = (typeof options === "object" && options !== null ? options : {}) as Partial<ChatStart>;
-    return service.start({ agent: agent(o.agent), cwd: text(o.cwd), model: text(o.model) || undefined, resume: text(o.resume) || undefined,
+    if (!isChatAgent(o.agent)) return { error: "terminALL can't chat with that agent." };
+    return service.start({ agent: o.agent, cwd: text(o.cwd), model: text(o.model) || undefined, resume: text(o.resume) || undefined,
       from: text(o.from) || undefined, workspace: text(o.workspace) || undefined });
   });
   ipcMain.handle(ChatChannel.send, (event, id: unknown, message: unknown) => { if (own(event)) service.send(text(id), text(message)); });

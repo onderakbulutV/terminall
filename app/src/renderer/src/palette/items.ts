@@ -1,4 +1,5 @@
 // Everything the palette can find right now, apart from files, which are looked up as you type.
+import { installedNow } from "../agents/installed";
 import { shownPlace } from "../panes/shownPlace";
 import { useChats } from "../store/chats";
 import { useDashboard } from "../store/dashboard";
@@ -14,7 +15,7 @@ export function paletteItems(): PaletteItem[] {
   const { state } = useDashboard.getState();
   const rows = state?.sessions ?? [];
   return [
-    ...startItems(shownPlace(), useWorkspaces.getState().workspaces, state?.home ?? ""),
+    ...startItems(shownPlace(), useWorkspaces.getState().workspaces, state?.home ?? "", installedNow()),
     ...goItems(),
     ...viewItems(),
     ...sessionItems(rows),

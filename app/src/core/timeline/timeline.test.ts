@@ -301,11 +301,11 @@ describe("replies", () => {
     expect(data.agent).toBe("Claude");
     expect(data.sub).toBe("last 2 messages · live");
     expect(data.working).toBe(false);
-    expect(data.turns.map((t) => t.role)).toEqual(["you", "claude"]);
+    expect(data.turns.map((t) => t.role)).toEqual(["you", "agent"]);
     const d = new Date((now - 600) * 1000);
     expect(data.turns[0].time).toBe(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
     expect(JSON.parse(JSON.stringify(data))).toEqual(data);
-    expect(replies(s, now, null, 1).turns.map((t) => t.role)).toEqual(["claude"]);
+    expect(replies(s, now, null, 1).turns.map((t) => t.role)).toEqual(["agent"]);
   });
 
   it("is empty for a session without a transcript", () => {

@@ -1,6 +1,6 @@
 // The Claude Code and Codex this terminALL is made for: the oldest version of the user's own copy it runs, and the
 // package it downloads when there is none. agentPackages.test.ts keeps them the same as package-lock.json.
-import type { Agent } from "@shared/terminal";
+import type { PackagedAgent } from "@shared/agents";
 
 export interface AgentPackage {
   /** The CLI's own version. */
@@ -15,7 +15,7 @@ export interface AgentPackage {
   executable: string;
 }
 
-export const AGENT_PACKAGES: Record<Agent, AgentPackage> = {
+export const AGENT_PACKAGES: Record<PackagedAgent, AgentPackage> = {
   claude: {
     version: "2.1.358",
     url: "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-darwin-arm64/-/claude-agent-sdk-darwin-arm64-0.3.358.tgz",

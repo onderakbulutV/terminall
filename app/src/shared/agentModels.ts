@@ -1,8 +1,10 @@
 // The models each coding agent's CLI offers, as discovered from the CLI itself (no fixed lists).
 
+import { AGENT_IDS, type AgentId } from "./agents";
+
 /** The agents whose models are discovered. */
-export const MODEL_PROVIDERS = ["claude", "codex", "grok"] as const;
-export type ModelProvider = (typeof MODEL_PROVIDERS)[number];
+export const MODEL_PROVIDERS = AGENT_IDS;
+export type ModelProvider = AgentId;
 
 /** One model as a CLI lists it. */
 export interface AgentModel {

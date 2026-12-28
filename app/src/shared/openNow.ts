@@ -1,11 +1,13 @@
 // What is open now, as the main process needs it to act on a row (the command bar, the Library's check,
 // presets): each session's folder and terminal, and the app's plain terminals. Answered by the dashboard thread.
 
+import type { AgentId } from "./agents";
+
 /** A Claude Code or Codex session the dashboard lists. */
 export interface RowInfo {
   sid: string;
   name: string;
-  agent: "claude" | "codex";
+  agent: AgentId;
   /** Its working folder ("" when unknown). */
   cwd: string;
   live: boolean;

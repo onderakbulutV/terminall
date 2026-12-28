@@ -1,5 +1,6 @@
 // The project report: one day's work on one repository by Claude Code and Codex. What was asked, what
 // failed, which files changed, the commits (each once), and the agents' steps still open now.
+import { AGENT_IDS, AGENTS, agentName } from "@shared/agents";
 import { fmtTok, oneLine, shortPath } from "@shared/format";
 import type { Session } from "../claude/session";
 import { hm, longDate } from "../timeline/localTime";
@@ -8,7 +9,6 @@ import { askedLines, commitLine, MAX_FILES, money, plural, type Commit } from ".
 
 export const MAX_FAILURES = 20;
 
-const LABEL: Record<string, string> = { claude: "Claude Code", codex: "Codex" };
 
 /** An agent's step for the project that isn't delivered yet. */
 export interface PendingCard {
@@ -53,21 +53,21 @@ export function dedupeCommits(commits: Map<string, Commit[]>): Map<string, Commi
 
 function usageLines(work: Session[], start: number, end: number): string[] {
   const lines: string[] = [];
-  for (const agent of ["claude", "codex"]) {
+  for (const agent of AGENT_IDS) {
     const mine = work.filter((s) => s.agent === agent);
     if (!mine.length) continue;
     const totals = mine.map((s) => s.totals(start, end));
     const cost = totals.reduce((n, t) => n + t.cost, 0);
     const output = totals.reduce((n, t) => n + t.output, 0);
-    const extra = agent === "claude" ? ` · ≈$${money(cost)} API-equivalent` : " · counts toward your Codex plan";
-    lines.push(`- **${LABEL[agent]}**: ${plural(mine.length, "session")} · ${fmtTok(output)} output tokens${extra}`);
+    const extra = AGENTS[agent].priced ? ` · ≈$${money(cost)} API-equivalent` : ` · counts toward your ${AGENTS[agent].short} plan`;
+    lines.push(`- **${AGENTS[agent].name}**: ${plural(mine.length, "session")} · ${fmtTok(output)} output tokens${extra}`);
   }
   return lines.length ? ["## Usage", "", ...lines, ""] : [];
 }
 
 function sessionLines(s: Session, root: string, start: number, end: number, home: string, outside: Set<string>): string[] {
   const where = outside.has(s.sid) ? ", from a folder above it" : "";
-  const lines = [`## ${s.name} (${LABEL[s.agent] ?? s.agent}${where})`, ""];
+  const lines = [`## ${s.name} (${agentName(s.agent)}${where})`, ""];
   const prompts = promptsIn(s, start, end);
   if (prompts.length) lines.push("**Asked**", ...askedLines(prompts), "");
   const changed = editedFiles(s, start, end);

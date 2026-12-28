@@ -1,5 +1,6 @@
 // A project preset: the windows a piece of work needs (folders, and whether each runs Claude Code, Codex
 // or a plain shell) and the dashboard layout that goes with them.
+import { isStartKind, type StartKind } from "@shared/agents";
 import { isAbsolute, posix } from "node:path";
 import { arr, isObject } from "../json";
 import { cut, type Cleaned } from "../config/cleaning";
@@ -7,9 +8,7 @@ import type { Panel } from "../config/windowLayout";
 import { entryId } from "./entry";
 import { cleanCommand, textOf } from "./text";
 
-export const PRESET_KINDS = ["claude", "codex", "terminal"] as const;
-export type PresetKind = (typeof PRESET_KINDS)[number];
-export const KIND_LABEL: Record<PresetKind, string> = { claude: "Claude Code", codex: "Codex", terminal: "Terminal" };
+export type PresetKind = StartKind;
 export const MAX_PRESETS = 100;
 export const MAX_ITEMS = 20;
 
@@ -55,10 +54,10 @@ export function checkPreset(data: unknown, options: PresetCheckOptions): { value
 }
 
 function toItem(raw: unknown, home: string): PresetItem | null {
-  if (!isObject(raw) || !(PRESET_KINDS as readonly unknown[]).includes(raw.kind) || typeof raw.folder !== "string") return null;
+  if (!isObject(raw) || !isStartKind(raw.kind) || typeof raw.folder !== "string") return null;
   const folder = expandHome(raw.folder.trim(), home);
   if (!isAbsolute(folder)) return null;
-  return { folder: normalizeFolder(folder), kind: raw.kind as PresetKind, title: cut(cleanCommand(textOf(raw.title)), 60) };
+  return { folder: normalizeFolder(folder), kind: raw.kind, title: cut(cleanCommand(textOf(raw.title)), 60) };
 }
 
 /** "~" and "~/…" with the home folder spelled out. */

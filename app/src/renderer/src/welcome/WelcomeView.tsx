@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AGENTS } from "@shared/terminal";
+import { AGENTS } from "@shared/agents";
 import { Button } from "../components/Button";
 import { useProviders } from "../settings/useProviders";
 import type { SheetProps } from "../sheets/registry";
@@ -38,7 +38,7 @@ export function WelcomeView({ close }: SheetProps) {
       <p className="mt-1 mb-7 text-title text-muted">Three steps to your first answer from a coding agent.</p>
       <ol className="flex flex-col gap-3">
         <StepCard n={1} title="Connect a coding agent" about="Use the Claude or ChatGPT subscription you already have."
-          summary={agents.map((a) => AGENTS[a]).join(", ")} {...card("connect")}>
+          summary={agents.map((a) => AGENTS[a].name).join(", ")} {...card("connect")}>
           <ConnectStep installs={installs} accounts={accounts} waiting={waiting} next={next("connect")} />
         </StepCard>
         <StepCard n={2} title="Choose a folder" about="A project you work on. Its chats, terminals and branches are listed under it."

@@ -1,8 +1,9 @@
 // Timeline entries from a Claude Code or Codex session's transcripts: prompts, replies and tool calls.
+import { agentShort } from "@shared/agents";
 import { clip, fmtDur, oneLine } from "@shared/format";
 import type { Session } from "../claude/session";
 import type { ToolEvent } from "../claude/transcript";
-import { AGENT_LABEL, entryId, makeEntry, type Entry, type EntryInit, type EntryKind } from "./entry";
+import { entryId, makeEntry, type Entry, type EntryInit, type EntryKind } from "./entry";
 
 export const TEXT_CHARS = 1500;   // a prompt or reply's text in an entry; the replies view has the rest
 
@@ -17,7 +18,7 @@ function toolStatus(e: ToolEvent): string {
 
 /** The entries of one session from `since` on. */
 export function sessionEntries(s: Session, project: string, since: number): Entry[] {
-  const provider = AGENT_LABEL[s.agent] ?? s.agent;
+  const provider = agentShort(s.agent);
   const out: Entry[] = [];
   const add = (ts: number, kind: EntryKind, title: string, extra: Partial<EntryInit> = {}) => {
     out.push(makeEntry({ id: entryId(s.sid, kind, ts, title), ts, kind, provider, session: s.name, key: s.sid,

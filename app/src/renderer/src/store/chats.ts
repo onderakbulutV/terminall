@@ -1,13 +1,13 @@
+import { agentShort } from "@shared/agents";
 import { keepSame } from "@shared/keepSame";
 import { create } from "zustand";
 import type { ChatAgent, ChatStarted, ChatState } from "@shared/chat";
-import { AGENT_NAMES, chatTitle } from "../chat/chatTitle";
+import { chatTitle } from "../chat/chatTitle";
 import { askToConfirm } from "../dialogs/confirm";
 import { chatTabId, useTabs } from "./tabs";
 import { warn } from "../feedback/feedback";
 import { openSettings } from "../settings/openSettings";
 
-export { AGENT_NAMES };
 
 interface ChatsStore {
   /** Every chat: running ones and the ones kept from before, newest first. */
@@ -73,7 +73,7 @@ export async function continueChat(chat: ChatState): Promise<boolean> {
 /** Removes a chat from the list (asking first while its agent works), with its tab. */
 export async function forgetChat(chat: ChatState): Promise<void> {
   const busy = chat.status === "working" || chat.status === "waiting";
-  if (busy && !(await askToConfirm({ title: "Remove this chat?", body: `${AGENT_NAMES[chat.agent]} stops what it is doing.`, confirm: "Remove", danger: true }))) return;
+  if (busy && !(await askToConfirm({ title: "Remove this chat?", body: `${agentShort(chat.agent)} stops what it is doing.`, confirm: "Remove", danger: true }))) return;
   await window.terminall.chat.forget(chat.id);
   useTabs.getState().remove(chatTabId(chat.id));
   if (useTabs.getState().sideChat === chat.id) useTabs.getState().setSideChat(null);   // the side panel's own chat

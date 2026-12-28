@@ -1,5 +1,6 @@
 // The dashboard's own thread: it reads the sessions every second and posts what the window shows, so reading
 // transcripts never holds up the terminals in the main process.
+import { AGENT_IDS, AGENTS } from "@shared/agents";
 import { placesOf, type Workspace } from "@shared/workspaces";
 import { GitPanel, REAL_READERS } from "./git/panel";
 import { GitActions } from "./git/actions";
@@ -7,6 +8,7 @@ import { demoGitHub } from "./github/demo";
 import { ghClient } from "./github/gh";
 import { GitHubService } from "./github/service";
 import { agentAccounts, demoAccounts } from "./agent/accounts";
+import type { Executables } from "./agent/runs";
 import { CLI_DIRS, cliEnv, draftsDir, findCli, spawnCli } from "./agent/cli";
 import { tmpdir } from "node:os";
 import { basename as baseName } from "node:path";
@@ -66,8 +68,8 @@ const ghPath = [process.env.PATH ?? "", ...CLI_DIRS.map((d) => d.replace(/^~/, h
 const githubClient = init.demo ? demoGitHub() : ghClient(findCli("gh", ghPath, home), spawnCli({ ...cliEnv(process.env), PATH: ghPath }), home);
 const github = new GitHubService((id) => gitPanel.repo(id), githubClient);
 const gitActions = new GitActions();
-const executables = init.agent?.executables ?? { claude: findCli("claude", ghPath, home) ?? "claude", codex: findCli("codex", ghPath, home) ?? "codex",
-  grok: findCli("grok", ghPath, home) ?? "" };
+const executables = init.agent?.executables
+  ?? Object.fromEntries(AGENT_IDS.map((a) => [a, findCli(AGENTS[a].command, ghPath, home) ?? (AGENTS[a].installs ? AGENTS[a].command : "")])) as Executables;
 const accounts = init.demo ? demoAccounts : agentAccounts(executables, spawnCli(cliEnv(process.env)), draftsDir(tmpdir()));
 const views: ViewServices = {
   git, questions, recent, pending, changes: new ChangeLists(), screens: () => screens,

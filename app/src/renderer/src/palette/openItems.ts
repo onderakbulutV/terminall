@@ -1,9 +1,10 @@
+import { agentShort } from "@shared/agents";
 import type { ChatState } from "@shared/chat";
 import type { SessionRow } from "@shared/dashboard";
 import type { FileRef } from "@shared/files";
 import { folderName } from "@shared/workspaces";
 import { chatStatusLabel } from "../chat/chatStatus";
-import { AGENT_NAMES, chatTitle } from "../chat/chatTitle";
+import { chatTitle } from "../chat/chatTitle";
 import { showSession } from "../dashboard/showSession";
 import { fileName, fileTabId } from "../files/fileKinds";
 import { openChat } from "../store/chats";
@@ -19,7 +20,7 @@ export const sessionItems = (rows: SessionRow[]): PaletteItem[] => rows.map((row
 
 export const chatItems = (chats: ChatState[]): PaletteItem[] => chats.map((chat) => ({
   id: `chat:${chat.id}`, group: "Chats", icon: "chat", label: chatTitle(chat),
-  sub: words(AGENT_NAMES[chat.agent], folderName(chat.cwd), chatStatusLabel(chat.status)),
+  sub: words(agentShort(chat.agent), folderName(chat.cwd), chatStatusLabel(chat.status)),
   section: chat.status === "waiting" ? "Waiting for you" : chat.status === "ended" ? undefined : "Open now", run: () => openChat(chat),
 }));
 

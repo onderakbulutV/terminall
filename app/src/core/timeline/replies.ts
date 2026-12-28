@@ -1,9 +1,9 @@
 // A session's latest messages, for the replies view and the details panel. Data only: the page shows the
 // text as text, never as HTML.
+import { agentShort } from "@shared/agents";
 import { ago, oneLine } from "@shared/format";
 import type { Replies } from "@shared/queries";
 import type { Session } from "../claude/session";
-import { AGENT_LABEL } from "./entry";
 import { hm } from "./localTime";
 
 export const REPLIES_SHOWN = 12;   // messages in a session's replies view
@@ -13,13 +13,13 @@ export type { Replies, ReplyTurn } from "@shared/queries";
 /** The session's last messages, oldest first. `terminal`: the app's terminal it runs in (null: elsewhere). */
 export function replies(s: Session, now: number, terminal: string | null = null, shown = REPLIES_SHOWN): Replies {
   const turns = (s.main?.turns ?? []).slice(-shown);
-  const agent = AGENT_LABEL[s.agent] ?? s.agent;
+  const agent = agentShort(s.agent);
   return {
     title: `Replies · ${s.name}`,
     agent,
     sub: `last ${turns.length} messages · live`,
     working: s.activity(now).status === "working",
-    turns: turns.map((t) => ({ role: t.role === "user" ? "you" : "claude", time: hm(t.ts), text: t.text })),
+    turns: turns.map((t) => ({ role: t.role === "user" ? "you" : "agent", time: hm(t.ts), text: t.text })),
     target: { sid: s.sid, name: s.name, provider: agent, tty: s.live ? s.tty : "", live: s.live,
       terminal: s.live ? terminal : null },
   };

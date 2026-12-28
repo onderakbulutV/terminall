@@ -1,8 +1,9 @@
 // The agents' settings in the window's settings file: off until turned on.
+import { SUPERVISOR_IDS } from "@shared/agents";
 import { isObject } from "../json";
 import { cut, length, type Cleaned } from "./cleaning";
 
-export const AGENT_PROVIDERS = ["fake", "claude-code", "codex", "grok"] as const;
+export const AGENT_PROVIDERS = ["fake", ...SUPERVISOR_IDS] as const;
 export const DRAFT_LANGUAGES = ["English", "Turkish", "German", "French", "Spanish", "same"] as const;
 export const MAX_INSTRUCTIONS = 2000;
 export const MAX_RULES = 600;

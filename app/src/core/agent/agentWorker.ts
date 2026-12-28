@@ -1,9 +1,9 @@
 // Builds the agents for the dashboard's thread, from what it starts with: the agent
 // settings, where the cards and agent types are kept, and whether this is the demo (the built-in splitter, the
 // scripted supervisor and scripted background runs; nothing reaches a real agent).
+import { isPackaged, supervisorId } from "@shared/agents";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { isAgent } from "@shared/agentInstalls";
 import type { SessionNotice } from "@shared/notifications";
 import { defaultAgent, type AgentSettings } from "../config/agentSettings";
 import type { Dashboard } from "../dashboard";
@@ -98,7 +98,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   const exe = deps.init?.executables;
   // Claude Code and Codex are the copies terminALL runs, which may not be installed yet
   const find = (name: string): string | null => {
-    if (!exe || !isAgent(name)) return findCli(name, env.PATH ?? "", home);
+    if (!exe || !isPackaged(name)) return findCli(name, env.PATH ?? "", home);
     return isExecutable(exe[name]) ? exe[name] : null;
   };
   const tools = { run: spawnCli(env), find, draftsDir: drafts };
@@ -133,7 +133,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
       readable: stepsDir ? [stepsDir] : [] }),
     home,
   });
-  const agents = new Agents({ chat, supervisor: (standIn) => supervisorFor(standIn ? { ...settings(), provider: standIn === "claude" ? "claude-code" : standIn }
+  const agents = new Agents({ chat, supervisor: (standIn) => supervisorFor(standIn ? { ...settings(), provider: supervisorId(standIn) }
     : settings(), providerDeps),
     types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home),
     stepFiles: stepsDir ? diskStepFiles(stepsDir) : undefined,

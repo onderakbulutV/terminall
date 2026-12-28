@@ -1,18 +1,19 @@
 // Opening a preset is two steps. planPreset says, item by item, what would happen: reuse a matching open
 // session or terminal, open a new one, or skip (the folder is gone). launchPreset then opens only what the
 // plan said to open, one at a time, and reports each item on its own, so one failure doesn't hide others.
+import { AGENTS, kindName, type AgentId } from "@shared/agents";
 import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { launchRows, type LaunchRow, type PlanRow } from "@shared/presets";
 import { cut } from "../config/cleaning";
 import type { Panel } from "../config/windowLayout";
 import { cleanCommand } from "./text";
-import { KIND_LABEL, MAX_ITEMS, type Preset, type PresetItem, type PresetKind } from "./preset";
+import { MAX_ITEMS, type Preset, type PresetItem, type PresetKind } from "./preset";
 
 /** An open Claude Code or Codex session, as the dashboard knows it. */
 export interface OpenSession {
   key: string;
-  agent: "claude" | "codex";
+  agent: AgentId;
   cwd: string;
   name: string;
   live: boolean;
@@ -61,14 +62,14 @@ const diskFs: PlanFs = {
 export function planPreset(preset: Preset, open: OpenNow, fs: PlanFs = diskFs): PlanRow[] {
   const used = new Set<string>();
   return preset.items.map((item, index): PlanRow => {
-    const row = { index, folder: item.folder, kind: item.kind, kindLabel: KIND_LABEL[item.kind], title: item.title };
+    const row = { index, folder: item.folder, kind: item.kind, kindLabel: kindName(item.kind), title: item.title };
     if (!fs.isDir(item.folder)) return { ...row, action: "skip", why: "The folder doesn't exist." };
     const match = liveMatch(item, open, used, fs);
     if (match) {
       used.add(match.key);
       return { ...row, action: "reuse", key: match.key, why: `${match.name} is already open there.` };
     }
-    const start = item.kind === "terminal" ? "" : ` and starts ${item.kind}`;
+    const start = item.kind === "terminal" ? "" : ` and starts ${AGENTS[item.kind].command}`;
     return { ...row, action: "open", why: `Opens a new terminal${start} there.` };
   });
 }

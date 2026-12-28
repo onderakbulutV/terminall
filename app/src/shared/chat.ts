@@ -1,8 +1,9 @@
-// A chat: Claude Code or Codex run through its SDK instead of a terminal, drawn by the window as a conversation. The
+// A chat: a coding agent run through its driver instead of a terminal, drawn by the window as a conversation. The
 // main process owns each chat and sends the window its whole state whenever it changes.
 
-/** Who answers in a chat. */
-export type ChatAgent = "claude" | "codex";
+import type { ChatAgent } from "./agents";
+
+export type { ChatAgent };
 
 export const ChatChannel = {
   start: "chat:start",

@@ -1,8 +1,9 @@
 // Whether each coding agent is signed in, asked of the agent's own command; nothing is read from its files.
+import { AGENT_IDS, isPackaged, type AgentId } from "@shared/agents";
 import { needsSignIn, signInMessage, type AccountState, type AgentAccount } from "@shared/agentAccounts";
 import type { ModelProvider } from "@shared/agentModels";
 import { isObject, parseLine } from "../json";
-import { workDir, type RunCli } from "./cli";
+import { workDir, type CliResult, type RunCli } from "./cli";
 import type { Executables } from "./runs";
 
 const WAIT = 15;               // seconds a status may take
@@ -38,17 +39,22 @@ export function readGrok(stdout: string): AgentAccount {
   return account("grok", data.hasRefreshToken === true ? "subscription" : "other", typeof user.email === "string" ? user.email : "");
 }
 
-/** Every agent's sign-in, asked at once; Grok's only where it is installed. */
+/** How each agent is asked, and how its answer is read. */
+const ASKS: Record<AgentId, { args: string[]; read(answer: CliResult): AgentAccount }> = {
+  claude: { args: ["auth", "status", "--json"], read: (r) => readClaude(r.code, r.stdout) },
+  codex: { args: ["login", "status"], read: (r) => readCodex(r.code, `${r.stdout}\n${r.stderr}`) },
+  grok: { args: ["whoami", "--format", "json"], read: (r) => readGrok(r.stdout) },
+};
+
+/** Every agent's sign-in, asked at once; one the user installs is left out where it isn't there. */
 export function agentAccounts(exe: Executables, run: RunCli, dir: string): () => Promise<AgentAccount[]> {
   return async () => {
     const cwd = workDir(dir);
-    const [claude, codex, grok] = await Promise.all([
-      run([exe.claude, "auth", "status", "--json"], cwd, WAIT),
-      run([exe.codex, "login", "status"], cwd, WAIT),
-      exe.grok ? run([exe.grok, "whoami", "--format", "json"], cwd, WAIT) : null,
-    ]);
-    return [readClaude(claude.code, claude.stdout), readCodex(codex.code, `${codex.stdout}\n${codex.stderr}`),
-      ...(grok && grok.code !== NOT_FOUND ? [readGrok(grok.stdout)] : [])];
+    const asked = await Promise.all(AGENT_IDS.map(async (a) => {
+      const answer = exe[a] ? await run([exe[a], ...ASKS[a].args], cwd, WAIT) : null;
+      return answer && (isPackaged(a) || answer.code !== NOT_FOUND) ? ASKS[a].read(answer) : null;
+    }));
+    return asked.filter((x) => x !== null);
   };
 }
 

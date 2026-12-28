@@ -1,5 +1,6 @@
 // Background runs: a coding agent working on one card without a window. A Runner picks the agent by name, so adding
 // an agent is adding its driver here.
+import type { AgentId } from "@shared/agents";
 import { existsSync } from "node:fs";
 import { claudeAgent, codexAgent, grokAgent } from "./agents";
 import { DriverRun } from "./driverRun";
@@ -50,11 +51,7 @@ export class Runner {
 }
 
 /** Where each agent's executable is, whether or not it is installed there yet. */
-export interface Executables {
-  claude: string;
-  codex: string;
-  grok: string;
-}
+export type Executables = Record<AgentId, string>;
 
 /** The real agents: Claude Code, Codex and Grok, offered when their executable is there. */
 export function agentRunner(system: RunSystem, options: { executables?: Executables; installed?: (agent: string) => boolean;

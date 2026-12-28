@@ -43,7 +43,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
         ) : (
           <Row label="Workers" help="Which kinds of session can take a step.">
             <div className="flex gap-1" data-field="workers">
-              {workerChoices(lists.grok, d.agents).map(([id, label]) => {
+              {workerChoices(lists, d.agents).map(([id, label]) => {
                 const on = d.agents.includes(id);
                 return (
                   <button key={id} type="button" aria-pressed={on}

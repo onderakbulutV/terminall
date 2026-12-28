@@ -1,6 +1,7 @@
 // What the status bar shows for each provider, as plain data (DOM-free, tested in node). Claude Code writes no
 // usage percentage to disk, so Claude's bar is the time gone in its estimated 5-hour window, said as such; Codex
 // writes its own percentages, so its bars are those.
+import type { AgentId } from "@shared/agents";
 import { fmtDur, fmtTok } from "@shared/format";
 import type { UsageSummary } from "@shared/dashboard";
 
@@ -18,7 +19,7 @@ export interface Bar {
 }
 
 export interface ProviderUsage {
-  provider: "claude" | "codex";
+  provider: AgentId;
   bars: Bar[];
   /** Short text after the bars ("89.1K out · ≈$2.15"); empty for none. */
   note: string;

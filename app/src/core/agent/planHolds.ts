@@ -1,5 +1,6 @@
 // How an agent keeps going when a plan's usage window is used up: its steps (and its supervisor) go to another agent
 // whose plan isn't, and when there is none it waits and goes on by itself once a window starts over.
+import { AGENT_IDS, supervisorAgent } from "@shared/agents";
 import type { CodexWindow } from "@shared/dashboard";
 import type { Json } from "../json";
 import type { AgentChat } from "./chat";
@@ -13,9 +14,7 @@ import { reportFlags } from "./reportFlags";
 import { cpSlice, squeeze } from "./text";
 import { reviews } from "./types";
 
-const PLANS: readonly UsageProvider[] = ["claude", "codex", "grok"];
-/** Whose plan each choice in Settings › Supervisor uses. */
-const SUPERVISES: Readonly<Record<string, UsageProvider>> = { "claude-code": "claude", codex: "codex", grok: "grok" };
+const PLANS: readonly UsageProvider[] = AGENT_IDS;
 const FILES_SHOWN = 20, LAST_WORDS = 600;
 /** How often in a row a plan that doesn't say when it starts over is tried again before the agent waits for you (six
  *  hours: longer than a 5-hour window), and how often a step not sent yet is written again. */
@@ -97,8 +96,7 @@ export class PlanHolds {
   }
 
   private supervisor(): UsageProvider | null {
-    const own = this.host.supervisor();
-    return Object.hasOwn(SUPERVISES, own) ? SUPERVISES[own] : null;
+    return supervisorAgent(this.host.supervisor());
   }
 
   /** Brings the agent in line with the plans, on every refresh: true while it waits for one. */

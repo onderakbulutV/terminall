@@ -1,9 +1,10 @@
+import { agentShort } from "@shared/agents";
 import { useState } from "react";
 import type { ChatState } from "@shared/chat";
 import { Composer } from "../components/Composer";
 import { SpinnerIcon } from "../components/icons";
 import { modelLabel } from "../sheets/agent/requestRules";
-import { AGENT_NAMES, continueChat, useChats } from "../store/chats";
+import { continueChat, useChats } from "../store/chats";
 import type { Tab } from "../store/tabs";
 import { chatField, useChatDrafts } from "./chatInput";
 import { ChatItemView, StickyScroll } from "./ChatItems";
@@ -30,10 +31,10 @@ function Conversation({ chat }: { chat: ChatState }) {
       <ol aria-label="Conversation" className="mx-auto flex w-full max-w-3xl flex-col gap-3">
         {chat.items.map((item) => <ChatItemView key={item.id} chatId={chat.id} agent={chat.agent} item={item} />)}
         {chat.status === "working" && (
-          <li className="flex items-center gap-2 text-body text-muted"><SpinnerIcon className="size-4 text-accent" />{`${AGENT_NAMES[chat.agent]} is working…`}</li>
+          <li className="flex items-center gap-2 text-body text-muted"><SpinnerIcon className="size-4 text-accent" />{`${agentShort(chat.agent)} is working…`}</li>
         )}
         {!chat.items.length && chat.status !== "working" && (
-          <li className="py-10 text-center text-headline font-semibold text-bright">{`What should ${AGENT_NAMES[chat.agent]} do here?`}</li>
+          <li className="py-10 text-center text-headline font-semibold text-bright">{`What should ${agentShort(chat.agent)} do here?`}</li>
         )}
       </ol>
     </StickyScroll>
@@ -63,12 +64,12 @@ function ChatInput({ chat, name }: { chat: ChatState; name: string }) {
     <div className="shrink-0 px-4 pt-2 pb-4">
       <div className="mx-auto w-full max-w-3xl">
         <Composer boxRef={(el) => { field.box.current = el; }} value={text} onChange={(v) => useChatDrafts.getState().set(chat.id, v)}
-          label={`Message to ${AGENT_NAMES[chat.agent]}`} placeholder={ended ? `Message ${AGENT_NAMES[chat.agent]} to continue this chat` : `Message ${AGENT_NAMES[chat.agent]}`}
+          label={`Message to ${agentShort(chat.agent)}`} placeholder={ended ? `Message ${agentShort(chat.agent)} to continue this chat` : `Message ${agentShort(chat.agent)}`}
           voice={field} rows={2} enterSends
           send={{ label: "Send", run: () => void send(), can: Boolean(text.trim()) && !resuming, busy: resuming,
-            stop: busy ? { label: `Stop ${AGENT_NAMES[chat.agent]}`, run: () => void window.terminall.chat.interrupt(chat.id) } : undefined }}
+            stop: busy ? { label: `Stop ${agentShort(chat.agent)}`, run: () => void window.terminall.chat.interrupt(chat.id) } : undefined }}
           model={<span className="flex h-8 items-center px-2.5 text-body text-muted" title="The chat's model">
-            {chat.model ? modelLabel(chat.model) : AGENT_NAMES[chat.agent]}</span>} />
+            {chat.model ? modelLabel(chat.model) : agentShort(chat.agent)}</span>} />
       </div>
     </div>
   );

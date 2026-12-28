@@ -1,5 +1,6 @@
 // The app: the window, its terminals, the dashboard's thread and everything the page calls (main/index.ts starts
 // it unless the command line asks for a one-off job).
+import { AGENT_IDS, isPackaged } from "@shared/agents";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -15,7 +16,8 @@ import { registerChatIpc } from "./chat/chatIpc";
 import { registerTabLayoutIpc, TabLayoutStore } from "./tabLayout";
 import type { ChatService } from "./chat/chatService";
 import { windowBackground } from "../core/config/windowSettings";
-import { cliEnv, grokPath } from "../core/agent/cli";
+import { cliEnv, ownPath } from "../core/agent/cli";
+import type { Executables } from "../core/agent/runs";
 import { AgentClis } from "./agentClis";
 import { defaultAgentSetup, registerAgentSetupIpc } from "./agentSetup";
 import { registerAnswerIpc } from "./answerIpc";
@@ -49,7 +51,8 @@ export function startApp(): void {
   // demo mode: made-up sessions in a temporary folder that stands in for the home folder (removed at quit)
   const demo = startDemo(process.argv, process.env);
 
-  const grokExecutable = (): string => grokPath(cliEnv(process.env).PATH ?? "", home);
+  const executables = (): Executables => Object.fromEntries(AGENT_IDS.map((a) =>
+    [a, isPackaged(a) ? clis.executable(a) : ownPath(a, cliEnv(process.env).PATH ?? "", home)])) as Executables;
 
   const spawnShell: SpawnPty = ({ cols, rows }, cwd) => {
     if (demo) return new DemoTerminal(cwd ?? demo.projects, cols);
@@ -106,7 +109,7 @@ export function startApp(): void {
     changed: () => dashboard.setShells(terminals.shells()),
   }, screens, 5, (task) => (demo                  // output is gathered for 5 ms and sent as one
     ? "echo 'The demo signs nothing in or out.'"
-    : taskCommand(task, { claude: clis.executable("claude"), codex: clis.executable("codex"), grok: grokExecutable() })));
+    : taskCommand(task, executables())));
 
   let chats: ChatService | null = null;
   const tabLayout = new TabLayoutStore(join(configHome, "tabs.json"));
@@ -160,7 +163,7 @@ export function startApp(): void {
     });
     registerTerminalIpc(terminals, isOwnPage);
     registerTabLayoutIpc(tabLayout, isOwnPage);
-    chats = registerChatIpc(isOwnPage, send, join(configHome, "chats.json"), (agent) => clis.executable(agent),
+    chats = registerChatIpc(isOwnPage, send, join(configHome, "chats.json"), (agent) => executables()[agent],
       (kind, args) => dashboard.query(kind, args) as never);
     registerLibraryIpc(library, isOwnPage);
     registerCommandBarIpc(commandBar, isOwnPage, () => {
@@ -175,7 +178,7 @@ export function startApp(): void {
     registerPageServices();
     dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
       tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window),
-        executables: { claude: clis.executable("claude"), codex: clis.executable("codex"), grok: grokExecutable() },
+        executables: executables(),
         version: app.getVersion() } });
     // after the dashboard's thread is up: it gets the folders at once
     registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage,

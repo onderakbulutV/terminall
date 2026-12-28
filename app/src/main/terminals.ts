@@ -1,6 +1,7 @@
+import { AGENTS, isAgentId, type AgentId } from "@shared/agents";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import { AGENTS, agentCommand, RESUME_ID, TASKS, taskCommand, type Agent, type Launch, type Task, type TerminalSize } from "@shared/terminal";
+import { agentCommand, RESUME_ID, TASKS, taskCommand, type Launch, type Task, type TerminalSize } from "@shared/terminal";
 import type { ShellProcess } from "../core/terminalLinks";
 
 /** The part of a pseudo-terminal the service uses (node-pty's IPty has it). */
@@ -36,6 +37,9 @@ const NO_MIRROR: TerminalMirror = { open() {}, write() {}, resize() {}, close() 
 
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 
+/** Each agent as it is found on PATH. */
+const COMMANDS = Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, a.command])) as Record<AgentId, string>;
+
 /** Keeps the open terminals by id: opens, writes, resizes and closes them, and reports their output. */
 export class TerminalService {
   private readonly terminals = new Map<string, Pty>();
@@ -49,7 +53,7 @@ export class TerminalService {
     private readonly mirror: TerminalMirror = NO_MIRROR,
     private readonly batchMs = 0,
     /** What a task types into its terminal. */
-    private readonly taskText: (task: Task) => string = (task) => taskCommand(task, { claude: "claude", codex: "codex", grok: "grok" }),
+    private readonly taskText: (task: Task) => string = (task) => taskCommand(task, COMMANDS),
   ) {}
 
   /** Opens a shell; with an agent, it starts it there (as if typed, so its tab stays a shell after it quits). */
@@ -135,7 +139,7 @@ export class TerminalService {
 export function validLaunch(launch: unknown): Launch {
   const l = (typeof launch === "object" && launch !== null ? launch : {}) as Record<string, unknown>;
   const cwd = typeof l.cwd === "string" && isAbsolute(l.cwd) && isFolder(l.cwd) ? l.cwd : undefined;
-  const agent = typeof l.agent === "string" && Object.hasOwn(AGENTS, l.agent) ? (l.agent as Agent) : undefined;
+  const agent = isAgentId(l.agent) ? l.agent : undefined;
   const resume = agent && typeof l.resume === "string" && RESUME_ID.test(l.resume) ? l.resume : undefined;
   const task = !agent && typeof l.task === "string" && Object.hasOwn(TASKS, l.task) ? (l.task as Task) : undefined;
   if (task) return { cwd, task };

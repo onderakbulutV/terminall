@@ -1,3 +1,4 @@
+import { agentName } from "@shared/agents";
 import { useRef, useState } from "react";
 import type { SessionRow } from "@shared/dashboard";
 import { CommandField } from "../composer/CommandField";
@@ -94,7 +95,7 @@ function SessionField({ target }: { target: SessionRow | null }) {
             }
           }}
           aria-label="Message to the selected session"
-          placeholder={target ? `Message ${target.agent === "codex" ? "Codex" : "Claude Code"} — Enter, then Enter on the empty field` : "Select a session to write to it"}
+          placeholder={target ? `Message ${agentName(target.agent)} — Enter, then Enter on the empty field` : "Select a session to write to it"}
           className={`min-w-0 flex-1 rounded-md border border-border bg-bar px-2.5 py-1.5 text-body text-bright outline-none placeholder:text-faint focus:border-accent ${dictating.className}`}
           style={dictating.style}
         />

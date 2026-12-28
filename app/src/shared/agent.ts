@@ -2,6 +2,7 @@
 // its bridge (agent_view, the state's "agent" summary, and every agent_* / agents_* call's answer). The core makes
 // them (core/agent/chatView.ts, supervisorView.ts); the window can't import the core, so the types live here.
 // Times are seconds since the epoch; "time" fields are already formatted ("14:05", "14:05:09", "13 Dec 14:05").
+import type { AgentId } from "./agents";
 import type { SignInNeeded } from "./agentAccounts";
 
 // ---------------------------------------------------------------------------- task cards
@@ -202,7 +203,7 @@ export interface AgentSlotView {
   id: string;
   label: string;
   /** Who did its last step and has its session, "" when nobody has yet. */
-  worker: "claude" | "codex" | "grok" | "";
+  worker: AgentId | "";
   readOnly: boolean;
   keepsPlan: boolean;
   session: string;             // the session it is bound to ("" for none yet)
@@ -303,7 +304,7 @@ export interface AgentHelper {
   round: number;
   slot: string;
   label: string;
-  worker: "claude" | "codex";
+  worker: AgentId;
   goal: string;
   state: "starting" | "running" | "done" | "failed";
   note: string;
@@ -384,14 +385,14 @@ export interface AgentTypeView {
   name: string;
   description: string;
   instructions: string;
-  sub_agents: { id: string; label: string; worker: "claude" | "codex" | "grok"; instructions: string; read_only: boolean;
+  sub_agents: { id: string; label: string; worker: AgentId; instructions: string; read_only: boolean;
     keeps_plan: boolean; up_to?: number }[];
   checks: string[];
   max_steps: number;
   one_project: boolean;
   one_branch: boolean;
   builtin: boolean;
-  sessions: Partial<Record<"claude" | "codex" | "grok", number>>;
+  sessions: Partial<Record<AgentId, number>>;
 }
 
 export interface AgentProjectChoice {

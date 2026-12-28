@@ -1,7 +1,8 @@
 // Routing: which projects the open sessions work in, and which session a card goes to. Several projects or
 // sessions, or none, leave the choice to the user; a chosen session is never swapped for another.
+import { AGENTS, isAgentId, isPackaged } from "@shared/agents";
 import { basename } from "node:path";
-import { isAgent, notInstalled } from "@shared/agentInstalls";
+import { notInstalled } from "@shared/agentInstalls";
 import type { Activity } from "../claude/session";
 import type { Turn } from "../claude/transcript";
 import {
@@ -147,9 +148,10 @@ export function place(card: Card, p: Project, now: number): void {
       + "should do this.", now);
   } else if (!own.length && elsewhere.length) {
     card.setState(NEEDS_INPUT, outsideNote(elsewhere), now);
-  } else if (!own.length && card.agent === "grok") {      // Grok runs only in the background: it isn't installed
-    card.setState(NEEDS_INPUT, "Grok isn't installed. Install it, sign in once with grok login, then retry.", now);
-  } else if (!own.length && isAgent(card.agent) && !p.background.some((t) => t.agent === card.agent)) {
+  } else if (!own.length && isAgentId(card.agent) && !isPackaged(card.agent)) {
+    const name = AGENTS[card.agent].name;
+    card.setState(NEEDS_INPUT, `${name} isn't installed. Install it, sign in once in Settings › Providers, then retry.`, now);
+  } else if (!own.length && isPackaged(card.agent) && !p.background.some((t) => t.agent === card.agent)) {
     card.setState(NEEDS_INPUT, notInstalled(card.agent), now);
   } else if (!own.length) {
     card.setState(NEEDS_INPUT, `No ${who} session is open in ${p.name}. Open one `

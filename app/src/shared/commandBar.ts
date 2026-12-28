@@ -1,6 +1,7 @@
 // The command field ("Terminall command"): the actions a command becomes, the notices it shows, and the calls
 // the window makes. The main process parses and checks each command (core/commands); the window, which owns
 // the tabs, carries the action out and reports how it went with resultNotice.
+import { agentShort, type StartKind } from "./agents";
 import { shortPath } from "./format";
 
 export type Severity = "information" | "warning" | "error";
@@ -17,7 +18,7 @@ export interface CommandNotice {
 export const notice = (message: string, severity: Severity = "information", timeout = 4, title?: string): CommandNotice =>
   (title === undefined ? { message, severity, timeout } : { message, severity, timeout, title });
 
-export type CreateMode = "terminal" | "claude" | "codex";
+export type CreateMode = StartKind;
 
 /** What a command acts on: the selected row of the sessions table. */
 export interface Selection {
@@ -62,7 +63,7 @@ export interface ActionOutcome {
 export const terminalSuffix = (terminal: string, label?: string): string =>
   (label === undefined ? ` (${terminal})` : label ? ` (${label})` : "");
 
-const CREATED: Record<CreateMode, string> = { terminal: "terminal", claude: "Claude session", codex: "Codex session" };
+const created = (mode: CreateMode): string => (mode === "terminal" ? "terminal" : `${agentShort(mode)} session`);
 
 /** The notice to show once the app has carried out an action (null: nothing to say). */
 export function resultNotice(action: CommandAction, outcome: ActionOutcome, home: string): CommandNotice | null {
@@ -70,7 +71,7 @@ export function resultNotice(action: CommandAction, outcome: ActionOutcome, home
   switch (action.type) {
     case "create":
       if (!ok) return notice(`Could not open: ${detail}`, "error", 6);
-      return notice(`★ New ${CREATED[action.mode]} opened: ${detail} · ${shortPath(action.folder, home)}`, "information", 6);
+      return notice(`★ New ${created(action.mode)} opened: ${detail} · ${shortPath(action.folder, home)}`, "information", 6);
     case "interrupt":
       return ok ? notice(`⌃C sent to ${action.name}`) : notice(detail, "error");
     case "close":

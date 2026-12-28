@@ -1,3 +1,4 @@
+import { AGENTS, agentName } from "@shared/agents";
 import { useEffect, useRef, useState } from "react";
 import type { TagAssignment, TagInfo, TagRosterRow } from "@shared/tags";
 import { inputClass, Toggle } from "./controls";
@@ -6,7 +7,7 @@ import { CheckIcon } from "../components/icons";
 import { InfoTip } from "../components/InfoTip";
 import { warn } from "../feedback/feedback";
 
-const KIND = { claude: "Claude Code", codex: "Codex" } as const;
+const TONE = { accent: "text-accent", ok: "text-ok2", bright: "text-bright" };
 
 interface Props {
   tags: TagInfo[];
@@ -46,7 +47,7 @@ export function TagRoster({ tags, rows, closed, onClosed, onRow, spot }: Props) 
 
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = rows.filter((r) => {
-    const text = `${r.name} ${KIND[r.agent]} ${r.project} ${r.where}`.toLowerCase();
+    const text = `${r.name} ${agentName(r.agent)} ${r.project} ${r.where}`.toLowerCase();
     return words.every((w) => text.includes(w));
   });
   return (
@@ -91,7 +92,7 @@ function RosterRow({ row, tags, error, spot, onFlip }: RowProps) {
       className={`grid grid-cols-[minmax(170px,34%)_1fr] items-center gap-x-4 gap-y-1 px-4 py-2.5 ${spot ? "bg-accent/12 shadow-[inset_3px_0_0_var(--color-accent)]" : ""}`}>
       <div className="min-w-0">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className={`shrink-0 text-body font-semibold ${row.agent === "codex" ? "text-ok2" : "text-accent"}`}>{KIND[row.agent]}</span>
+          <span className={`shrink-0 text-body font-semibold ${TONE[AGENTS[row.agent].tone]}`}>{agentName(row.agent)}</span>
           <span className={`truncate font-mono text-body font-semibold ${row.live ? "text-bright" : "text-muted"}`}>{row.name}</span>
         </div>
         <div className="mt-0.5 truncate text-body text-muted">{where}</div>

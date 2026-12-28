@@ -34,12 +34,12 @@ describe("a new agent's draft", () => {
 
   it("offers Grok as a worker where its CLI is installed, and lets an agent start with Grok alone", () => {
     const names = (choices: [string, string][]) => choices.map(([, label]) => label);
-    expect(names(workerChoices(undefined, ["claude", "codex"]))).toEqual(["Claude Code", "Codex"]);        // not known yet
-    expect(names(workerChoices({ status: "unavailable" }, ["claude"]))).toEqual(["Claude Code", "Codex"]);
+    expect(names(workerChoices({}, ["claude", "codex"]))).toEqual(["Claude Code", "Codex"]);        // not known yet
+    expect(names(workerChoices({ grok: { status: "unavailable" } }, ["claude"]))).toEqual(["Claude Code", "Codex"]);
     for (const status of ["ready", "stale", "default-only"] as const) {
-      expect(names(workerChoices({ status }, []))).toEqual(["Claude Code", "Codex", "Grok"]);
+      expect(names(workerChoices({ grok: { status } }, []))).toEqual(["Claude Code", "Codex", "Grok"]);
     }
-    expect(names(workerChoices({ status: "unavailable" }, ["grok"]))).toEqual(["Claude Code", "Codex", "Grok"]);   // can be taken off
+    expect(names(workerChoices({ grok: { status: "unavailable" } }, ["grok"]))).toEqual(["Claude Code", "Codex", "Grok"]);   // can be taken off
     const p = { name: "N", goal: "G", criteria: ["c"], projects: ["/a"], agents: ["grok" as const], rounds: 6 };
     expect(formProblem(p, CUSTOM)).toBe("");
     expect(draftPayload({ ...freshDraft(CUSTOM), text: "Review it", agents: ["grok"] }, CUSTOM).agents).toEqual(["grok"]);

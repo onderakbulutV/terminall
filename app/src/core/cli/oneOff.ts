@@ -1,6 +1,7 @@
 // The command line's one-off jobs, printed instead of opening the window: --report (a day's work, or one project's
 // with --project) and --json (the sessions now). The Python report.py's print_report and print_project_report, and
 // snapshot.py's JSON. Reads only; the caller writes `out` to stdout and `err` to stderr, and exits with `code`.
+import { AGENTS } from "@shared/agents";
 import { existsSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { ago, shortPath } from "@shared/format";
@@ -148,7 +149,7 @@ export function sessionJson(s: Session, now: number): Record<string, unknown> {
   const context = s.context();
   return {
     name: s.name, sid: s.sid, agent: s.agent, status, doing, tty: s.tty, cwd: s.cwd, title: s.title, model: s.model,
-    cost_usd_est: s.agent === "claude" ? Math.round(cost * 1e4) / 1e4 : null,
+    cost_usd_est: AGENTS[s.agent].priced ? Math.round(cost * 1e4) / 1e4 : null,
     output_tokens: output, total_tokens: total, context_tokens: context.used, context_window_est: context.window,
     last_activity_ago: ago(s.lastTs, now), subagents: s.agents.length,
   };

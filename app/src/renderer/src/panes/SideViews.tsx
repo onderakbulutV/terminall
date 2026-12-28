@@ -1,3 +1,5 @@
+import { agentShort, type ChatAgent } from "@shared/agents";
+import { useChatAgents } from "../agents/installed";
 import type { ReactNode } from "react";
 import { ChatTab } from "../chat/ChatTab";
 import { FollowTab } from "../chat/FollowTab";
@@ -7,7 +9,7 @@ import { FilesPanel } from "../files/FilesPanel";
 import { MenuButton, MenuItem } from "../components/Menu";
 import { AgentMark } from "../components/ProviderMark";
 import { GitTab } from "../git/GitTab";
-import { AGENT_NAMES, chatRefused, useChats } from "../store/chats";
+import { chatRefused, useChats } from "../store/chats";
 import { useDashboard } from "../store/dashboard";
 import { activeTab, chatTabId, followTabId, useTabs, type SideView } from "../store/tabs";
 import { useShownWidths } from "./PaneRow";
@@ -15,14 +17,13 @@ import { shownPlace } from "./shownPlace";
 import { currentSession, noSessionWhy } from "./sideChat";
 import { chatTitle } from "../chat/chatTitle";
 
-type Agent = "claude" | "codex";
 
 /** The side panel's divider, which sits left of its views. */
 const DIVIDER = 1;
 
 /** A chat of the side panel's own, in the folder of what the middle shows: started, then shown there. It has no tab
  *  (the sidebar lists it like every chat; choosing it there shows it in the side panel). */
-async function startSideChat(agent: Agent): Promise<void> {
+async function startSideChat(agent: ChatAgent): Promise<void> {
   const place = shownPlace();
   const reply = await window.terminall.chat.start({ agent, cwd: place.cwd, workspace: place.workspace });
   if ("error" in reply) { chatRefused(reply); return; }
@@ -87,11 +88,12 @@ export function SideHeader() {
 }
 
 function AgentItems() {
+  const offered = useChatAgents();
   return (
     <>
-      {(["claude", "codex"] as const).map((agent) => (
+      {offered.map((agent) => (
         <MenuItem key={agent} icon={<AgentMark agent={agent} className="size-4" />} onClick={() => void startSideChat(agent)}>
-          {`New ${AGENT_NAMES[agent]} chat`}
+          {`New ${agentShort(agent)} chat`}
         </MenuItem>
       ))}
     </>
@@ -110,14 +112,15 @@ export function SideContent() {
 /** The side panel's own chat, or how to start one. */
 function ChatView() {
   const id = useTabs((s) => s.sideChat);
+  const offered = useChatAgents();
   const chat = useChats((s) => (id ? s.chats[id] : undefined));
   if (id && chat) return <ChatTab key={id} tab={{ id: chatTabId(id), kind: "chat", name: chatTitle(chat), title: "", chat: id }} />;
   return (
-    <Empty icon={<NewChatIcon className="size-8 text-faint" />} text="Start a chat with Claude or Codex here, in the folder of what the middle shows.">
+    <Empty icon={<NewChatIcon className="size-8 text-faint" />} text="Start a chat here, in the folder of what the middle shows.">
       <div className="flex w-full max-w-56 flex-col gap-2">
-        {(["claude", "codex"] as const).map((agent) => (
+        {offered.map((agent) => (
           <Button key={agent} onClick={() => void startSideChat(agent)} className="w-full justify-center">
-            <AgentMark agent={agent} className="size-4" />{`New ${AGENT_NAMES[agent]} chat`}
+            <AgentMark agent={agent} className="size-4" />{`New ${agentShort(agent)} chat`}
           </Button>
         ))}
       </div>
