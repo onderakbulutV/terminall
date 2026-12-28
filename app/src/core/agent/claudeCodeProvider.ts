@@ -6,6 +6,8 @@ import { notInstalled } from "@shared/agentInstalls";
 import { isObject, type Json } from "../json";
 import { authFailure } from "./accounts";
 import { CLI_TIMEOUT, cliError, isExecutable, workDir } from "./cli";
+import { limitReached } from "./planLimit";
+import { claudeUsage, claudeWait, type UsageReport } from "./planUsage";
 import { ProviderError, type Provider, type RawPlan } from "./plan";
 import { draftMessage, SCHEMA, systemPrompt } from "./prompts";
 
@@ -18,6 +20,8 @@ export interface ClaudeSdk {
   executable: string;
   env: Record<string, string>;
   draftsDir: string;
+  /** What Claude Code says about the plan's usage while it answers. */
+  usage?: (report: UsageReport) => void;
 }
 
 export interface ClaudeCodeOptions {
@@ -62,15 +66,23 @@ export class ClaudeCodeProvider implements Provider {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), (this.options.timeout ?? CLI_TIMEOUT) * 1000);
     let result: Json | null = null;
-    let signedOut = false;
+    let signedOut = false, limited = false;
     try {
       const query = await this.options.sdk.load();
       for await (const m of query({ prompt: text, options: { ...this.askOptions(system, schema), abortController: stop } })) {
         if (isObject(m) && m.type === "result") result = m;
         if (isObject(m) && m.type === "assistant" && m.error === "authentication_failed") signedOut = true;
+        if (isObject(m) && m.type === "assistant" && limitReached(m)) limited = true;
+        if (isObject(m) && m.type === "rate_limit_event") for (const report of claudeUsage(m.rate_limit_info)) this.options.sdk.usage?.(report);
+        const wait = claudeWait(m);
+        if (wait) {                                        // it would wait for hours before it answers
+          this.options.sdk.usage?.(wait);
+          limited = true;
+          break;
+        }
       }
     } catch (e) {
-      if (!result) {
+      if (!result && !limited) {
         if (!stop.signal.aborted && authFailure(e)) throw new ProviderError(signInMessage("claude"), "claude");
         throw cliError("claude", stop.signal.aborted ? 124 : 1, e instanceof Error ? e.message : String(e));
       }
@@ -80,6 +92,7 @@ export class ClaudeCodeProvider implements Provider {
     if (!result && stop.signal.aborted) throw cliError("claude", 124, "");
     if (!result || result.is_error || result.subtype !== "success") {
       if (signedOut) throw new ProviderError(signInMessage("claude"), "claude");
+      if (limited) throw cliError("claude", 1, "usage limit reached");
       const detail = result ? String(result.result ?? "") || (Array.isArray(result.errors) ? result.errors.join(" ") : "") : "";
       throw cliError("claude", 1, detail);
     }

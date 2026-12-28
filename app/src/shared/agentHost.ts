@@ -29,9 +29,10 @@ export type AgentEvent =
   /** A permission request no longer waits: answered, or withdrawn by the agent. */
   | { type: "permission.answered"; id: string; allowed: boolean }
   /** `signIn`: the error is that this agent's sign-in is needed (the text is then the safe message). */
-  | { type: "note"; text: string; tone: "info" | "error"; signIn?: ModelProvider }
+  /** `limited`: the plan is used up; with the tone "info", the agent waits for it to start over by itself. */
+  | { type: "note"; text: string; tone: "info" | "error"; signIn?: ModelProvider; limited?: true }
   /** The agent finished its turn: the next message can go. `answer` is its last reply. */
-  | { type: "turn.done"; status: TurnStatus; answer?: string; error?: string; signIn?: ModelProvider }
+  | { type: "turn.done"; status: TurnStatus; answer?: string; error?: string; signIn?: ModelProvider; limited?: true }
   /** How many tasks the agent still runs in the background; it takes a turn of its own when one ends. */
   | { type: "tasks"; running: number }
   /** One of the agent's own sub-agents: started, or ended, and the model it runs on ("" while not known). */

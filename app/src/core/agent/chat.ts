@@ -101,6 +101,7 @@ export class AgentChat {
       world: this.world, runner: this.runner, git: options.git ?? realGit, home: this.home, clock: this.clock,
       find: (id) => chat.find(id), save: () => chat.save(), notice: (kind, card) => chat.notices.push([kind, card]),
       usage: (report) => chat.usage.record(report, chat.clock()),
+      limited: (agent) => chat.usage.usedUp(agent, chat.clock()),
     });
   }
 

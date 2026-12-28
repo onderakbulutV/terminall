@@ -7,7 +7,7 @@ import type { Json } from "../json";
 import { answers, approveAndSend, FakeGit, RULES, Runs, testChat, type TestChat } from "./chatTesting";
 import { ASKING, AWAITING, BLOCKED, DELIVERED, FAILED, RUNNING, SENDING } from "./drafts";
 import { CODE, FakeSession } from "./fixtures";
-import { APPROVAL, ASK_EACH, DONE, MAX_RESUMES, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED } from "./missions";
+import { APPROVAL, ASK_EACH, DONE, MAX_RESUMES, NEEDS_YOU, ON_ITS_OWN, PLANNING, STEP, STOPPED, WAITING } from "./missions";
 import { ProviderError } from "./plan";
 import { AGENT_DRAFT_SCHEMA, BRIEF, DECISION_SCHEMA, PROTOCOL, REPORT_CLOSE, REPORT_INSTRUCTION, REPORT_OPEN, UNKNOWN } from "./protocol";
 import { approval, finished, started } from "./runs";
@@ -832,31 +832,17 @@ describe("an agent's limits", () => {
     expect([m.state, sup.asked.length]).toEqual([APPROVAL, 1]);              // counted from your reply
   });
 
-  it("waits for you before Codex supervises while a Codex plan window is nearly used up, and goes on once you answer", async () => {
+  it("waits by itself while the plan that supervises is used up and nobody can stand in, and goes on sooner once you answer", async () => {
     const sup = new TestSupervisor([send()]);
     const { agents, m, time } = await limited({ supervisor: "codex",
       codexWindows: [{ label: "5h", usedPercent: 97, resetsAt: 1_000_000 + 3600 }] }, sup);
     await run(agents);
-    expect([m.state, sup.asked.length]).toEqual([NEEDS_YOU, 0]);
-    expect(m.note).toBe(`Codex's 5h plan window is 97% used and starts over at ${hm(time.t + 3600)}. Reply to go on anyway, `
-      + "or reply once it has.");
-    expect(agents.takeNotices().map(([state]) => state)).toContain(NEEDS_YOU);
+    expect([m.state, sup.asked.length]).toEqual([WAITING, 0]);
+    expect(m.note).toBe(`Goes on by itself at ${hm(time.t + 3600)}. Codex's 5-hour plan window is nearly used up.`);
+    expect([agents.waiting(), agents.takeNotices().map(([state]) => state)]).toEqual([0, [WAITING]]);   // told, nothing for you to do
     expect(agents.reply(m.id, "")).toEqual({ ok: true });
     await run(agents);
     expect([m.state, sup.asked.length]).toEqual([APPROVAL, 1]);                // that window doesn't hold it again
-  });
-
-  it("waits for you before Claude Code supervises while a Claude plan window its runs reported is used up", async () => {
-    const sup = new TestSupervisor([send()]);
-    const { agents, m, time, chat } = await limited({ supervisor: "claude-code" }, sup);
-    chat.usage.record({ provider: "claude", window: "five_hour", usedPercent: null, resetsAt: time.t + 1800, status: "rejected" }, time.t);
-    await run(agents);
-    expect([m.state, sup.asked.length]).toEqual([NEEDS_YOU, 0]);
-    expect(m.note).toBe(`Claude's 5-hour plan window is 100% used and starts over at ${hm(time.t + 1800)}. Reply to go on anyway, `
-      + "or reply once it has.");
-    expect(agents.reply(m.id, "")).toEqual({ ok: true });
-    await run(agents);
-    expect([m.state, sup.asked.length]).toEqual([APPROVAL, 1]);
   });
 
   it("doesn't let terminALL's own words waive a used-up window or start the agent's time again", async () => {
@@ -869,7 +855,7 @@ describe("an agent's limits", () => {
     expect(agents.reply(m.id, "GitHub says\n<<<\nlog\n>>>", "terminall")).toEqual({ ok: true });
     expect(m.since).toBe(since);
     await run(agents);
-    expect(m.state).toBe(NEEDS_YOU);                                           // still held by the window
+    expect(m.state).toBe(WAITING);                                             // still held by the window
   });
 
   it("stops a step's background run that takes longer than the step time, and the step waits for you", async () => {

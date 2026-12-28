@@ -50,6 +50,8 @@ describe("how an agent stands", () => {
 
   it("reads an agent's state as a short label and a tone", () => {
     expect(statusLabel(makeAgent({ state: "waiting for you to approve the step" }))).toEqual({ label: "Waiting for you", tone: "attention" });
+    const waits = makeAgent({ state: "waiting for a plan to start over", card: "c1", auto: true });
+    expect([statusLabel(waits), needsYou(waits, [makeCard()])]).toEqual([{ label: "Waiting", tone: "idle" }, false]);
     expect(statusLabel(makeAgent({ state: "step under way", paused: true }))).toEqual({ label: "Paused", tone: "idle" });
     expect(statusLabel(makeAgent({ state: "done", paused: true, over: true }))).toEqual({ label: "Done", tone: "ok" });
     expect(statusLabel(makeAgent({ state: "planning the next step", thinking: true }))).toEqual({ label: "Thinking", tone: "active" });

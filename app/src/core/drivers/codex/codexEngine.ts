@@ -10,6 +10,7 @@ import { CodexReader, commandText } from "./codexReader";
 import { RpcConnection, type LineWire, type RpcHandlers } from "../rpc";
 import { problemText } from "@shared/problems";
 import { needsSignIn, signInMessage } from "@shared/agentAccounts";
+import { limitReached } from "../../agent/planLimit";
 import { authFailure, SignInRequired } from "../../agent/accounts";
 
 type Obj = Record<string, unknown>;
@@ -119,13 +120,14 @@ class CodexEngine implements AgentDriver {
     if (text === undefined) return;
     this.turn = "";
     this.last = "";
-    this.reader.signedOut = false;
+    this.reader.signedOut = this.reader.limited = false;
     this.rpc.request("turn/start", { threadId: this.thread, input: [{ type: "text", text, text_elements: [] }], ...(this.effort ? { effort: this.effort } : {}) }).then(
       (reply) => { if (this.turn === "") this.turn = str(obj(obj(reply).turn).id); },
       (e: unknown) => {
         if (authFailure(e)) return this.signedOut();
         const error = `Codex couldn't take that: ${problemText(e)}`;
         this.host.emit({ type: "note", text: error, tone: "error" });
+        this.reader.limited ||= limitReached(e);
         this.turnOver("failed", error);
       },
     );
@@ -135,7 +137,7 @@ class CodexEngine implements AgentDriver {
     this.turn = null;
     if (!this.queue.length) {
       this.host.emit({ type: "turn.done", status, ...(status === "completed" ? { answer: this.last.trim() } : { error }),
-        ...(signIn ? { signIn: "codex" as const } : {}) });
+        ...(signIn ? { signIn: "codex" as const } : status === "failed" && this.reader.limited ? { limited: true as const } : {}) });
     }
     this.next();
   }
@@ -155,6 +157,7 @@ class CodexEngine implements AgentDriver {
       if (status === "failed" && (this.reader.signedOut || authFailure(turn.error))) return this.signedOut();
       const error = str(obj(turn.error).message) || (status === "interrupted" ? "The turn was interrupted." : "Codex stopped with an error.");
       if (status === "failed") this.host.emit({ type: "note", text: error, tone: "error" });
+      this.reader.limited ||= limitReached(turn.error);
       this.turnOver(status, error);
       return;
     }

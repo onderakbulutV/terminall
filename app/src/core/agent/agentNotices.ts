@@ -4,7 +4,7 @@ import type { AgentNotice } from "@shared/agent";
 import { signInNeeded, type SignInNeeded } from "@shared/agentAccounts";
 import { cardSignIn } from "./chatView";
 import { DELIVERED, type Card } from "./drafts";
-import { APPROVAL, DONE, FAILED, type Mission } from "./missions";
+import { APPROVAL, DONE, FAILED, WAITING, type Mission } from "./missions";
 
 /** A macOS notification: its title and message (posted only when notifications are on). */
 export type Notify = (title: string, message: string) => void;
@@ -61,10 +61,11 @@ export class AgentNotices {
     this.notify("terminALL · Agent needs you", message);
   }
 
-  /** An agent that now needs you, or that ended. */
+  /** An agent that now needs you, waits for a plan, or ended. */
   agent(state: string, m: Mission): void {
-    const severity = state === DONE || state === APPROVAL ? "information" : "warning";
-    const titles: Record<string, string> = { [DONE]: "Agent finished", [FAILED]: "Agent failed", [APPROVAL]: "Agent step ready" };
+    const severity = [DONE, APPROVAL, WAITING].includes(state) ? "information" : "warning";
+    const titles: Record<string, string> = { [DONE]: "Agent finished", [FAILED]: "Agent failed", [APPROVAL]: "Agent step ready",
+      [WAITING]: "Agent waits for a plan" };
     const message = `[${m.name}] ${m.note}`;
     this.say(message, severity, 8, "Agent", m.signIn ? signInNeeded(m.signIn) : null);
     this.notify("terminALL · " + (titles[state] ?? "Agent needs you"), message);

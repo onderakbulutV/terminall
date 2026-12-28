@@ -26,6 +26,10 @@ export interface StepHost {
   planFile?(m: Mission, plan: string): string;
   /** The agent's next steps go one tier up after a failure, or only those of the sub-agent `slot`. */
   escalate?(m: Mission, why: string, slot?: string): void;
+  /** Whether a failed step is about a used-up plan: then the agent goes on by itself (planHolds.ts). */
+  handOver?(m: Mission, card: Card): boolean;
+  /** A step that ran beside others ended because its worker's plan is used up. */
+  cutShort?(m: Mission, card: Card): void;
   /** Runs the project's check on work just put into it: the commands that ran, and the ones that failed. */
   check?(m: Mission, root: string): Promise<{ ran: string[]; failed: string[] }>;
   /** The task with the strongest model and the most effort its worker may use. */
@@ -54,6 +58,7 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
     host.set(m, STEP, `Round ${n}: ${what[card.state] ?? card.state}.`);
     return false;
   }
+  if (host.handOver?.(m, card)) return false;
   if ([BLOCKED, FAILED, UNCERTAIN].includes(card.state) || card.sentText) {
     // a run you stopped, or a sign-in that ran out, waits for you: auto mode doesn't send it again
     const signIn = card.state === FAILED ? card.signIn : "";

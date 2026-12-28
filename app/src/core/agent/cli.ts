@@ -7,6 +7,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { needsSignIn, signInMessage, SIGN_IN_LABELS } from "@shared/agentAccounts";
 import type { ModelProvider } from "@shared/agentModels";
 import { ProviderError } from "./plan";
+import { saysLimit } from "./planLimit";
 
 export const CLI_TIMEOUT = 240;                 // seconds
 export const CLI_DIRS = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.grok/bin"];
@@ -128,7 +129,7 @@ export function cliProblem(provider: ModelProvider, code: number, text: string):
   const low = (text || "").toLowerCase();
   if (code === 124) return `${tool} took longer than ${Math.floor(CLI_TIMEOUT / 60)} minutes — try again, or make the request smaller.`;
   if (needsSignIn(text || "")) return signInMessage(provider);
-  if (low.includes("usage limit") || low.includes("rate limit") || low.includes("limit reached")) {
+  if (saysLimit(text || "") || low.includes("usage limit") || low.includes("rate limit") || low.includes("limit reached")) {
     return `Your ${tool} plan's usage limit is reached — try again after it resets.`;
   }
   return `${tool} couldn't answer (exit code ${code}).`;
@@ -136,5 +137,6 @@ export function cliProblem(provider: ModelProvider, code: number, text: string):
 
 /** A failed run as a ProviderError: cliProblem's message, marked when the agent's sign-in is needed. */
 export function cliError(provider: ModelProvider, code: number, text: string): ProviderError {
-  return new ProviderError(cliProblem(provider, code, text), code !== 124 && needsSignIn(text || "") ? provider : undefined);
+  const signIn = code !== 124 && needsSignIn(text || "");
+  return new ProviderError(cliProblem(provider, code, text), signIn ? provider : undefined, code !== 124 && !signIn && saysLimit(text || ""));
 }

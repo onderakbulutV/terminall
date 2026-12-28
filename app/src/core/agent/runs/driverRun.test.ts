@@ -153,6 +153,25 @@ describe("Claude Code in the background", () => {
     expect(ev.of("started")).toEqual([started("s-1")]);
   });
 
+  it("ends marked when its plan is used up, whether it is refused or would wait for hours", async () => {
+    const refused = claudeRun(async function* () {
+      yield { type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 5000 } };
+      yield { ...assistant({ type: "text", text: "You've hit your session limit" }), error: "rate_limit" };
+      yield { type: "result", subtype: "success", is_error: true, result: "You've hit your session limit · resets 3pm" };
+    });
+    await refused.run.start("Do it");
+    await waitUntil(() => refused.ev.of("finished").length);
+    expect(refused.ev.of("finished")[0]).toMatchObject({ ok: false, limited: true, error: "You've hit your session limit · resets 3pm" });
+    const waits = claudeRun(async function* () {
+      yield { type: "system", subtype: "api_retry", attempt: 1, usage_limit: { rate_limit_type: "five_hour", resets_at: 5000 } };
+      await new Promise(() => undefined);
+    });
+    await waits.run.start("Do it");
+    await waitUntil(() => waits.ev.of("finished").length);
+    expect(waits.ev.of("finished")[0]).toMatchObject({ ok: false, limited: true });
+    expect(waits.ev.of("usage")).toMatchObject([{ window: "five_hour", status: "rejected", resetsAt: 5000 }]);
+  });
+
   it("finishes a failed turn without an answer", async () => {
     const { run, ev } = claudeRun(async function* () {
       yield { type: "result", subtype: "error_max_turns", is_error: true };
@@ -474,6 +493,15 @@ describe("a run whose agent needs signing in again", () => {
     await thrown.run.start("Do it");
     await waitUntil(() => thrown.ev.of("finished").length);
     expect(thrown.ev.of("finished")).toEqual([finished(false, "", SIGNED_OUT.claude, [], false, "claude")]);
+  });
+
+  it("marks a Codex turn its plan refused", async () => {
+    const { run, ev, server } = codexRun();
+    await run.start("Do it");
+    await settle();
+    server.say({ method: "turn/completed", params: { turn: { id: "turn-1", status: "failed", error: { message: "No more for now.", codexErrorInfo: "usageLimitExceeded" } } } });
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("finished")[0]).toMatchObject({ ok: false, limited: true, error: "No more for now." });
   });
 
   it("doesn't mark a retried 401, a usage limit or a tool's own sign-in", async () => {

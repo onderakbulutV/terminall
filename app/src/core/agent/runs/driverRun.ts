@@ -3,6 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import { isSignInProvider, needsSignIn, signInMessage } from "@shared/agentAccounts";
 import type { AgentDriver, AgentEvent, DriverFactory } from "@shared/agentHost";
 import { authFailure } from "../accounts";
+import { saysLimit } from "../planLimit";
 import { describe } from "./approvals";
 import { RunError, systemMessage } from "./errors";
 import { activity, approval, message, resolved, started, type EventSink } from "./events";
@@ -104,6 +105,11 @@ export class DriverRun extends ProcessRun {
         if (this.asked.delete(event.id)) this.onEvent(resolved(event.id));
         return;
       case "note":
+        if (event.limited) this.planUsedUp();
+        if (event.limited && event.tone === "info") {      // it would wait for hours: the agent decides what happens meanwhile
+          void this.finish(false, "", "its plan is used up.");
+          return;
+        }
         if (event.tone !== "error") return;
         if (event.signIn) this.signedOut();
         this.error = event.text;
@@ -121,6 +127,7 @@ export class DriverRun extends ProcessRun {
       case "ended": {
         const last = this.lastWords();
         if (needsSignIn(last)) this.signedOut();
+        if (saysLimit(last)) this.planUsedUp();
         const why = this.error || `${this.binary} ended.`;
         void this.finish(false, "", oneLine(last && !why.includes(last) ? `${why} (${last})` : why, LINE));
         return;
@@ -138,6 +145,7 @@ export class DriverRun extends ProcessRun {
       return;
     }
     if (!ok && event.status === "failed" && (event.signIn || needsSignIn(event.error ?? ""))) this.signedOut();
+    if (!ok && event.limited) this.planUsedUp();
     // a sign-in already noticed stays the reason: finish() says it, whatever error the turn ends with
     const error = ok ? "" : oneLine(event.error || this.error || `the turn ${event.status}`, LINE);
     void this.finish(ok, ok ? strip(event.answer ?? "") : "", error);

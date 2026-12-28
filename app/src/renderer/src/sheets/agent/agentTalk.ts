@@ -60,6 +60,7 @@ export function bubbleFor(m: Pick<AgentMessage, "type" | "from" | "body">, agent
       detail: false };
   }
   const text = str(b.text);
+  if (str(b.shown)) return { side: "system", who: "terminALL", tone: "", title: str(b.shown), lines: [], detail: false };   // a used-up plan
   if (isObject(b.ended)) {               // how a round's steps side by side ended, and their work together
     const states = Object.entries(b.ended);
     const joined = states.filter(([, s]) => s === "joined").length;
@@ -138,6 +139,7 @@ export function stepState(messages: readonly AgentMessage[], index: number, acti
       const status = typeof m.body?.status === "string" ? m.body.status : "";
       return status === "done" ? "done" : status === "partial" ? "partial" : "failed";
     }
+    if (m.type === "note" && m.round === brief.round && str(m.body?.shown)) return "stopped";      // its plan was used up part-way
     if (m.type === "brief" && slot(m) === slot(brief)) return "stopped";       // the next step went out without an answer
   }
   return active ? "running" : "stopped";
