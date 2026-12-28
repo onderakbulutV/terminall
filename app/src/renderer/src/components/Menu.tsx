@@ -1,13 +1,16 @@
 // The window's one drop-down menu of actions (components/Select is the one drop-down for a choice): a menu under the
 // button that opened it (or above it, or at the pointer for a right click), its items, and MenuButton, which puts a
 // button and its menu together. An item closes its menu when chosen, so callers only say what it does.
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, ChevronIcon } from "./icons";
 import { menuPlace, submenuPlace } from "./menuPlace";
 
 /** Closes the menu an item is in (a no-op outside one). */
 const CloseMenu = createContext<() => void>(() => undefined);
+
+/** Which of a menu's submenus is open: one at a time, so opening one closes the other in the same moment. */
+const OpenSubMenu = createContext<[string | null, Dispatch<SetStateAction<string | null>>]>([null, () => undefined]);
 
 /** A small menu under the button that opened it (above it with `up`, for a field at the bottom), or at the pointer
  *  (`at`, for a right click). It is drawn over the whole page, so a list that scrolls or a title bar that moves the
@@ -19,6 +22,7 @@ export function Menu({ onClose, at, up = false, align, children }:
   const box = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLSpanElement>(null);          // where the menu was opened: its parent is the anchor
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const sub = useState<string | null>(null);
   useLayoutEffect(() => {
     const menu = box.current;
     if (!menu) return;
@@ -56,7 +60,7 @@ export function Menu({ onClose, at, up = false, align, children }:
     <CloseMenu.Provider value={onClose}>
       <div ref={box} role="menu" style={{ position: "fixed", left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? "visible" : "hidden" }}
         className="no-drag z-50 max-h-[calc(100vh-1rem)] min-w-56 max-w-96 overflow-y-auto rounded-lg border border-border-focus bg-panel py-1 text-body shadow-2xl">
-        {children}
+        <OpenSubMenu.Provider value={sub}>{children}</OpenSubMenu.Provider>
       </div>
     </CloseMenu.Provider>
   );
@@ -89,7 +93,9 @@ export function MenuCheck({ on, onChange, children }: { on: boolean; onChange(on
   );
 }
 
-const LEAVE_MS = 300;      // the pointer may cut a corner on its way to the submenu
+// the pointer may cut a corner on its way to a submenu, over the row of another
+const LEAVE_MS = 300;
+const SWITCH_MS = 100;
 
 /** An item that opens more items beside it: on hover, a click, Enter or the right arrow; the left arrow or Esc goes
  *  back to it. With `onPick` the item does something itself when clicked, with its current choice (`value`), and its
@@ -97,12 +103,14 @@ const LEAVE_MS = 300;      // the pointer may cut a corner on its way to the sub
 export function SubMenu({ icon, label, value, onPick, children }:
   { icon?: ReactNode; label: string; value?: string; onPick?(): void; children: ReactNode }) {
   const close = useContext(CloseMenu);
-  const [open, setOpen] = useState(false);
+  const id = useId();
+  const [opened, setOpened] = useContext(OpenSubMenu);
+  const open = opened === id;
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const row = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const byKey = useRef(false);
-  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
   useLayoutEffect(() => {
     if (!open || !row.current || !box.current) return setPlace(null);
     const r = row.current.getBoundingClientRect();
@@ -113,16 +121,23 @@ export function SubMenu({ icon, label, value, onPick, children }:
     if (place) box.current?.querySelector<HTMLElement>(byKey.current ? "input, [role=menuitem]" : "input")?.focus();
     byKey.current = false;
   }, [place]);
-  useEffect(() => () => clearTimeout(leaving.current), []);
+  useEffect(() => () => clearTimeout(waiting.current), []);
   const show = (key: boolean) => {
-    clearTimeout(leaving.current);
+    clearTimeout(waiting.current);
     if (key && open) box.current?.querySelector<HTMLElement>("input, [role=menuitem]")?.focus();
     else byKey.current = key;
-    setOpen(true);
+    setOpened(id);
   };
-  const back = () => { setOpen(false); row.current?.focus(); };
+  const hide = () => setOpened((now) => (now === id ? null : now));
+  const enter = () => {
+    clearTimeout(waiting.current);
+    if (opened && !open) waiting.current = setTimeout(() => show(false), SWITCH_MS);
+    else show(false);
+  };
+  const leave = () => { clearTimeout(waiting.current); waiting.current = setTimeout(hide, LEAVE_MS); };
+  const back = () => { hide(); row.current?.focus(); };
   return (
-    <div onMouseEnter={() => show(false)} onMouseLeave={() => { leaving.current = setTimeout(() => setOpen(false), LEAVE_MS); }}
+    <div onMouseEnter={enter} onMouseLeave={leave}
       onKeyDown={(e) => {
         const typed = e.target instanceof HTMLInputElement && e.target.value !== "";      // then ← moves in the text
         if (open && ((e.key === "ArrowLeft" && !typed) || e.key === "Escape")) { e.preventDefault(); e.stopPropagation(); back(); }
