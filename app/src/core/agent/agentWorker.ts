@@ -11,6 +11,8 @@ import type { GitRoots } from "../git/root";
 import type { CoreSettings } from "../settings";
 import type { TtyProcessTable } from "../system/processes";
 import { providerFor, supervisorFor, type ProviderDeps } from "./agentProviders";
+import { GrokUsage } from "./grokUsage";
+import { OVER } from "./missions";
 import { AgentService } from "./agentService";
 import { appTerminals, dashboardWorld, MainRequests, type TerminalOp } from "./agentWorld";
 import { AgentChat } from "./chat";
@@ -72,6 +74,8 @@ export interface AgentWorker {
   requests: MainRequests;
   /** The models each CLI lists, discovered when first asked. */
   models: ModelCatalog;
+  /** Keeps what the plans say of themselves known while agents work. */
+  checkPlans(): void;
 }
 
 const FOLDERS_EVERY = 10;      // seconds the terminals' folders are reused (lsof is asked at most this often)
@@ -107,7 +111,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
     })),
   });
   const providerDeps: ProviderDeps = {
-    demo, tools, models,
+    demo, tools, models, usage: (report) => chat.usage.record(report, clock()),
     claude: { load: () => loadClaudeSdk<ClaudeQuery>(), executable: deps.init?.executables?.claude ?? "", env, draftsDir: drafts,
       usage: (report) => chat.usage.record(report, clock()) },
   };
@@ -129,7 +133,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
       readable: stepsDir ? [stepsDir] : [] }),
     home,
   });
-  const agents = new Agents({ chat, supervisor: (standIn) => supervisorFor(standIn ? { ...settings(), provider: standIn === "claude" ? "claude-code" : "codex" }
+  const agents = new Agents({ chat, supervisor: (standIn) => supervisorFor(standIn ? { ...settings(), provider: standIn === "claude" ? "claude-code" : standIn }
     : settings(), providerDeps),
     types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home),
     stepFiles: stepsDir ? diskStepFiles(stepsDir) : undefined,
@@ -161,7 +165,9 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
     },
   }) : undefined;
   service = new AgentService({ chat, agents, demo, models, settings: deps.init?.settings ?? defaultAgent(), notify, deliveries });
-  return { service, requests, models };
+  const grok = new GrokUsage(tools, (report) => chat.usage.record(report, clock()), clock);
+  return { service, requests, models,
+    checkPlans: () => { if (!demo && agents.missions.some((m) => !m.paused && !OVER.includes(m.state))) grok.refresh(); } };
 }
 
 /** This Mac's user name ("" when it can't be read). */

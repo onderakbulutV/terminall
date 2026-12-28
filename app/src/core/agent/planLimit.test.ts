@@ -30,7 +30,6 @@ describe("a used-up plan", () => {
     expect(model.full("claude", 1000)).toEqual([]);
     model.usedUp("claude", 1000);
     expect(model.full("claude", 1000).map((w) => [w.window, w.resetsAt])).toEqual([["seven_day_opus", 1000 + RECHECK]]);
-    model.usedUp("grok", 1000);
     expect(claudeWait({ type: "system", subtype: "api_retry", usage_limit: { rate_limit_type: "five_hour", resets_at: 5000 } }))
       .toEqual({ provider: "claude", window: "five_hour", usedPercent: null, resetsAt: 5000, status: "rejected" });
     expect(claudeWait({ type: "system", subtype: "api_retry", attempt: 1 })).toBeNull();

@@ -62,6 +62,16 @@ describe("Grok", () => {
     expect(args).not.toContain("--yolo");
   });
 
+  it("starts Grok's background service first, where Grok has one, and passes on what that says of the plan", async () => {
+    const usage: (number | null)[] = [];
+    const answered = says(TASKS);
+    const grok = fakeGrok((args) => (args[1] === "usage" ? { code: 0, stderr: "", stdout: '{"period":"weekly","usedPercent":12,"resetsAt":"2027-01-02T14:00:00Z"}' }
+      : answered()), `${HELP}\nCommands:\n  usage          Print your plan's usage limit\n`);
+    await new GrokProvider({ tools: grok.tools, usage: (r) => usage.push(r.usedPercent) }).plan("x", ["api"]);
+    expect(grok.runs.map((r) => r.args[1])).toEqual(["--help", "usage", "-p"]);
+    expect(usage).toEqual([12]);
+  });
+
   it("passes the chosen model, for a draft and for a supervisor's question", async () => {
     const grok = fakeGrok((args) => says(args[2].includes('"action"') ? DECISION : TASKS)());
     const p = new GrokProvider({ tools: grok.tools, model: "grok-4" });

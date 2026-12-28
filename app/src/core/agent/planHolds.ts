@@ -13,9 +13,9 @@ import { reportFlags } from "./reportFlags";
 import { cpSlice, squeeze } from "./text";
 import { reviews } from "./types";
 
-const PLANS: readonly UsageProvider[] = ["claude", "codex"];
+const PLANS: readonly UsageProvider[] = ["claude", "codex", "grok"];
 /** Whose plan each choice in Settings › Supervisor uses. */
-const SUPERVISES: Readonly<Record<string, UsageProvider>> = { "claude-code": "claude", codex: "codex" };
+const SUPERVISES: Readonly<Record<string, UsageProvider>> = { "claude-code": "claude", codex: "codex", grok: "grok" };
 const FILES_SHOWN = 20, LAST_WORDS = 600;
 /** How often in a row a plan that doesn't say when it starts over is tried again before the agent waits for you (six
  *  hours: longer than a 5-hour window), and how often a step not sent yet is written again. */

@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentDriver, DriverFactory, DriverHost, DriverStart, TurnStatus } from "@shared/agentHost";
 import { problemText } from "@shared/problems";
 import { needsSignIn, signInMessage } from "@shared/agentAccounts";
+import { saysLimit } from "../../agent/planLimit";
 import { authFailure, SignInRequired } from "../../agent/accounts";
 import { RpcConnection, type RpcHandlers } from "../rpc";
 import { GrokReader } from "./grokReader";
@@ -142,7 +143,7 @@ class GrokEngine implements AgentDriver {
     this.busy = false;
     if (!this.queue.length) {
       this.host.emit({ type: "turn.done", status, ...(status === "completed" ? { answer: answer.trim() } : { error }),
-        ...(signIn ? { signIn: "grok" as const } : {}) });
+        ...(signIn ? { signIn: "grok" as const } : status === "failed" && saysLimit(error) ? { limited: true as const } : {}) });
     }
     this.next();
   }

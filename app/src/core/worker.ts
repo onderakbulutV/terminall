@@ -105,6 +105,7 @@ function refresh(): void {
   questions.refresh(dashboard.sessions, screenOf);
   try {
     agents.service.tick();
+    agents.checkPlans();
   } catch (error) {                             // never stops the refresh: the next one tries again
     console.warn("Agents:", error);
   }

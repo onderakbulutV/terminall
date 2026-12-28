@@ -8,6 +8,7 @@ import { CodexProvider } from "./codexProvider";
 import { FakeProvider } from "./fakeProvider";
 import { GrokProvider } from "./grokProvider";
 import type { Provider } from "./plan";
+import type { UsageReport } from "./planUsage";
 import { ScriptedSupervisor } from "./scriptedSupervisor";
 import type { Supervisor } from "./supervisorSystem";
 import type { ModelCatalog } from "./modelCatalog";
@@ -25,6 +26,8 @@ export interface ProviderDeps {
   tools: CliTools;
   claude: ClaudeSdk;
   demo: boolean;
+  /** What Grok says about its plan's usage. */
+  usage?: (report: UsageReport) => void;
   /** The models each CLI lists, for an agent's steps; missing: its steps run with each CLI's default. */
   models?: Pick<ModelCatalog, "lists">;
 }
@@ -36,7 +39,7 @@ export async function providerFor(s: AgentSettings, deps: ProviderDeps): Promise
   const { instructions, language } = s;
   if (s.provider === "claude-code") return new ClaudeCodeProvider({ sdk: deps.claude, model: s.claude_model, instructions, language });
   if (s.provider === "codex") return new CodexProvider({ tools: deps.tools, model: s.codex_model, instructions, language });
-  if (s.provider === "grok") return new GrokProvider({ tools: deps.tools, model: s.grok_model, instructions, language });
+  if (s.provider === "grok") return new GrokProvider({ tools: deps.tools, model: s.grok_model, instructions, language, usage: deps.usage });
   return new FakeProvider();
 }
 

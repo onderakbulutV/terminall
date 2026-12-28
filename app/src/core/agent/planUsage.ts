@@ -1,11 +1,11 @@
-// How much of each plan's usage windows the agents' background runs have used, as Claude Code (its rate limit
+// How much of each plan's usage windows is used, as Claude Code (its rate limit
 // messages) and Codex (its app-server's rate limit updates) last said. All runs on one account share a window, so
 // one store serves every agent: a window that is used up holds their steps until it starts over, and one that is
 // nearly used up keeps them from starting work side by side.
 import { CODEX_FULL, type CodexWindow } from "@shared/dashboard";
 import { windowName } from "../codex/limits";
 
-export type UsageProvider = "claude" | "codex";
+export type UsageProvider = "claude" | "codex" | "grok";
 export type UsageStatus = "allowed" | "warning" | "rejected";
 
 /** One usage window as a run reported it. */
@@ -122,7 +122,7 @@ export class PlanUsage {
   /** An agent refused to go on because its plan is used up. When no window that holds it says until when, it is tried
    *  again after RECHECK seconds. */
   usedUp(agent: string, now: number): void {
-    if ((agent !== "claude" && agent !== "codex") || this.full(agent, now).length) return;
+    if ((agent !== "claude" && agent !== "codex" && agent !== "grok") || this.full(agent, now).length) return;
     const window = this.current(agent, now).find((w) => w.status === "rejected" && w.window !== "overage")?.window ?? UNKNOWN;   // one model's
     this.windows.set(`${agent}:${window}`, { provider: agent, window, usedPercent: null, resetsAt: now + RECHECK, status: "rejected", at: now, holds: true });
   }
