@@ -1,5 +1,6 @@
 // The dashboard's own thread: it reads the sessions every second and posts what the window shows, so reading
 // transcripts never holds up the terminals in the main process.
+import type { ProgramStatus } from "./programStatus";
 import { AGENT_IDS, AGENTS } from "@shared/agents";
 import { placesOf, type Workspace } from "@shared/workspaces";
 import { GitPanel, REAL_READERS } from "./git/panel";
@@ -44,13 +45,14 @@ const { home } = sources;
 const settings: CoreSettings = { ...DEFAULT_SETTINGS, ...init.settings };
 let shells: ShellProcess[] = [];
 let screens: Record<string, string> = {};
+let programs: Record<string, ProgramStatus> = {};
 let terminalOnTty = new Map<string, string>();      // tty -> the app's terminal on it
 // only the app's own terminals can be read; a session elsewhere shows without its screen
 const screenOf = (tty: string): string | undefined => {
   const id = terminalOnTty.get(tty);
   return sources.screen(tty) ?? (id === undefined ? undefined : screens[id]);
 };
-const dashboard = dashboardOn(sources, settings, screenOf, init.prices);
+const dashboard = dashboardOn(sources, settings, screenOf, init.prices, undefined, (tty) => programs[terminalOnTty.get(tty) ?? ""] ?? null);
 const git = new GitRoots(home);
 const tags = new SessionTags(new Tags(init.tagsPath ?? null), dashboard, (cwd) => git.projectOf(cwd));
 const send = (message: FromDashboard) => parentPort?.postMessage(message);
@@ -152,6 +154,7 @@ parentPort?.on("message", (message: ToDashboard) => {
     terminalOnTty = terminalsByTty(shells, sources.processes);
   } else if (message.type === "screens") {
     screens = message.screens;
+    programs = message.programs;
     return;                                     // read on the next refresh
   }
   post();

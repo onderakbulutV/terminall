@@ -93,7 +93,7 @@ vi.mock("./dashboard", () => ({
   },
 }));
 
-vi.mock("./screens", () => ({ Screens: class { texts = () => ({}); } }));
+vi.mock("./screens", () => ({ Screens: class { texts = () => ({}); programs = () => ({}); } }));
 
 vi.mock("./openSource", () => ({
   openSource: () => {

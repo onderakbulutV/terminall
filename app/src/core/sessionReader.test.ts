@@ -17,6 +17,8 @@ describe("an agent without a reader of its own", () => {
     reader.rescan();
     reader.scan(1001);
     expect([asked, first.owners.get("grok:12")]).toEqual([[[12]], { owner: "grok-run:12", durable: false }]);
+    const asks = new WindowSessions("grok", () => table, () => new Map(), DEFAULT_SETTINGS, () => ({ state: "blocked", kind: "permission", app: "grok", message: "" }));
+    expect(asks.scan(1000).sessions[0].activity(1000).status).toBe("input?");
     const claude = { scan: () => ({ sessions: [], records: [], malformed: [] }), rescan: () => undefined };
     const dashboard = new Dashboard(claude as never, DEFAULT_SETTINGS, null, [reader]);
     dashboard.refresh(1002);

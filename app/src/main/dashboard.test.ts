@@ -134,12 +134,12 @@ describe("the terminals' screens", () => {
     vi.advanceTimersByTime(999);
     expect(worker.posted).toEqual([]);
     vi.advanceTimersByTime(1);
-    expect(worker.posted).toEqual([{ type: "screens", screens: { t1: "screen 1" } }]);
+    expect(worker.posted).toEqual([{ type: "screens", screens: { t1: "screen 1" }, programs: {} }]);
     vi.advanceTimersByTime(2000);
     expect(worker.posted).toEqual([
-      { type: "screens", screens: { t1: "screen 1" } },
-      { type: "screens", screens: { t1: "screen 2" } },
-      { type: "screens", screens: { t1: "screen 3" } },
+      { type: "screens", screens: { t1: "screen 1" }, programs: {} },
+      { type: "screens", screens: { t1: "screen 2" }, programs: {} },
+      { type: "screens", screens: { t1: "screen 3" }, programs: {} },
     ]);
     service.stop();
     vi.advanceTimersByTime(5000);
@@ -152,7 +152,7 @@ describe("the terminals' screens", () => {
     const { service, worker } = setup(() => ({ t1: `screen ${++n}` }));
     void service.queryFresh("row", { sid: "s1" });
     expect(worker.posted).toEqual([
-      { type: "screens", screens: { t1: "screen 1" } },
+      { type: "screens", screens: { t1: "screen 1" }, programs: {} },
       { type: "query", id: 1, kind: "row", args: { sid: "s1" } },
     ]);
   });

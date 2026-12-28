@@ -1,5 +1,6 @@
 import { Terminal } from "@xterm/headless";
 import type { TerminalSize } from "@shared/terminal";
+import { PROGRAM_STATUS, ProgramRecords, STATUS_REPLY, type ProgramStatus } from "../core/programStatus";
 
 /**
  * A copy of what each terminal shows, kept in the main process from the shell's output. The dashboard reads it
@@ -7,9 +8,17 @@ import type { TerminalSize } from "@shared/terminal";
  */
 export class Screens {
   private readonly screens = new Map<string, Terminal>();
+  private readonly reports = new Map<string, ProgramRecords>();
 
-  open(id: string, { cols, rows }: TerminalSize): void {
-    this.screens.set(id, new Terminal({ cols, rows, allowProposedApi: true, scrollback: 0 }));
+  /** `answer`: writes to the terminal's program, for the one thing it may ask (whether it can report its status). */
+  open(id: string, { cols, rows }: TerminalSize, answer: (data: string) => void = () => {}): void {
+    const term = new Terminal({ cols, rows, allowProposedApi: true, scrollback: 0 });
+    const records = new ProgramRecords();
+    term.parser.registerOscHandler(PROGRAM_STATUS, (body) => { if (records.take(body)) answer(STATUS_REPLY); return true; });
+    term.parser.registerOscHandler(133, (body) => { if (body.startsWith("A")) records.prompt(); return false; });
+    term.parser.registerEscHandler({ final: "c" }, () => { records.clear(); return false; });
+    this.screens.set(id, term);
+    this.reports.set(id, records);
   }
 
   write(id: string, data: string): void {
@@ -23,6 +32,12 @@ export class Screens {
   close(id: string): void {
     this.screens.get(id)?.dispose();
     this.screens.delete(id);
+    this.reports.delete(id);
+  }
+
+  /** What the program in each terminal says of itself, for the ones that do. */
+  programs(): Record<string, ProgramStatus> {
+    return Object.fromEntries([...this.reports].flatMap(([id, records]) => { const now = records.now(); return now ? [[id, now]] : []; }));
   }
 
   /** The visible lines of each terminal, as text. */
