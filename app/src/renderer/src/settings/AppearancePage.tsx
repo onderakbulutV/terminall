@@ -3,11 +3,12 @@ import type { Appearance, SettingsView, Theme } from "@shared/settings";
 import { useSettings } from "../store/settings";
 import { ACCENTS, appearanceStyle, FONT_STACKS, isColor, tint } from "../theme/appearance";
 import { Actions, Button, Field, Group, inputClass, Segmented, Select } from "./controls";
+import { UpdateSettings } from "./UpdateSettings";
 import { warn } from "../feedback/feedback";
 
 const title = (theme: string) => theme[0].toUpperCase() + theme.slice(1);
 
-/** Settings › Appearance: theme, accent colour, text size and data font. */
+/** Settings › General: theme, accent colour, text size and data font, and terminALL's updates. */
 export function AppearancePage({ view }: { view: SettingsView }) {
   const change = useSettings((s) => s.change);
   const a = view.settings.appearance;
@@ -34,6 +35,7 @@ export function AppearancePage({ view }: { view: SettingsView }) {
       <Actions>
         <Button onClick={() => void change({ appearance: view.defaults.appearance })}>Reset appearance</Button>
       </Actions>
+      <UpdateSettings automatic={view.settings.check_updates} />
     </>
   );
 }

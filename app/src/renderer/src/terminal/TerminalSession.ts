@@ -82,7 +82,7 @@ export class TerminalSession {
     setTimeout(() => this.api.write(this.id, "\r"), 80);    // after the paste has arrived
   }
 
-  /** New colours (Settings › Appearance). */
+  /** New colours (Settings › General). */
   setTheme(theme: ITheme): void {
     this.term.options.theme = theme;
   }

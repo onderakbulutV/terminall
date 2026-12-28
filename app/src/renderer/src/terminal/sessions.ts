@@ -41,7 +41,7 @@ export class Terminals {
     this.forget(id);
   }
 
-  /** Every terminal's colours, now and for those opened later (Settings › Appearance). */
+  /** Every terminal's colours, now and for those opened later (Settings › General). */
   setTheme(theme: ITheme): void {
     this.theme = theme;
     for (const session of this.sessions.values()) session.setTheme(theme);

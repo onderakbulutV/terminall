@@ -5,7 +5,7 @@ import type { AppCommand } from "@shared/commands";
 export function buildMenu(send: (command: AppCommand) => void): Menu {
   const command = (label: string, accelerator: string, name: AppCommand): MenuItemConstructorOptions => ({
     label,
-    accelerator,
+    ...(accelerator && { accelerator }),
     click: () => send(name),
   });
   const template: MenuItemConstructorOptions[] = [
@@ -13,6 +13,7 @@ export function buildMenu(send: (command: AppCommand) => void): Menu {
       role: "appMenu",
       submenu: [
         { role: "about" },
+        command("Check for Updates…", "", "check-updates"),
         { type: "separator" },
         command("Settings…", "CmdOrCtrl+,", "open-settings"),
         { type: "separator" },

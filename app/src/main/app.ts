@@ -1,5 +1,7 @@
 // The app: the window, its terminals, the dashboard's thread and everything the page calls (main/index.ts starts
 // it unless the command line asks for a one-off job).
+import type { Updates } from "./updates";
+import { registerUpdates } from "./updatesIpc";
 import { AGENT_IDS, isPackaged } from "@shared/agents";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -196,6 +198,8 @@ export function startApp(): void {
     registerAgentSetupIpc(isOwnPage, agentSetup);
     const voice = registerVoiceIpc(isOwnPage, () => settings.current.voice_locale, Boolean(demo));
     app.on("before-quit", () => voice.close());
+    updates = registerUpdates({ isOwnPage, send, demo: Boolean(demo), automatic: () => settings.current.check_updates,
+      quit: (then) => { if (mayCloseUnsaved()) void stopRuns().finally(then); } });
     Menu.setApplicationMenu(buildMenu((command) => send(CommandChannel, command)));
     openWindow();
     app.on("activate", () => {
@@ -208,15 +212,22 @@ export function startApp(): void {
   });
 
   let agentIpc: AgentIpc | null = null;
+  let updates: Updates | null = null;
   let runsStopped = false;
+  /** Background runs end first: nobody would see what they ask. */
+  function stopRuns(): Promise<void> {
+    if (!agentIpc || runsStopped) return Promise.resolve();
+    runsStopped = true;
+    return agentIpc.shutdown();
+  }
   app.on("before-quit", (event) => {
     if (!mayCloseUnsaved()) return event.preventDefault();
-    if (agentIpc && !runsStopped) {               // background runs end first: nobody would see what they ask
+    if (agentIpc && !runsStopped) {
       event.preventDefault();
-      runsStopped = true;
-      void agentIpc.shutdown().finally(() => app.quit());
+      void stopRuns().finally(() => app.quit());
       return;
     }
+    updates?.stop();
     teardownPageSessions();
     dashboard.stop();
   });

@@ -1,3 +1,4 @@
+import { UpdateChannel, type UpdateApi, type UpdateState } from "@shared/updates";
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import { AGENT_ACTIONS, AgentChannel, type AgentApi } from "@shared/agent";
 import type { AgentInstall } from "@shared/agentInstalls";
@@ -127,6 +128,14 @@ const chat: ChatApi = {
   onState: (listener) => listen<[ChatState]>(ChatChannel.state, listener),
 };
 
+const updates: UpdateApi = {
+  state: () => ipcRenderer.invoke(UpdateChannel.state),
+  check: () => ipcRenderer.invoke(UpdateChannel.check),
+  download: () => ipcRenderer.invoke(UpdateChannel.download),
+  restart: () => ipcRenderer.send(UpdateChannel.restart),
+  onState: (listener) => listen<[UpdateState]>(UpdateChannel.state, listener),
+};
+
 const files: FilesApi = {
   setUnsaved: (count) => ipcRenderer.send(FilesChannel.unsaved, count),
 };
@@ -137,5 +146,5 @@ const tabLayout: TabLayoutApi = {
 };
 
 contextBridge.exposeInMainWorld("terminall", {
-  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent, workspaces, windowState, chat, tabLayout, files,
+  terminals, commands, dashboard, voice, queries, settings, agentSetup, notifications, answers, library, commandBar, agent, workspaces, windowState, chat, tabLayout, files, updates,
 });

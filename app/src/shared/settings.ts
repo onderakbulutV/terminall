@@ -68,6 +68,8 @@ export interface WindowSettings {
   agent: AgentSettings;
   voice_locale: VoiceLocale;
   voice_mode: VoiceMode;
+  /** Look for a newer terminALL once a day. */
+  check_updates: boolean;
 }
 
 /** One notification or alert setting: how to draw it, and config.toml's value it starts from. */
