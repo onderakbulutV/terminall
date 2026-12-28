@@ -89,7 +89,7 @@ export function ReviewBar({ repo }: { repo: string }) {
       <Button variant="ghost" size="sm" onClick={() => void discard()}>Discard</Button>
       {!target && (
         <p className="basis-full text-body text-muted">
-          No Claude Code or Codex session in terminALL works in this repository. Copy the comments, or open a session in it.
+          No session in terminALL works in this repository. Copy the comments, or open a session in it.
         </p>
       )}
     </div>

@@ -6,7 +6,7 @@ import type { SessionRow } from "@shared/dashboard";
 /** Turns shown per side: the last few, so both fit side by side. */
 export const COMPARE_TURNS = 6;
 
-export const NOTHING_TO_COMPARE = "Select a Claude Code or Codex session to compare";
+export const NOTHING_TO_COMPARE = "Select a session to compare";
 
 /** The two sessions to open on: the selected row on the left (else the first), the first other one on the right. */
 export function comparePair(rows: SessionRow[], selected: string | null): { left: string; right: string } | null {

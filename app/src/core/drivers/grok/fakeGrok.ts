@@ -15,8 +15,8 @@ const OPTIONS = [
   { optionId: "no", name: "Reject", kind: "reject_once" }, { optionId: "never", name: "Always reject", kind: "reject_always" },
 ];
 
-/** models: the model state its initialize answer carries (ACP's _meta.modelState), when given. */
-export function fakeGrok(options: { version?: number; models?: { availableModels: unknown[]; currentModelId?: string } } = {}) {
+/** loads: it can pick up an earlier session; models: the model state its initialize answer carries (ACP's _meta.modelState), when given. */
+export function fakeGrok(options: { version?: number; loads?: boolean; models?: { availableModels: unknown[]; currentModelId?: string } } = {}) {
   const started: { command: string; args: string[]; cwd: string }[] = [];
   const received: Message[] = [];
   const answers = new Map<number, (m: Message) => void>();
@@ -83,9 +83,12 @@ export function fakeGrok(options: { version?: number; models?: { availableModels
     const reply = (m: Message): Record<string, unknown> | null => {
       const p = m.params ?? {};
       switch (m.method) {
-        case "initialize": return { protocolVersion: options.version ?? 1, agentCapabilities: { loadSession: false }, authMethods: [],
+        case "initialize": return { protocolVersion: options.version ?? 1, agentCapabilities: { loadSession: options.loads ?? false }, authMethods: [],
           ...(options.models ? { _meta: { modelState: options.models } } : {}) };
         case "session/new": return { sessionId: "gs-1" };
+        case "session/load":                                  // it tells the session's history first
+          update(String(p.sessionId), { sessionUpdate: "agent_message_chunk", messageId: "m-old", content: { type: "text", text: "earlier" } });
+          return {};
         case "session/prompt": {
           const text = (p.prompt as { text: string }[])[0].text;
           void prompt(m.id!, String(p.sessionId), text);

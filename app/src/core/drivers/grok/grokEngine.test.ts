@@ -168,6 +168,19 @@ describe("the Grok driver", () => {
     expect([newer.killed(), newer.received.some((m) => m.method === "session/new")]).toEqual([1, false]);
   });
 
+  it("picks up an earlier session, without showing its history again", async () => {
+    const grok = fakeGrok({ loads: true });
+    const events: AgentEvent[] = [];
+    const driver = await grokEngine(grokWire("grok", grok.start))({ cwd: ROOT, resume: "gs-0" }, { root: ROOT, emit: (e) => events.push(e) });
+    await settle();
+    expect([events.map((e) => e.type), grok.received.some((m) => m.method === "session/new")]).toEqual([["session"], false]);
+    expect(events[0]).toMatchObject({ type: "session", sessionId: "gs-0" });
+    driver.send("and now?");
+    await settle();
+    expect(grok.received.find((m) => m.method === "session/prompt")?.params).toMatchObject({ sessionId: "gs-0" });
+    expect(events.at(-1)).toEqual({ type: "turn.done", status: "completed", answer: "grok: and now?" });
+  });
+
   it("refuses what it doesn't offer (files, terminals), and leaves Grok's thoughts out of the chat", async () => {
     const { driver, events, of, grok } = await open();
     driver.send("read a.txt");
@@ -178,6 +191,17 @@ describe("the Grok driver", () => {
     await settle();
     expect(of("reply.delta").map((e) => e.text)).toEqual(["grok: ", "read a.txt"]);     // the thought isn't shown
     await driver.interrupt();
+  });
+});
+
+describe("a tool line", () => {
+  it("names the file it reads, and a tool of Grok's own as Grok calls it", () => {
+    const events: AgentEvent[] = [];
+    const reader = new GrokReader((e) => events.push(e), ROOT);
+    const meta = (label: string) => ({ _meta: { "x.ai/tool": { label } } });
+    reader.take({ sessionUpdate: "tool_call", toolCallId: "a", title: "Read `a.txt`", kind: "read", locations: [{ path: `${ROOT}/src/a.txt` }], ...meta("Read") });
+    reader.take({ sessionUpdate: "tool_call", toolCallId: "b", title: "List `src`", ...meta("List Files") });
+    expect(events.map((e) => (e.type === "tool" ? [e.tool, e.summary] : []))).toEqual([["Read", "src/a.txt"], ["List Files", "List `src`"]]);
   });
 });
 

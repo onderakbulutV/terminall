@@ -34,8 +34,8 @@ function OwnAgent({ agent, account, waiting, reload }: { agent: AgentId; account
   const { name, help } = AGENTS[agent];
   useEffect(() => { if (version) reload(); }, [version, reload]);
   return (
-    <Field name={name} help={version ? `Version ${version.replace(/^v/, "")}, the copy you installed. Agents can give it steps in the background.`
-      : `terminALL finds ${name} once you install it. Agents can then give it steps in the background.`}>
+    <Field name={name} help={version ? `Version ${version.replace(/^v/, "")}, the copy you installed. Chats, terminals and agents can use it.`
+      : `terminALL finds ${name} once you install it. Chats, terminals and agents can then use it.`}>
       {version ? <Account account={account} waiting={waiting} onSignIn={() => signInAgent(agent)} onSignOut={() => void signOutAgent(agent)} />
         : <Status dot="bg-faint">{version === undefined ? "Checking…" : "Not installed"}</Status>}
       {version === null && help && <a href={help} target="_blank" rel="noreferrer" className={buttonClass()}>How to install</a>}

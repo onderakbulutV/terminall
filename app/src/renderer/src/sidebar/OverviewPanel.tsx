@@ -27,7 +27,7 @@ export function OverviewPanel() {
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         {!rows && <p className="px-2 text-body text-muted">Reading your sessions…</p>}
-        {rows && !live.length && <p className="px-2 text-body text-muted">No Claude Code or Codex session is open.</p>}
+        {rows && !live.length && <p className="px-2 text-body text-muted">No session is open.</p>}
         {waiting.length > 0 && <Section title="Waiting for you" rows={waiting} isShown={isShown} />}
         {others.length > 0 && <Section title={waiting.length ? "Others" : "Open sessions"} rows={others} isShown={isShown} />}
       </div>

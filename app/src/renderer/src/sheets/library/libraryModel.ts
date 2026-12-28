@@ -16,9 +16,9 @@ export function rankEntries(query: string, entries: LibraryEntry[]): LibraryEntr
 export const missingParams = (entry: LibraryEntry, values: ParamValues): string[] =>
   entry.params.filter((p) => !p.default && !values[p.name]?.trim()).map((p) => p.name);
 
-/** "Prompt — for a Claude Code or Codex session · a description". */
+/** "Prompt — for a coding agent's session · a description". */
 export function kindLine(entry: LibraryEntry): string {
-  const what = entry.kind === "prompt" ? "Prompt — for a Claude Code or Codex session" : "Command — for a terminal";
+  const what = entry.kind === "prompt" ? "Prompt — for a coding agent's session" : "Command — for a terminal";
   return entry.description ? `${what} · ${entry.description}` : what;
 }
 

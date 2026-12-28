@@ -13,7 +13,7 @@ export function viewItems(): PaletteItem[] {
     view("Timeline of the selected session", "prompts, replies, tool activity and errors", () => openTimeline(), "l"),
     view("Timeline of every session", "search the whole history window", () => openTimeline(true)),
     view("Failed tools in the timeline", "every session's recorded tool failures", () => openTimeline(true, "is:error")),
-    view("Answer the selected session's question", "Claude Code and Codex questions", () => void openAnswer(), "q"),
+    view("Answer the selected session's question", "Its permission requests and choices", () => void openAnswer(), "q"),
     view("Git changes of the selected session", "uncommitted changes and edited files", openChanges, "d"),
     view("Compare with another session", "replies and git changes side by side", openCompare, "c"),
     view("Recently edited files: all / selected", "in the overview", toggleFiles, "t"),

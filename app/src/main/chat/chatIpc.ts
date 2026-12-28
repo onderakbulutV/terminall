@@ -1,6 +1,8 @@
-// Lets the window start chats (Claude Code or Codex) and talk to them, only from the app's own page; each chat's state
+// Lets the window start chats with the coding agents and talk to them, only from the app's own page; each chat's state
 // goes back to the window as it changes.
-import { isChatAgent } from "@shared/agents";
+import { spawn } from "node:child_process";
+import { CHAT_AGENTS, isChatAgent, type ChatAgent } from "@shared/agents";
+import type { DriverFactory } from "@shared/agentHost";
 import { app, ipcMain } from "electron";
 import { ChatChannel, type ChatStart } from "@shared/chat";
 import { FileChatArchive } from "./chatArchive";
@@ -9,7 +11,10 @@ import { claudeEngine, loadClaudeSdk } from "../../core/drivers/claude/claudeEng
 import { gitToolOptions } from "./claude/gitServer";
 import { toolLabel, type Ask } from "./claude/gitTools";
 import { codexEngine, serverWire } from "../../core/drivers/codex/codexEngine";
+import { grokEngine } from "../../core/drivers/grok/grokEngine";
+import { grokWire } from "../../core/drivers/grok/grokWire";
 import { needsCli } from "../../core/drivers/needsCli";
+import { cliEnv } from "../../core/agent/cli";
 import type { Agent } from "@shared/terminal";
 
 /** `kept`: the file the chats are kept in between runs; `executable`: where each agent runs from; `ask`: the
@@ -17,14 +22,17 @@ import type { Agent } from "@shared/terminal";
 export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (channel: string, ...args: unknown[]) => void, kept: string,
   executable: (agent: Agent) => string, ask?: Ask): ChatService {
   const gitTools = async (cwd: string) => (ask ? gitToolOptions(await import("@anthropic-ai/claude-agent-sdk"), ask, cwd) : {});
-  const service = new ChatService({
-    claude: needsCli("claude", executable("claude"),
-      claudeEngine(loadClaudeSdk, { executable: executable("claude"), extra: gitTools, label: toolLabel })),
-    codex: needsCli("codex", executable("codex"), codexEngine(serverWire(executable("codex")), app.getVersion())),
-  }, (state) => send(ChatChannel.state, state), 50, new FileChatArchive(kept));
+  const version = app.getVersion();
+  const drivers: Record<ChatAgent, DriverFactory> = {
+    claude: claudeEngine(loadClaudeSdk, { executable: executable("claude"), extra: gitTools, label: toolLabel }),
+    codex: codexEngine(serverWire(executable("codex")), version),
+    grok: grokEngine(grokWire(executable("grok"), (command, args, cwd) => spawn(command, args, { cwd, env: cliEnv(process.env), stdio: "pipe" })), version),
+  };
+  const engines = Object.fromEntries(CHAT_AGENTS.map((a) => [a, needsCli(a, executable(a), drivers[a])])) as typeof drivers;
+  const service = new ChatService(engines, (state) => send(ChatChannel.state, state), 50, new FileChatArchive(kept));
   const own = (event: Electron.IpcMainInvokeEvent) => isOwnPage(event.senderFrame?.url ?? "");
   const text = (v: unknown) => (typeof v === "string" ? v : "");
-  
+
   ipcMain.handle(ChatChannel.start, (event, options: unknown) => {
     if (!own(event)) return { error: "Chats are only for terminALL's own window." };
     const o = (typeof options === "object" && options !== null ? options : {}) as Partial<ChatStart>;

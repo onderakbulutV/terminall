@@ -48,7 +48,7 @@ export function SessionsTable({ groups, idleOpen, onToggleIdle, now, selected, o
     <div ref={box}>
       {!rows.length && (
         <p className="p-6 text-body text-muted">
-          No session is open. In the sidebar, choose + beside a workspace to start Claude Code or Codex.
+          No session is open. In the sidebar, choose + beside a workspace to start a coding agent.
         </p>
       )}
       {rows.length > 0 && (
