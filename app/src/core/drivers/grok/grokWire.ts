@@ -1,6 +1,6 @@
 // The line wire to `grok agent stdio`: Grok's agent speaks the Agent Client Protocol, JSON-RPC 2.0 with one message
-// per line each way. terminALL passes no flag that approves steps; what Grok asks about follows the user's own Grok
-// settings.
+// per line each way. It runs in Grok's asking mode whatever the user's Grok settings say (they may let everything
+// through in its own window): here each step is asked in terminALL. The user's own allow and deny rules still count.
 import type { ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { LineWire } from "../rpc";
@@ -13,7 +13,7 @@ export type OpenWire = (cwd: string, model: string) => LineWire;
 export type StartProcess = (command: string, args: string[], cwd: string) => ChildProcess;
 
 /** The arguments Grok's agent runs with. */
-export const grokArgs = (model: string): string[] => ["agent", ...(model ? ["--model", model] : []), "stdio"];
+export const grokArgs = (model: string): string[] => ["--permission-mode", "default", "agent", ...(model ? ["--model", model] : []), "stdio"];
 
 /** A message as JSON-RPC 2.0 wants it: marked with its version. */
 const versioned = (line: string): string => (line.startsWith("{") ? `{"jsonrpc":"2.0",${line.slice(1)}` : line);

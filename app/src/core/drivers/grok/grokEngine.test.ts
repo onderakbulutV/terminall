@@ -23,17 +23,17 @@ async function open(start: Partial<DriverStart> = {}) {
 describe("the Grok driver", () => {
   it("starts grok's agent in the folder, without automatic approval, and opens a session", async () => {
     const { grok, of, sent } = await open();
-    expect(grok.started).toEqual([{ command: "/usr/local/bin/grok", args: ["agent", "stdio"], cwd: ROOT }]);
+    expect(grok.started).toEqual([{ command: "/usr/local/bin/grok", args: ["--permission-mode", "default", "agent", "stdio"], cwd: ROOT }]);
     expect(sent("initialize")[0]).toMatchObject({ jsonrpc: "2.0", params: { protocolVersion: ACP_VERSION,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: "terminall", version: "2.2.0" } } });
-    expect(sent("session/new")[0].params).toEqual({ cwd: ROOT, mcpServers: [] });
+    expect(sent("session/new")[0].params).toEqual({ cwd: ROOT, mcpServers: [], _meta: { yoloMode: false } });
     expect(of("session")).toEqual([{ type: "session", sessionId: "gs-1" }]);
   });
 
   it("passes the chosen model on its command line", async () => {
-    expect(grokArgs("")).toEqual(["agent", "stdio"]);
+    expect(grokArgs("")).toEqual(["--permission-mode", "default", "agent", "stdio"]);
     const { grok, of } = await open({ model: "grok-code-fast-1" });
-    expect(grok.started[0].args).toEqual(["agent", "--model", "grok-code-fast-1", "stdio"]);
+    expect(grok.started[0].args).toEqual(["--permission-mode", "default", "agent", "--model", "grok-code-fast-1", "stdio"]);
     expect(of("session")[0].model).toBe("grok-code-fast-1");
   });
 

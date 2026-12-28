@@ -40,7 +40,7 @@ describe("the runner", () => {
     run.model = "grok-code-fast-1";
     await run.start("run the tests");
     await waitUntil(() => ev.of("approval").length === 1);
-    expect(grok.started[0]).toEqual({ command: "grok", args: ["agent", "--model", "grok-code-fast-1", "stdio"], cwd: "/code/app" });
+    expect(grok.started[0]).toEqual({ command: "grok", args: ["--permission-mode", "default", "agent", "--model", "grok-code-fast-1", "stdio"], cwd: "/code/app" });
     expect(ev.of("started")).toEqual([started("gs-1")]);
     expect(ev.of("activity").map((e) => e.text)).toEqual(["Command: npm test"]);
     const a = ev.of("approval")[0];
