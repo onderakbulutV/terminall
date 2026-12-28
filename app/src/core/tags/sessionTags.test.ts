@@ -13,8 +13,8 @@ function setup(sessions: Session[], owners: [string, Owner][] = [], adoptions: [
   const dashboard = {
     sessions,
     ordered: (includeClosed: boolean) => sessions.filter((s) => includeClosed || s.live),
-    codexOwners: new Map(owners),
-    codexAdoptions: new Map(adoptions),
+    owners: new Map(owners),
+    adoptions: new Map(adoptions),
   } as unknown as Dashboard;
   let n = 0;
   const tags = new Tags(null, { newId: () => `t0000000${n++}` });

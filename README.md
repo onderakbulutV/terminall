@@ -80,7 +80,7 @@ Things to try: `y` for a session's replies, `d` for its git changes; **Agents** 
 
 ## Good to know
 
-- **Watching is local.** terminALL reads the files Claude Code and Codex keep under `~/.claude` and `~/.codex`, and doesn't change them. Watching sessions makes no network calls and doesn't use your plan.
+- **Watching is local.** terminALL reads the files the coding agents keep under `~/.claude`, `~/.codex` and `~/.grok`, and doesn't change them. Watching sessions makes no network calls and doesn't use your plan.
 - **Chats and agents use your subscription.** A chat, an agent's step or a draft runs Claude Code or Codex on your own Claude or ChatGPT subscription, so it counts against your plan as using them directly does. The $ values in the overview estimate API-equivalent usage, to compare sessions; your charges depend on your plan.
 - **You approve what changes things.** Claude chats ask before a file change or a command that isn't read-only; Codex chats ask before every command and file change, and can't reach the network. An agent's steps wait for your approval, except for an agent you put in Auto mode.
 - **macOS asks for permissions when they are first needed:** to reach the folders your projects are in, and for the microphone and speech recognition, only when you dictate.

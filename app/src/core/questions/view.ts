@@ -7,11 +7,11 @@ import { fingerprint, rowTitle, takesText, type Question } from "./question";
 /** Reads a Codex screen into a Question (Codex's own parser; not part of this module). */
 export type ScreenParser = (screen: string) => Question | null;
 
-/** The question on a session's screen, read with its agent's parser. Without a Codex parser a Codex
- *  screen has no question. */
+/** The question on a session's screen, read with its agent's parser. Without a parser of its
+ *  agent a screen has no question. */
 export function parseFor(agent: string, screen: string, codex?: ScreenParser): Question | null {
   if (agent === "codex") return codex ? codex(screen) : null;
-  return parseQuestion(screen);
+  return agent === "claude" ? parseQuestion(screen) : null;
 }
 
 export type { QuestionRowView, QuestionView };

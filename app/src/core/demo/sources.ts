@@ -22,6 +22,7 @@ export function demoSources(world: DemoWorld, appShells: ProcessTable,
     home: world.home,
     claudeDir: world.claudeDir,
     codexHome: world.codexHome,
+    grokHome: join(world.home, ".grok"),
     processes: (pids) => {
       const table = appShells(pids.filter((pid) => !claude.has(pid)));
       // an app terminal on a tty the demo uses is left out, so no demo row links to a real shell

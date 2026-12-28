@@ -7,6 +7,7 @@ import type { CodexSessions } from "./codex/sessions";
 import type { CodexLimits } from "./codex/limits";
 import type { Owner } from "./codex/owners";
 import { STATUS_ORDER, type Session } from "./claude/session";
+import type { SessionReader } from "./sessionReader";
 import type { CoreSettings } from "./settings";
 import { StatusFeed, type SentKind } from "./statusFeed";
 
@@ -20,10 +21,10 @@ export class Dashboard {
   formatIssuesNow: string[] = [];
   claudeVersion = "";
   codexLimits: CodexLimits | null = null;
-  /** sid -> who a Codex row's tags belong to. */
-  codexOwners = new Map<string, Owner>();
-  /** A Codex window's own tag owner -> its thread's, for windows whose thread became known for sure. */
-  codexAdoptions = new Map<string, string>();
+  /** sid -> who a row's tags belong to (Claude Code's belong to their session). */
+  owners = new Map<string, Owner>();
+  /** A window's own tag owner -> its session's, for windows whose session became known for sure. */
+  adoptions = new Map<string, string>();
   readonly feed = new StatusFeed();
   /** Sessions left out of the dashboard: the agents' own drafts (by their folder). */
   hide: (cwd: string) => boolean = () => false;
@@ -34,15 +35,19 @@ export class Dashboard {
     private readonly settings: CoreSettings,
     /** Codex's sessions too; null leaves Codex out. */
     private readonly codex: CodexSessions | null = null,
+    /** The other agents'. */
+    private readonly others: readonly SessionReader[] = [],
   ) {}
 
   refresh(now: number): void {
     const scan = this.claude.scan(now);
     const codex = this.codex?.scan(now);
-    this.sessions = [...scan.sessions, ...(codex?.sessions ?? [])].filter((s) => !this.hide(s.cwd));
+    const others = this.others.map((r) => r.scan(now));
+    this.sessions = [...scan.sessions, ...(codex?.sessions ?? []), ...others.flatMap((o) => o.sessions)].filter((s) => !this.hide(s.cwd));
     this.codexLimits = codex?.limits ?? null;
-    this.codexOwners = codex?.owners ?? new Map();
-    this.codexAdoptions = codex?.adoptions ?? new Map();
+    const owned = [...(codex ? [codex] : []), ...others];
+    this.owners = new Map(owned.flatMap((o) => [...o.owners]));
+    this.adoptions = new Map(owned.flatMap((o) => [...(o.adoptions ?? [])]));
     const replies = scan.sessions
       .filter((s) => s.agent === "claude")      // the window is Claude's plan
       .flatMap((s) => s.transcripts.flatMap((t) => [...t.msgs.values()].map((m) => m.ts)));
@@ -64,6 +69,7 @@ export class Dashboard {
   rescan(): void {
     this.claude.rescan();
     this.codex?.rescan();
+    for (const r of this.others) r.rescan();
   }
 
   /** Sessions by status (working first), then by latest activity; the closed ones only when asked. */

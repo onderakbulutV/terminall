@@ -2,6 +2,7 @@
 // background jobs through `claude stop`, since one ended any other way starts again). Its conversation is kept by
 // the agent, so it can be continued later. Only a session listed as open, whose process still is that agent, is
 // closed: a pid used again by another program is never signalled.
+import { AGENT_IDS, AGENTS } from "@shared/agents";
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { findCli } from "../agent/cli";
@@ -24,7 +25,7 @@ export interface SessionCloser {
   stopBackground(id: string): Promise<void>;
 }
 
-const AGENT_COMMAND = /claude|codex|node/i;
+const AGENT_COMMAND = new RegExp(`${AGENT_IDS.map((a) => AGENTS[a].command).join("|")}|node`, "i");
 
 export async function closeSession(sid: string, sessions: Session[], closer: SessionCloser): Promise<CloseResult> {
   const s = sessions.find((x) => x.sid === sid);
