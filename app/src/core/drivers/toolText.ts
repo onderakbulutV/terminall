@@ -39,14 +39,19 @@ export function toolSummary(tool: string, input: unknown, cwd = ""): string {
   }
 }
 
+const SHOWN = 20_000;
+/** A long text as a permission request shows it: whole, or saying how much of it isn't there. */
+export const whole = (text: string, most = SHOWN): string =>
+  (text.length > most ? `${text.slice(0, most)}\n… (${(text.length - most).toLocaleString("en-US")} more characters not shown)` : text);
+
 /** What a permission request shows in full: the whole command, or the file and what goes into it. */
 export function permissionDetail(tool: string, input: unknown, cwd = ""): string {
   const i = obj(input);
   const file = shortPath(str(i.file_path), cwd);
   if (tool === "Bash") return str(i.command);
-  if (tool === "Write") return `${file}\n\n${str(i.content).slice(0, 2000)}`;
-  if (tool === "Edit") return `${file}\n\n- ${str(i.old_string).slice(0, 1000)}\n+ ${str(i.new_string).slice(0, 1000)}`;
-  return JSON.stringify(i, null, 2).slice(0, 2000);
+  if (tool === "Write") return `${file}\n\n${whole(str(i.content))}`;
+  if (tool === "Edit") return `${file}\n\n- ${whole(str(i.old_string), SHOWN / 2)}\n+ ${whole(str(i.new_string), SHOWN / 2)}`;
+  return whole(JSON.stringify(i, null, 2));
 }
 
 /** A tool's name as a chat shows it: another server's as "tool (server)". */

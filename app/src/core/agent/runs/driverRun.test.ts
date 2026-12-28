@@ -205,7 +205,7 @@ describe("Claude Code in the background", () => {
   it("withdraws an approval it cancels, and shows a long change cut", async () => {
     const { run, ev } = claudeRun(async function* (_text, can) {
       const cancel = new AbortController();
-      const asked = can("Write", { file_path: "/p/a.txt", content: "é".repeat(5000) }, { signal: cancel.signal });
+      const asked = can("Write", { file_path: "/p/a.txt", content: "é".repeat(21_000) }, { signal: cancel.signal });
       setTimeout(() => cancel.abort(), 20);
       await asked;
       yield result("stopped");
@@ -218,6 +218,16 @@ describe("Claude Code in the background", () => {
     await waitUntil(() => ev.of("resolved").length);
     expect(ev.of("resolved")).toEqual([resolved(a.id)]);
     expect(run.answer(a.id, true)).toBe(false);
+  });
+});
+
+describe("what a run asks to do", () => {
+  it("is shown whole, so what a long command does at its end can be read before you allow it", async () => {
+    const command = `${"echo building\n".repeat(400)}rm -r old-build`;
+    const { run, ev } = claudeRun(async function* (_text, can) { await can("Bash", { command, description: "Build" }, { signal: never }); yield result(""); });
+    await run.start("Do it");
+    await waitUntil(() => ev.of("approval").length);
+    expect(ev.of("approval")[0].detail).toContain("rm -r old-build");
   });
 });
 

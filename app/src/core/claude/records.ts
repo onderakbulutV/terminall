@@ -18,7 +18,7 @@ export function toolSummary(name: string, input: Json, home: string): string {
 }
 
 /** A tool call's input in full, for the timeline: the command for Bash, else its fields. */
-export function toolDetail(name: string, input: Json): string {
+export function toolDetail(name: string, input: Json, limit = DETAIL_CHARS): string {
   let text: string;
   if (name === "Bash" && input.command) {
     text = "$ " + String(input.command) + (input.description ? `\n# ${String(input.description)}` : "");
@@ -28,7 +28,7 @@ export function toolDetail(name: string, input: Json): string {
       .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
       .join("\n");
   }
-  return clip(text, DETAIL_CHARS);
+  return clip(text, limit);
 }
 
 /** The text of a tool result's content (a string, or a list of text blocks). */

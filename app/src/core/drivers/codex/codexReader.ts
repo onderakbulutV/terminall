@@ -5,7 +5,7 @@ import type { AgentEvent, ToolStatus } from "@shared/agentHost";
 import { signInMessage } from "@shared/agentAccounts";
 import { authFailure } from "../../agent/accounts";
 import { limitReached } from "../../agent/planLimit";
-import { clip, firstLine, shortPath } from "../toolText";
+import { clip, firstLine, shortPath, whole } from "../toolText";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
@@ -81,7 +81,7 @@ export class CodexReader {
     return {
       paths: changes.map((ch) => str(ch.path)).filter(Boolean),
       summary: changes.map((ch) => changeLine(ch, this.root)).join(", ") || "Files in this folder",
-      detail: changes.map((ch) => `${changeLine(ch, this.root)}\n${str(ch.diff).slice(0, 2000)}`).join("\n\n"),
+      detail: changes.map((ch) => `${changeLine(ch, this.root)}\n${whole(str(ch.diff))}`).join("\n\n"),
     };
   }
 

@@ -1,7 +1,7 @@
 // Turns what Grok's agent tells about a turn (session/update: its reply in pieces, its tool calls as they start and
 // change, its plan) into a chat's steps, and says what a permission request asks. The turn's end is the engine's.
 import type { Action, AgentEvent, ToolStatus } from "@shared/agentHost";
-import { clip, firstLine, shortPath } from "../toolText";
+import { clip, firstLine, shortPath, whole } from "../toolText";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
@@ -101,13 +101,13 @@ export class GrokReader {
     const paths = FILES.has(call.kind) ? pathsOf(call) : [];
     if (paths.length) {
       const diffs = call.content.filter((c) => c.type === "diff").map((c) =>
-        `${shortPath(str(c.path), this.root)}\n${str(c.oldText) ? `- ${str(c.oldText).slice(0, 1000)}\n` : ""}+ ${str(c.newText).slice(0, 1000)}`);
+        `${shortPath(str(c.path), this.root)}\n${str(c.oldText) ? `- ${whole(str(c.oldText))}\n` : ""}+ ${whole(str(c.newText))}`);
       return { tool, summary: this.summary(call), detail: diffs.join("\n\n") || call.title, action: { kind: "files", paths } };
     }
     // a command or a change that doesn't say what it is, and any other tool: named so that a check never takes it
     // for a tool it knows, so you are asked
     const input = obj(call.rawInput);
-    return { tool, summary: this.summary(call), detail: JSON.stringify(input, null, 2).slice(0, 2000),
+    return { tool, summary: this.summary(call), detail: whole(JSON.stringify(input, null, 2)),
       action: { kind: "tool", name: `Grok ${call.kind}`, input, ...(call.title ? { description: call.title } : {}) } };
   }
 
