@@ -21,6 +21,8 @@ describe("the models an agent may choose for a step", () => {
     const models = { claude: [{ id: "opus", label: "Opus 5.5", isDefault: false }, listed("default", true)], codex: [] };
     expect(modelsLine(null)).toBe("");
     expect(modelsLine(models)).toContain("- Claude Code: opus (Opus 5.5) [strongest], default [unclassified, its default]");
+    expect(modelsLine({ claude: ["5.6", "4.6"].map((v) => ({ id: `opus-${v}`, label: `Opus ${v}`, isDefault: false })) }))
+      .toContain("opus-5.6 (Opus 5.6) [strongest], opus-4.6 (Opus 4.6) [strongest, older version]");
     expect(modelsLine(models)).toContain("- Codex: none listed: only its default");
     expect(modelsLine(models)).not.toContain("- Grok");                          // not installed: not offered
     expect(modelsLine(models)).toContain('or "" to');

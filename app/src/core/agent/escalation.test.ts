@@ -16,6 +16,14 @@ describe("a step one tier up", () => {
       changed: "model claude-opus-5-5, max effort" });
   });
 
+  it("prefers the newest version of a model to an older one, and moves up from an older one", () => {
+    const opus = ["4.6", "5.6", "5.5"].map((v) => ({ id: `claude-opus-${v.replace(".", "-")}`, label: `Opus ${v}`, isDefault: false }));
+    for (const model of ["claude-opus-4-6", "claude-sonnet-5-5"]) {
+      expect(escalate(task({ model }), 2, { claude: opus }, { claude: opus }).task.model).toBe("claude-opus-5-6");
+    }
+    expect(escalate(task({ model: "claude-opus-5-6", effort: "max" }), 2, { claude: opus }, { claude: opus }).changed).toBe("");
+  });
+
   it("goes only as high as the model takes, and leaves what can't go up", () => {
     const codex = task({ agent: "codex", model: "gpt-7-sol", effort: "xhigh" });
     expect(escalate(codex, 2, allowed, listed)).toEqual({ task: codex, changed: "" });

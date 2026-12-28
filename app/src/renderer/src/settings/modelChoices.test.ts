@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { olderModels } from "@shared/modelTiers";
 import type { ProviderModels } from "@shared/agentModels";
-import { canSwitchOff, draftChoices, isDraftingCli, listStatus, modelLabel, olderModels, splitOlder, stepRows, switchStepModel } from "./modelChoices";
+import { canSwitchOff, draftChoices, isDraftingCli, listStatus, modelLabel, splitOlder, stepRows, switchStepModel } from "./modelChoices";
 
 const list = (status: ProviderModels["status"], ids: string[] = [], defaultId = ""): ProviderModels => ({ provider: "claude", status,
   models: ids.map((id) => ({ id, label: id.toUpperCase(), isDefault: id === defaultId })), checkedAt: 3600, problem: "SECRET-PROBLEM" });
