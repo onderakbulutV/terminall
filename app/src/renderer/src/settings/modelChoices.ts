@@ -3,7 +3,7 @@
 import { AGENT_IDS, supervisorId, type SupervisorId } from "@shared/agents";
 import { CLI_DEFAULT, CLI_DEFAULT_LABEL, type AgentModel, type ModelProvider, type ProviderModels } from "@shared/agentModels";
 import type { AgentSettings } from "@shared/settings";
-import { compareVersions, versionIn } from "@shared/versions";
+import { olderModels } from "@shared/modelTiers";
 
 export type ModelLists = Partial<Record<ModelProvider, ProviderModels>>;
 export type DraftingCli = SupervisorId;
@@ -30,23 +30,6 @@ export interface ModelChoice {
 }
 
 export const OLDER_MODELS = "Older models";
-
-/** A model's name without its version: "Opus 5.6" and "Opus 5.5" are the same one, "Opus 5.6 (1M context)" another. */
-const familyOf = (label: string): string => label.replace(versionIn(label), " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-
-/** The ids of the older models: those the CLI calls older, and those with a newer version of the same model listed. */
-export function olderModels(models: readonly AgentModel[]): Set<string> {
-  const newest = new Map<string, string>();
-  for (const m of models) {
-    const version = versionIn(m.label), family = familyOf(m.label), best = newest.get(family);
-    if (version && (!best || compareVersions(version, best) > 0)) newest.set(family, version);
-  }
-  const old = models.filter((m) => {
-    const version = versionIn(m.label), best = newest.get(familyOf(m.label));
-    return m.older || (!!version && !!best && compareVersions(version, best) < 0);
-  });
-  return new Set(old.length < models.length ? old.map((m) => m.id) : []);
-}
 
 /** The rows shown at once and the ones behind "Older models"; the chosen model is always among the first. */
 export function splitOlder<T extends ModelChoice>(rows: readonly T[], chosen = CLI_DEFAULT): { current: T[]; older: T[] } {

@@ -42,7 +42,7 @@ export function StepModelsGroup({ provider, list, loading, saved, onChange }:
   const [open, setOpen] = useState(false);
   const worker = agentName(provider);
   const row = (r: StepRow) => (
-    <Field key={r.id} name={<span>{r.label} <span className="text-muted">· {TIER_LABELS[tierOf(provider, r.id)]}</span>
+    <Field key={r.id} name={<span>{r.label} {!r.older && <span className="text-muted">· {TIER_LABELS[tierOf(provider, r.id)]}</span>}
       {!r.listed && <span className="text-muted"> ({NOT_LISTED})</span>}</span>}
       help={r.listed ? (r.isDefault ? `${worker}'s own default.` : undefined) : `Saved, but ${worker} doesn't list it now: a step can't run with it until it does.`}>
       <Toggle label={`Allow ${r.label}`} on={r.allowed} disabled={r.allowed && !canSwitchOff(rows, r.id)}

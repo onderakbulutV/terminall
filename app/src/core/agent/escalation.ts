@@ -1,6 +1,6 @@
 // A step after a failure runs one tier up: first with more effort, then on the strongest model its worker may use.
 // DOM-free; the supervisor (supervisor.ts) decides when, this decides what.
-import { tierOf, type Tier } from "@shared/modelTiers";
+import { olderModels, tierOf, type Tier } from "@shared/modelTiers";
 import type { ModelProvider } from "@shared/agentModels";
 import type { StepModels, Task } from "./protocol";
 
@@ -18,8 +18,10 @@ export function escalate(task: Task, level: Level, allowed: StepModels, listed: 
   let model = task.model ?? "";
   if (level === 2 && provider) {
     const choices = allowed?.[provider] ?? [];
-    const best = [...choices].sort((a, b) => RANK[tierOf(provider, b.id)] - RANK[tierOf(provider, a.id)])[0];
-    if (best && (!model || RANK[tierOf(provider, best.id)] > RANK[tierOf(provider, model)])) model = best.id;
+    const older = olderModels(listed?.[provider] ?? choices);
+    const rank = (id: string) => RANK[tierOf(provider, id)] - (older.has(id) ? 0.5 : 0);        // behind the newest of its kind
+    const best = [...choices].sort((a, b) => rank(b.id) - rank(a.id))[0];
+    if (best && (!model || rank(best.id) > rank(model))) model = best.id;
   }
   const takes = (effort: string) => {
     const runs = provider ? (listed?.[provider] ?? []).find((m) => (model ? m.id === model : m.isDefault)) : undefined;
