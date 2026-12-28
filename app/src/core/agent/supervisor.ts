@@ -24,6 +24,7 @@ import { AutoMode } from "./supervisorAuto";
 import { currentCards, keptBranches, leftOutLine, roundUnderWay } from "./pieceState";
 import type { PieceStart } from "./pieceTrees";
 import { Pieces, type PiecesOptions } from "./pieces";
+import type { RunChanges } from "../git/runChanges";
 import { addBrief, follow, releaseClosedSlots, slotProblem, stepCard, type StepHost } from "./supervisorSteps";
 import { effortFor } from "./stepModelChoice";
 import { CODEX_FULL, type CodexWindow } from "@shared/dashboard";
@@ -782,6 +783,7 @@ export class Agents implements StepHost {
       if (checks?.length) this.note(m, `The checks passed: ${checks.map((c) => `${c.command} in ${c.project}`).join(", ")}.`);
       const checked = checks === null ? "" : checks.length ? " terminALL's checks passed."
         : " Not checked by terminALL: no check command is set for its projects (Settings › Supervisor).";
+      m.branch ||= workBranch(this.chat.cards.filter((c) => c.owner === m!.id));
       this.set(m, DONE, told + checked + leftOutLine(m));
       this.pieces.forget(m);
     }
@@ -867,6 +869,13 @@ export function nameBranch(m: Mission, d: Pick<Decision, "action" | "branch">): 
   if (m.branch || !m.type().oneBranch) return;
   if (d.branch) m.branch = d.branch;
   else if (d.action === SEND) m.branch = fallbackBranch(m.id);
+}
+
+/** The branch the steps of an agent left their commits on, when a step made one of its own ("" when none did): the work
+ *  can then be delivered though the agent's type doesn't ask for one branch. */
+export function workBranch(cards: readonly Pick<Card, "runChanges">[]): string {
+  const made = cards.map((c) => c.runChanges as unknown as Partial<RunChanges>).filter((r) => r.commits?.length && r.endBranch && r.endBranch !== r.startBranch);
+  return made.at(-1)?.endBranch ?? "";
 }
 
 /** The steps a decision sends that aren't helpers: its one task, or those that run side by side. */

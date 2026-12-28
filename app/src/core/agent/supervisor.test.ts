@@ -1,3 +1,4 @@
+import type { Card } from "./drafts";
 import { agentBranchName } from "@shared/git";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +17,7 @@ import { ScriptedSupervisor } from "./scriptedSupervisor";
 import { hm } from "./clockText";
 import type { CheckResult } from "./doneChecks";
 import { diskStepFiles, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
-import { Agents, CHECK_TRIES, nameBranch, type Limits, REPLANS, STALL_ROUNDS, type AgentsOptions } from "./supervisor";
+import { Agents, CHECK_TRIES, nameBranch, type Limits, REPLANS, STALL_ROUNDS, workBranch, type AgentsOptions } from "./supervisor";
 import { AUTO_ALLOWED, AUTO_DECIDES_NEXT, AUTO_HELD, NO_SUPERVISOR, PLAN_APPROVED, PLAN_FIRST_ON, type Supervisor } from "./supervisorSystem";
 import { AgentTypes } from "./typesStore";
 import { listed } from "./modelTesting";
@@ -1069,6 +1070,13 @@ describe("the supervisor's instructions", () => {
 });
 
 describe("an agent's branch", () => {
+  it("is the one its last step made and committed on, when its type asks for none", () => {
+    const step = (startBranch: string, endBranch: string, commits = 1) =>
+      ({ runChanges: { startBranch, endBranch, commits: Array.from({ length: commits }, () => ({ hash: "a", subject: "b" })) } }) as unknown as Card;
+    expect(workBranch([step("main", "feature/a"), step("main", "feature/b"), step("feature/b", "feature/b")])).toBe("feature/b");
+    for (const none of [step("main", "main"), step("main", "feature/a", 0), step("main", ""), { runChanges: {} } as Card]) expect(workBranch([none])).toBe("");
+  });
+
   it("is named once, in English, by the supervisor, else after the agent's id when it sends a step", () => {
     const m = { branch: "", id: "agent-7", type: () => ({ oneBranch: true }) } as unknown as Parameters<typeof nameBranch>[0];
     nameBranch(m, { action: "ask", branch: "" });
