@@ -15,8 +15,8 @@ export function currentSession(tab: Tab | undefined, sessions: SessionRow[] | un
 
 /** Why the session view is empty, for `tab` in the middle. */
 export function noSessionWhy(tab: Tab | undefined): string {
-  return tab?.kind === "terminal" ? "No Claude Code or Codex session runs in this terminal."
-    : "Show a terminal running Claude Code or Codex in the middle to follow its session here.";
+  return tab?.kind === "terminal" ? "No coding agent runs in this terminal."
+    : "Show a terminal running a coding agent in the middle to follow its session here.";
 }
 
 /** Where a chat of the panel's own starts: the folder of the middle's tab (`tabFolder`: a terminal's or a chat's),

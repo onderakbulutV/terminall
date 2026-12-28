@@ -12,6 +12,8 @@ const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
 interface ToolCall {
   id: string;
   title: string;
+  /** What Grok itself calls the tool ("List Files"), only to show: what is asked goes by `kind`. */
+  label: string;
   kind: string;
   status: string;
   content: Obj[];
@@ -119,10 +121,11 @@ export class GrokReader {
 
   private merge(u: Obj): ToolCall {
     const id = str(u.toolCallId);
-    const was = this.calls.get(id) ?? { id, title: "", kind: "other", status: "pending", content: [], locations: [], rawInput: undefined, rawOutput: undefined };
+    const was = this.calls.get(id) ?? { id, title: "", label: "", kind: "other", status: "pending", content: [], locations: [], rawInput: undefined, rawOutput: undefined };
     const call: ToolCall = {
       id,
       title: str(u.title) || was.title,
+      label: str(obj(obj(u._meta)["x.ai/tool"]).label).slice(0, 40) || was.label,
       kind: str(u.kind) || was.kind,
       status: str(u.status) || was.status,
       content: Array.isArray(u.content) ? list(u.content) : was.content,
@@ -135,12 +138,12 @@ export class GrokReader {
   }
 
   private label(call: ToolCall): string {
-    return LABEL[call.kind] ?? "Tool";
+    return LABEL[call.kind] ?? (call.label || "Tool");
   }
 
   private summary(call: ToolCall): string {
     if (call.kind === "execute") return firstLine(commandOf(call) || call.title);
-    if (FILES.has(call.kind)) {
+    if (FILES.has(call.kind) || call.kind === "read") {
       const paths = pathsOf(call).map((p) => shortPath(p, this.root));
       if (paths.length) return firstLine(paths.join(", "));
     }

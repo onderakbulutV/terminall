@@ -42,7 +42,7 @@ const LIST = {
   grok: {
     name: "Grok", short: "Grok", command: "grok", resume: (id: string) => `grok --resume ${id}`,
     signIn: "{exe} login", signOut: "{exe} logout",
-    chats: false, installs: false, help: "https://docs.x.ai/build/overview", home: ".grok/bin/grok", plan: "Grok", priced: false, tone: "bright",
+    chats: true, installs: false, help: "https://docs.x.ai/build/overview", home: ".grok/bin/grok", plan: "Grok", priced: false, tone: "bright",
   },
 } as const satisfies Record<string, AgentInfo>;
 

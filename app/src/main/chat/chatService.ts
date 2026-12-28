@@ -1,6 +1,7 @@
 // The window's chats: each runs an agent (Claude Code or Codex) through its engine in a folder, and the window gets
 // its state as it changes. Chats are kept in the archive, so ended ones (from this run or an earlier one) can be
 // picked up again in place. The service knows chats, not agents: each agent's engine is given to it.
+import { agentName } from "@shared/agents";
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
@@ -18,7 +19,6 @@ interface Chat {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-const NAMES: Record<ChatAgent, string> = { claude: "Claude Code", codex: "Codex" };
 const isFolder = (p: string) => { try { return isAbsolute(p) && existsSync(p) && statSync(p).isDirectory(); } catch { return false; } };
 
 export class ChatService {
@@ -64,7 +64,7 @@ export class ChatService {
       this.chats.delete(id);
       if (earlier) this.remember(earlier);
       if (e instanceof NotInstalled) return { error: e.message, notInstalled: true };
-      return { error: `${NAMES[options.agent]} couldn't start: ${problemText(e)}` };
+      return { error: `${agentName(options.agent)} couldn't start: ${problemText(e)}` };
     }
     if (conversation.state().status === "starting") conversation.idle();   // its engine is ready for your first message
     this.emit(id, true);

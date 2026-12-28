@@ -6,7 +6,7 @@ export function AgentOff() {
   return (
     <div className="flex max-w-xl flex-col gap-2 p-6 text-body">
       <p className="text-text">
-        An agent works on a goal one step at a time: its supervisor plans each step, a Claude Code or Codex session does
+        An agent works on a goal one step at a time: its supervisor plans each step, a coding agent does
         it, and the supervisor reads the answer before the next one.
       </p>
       <p className="text-muted">Agents are off. Turn them on in Settings › Agents.</p>

@@ -49,7 +49,8 @@ class GrokEngine implements AgentDriver {
 
   handlers(): RpcHandlers {
     return {
-      notification: (method, params) => { if (method === "session/update") this.reader.take(obj(params).update); },
+      // what Grok tells while it loads a session is its history, which the chat already shows
+      notification: (method, params) => { if (method === "session/update" && this.live) this.reader.take(obj(params).update); },
       request: (method, params) => this.asked(method, params),
       closed: (why) => this.stopped(why),
     };
@@ -58,7 +59,6 @@ class GrokEngine implements AgentDriver {
   /** Joins the agent and starts the chat's session. */
   async begin(rpc: RpcConnection, start: DriverStart, version: string): Promise<void> {
     this.rpc = rpc;
-    if (start.resume) throw new Error("Grok can't pick up an earlier session here yet.");
     const hello = obj(await rpc.request("initialize", {
       protocolVersion: ACP_VERSION,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
@@ -67,8 +67,12 @@ class GrokEngine implements AgentDriver {
     if (typeof hello.protocolVersion === "number" && hello.protocolVersion !== ACP_VERSION) {
       throw new Error(`This Grok speaks version ${hello.protocolVersion} of its protocol, and terminALL speaks ${ACP_VERSION}.`);
     }
-    const reply = obj(await rpc.request("session/new", { cwd: start.cwd, mcpServers: [] }));
-    this.session = str(reply.sessionId);
+    if (start.resume && obj(hello.agentCapabilities).loadSession !== true) {
+      throw new Error("This Grok can't pick up an earlier session. Update it with `grok update`, or start a new chat.");
+    }
+    const at = { cwd: start.cwd, mcpServers: [] };
+    const reply = obj(await (start.resume ? rpc.request("session/load", { ...at, sessionId: start.resume }) : rpc.request("session/new", at)));
+    this.session = start.resume || str(reply.sessionId);
     if (!this.session) throw new Error("Grok didn't open a session.");
     const model = start.model || str(obj(reply.models).currentModelId);
     this.host.emit({ type: "session", sessionId: this.session, ...(model ? { model } : {}) });

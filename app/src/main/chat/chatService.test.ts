@@ -2,6 +2,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { ChatAgent } from "@shared/agents";
+import { grokEngine } from "../../core/drivers/grok/grokEngine";
+import { grokWire } from "../../core/drivers/grok/grokWire";
+import { fakeGrok } from "../../core/drivers/grok/fakeGrok";
 import type { ChatState } from "@shared/chat";
 import type { ChatArchive } from "./chatArchive";
 import { ChatService } from "./chatService";
@@ -12,14 +16,15 @@ import { fakeClaude } from "../../core/drivers/claude/fakeClaude";
 import { needsCli } from "../../core/drivers/needsCli";
 
 
+const grok = grokEngine(grokWire("grok", fakeGrok().start));
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 function setup() {
   const claude = fakeClaude();
   const codex = fakeCodexServer();
   const states: ChatState[] = [];
-  const service = new ChatService({ claude: claudeEngine(async () => claude.start), codex: codexEngine(codex.open) }, (s) => states.push(s), 0);
-  const start = async (agent: "claude" | "codex", extra = {}) => {
+  const service = new ChatService({ claude: claudeEngine(async () => claude.start), codex: codexEngine(codex.open), grok }, (s) => states.push(s), 0);
+  const start = async (agent: ChatAgent, extra = {}) => {
     const r = await service.start({ agent, cwd: tmpdir(), ...extra });
     if (!("id" in r)) throw new Error(r.error);
     return r.id;
@@ -28,10 +33,23 @@ function setup() {
 }
 
 describe("chats", () => {
+  it("runs Grok like the others: its reply, and its question answered by you", async () => {
+    const { service, states, start } = setup();
+    const id = await start("grok");
+    service.send(id, "run the tests");
+    await settle();
+    const asked = states.at(-1)!.items.find((i) => i.kind === "permission");
+    expect(states.at(-1)).toMatchObject({ agent: "grok", status: "waiting" });
+    service.answer(id, asked!.id, true);
+    await settle();
+    expect(states.at(-1)!.status).toBe("idle");
+    expect(JSON.stringify(states.at(-1)!.items)).toContain("grok: run the tests");
+  });
+
   it("says an agent isn't installed instead of starting it, and starts it once it is", async () => {
     const { claude, codex } = setup();
     const folder = mkdtempSync(join(tmpdir(), "chat-clis-")), path = join(folder, "claude");
-    const service = new ChatService({ claude: needsCli("claude", path, claudeEngine(async () => claude.start)), codex: codexEngine(codex.open) }, () => {}, 0);
+    const service = new ChatService({ claude: needsCli("claude", path, claudeEngine(async () => claude.start)), codex: codexEngine(codex.open), grok }, () => {}, 0);
     expect(await service.start({ agent: "claude", cwd: tmpdir() }))
       .toEqual({ error: "Claude Code isn't installed. Install it in Settings › Providers.", notInstalled: true });
     expect(claude.options).toEqual([]);
@@ -135,7 +153,7 @@ describe("chats", () => {
     const kept = new Map<string, ChatState>();
     const archive: ChatArchive = { all: () => [...kept.values()], put: (c) => void kept.set(c.id, c), remove: (id) => void kept.delete(id), flush: () => undefined };
     const claude = fakeClaude();
-    const engines = { claude: claudeEngine(async () => claude.start), codex: codexEngine(fakeCodexServer().open) };
+    const engines = { claude: claudeEngine(async () => claude.start), codex: codexEngine(fakeCodexServer().open), grok };
     const first = new ChatService(engines, () => undefined, 0, archive);
     const quiet = await first.start({ agent: "claude", cwd: tmpdir() });
     const busy = await first.start({ agent: "claude", cwd: tmpdir(), workspace: "w-1" });
@@ -156,7 +174,7 @@ describe("chats", () => {
     const puts: string[] = [];
     const archive: ChatArchive = { all: () => [], put: (c) => void puts.push(c.status), remove: () => undefined, flush: () => undefined };
     const claude = fakeClaude();
-    const service = new ChatService({ claude: claudeEngine(async () => claude.start), codex: codexEngine(fakeCodexServer().open) },
+    const service = new ChatService({ claude: claudeEngine(async () => claude.start), codex: codexEngine(fakeCodexServer().open), grok },
       () => undefined, 5, archive);
     const r = await service.start({ agent: "claude", cwd: tmpdir() });
     if (!("id" in r)) throw new Error(r.error);

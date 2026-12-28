@@ -22,7 +22,7 @@ describe("the Library view", () => {
   });
 
   it("says what an entry is for", () => {
-    expect(kindLine(entry({ description: "A read-only review" }))).toBe("Prompt — for a Claude Code or Codex session · A read-only review");
+    expect(kindLine(entry({ description: "A read-only review" }))).toBe("Prompt — for a coding agent's session · A read-only review");
     expect(kindLine(entry({ kind: "command" }))).toBe("Command — for a terminal");
   });
 
