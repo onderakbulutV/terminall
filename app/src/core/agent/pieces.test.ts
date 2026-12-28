@@ -9,7 +9,7 @@ import { FakeGit, Runs, testChat } from "./chatTesting";
 import { ASKING, RUNNING, SENDING } from "./drafts";
 import { CODE, FakeWorld } from "./fixtures";
 import { restored as restoredCard } from "./inbox";
-import { DONE, fromJson, NEEDS_YOU, PLANNING, restored, STEP, STOPPED, toJson, type Mission } from "./missions";
+import { DONE, fromJson, NEEDS_YOU, PLANNING, restored, STEP, STOPPED, toJson, WAITING, type Mission } from "./missions";
 import { apart, FAILED, JOINED, MAKING, OUTSIDE, READY, WORKING } from "./pieceState";
 import { pieceJoins, type Kept, type Merged, type PieceJoins, type Put } from "./pieceJoin";
 import { pieceTrees, type PieceStart, type PieceTree, type PieceTrees } from "./pieceTrees";
@@ -714,15 +714,15 @@ describe("putting the steps' work together", () => {
     expect(t.m.note).toContain("Something its step started still runs in its worktree");
   });
 
-  it("doesn't start a settling step while the plan window it would use is used up, until you say so", async () => {
+  it("doesn't start a settling step while the plan window it would use is used up, until it starts over or you say so", async () => {
     const limits = { agentMinutes: 0, stepMinutes: 0, supervisor: "fake", codexWindows: [] };
     const t = await settling({ more: { limits: () => limits } }, (x) => {
       x.chat.usage.record({ provider: "codex", window: "5h", usedPercent: 100, resetsAt: x.world.now + 600, status: "rejected" }, x.world.now);
     });
-    expect([t.m.state, states(t.m), t.runs.made.length]).toEqual([NEEDS_YOU, [READY, WORKING], 2]);
-    expect(t.m.note).toContain("Codex's 5h plan window is 100% used");
+    expect([t.m.state, states(t.m), t.runs.made.length]).toEqual([WAITING, [READY, WORKING], 2]);
+    expect(t.m.note).toContain("Codex's 5-hour plan window is used up.");
     await refresh(t);
-    expect([t.m.state, t.runs.made.length, t.agents.view()[0].canReply]).toEqual([NEEDS_YOU, 2, true]);
+    expect([t.m.state, t.runs.made.length, t.agents.view()[0].canReply]).toEqual([WAITING, 2, true]);
     expect(t.agents.reply(t.m.id, "Go on anyway")).toEqual({ ok: true });
     await refresh(t);
     expect([t.m.state, t.runs.made.length]).toEqual([STEP, 3]);

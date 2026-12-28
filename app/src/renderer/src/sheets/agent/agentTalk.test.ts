@@ -73,6 +73,9 @@ describe("an agent's conversation", () => {
     expect(stepState(messages, 4, false)).toBe("stopped");
     expect(stepState([at("brief", 1, { slot: "a" }), at("brief", 2, { slot: "a" })], 0, true)).toBe("stopped");
     expect(stepState([at("brief", 1), at("report", 1, { status: "blocked" })], 0, true)).toBe("failed");
+    const cut = at("note", 1, { text: "Round 1's step stopped part-way", shown: "The step stopped part-way: Claude's plan is used up." });
+    expect([stepState([at("brief", 1), cut], 0, true), bubbleFor(cut, "R")]).toMatchObject(["stopped",
+      { title: "The step stopped part-way: Claude's plan is used up.", detail: false }]);
   });
 });
 

@@ -58,6 +58,8 @@ export interface Finished {
   unverified: boolean;
   /** It failed because this agent's sign-in is needed (`error` is then the safe message). */
   signIn?: ModelProvider;
+  /** It failed because this agent's plan is used up. */
+  limited?: true;
 }
 
 /** One of the run's own sub-agents, started or ended, with its task and model; and a step it took. */
@@ -90,8 +92,8 @@ export const approval = (id: string, kind: string, title: string, detail = "", m
   ({ type: "approval", id, kind, title, detail, ...(more.command ? { command: more.command } : {}), ...(more.cwd ? { cwd: more.cwd } : {}) });
 export const resolved = (id: string): Resolved => ({ type: "resolved", id });
 export const finished = (ok: boolean, answer: string, error = "", leftover: number[] = [], unverified = false,
-  signIn?: ModelProvider): Finished =>
-  ({ type: "finished", ok, answer, error, leftover, unverified, ...(signIn ? { signIn } : {}) });
+  signIn?: ModelProvider, limited = false): Finished =>
+  ({ type: "finished", ok, answer, error, leftover, unverified, ...(signIn ? { signIn } : {}), ...(limited ? { limited } : {}) });
 
 /** A run of one coding agent on one prompt. */
 export interface BackgroundRun {

@@ -13,6 +13,7 @@ export const workerName = (w: string): string => (isWorker(w) ? NAMES[w] : w);
 export const ASKING = "waiting for your answer";      // a card's background run asks to run a command or change a file
 const APPROVE_STEP = "waiting for you to approve the step";
 const NEEDS_YOU = "needs you";
+const WAITING = "waiting for a plan to start over";
 
 // A step waits for you while it is to approve, has no session, was blocked, failed or may not have arrived, and
 // while its background run asks to be allowed something. Once it is on its way the dock shows one line about it.
@@ -34,6 +35,9 @@ export function dockMode(card: AgentCard | null, auto = false): DockMode {
 export function autoGoesOn(a: AgentMission): boolean {
   return a.auto && !a.paused && !a.over && !a.held.length && a.state !== APPROVE_STEP && a.state !== NEEDS_YOU;
 }
+
+/** Whether it waits for a used-up plan: it goes on by itself, and nothing about its step is yours to do. */
+export const waitsForPlan = (a: Pick<AgentMission, "state" | "paused">): boolean => a.state === WAITING && !a.paused;
 
 /** What the dock says over a request auto mode left for you, or "" when there is none. */
 export function heldLine(a: Pick<AgentMission, "held">): string {
@@ -122,7 +126,7 @@ const anyLaneAsks = (a: AgentMission, cards: AgentCard[]): boolean =>
 
 /** Whether an agent waits for you now (a step to approve, a question, its step waiting for you). */
 export function needsYou(a: AgentMission, cards: AgentCard[]): boolean {
-  if (a.paused || a.over) return false;
+  if (a.paused || a.over || a.state === WAITING) return false;
   if (a.state === NEEDS_YOU || a.state === APPROVE_STEP) return true;
   return dockMode(stepOf(a, cards), autoGoesOn(a)) === "decide" || anyLaneAsks(a, cards);
 }
@@ -137,6 +141,7 @@ export type Tone = "attention" | "active" | "ok" | "error" | "idle";
 const STATUS: Record<string, [string, Tone]> = {
   "planning the next step": ["Planning", "active"], "step under way": ["Working", "active"],
   [APPROVE_STEP]: ["Waiting for you", "attention"], [NEEDS_YOU]: ["Needs you", "attention"],
+  [WAITING]: ["Waiting", "idle"],
   done: ["Done", "ok"], failed: ["Failed", "error"], stopped: ["Stopped", "idle"],
 };
 

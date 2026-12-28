@@ -1,7 +1,8 @@
 // Turns what Claude Code's SDK sends into a chat's steps. Only the main agent's messages are shown; its subagents'
 // work stays inside the tool call that started them, told apart as their own events (which sub-agent, its model, the
 // tools it uses).
-import { claudeUsage } from "../../agent/planUsage";
+import { claudeUsage, claudeWait } from "../../agent/planUsage";
+import { limitReached } from "../../agent/planLimit";
 import { randomUUID } from "node:crypto";
 import { signInMessage } from "@shared/agentAccounts";
 import type { AgentEvent } from "@shared/agentHost";
@@ -26,6 +27,9 @@ export class ClaudeReader {
   private unmatched: string[] = [];
   /** This turn failed because Claude Code's sign-in is needed (said once, in safe words). */
   private signedOut = false;
+  /** This turn was refused because the plan is used up, and whether Claude Code said it waits for the plan by itself. */
+  private limited = false;
+  private waits = false;
   /** Its sub-agents by the tool call that started them: their task, and their model once a message of theirs said. */
   private subs = new Map<string, { task: string; model: string }>();
 
@@ -42,7 +46,16 @@ export class ClaudeReader {
       for (const usage of claudeUsage(m.rate_limit_info)) this.emit({ type: "usage", ...usage });
       return false;
     }
+    const wait = claudeWait(m);
+    if (wait) {
+      this.emit({ type: "usage", ...wait });
+      if (this.waits) return false;
+      this.waits = true;
+      this.emit({ type: "note", text: "Your Claude Code plan is used up: it goes on when the plan's window starts over.", tone: "info", limited: true });
+      return true;
+    }
     if (m.type === "assistant") {
+      if (limitReached(m)) this.limited = true;
       if (m.error === "authentication_failed" && !this.signedOut) this.signOut();
       return this.assistant(obj(m.message));
     }
@@ -56,13 +69,16 @@ export class ClaudeReader {
       const signedOut = failed && (this.signedOut || authFailure(str(m.result))
         || (Array.isArray(m.errors) && m.errors.some((x) => authFailure(x))));
       if (signedOut && !this.signedOut) this.signOut();
+      const errors = Array.isArray(m.errors) ? m.errors : [];
+      const limited = failed && !signedOut && (this.limited || [str(m.result), ...errors].some(limitReached));
       const error = signedOut ? signInMessage("claude") : failed ? str(m.result) || str(m.subtype) || "Claude stopped with an error." : "";
-      if (failed && !signedOut) this.emit({ type: "note", text: str(m.result) || "Claude stopped with an error.", tone: "error" });
+      if (failed && !signedOut) this.emit({ type: "note", text: str(m.result) || "Claude stopped with an error.", tone: "error",
+        ...(limited ? { limited } : {}) });
       this.live.clear();
       this.unmatched = [];
-      this.signedOut = false;
+      this.signedOut = this.limited = this.waits = false;
       this.emit({ type: "turn.done", status: failed ? "failed" : "completed", ...(failed ? { error } : { answer: str(m.result) }),
-        ...(signedOut ? { signIn: "claude" as const } : {}) });
+        ...(signedOut ? { signIn: "claude" as const } : {}), ...(limited ? { limited } : {}) });
       return true;
     }
     return false;

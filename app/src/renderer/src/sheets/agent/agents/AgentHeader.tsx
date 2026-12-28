@@ -3,7 +3,7 @@ import { Button, IconOnlyButton } from "../../../components/Button";
 import { DotsIcon } from "../../../components/icons";
 import { MenuButton, MenuItem } from "../../../components/Menu";
 import { StepMark } from "./StepMark";
-import { statusLabel } from "../agentState";
+import { statusLabel, waitsForPlan } from "../agentState";
 import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
 import { TONE_DOT } from "./toneDot";
@@ -34,7 +34,7 @@ export function AgentHeader({ agent: a }: { agent: AgentMission }) {
               className="shrink-0 rounded-full bg-warn/15 px-2 py-0.5 text-body leading-none font-medium text-warn">Plan approval</span>
           )}
         </div>
-        {a.phases.length > 0 && <Phases phases={a.phases} at={a.phase} working={!a.over && !a.paused} waiting={a.state === "needs you"} />}
+        {a.phases.length > 0 && <Phases phases={a.phases} at={a.phase} working={!a.over && !a.paused && !waitsForPlan(a)} waiting={a.state === "needs you"} />}
       </div>
       <Button variant="ghost" aria-pressed={inspector} onClick={() => useAgents.getState().set({ inspector: !inspector })}
         title="Its goal, its checks, who works for it and what it costs">Details</Button>

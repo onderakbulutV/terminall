@@ -32,10 +32,10 @@ export interface Plan {
 }
 
 /** A request that couldn't be drafted; the message is safe to show (it never contains the key). `signIn`: because
- *  this agent's sign-in is needed. */
+ *  this agent's sign-in is needed; `limited`: because its plan is used up. */
 export class ProviderError extends Error {
   override name = "ProviderError";
-  constructor(message: string, readonly signIn?: ModelProvider) {
+  constructor(message: string, readonly signIn?: ModelProvider, readonly limited = false) {
     super(message);
   }
 }

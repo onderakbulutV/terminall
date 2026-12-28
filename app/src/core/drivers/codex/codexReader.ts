@@ -4,6 +4,7 @@ import { codexUsage } from "../../agent/planUsage";
 import type { AgentEvent, ToolStatus } from "@shared/agentHost";
 import { signInMessage } from "@shared/agentAccounts";
 import { authFailure } from "../../agent/accounts";
+import { limitReached } from "../../agent/planLimit";
 import { clip, firstLine, shortPath } from "../toolText";
 
 type Obj = Record<string, unknown>;
@@ -35,6 +36,8 @@ export class CodexReader {
   private readonly changes = new Map<string, Obj[]>();
   /** This turn's error said Codex's sign-in is needed (the engine resets it for each turn). */
   signedOut = false;
+  /** … or that the plan is used up. */
+  limited = false;
   /** Its sub-agents by their thread: their task and model. */
   private readonly subs = new Map<string, { task: string; model: string; effort?: string }>();
 
@@ -64,7 +67,8 @@ export class CodexReader {
           this.emit({ type: "note", text: signInMessage("codex"), tone: "error", signIn: "codex" });
           return true;
         }
-        this.emit({ type: "note", text: str(obj(p.error).message) || "Codex reported an error.", tone: "error" });
+        if (limitReached(p.error)) this.limited = true;
+        this.emit({ type: "note", text: str(obj(p.error).message) || "Codex reported an error.", tone: "error", ...(this.limited ? { limited: true } : {}) });
         return true;
       }
       default: return false;

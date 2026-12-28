@@ -231,7 +231,7 @@ export interface AgentMission {
   rounds: number;
   limit: number;
   round: number;
-  state: string;               // planning the next step, step under way, waiting for you to approve the step, needs you…
+  state: string;               // planning the next step, step under way, waiting for you to approve the step, waiting for a plan to start over, needs you…
   note: string;
   paused: boolean;
   thinking: boolean;

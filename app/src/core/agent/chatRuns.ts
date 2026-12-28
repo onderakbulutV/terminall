@@ -39,6 +39,8 @@ export interface RunHost {
   notice(kind: "approval" | "finished", card: Card): void;
   /** What a run's CLI said about the plan's usage. */
   usage?(report: UsageReport): void;
+  /** A run ended because this agent's plan is used up. */
+  limited?(agent: string): void;
 }
 
 export class BackgroundRuns {
@@ -79,6 +81,7 @@ export class BackgroundRuns {
     card.runStart = { at: host.clock(), git: null };      // a new attempt: the last one's changes make way
     card.runChanges = {};
     card.signIn = "";
+    card.limited = false;
     card.setState(RUNNING, `Starting ${name} in the background in ${this.short(root)}…`, host.clock());
     host.save();                                         // saved before it starts: a restart then knows it ran
     const before = await this.snapshot(root);          // how the worktree stands before anything starts
@@ -264,6 +267,8 @@ export class BackgroundRuns {
     } else {
       card.resume = "";                                 // a retry starts fresh
       card.signIn = event.signIn ?? "";
+      card.limited = event.limited === true;
+      if (card.limited && card.target) host.limited?.(card.target.agent);
       card.setState(FAILED, left + `The background run didn't finish: ${event.error || "unknown error"}`, now);
     }
     host.notice("finished", card);

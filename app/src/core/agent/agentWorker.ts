@@ -108,7 +108,8 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   });
   const providerDeps: ProviderDeps = {
     demo, tools, models,
-    claude: { load: () => loadClaudeSdk<ClaudeQuery>(), executable: deps.init?.executables?.claude ?? "", env, draftsDir: drafts },
+    claude: { load: () => loadClaudeSdk<ClaudeQuery>(), executable: deps.init?.executables?.claude ?? "", env, draftsDir: drafts,
+      usage: (report) => chat.usage.record(report, clock()) },
   };
   let service: AgentService | null = null;
   const settings = (): AgentSettings => service?.settings() ?? deps.init?.settings ?? defaultAgent();
@@ -128,7 +129,8 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
       readable: stepsDir ? [stepsDir] : [] }),
     home,
   });
-  const agents = new Agents({ chat, supervisor: () => supervisorFor(settings(), providerDeps),
+  const agents = new Agents({ chat, supervisor: (standIn) => supervisorFor(standIn ? { ...settings(), provider: standIn === "claude" ? "claude-code" : "codex" }
+    : settings(), providerDeps),
     types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home),
     stepFiles: stepsDir ? diskStepFiles(stepsDir) : undefined,
     // the demo never runs a command: its checks pass

@@ -60,6 +60,7 @@ export abstract class ProcessRun implements BackgroundRun {
   private tree: number[] = [];                // what it started, as seen while it was alive (and still alive)
   private lookFailed = false;                 // the latest listing of what it started failed
   private unsure = false;                     // ...and it ended while that was so: what it left is unknown
+  private limited = false;                    // it said its plan is used up
   private signIn: ModelProvider | null = null;  // it said its sign-in is needed: kept, whatever ends it
   private wakeTracker: (() => void) | null = null;
   private reportEnded!: () => void;
@@ -123,6 +124,11 @@ export abstract class ProcessRun implements BackgroundRun {
     if (isSignInProvider(this.agent)) this.signIn ??= this.agent;
   }
 
+  /** The agent said its plan is used up. */
+  protected planUsedUp(): void {
+    this.limited = true;
+  }
+
   protected get awaitsSignIn(): boolean {
     return this.signIn !== null;
   }
@@ -151,7 +157,7 @@ export abstract class ProcessRun implements BackgroundRun {
       else this.release();
     } finally {
       try {
-        this.onEvent(finished(ok, answer, error, left, this.unsure, signIn));
+        this.onEvent(finished(ok, answer, error, left, this.unsure, signIn, this.limited && !ok && !signIn && !this.stopping));
       } finally {
         this.reportEnded();
       }

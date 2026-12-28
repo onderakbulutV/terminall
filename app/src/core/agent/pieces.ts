@@ -193,6 +193,7 @@ export class Pieces {
   private failed(m: Mission, p: Piece, card: Card | undefined, why: string): void {
     p.state = FAILED;
     p.note = why;
+    if (card) this.host.cutShort?.(m, card);
     if (card && /requests .*were denied/.test(card.stopWhy)) this.host.escalate?.(m, "its requests were denied too often", p.slot);
     this.job(this.close(p, card));
   }

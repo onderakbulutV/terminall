@@ -4,7 +4,7 @@ import { isSignInProvider } from "@shared/agentAccounts";
 import { arr, isObject, type Json } from "../json";
 import { Card, SUB_AGENTS, type LogEntry, type RunApproval, type RunLogEntry, type RunSubAgent, type Target } from "./drafts";
 
-type Kind = "str" | "int" | "float" | "strings" | "numbers" | "dict" | "log" | "runLog" | "approvals" | "subs";
+type Kind = "str" | "int" | "float" | "strings" | "numbers" | "dict" | "bool" | "log" | "runLog" | "approvals" | "subs";
 type Field = Exclude<keyof Card, "id" | "target" | "choices" | "projects" | "targetLost" | "prompt" | "binding" | "setState">;
 
 /** Every saved field: its key on disk and its type. choices, projects and targetLost are worked out again. */
@@ -21,7 +21,7 @@ const FIELDS: [Field, string, Kind][] = [
   ["owner", "owner", "str"], ["round", "round", "int"], ["slot", "slot", "str"], ["model", "model", "str"], ["effort", "effort", "str"], ["only", "only", "strings"],
   ["avoid", "avoid", "strings"], ["finished", "finished", "float"], ["runSession", "run_session", "str"], ["runSubs", "run_subs", "subs"], ["resume", "resume", "str"],
   ["runAnswer", "run_answer", "str"], ["runLog", "run_log", "runLog"], ["runApprovals", "run_approvals", "approvals"],
-  ["runStart", "run_start", "dict"], ["runChanges", "run_changes", "dict"], ["signIn", "sign_in", "str"],
+  ["runStart", "run_start", "dict"], ["runChanges", "run_changes", "dict"], ["signIn", "sign_in", "str"], ["limited", "limited", "bool"],
   ["stoppedAt", "stopped_at", "float"],
 ];
 
@@ -43,6 +43,7 @@ function narrow(kind: Kind, v: unknown): unknown {
     case "strings": return Array.isArray(v) ? v.filter(isStr) : undefined;
     case "numbers": return Array.isArray(v) ? v.filter(isNum) : undefined;
     case "dict": return isObject(v) ? v : undefined;
+    case "bool": return typeof v === "boolean" ? v : undefined;
     case "log": return Array.isArray(v) ? (v.filter(triple) as LogEntry[]).slice(-30) : undefined;
     case "runLog": return Array.isArray(v) ? (v.filter(triple) as RunLogEntry[]) : undefined;
     case "approvals": return Array.isArray(v) ? v.filter(isApproval) : undefined;
@@ -60,7 +61,7 @@ function targetFromJson(t: unknown): Target | null {
 
 export function cardToJson(c: Card): Json {
   const d: Json = { id: c.id };
-  for (const [field, key] of FIELDS) d[key] = c[field];
+  for (const [field, key] of FIELDS) if (field !== "limited" || c.limited) d[key] = c[field];
   d.target = c.target ? { ...c.target } : null;
   return d;
 }

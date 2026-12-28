@@ -21,11 +21,12 @@ import { AgentType, builtin, CUSTOM, fromJson as typeFromJson, isInt, isWorker, 
 export const PLANNING = "planning the next step";      // the supervisor is (or is about to be) asked what to do next
 export const STEP = "step under way";                  // its current step is being sent, or worked on by a worker
 export const APPROVAL = "waiting for you to approve the step";
+export const WAITING = "waiting for a plan to start over";   // every plan it could use is used up: it goes on by itself
 export const NEEDS_YOU = "needs you";                  // a question, a blocked step, a turn with no answer, the round limit
 export const DONE = "done";
 export const FAILED = "failed";
 export const STOPPED = "stopped";
-export const ACTIVE: readonly string[] = [PLANNING, STEP, APPROVAL];
+export const ACTIVE: readonly string[] = [PLANNING, STEP, APPROVAL, WAITING];
 export const OVER: readonly string[] = [DONE, FAILED, STOPPED];
 
 export const ASK_EACH = "ask";         // every step waits for your approval (the default)

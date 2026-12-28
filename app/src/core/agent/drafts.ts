@@ -172,6 +172,7 @@ export class Card {
   runStart: Json = {};
   runChanges: Json = {};
   signIn: ModelProvider | "" = "";   // its run failed because this agent's sign-in is needed ("" for any other end)
+  limited = false;                   // … or because this agent's plan is used up
   /** Why the chosen session can't take the card any more ("" while it can): it closed, or its id now names
    *  another process. Worked out again from the open sessions on every refresh, so it isn't saved. */
   targetLost = "";
