@@ -1,6 +1,7 @@
 import type { AgentAccount } from "@shared/agentAccounts";
 import type { AgentInstall } from "@shared/agentInstalls";
 import { AGENTS } from "@shared/terminal";
+import type { ReactNode } from "react";
 import { installAgent } from "./agentInstalls";
 import { Button, Field } from "./controls";
 import { copyText, installText } from "./installText";
@@ -14,8 +15,7 @@ function stateText(a: AgentAccount, waiting: boolean): string {
   return a.state === "unknown" ? "Couldn't check" : "Not signed in";
 }
 
-interface RowProps {
-  install: AgentInstall;
+interface AccountProps {
   account?: AgentAccount;
   /** Its sign-in or sign-out hasn't shown yet. */
   waiting: boolean;
@@ -24,12 +24,18 @@ interface RowProps {
   onSignOut?(): void;
 }
 
+interface RowProps extends AccountProps {
+  install: AgentInstall;
+}
+
 /** A coding agent: whether it is installed and signed in, and the one thing to do next. */
 export function ProviderRow(props: RowProps) {
-  const { install } = props;
+  const { install, ...account } = props;
   return (
     <Field name={AGENTS[install.agent]} help={copyText(install)}>
-      {install.state === "ready" ? <Account {...props} /> : <Install install={install} />}
+      {install.state === "ready" ? <Account {...account}>
+        {install.update && <Button title={`Download version ${install.update}`} onClick={() => void installAgent(install.agent)}>Update</Button>}
+      </Account> : <Install install={install} />}
     </Field>
   );
 }
@@ -38,13 +44,13 @@ export const Status = ({ dot, children }: { dot: string; children: string }) => 
   <span className="flex items-center gap-2 text-body text-muted"><span aria-hidden className={`size-2 rounded-full ${dot}`} />{children}</span>
 );
 
-function Account({ install, account, waiting, onSignIn, onSignOut }: RowProps) {
-  const update = install.update && <Button title={`Download version ${install.update}`} onClick={() => void installAgent(install.agent)}>Update</Button>;
-  if (!account) return <><Status dot="bg-faint">Checking…</Status>{update}</>;
+/** An installed agent's sign-in and the button that changes it; `children` go between them. */
+export function Account({ account, waiting, onSignIn, onSignOut, children }: AccountProps & { children?: ReactNode }) {
+  if (!account) return <><Status dot="bg-faint">Checking…</Status>{children}</>;
   return (
     <>
       <Status dot={DOT[account.state]}>{stateText(account, waiting)}</Status>
-      {update}
+      {children}
       {account.state === "subscription"
         ? onSignOut && <Button onClick={onSignOut}>Sign Out…</Button>
         : <Button tone="primary" onClick={onSignIn}>Sign In…</Button>}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { keepSame } from "@shared/keepSame";
 import type { QueryArgs, QueryKind, QueryResult } from "@shared/queries";
 import type { Loaded } from "../sheets/useQuery";
@@ -31,5 +31,6 @@ export function useReloadable<K extends QueryKind>(kind: K, args: QueryArgs<K>, 
       if (timer) clearInterval(timer);
     };
   }, [kind, key, everyMs, round]);
-  return [loaded, () => setRound((r) => r + 1)];
+  const reload = useCallback(() => setRound((r) => r + 1), []);
+  return [loaded, reload];
 }
