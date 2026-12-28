@@ -36,6 +36,7 @@ export const TASKS = {
   "codex-sign-in": "{codex} login",
   "codex-sign-out": "{codex} logout",
   "grok-sign-in": "{grok} login",
+  "grok-sign-out": "{grok} logout",
 } as const;
 export type Task = keyof typeof TASKS;
 

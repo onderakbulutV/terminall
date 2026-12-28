@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import type { AgentAccount } from "@shared/agentAccounts";
 import type { AgentInstall } from "@shared/agentInstalls";
-import type { Agent } from "@shared/terminal";
+import type { ModelProvider } from "@shared/agentModels";
 import { Group } from "../settings/controls";
 import { ProviderRow } from "../settings/ProviderRow";
 import { signInAndReturn } from "./welcome";
 
 export function ConnectStep({ installs, accounts, waiting, next }: {
-  installs: AgentInstall[] | null; accounts: AgentAccount[] | null; waiting: Agent | null; next: ReactNode;
+  installs: AgentInstall[] | null; accounts: AgentAccount[] | null; waiting: ModelProvider | null; next: ReactNode;
 }) {
   if (!installs) return <p className="text-body text-muted">Checking…</p>;
   return (

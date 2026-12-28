@@ -1,11 +1,10 @@
 import type { ModelProvider } from "./agentModels";
-import type { Agent } from "./terminal";
 
 /** How an agent is signed in: with the user's subscription, some other way (an API key), not at all, or unknown. */
 export type AccountState = "subscription" | "other" | "signed-out" | "unknown";
 
 export interface AgentAccount {
-  agent: Agent;
+  agent: ModelProvider;
   state: AccountState;
   /** The account's email, when the agent says. */
   account: string;

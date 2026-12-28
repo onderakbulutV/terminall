@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { needsSignIn, signInMessage, signInNeeded } from "@shared/agentAccounts";
 import { taskCommand } from "@shared/terminal";
-import { agentAccounts, authFailure, readClaude, readCodex, SignInRequired } from "./accounts";
+import { agentAccounts, authFailure, readClaude, readCodex, readGrok, SignInRequired } from "./accounts";
 import { cliError, cliProblem, type RunCli } from "./cli";
 import { RpcError } from "../drivers/rpc";
 import { tempDir } from "../testing/fixtures";
@@ -23,6 +23,27 @@ describe("an agent's sign-in", () => {
     expect(readCodex(0, "Logged in using an API key - sk-***\n").state).toBe("other");
     expect(readCodex(1, "Not logged in\n").state).toBe("signed-out");
     expect(readCodex(0, "").state).toBe("unknown");
+  });
+
+  it("reads Grok's answer: signed in with the browser, with a key, or not", () => {
+    const grok = (status: object) => JSON.stringify(status, null, 2);
+    expect(readGrok(grok({ status: "authenticated", isAuthenticated: true, hasAccessToken: true, hasRefreshToken: true, userInfo: { email: "ada@example.com" } })))
+      .toEqual({ agent: "grok", state: "subscription", account: "ada@example.com", plan: "" });
+    expect(readGrok(grok({ isAuthenticated: true, hasAccessToken: true, hasRefreshToken: false })).state).toBe("other");
+    expect(readGrok(grok({ isAuthenticated: false, message: "Not logged in" })).state).toBe("signed-out");
+    expect(readGrok("error: unrecognized subcommand").state).toBe("unknown");
+  });
+
+  it("asks Grok where it is installed, and leaves it out where it isn't", async () => {
+    const asked: string[][] = [];
+    const run = (code: number): RunCli => async (args) => {
+      asked.push(args);
+      return { code: args[0] === "/app/grok" ? code : 0, stdout: "{\"isAuthenticated\": false}", stderr: "" };
+    };
+    const exe = { claude: "/app/claude", codex: "/app/codex", grok: "/app/grok" };
+    expect((await agentAccounts(exe, run(0), tempDir())()).map((a) => a.agent)).toEqual(["claude", "codex", "grok"]);
+    expect(asked).toContainEqual(["/app/grok", "whoami", "--format", "json"]);
+    expect((await agentAccounts(exe, run(127), tempDir())()).map((a) => a.agent)).toEqual(["claude", "codex"]);
   });
 
   it("asks each agent's own executable, in the drafts folder", async () => {

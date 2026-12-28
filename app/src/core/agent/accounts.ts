@@ -1,14 +1,14 @@
 // Whether each coding agent is signed in, asked of the agent's own command; nothing is read from its files.
 import { needsSignIn, signInMessage, type AccountState, type AgentAccount } from "@shared/agentAccounts";
 import type { ModelProvider } from "@shared/agentModels";
-import type { Agent } from "@shared/terminal";
 import { isObject, parseLine } from "../json";
 import { workDir, type RunCli } from "./cli";
 import type { Executables } from "./runs";
 
 const WAIT = 15;               // seconds a status may take
+const NOT_FOUND = 127;         // the exit code of a command that isn't there
 
-const account = (agent: Agent, state: AccountState, account = "", plan = ""): AgentAccount => ({ agent, state, account, plan });
+const account = (agent: ModelProvider, state: AccountState, account = "", plan = ""): AgentAccount => ({ agent, state, account, plan });
 
 const title = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -29,15 +29,26 @@ export function readCodex(code: number, output: string): AgentAccount {
   return account("codex", code === 0 && !/not logged in/i.test(output) ? "unknown" : "signed-out");
 }
 
-/** Every agent's sign-in, asked at once. */
+/** Grok's `whoami`: JSON saying whether it is signed in and as whom. A sign-in in the browser can be renewed; a key can't. */
+export function readGrok(stdout: string): AgentAccount {
+  const data = parseLine(stdout.trim());
+  if (!isObject(data) || typeof data.isAuthenticated !== "boolean") return account("grok", "unknown");
+  if (!data.isAuthenticated) return account("grok", "signed-out");
+  const user = isObject(data.userInfo) ? data.userInfo : {};
+  return account("grok", data.hasRefreshToken === true ? "subscription" : "other", typeof user.email === "string" ? user.email : "");
+}
+
+/** Every agent's sign-in, asked at once; Grok's only where it is installed. */
 export function agentAccounts(exe: Executables, run: RunCli, dir: string): () => Promise<AgentAccount[]> {
   return async () => {
     const cwd = workDir(dir);
-    const [claude, codex] = await Promise.all([
+    const [claude, codex, grok] = await Promise.all([
       run([exe.claude, "auth", "status", "--json"], cwd, WAIT),
       run([exe.codex, "login", "status"], cwd, WAIT),
+      exe.grok ? run([exe.grok, "whoami", "--format", "json"], cwd, WAIT) : null,
     ]);
-    return [readClaude(claude.code, claude.stdout), readCodex(codex.code, `${codex.stdout}\n${codex.stderr}`)];
+    return [readClaude(claude.code, claude.stdout), readCodex(codex.code, `${codex.stdout}\n${codex.stderr}`),
+      ...(grok && grok.code !== NOT_FOUND ? [readGrok(grok.stdout)] : [])];
   };
 }
 
