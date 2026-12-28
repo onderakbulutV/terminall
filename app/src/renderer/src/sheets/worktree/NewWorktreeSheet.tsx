@@ -11,8 +11,6 @@ import { settle, startForm, withBranch, withDest, type FormErrors, type Worktree
 
 type Ready = Extract<WorkspaceWorktreeStart, { ok: true }>;
 
-const KIND_ORDER = (["claude", "codex", "terminal"] as const).map((k) => WORKTREE_KINDS.find(([kind]) => kind === k)!);
-
 const FIELD = "h-8 w-full min-w-0 rounded-lg border border-border bg-bar px-2.5 text-body text-bright outline-none placeholder:text-faint focus:border-accent disabled:opacity-60";
 
 export function NewWorktreeSheet({ args, close }: SheetProps) {
@@ -111,7 +109,7 @@ function Form({ workspace, folder, start, close }: { workspace: string; folder: 
       </Field>
       <Field label="Start">
         <div role="radiogroup" aria-label="Start" className="flex gap-2">
-          {KIND_ORDER.map(([k, label]) => (
+          {WORKTREE_KINDS.map(([k, label]) => (
             <button key={k} type="button" role="radio" aria-checked={form.kind === k} disabled={locked} onClick={() => setForm({ ...form, kind: k })}
               className={`h-8 flex-1 cursor-pointer rounded-lg border text-body disabled:cursor-default ${form.kind === k
                 ? "border-accent bg-accent/15 text-bright" : "border-border text-muted hover:border-border-focus hover:text-bright"}`}>

@@ -4,10 +4,11 @@
 //      the user saw; the arrows are counted from where the cursor is at that moment;
 //   3. answerResult: on a read of the screen shortly after sending, to say what the answer did.
 // Nothing here writes to a terminal: the caller writes the `input` that confirmAnswer returns.
+import { agentShort } from "@shared/agents";
 import { oneLine } from "@shared/format";
 import { RAW_WAITING } from "../claude/session";
 import { cleanText, answerInput } from "./keys";
-import { AGENT_LABEL, answerable, fingerprint, rowTitle, takesText, type Question } from "./question";
+import { answerable, fingerprint, rowTitle, takesText, type Question } from "./question";
 
 /** The session being answered, as far as the checks need it. */
 export interface AnswerTarget {
@@ -44,7 +45,7 @@ export function isWaiting(s: AnswerTarget): boolean {
 /** Step 1: may `row` of `seen` be answered now, and with which text? */
 export function checkAnswer(s: AnswerTarget | null, seen: Question, row: number, text = ""): Checked {
   if (!s || !s.live || s.tty === "" || s.tty === "-") return refuse("The session is not open — not answered", "error");
-  const label = AGENT_LABEL[s.agent] ?? s.agent;
+  const label = agentShort(s.agent);
   if (!answerable(s.agent, seen)) {
     const why = seen.note ? ` (${seen.note})` : "";
     return refuse(`terminALL can't answer this ${label} prompt${why} — /focus opens its window`);

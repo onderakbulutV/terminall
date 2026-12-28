@@ -1,7 +1,6 @@
 // A question Claude Code (or Codex) shows on screen: what it asks, its choices, and where the cursor is.
 import { createHash } from "node:crypto";
 
-export const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex" };
 
 /** Rows that open a text field: their text is sent with the choice. */
 const FREE_TEXT = ["Type something", "Tell Claude what to change"];

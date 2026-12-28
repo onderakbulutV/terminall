@@ -1,25 +1,24 @@
 import { useEffect, useState } from "react";
-import type { CliProvider } from "@shared/agentSetup";
+import { supervisorAgent, type AgentId } from "@shared/agents";
 import type { AgentSettings } from "@shared/settings";
 import { PROVIDER_CHOICES } from "./agentChoices";
 
-type Tools = Record<CliProvider, string | null> | null;
-
-const isCli = (id: string): id is CliProvider => id === "claude-code" || id === "codex" || id === "grok";
+type Versions = Record<AgentId, string | null> | null;
 
 /** Who supervises agents: one choice each, with whether its command is installed. */
 export function AgentProviders({ provider, onChange }: { provider: AgentSettings["provider"]; onChange(p: AgentSettings["provider"]): void }) {
-  const [tools, setTools] = useState<Tools>(null);
+  const [tools, setTools] = useState<Versions>(null);
   useEffect(() => {
     let current = true;
-    void window.terminall.agentSetup.tools().then((t) => current && setTools(t));
+    void window.terminall.agentSetup.versions().then((t) => current && setTools(t));
     return () => { current = false; };
   }, []);
   return (
     <div role="radiogroup" aria-label="Supervised by" className="flex flex-col gap-2">
       {PROVIDER_CHOICES.map(([id, title, about]) => {
-        const version = isCli(id) ? tools?.[id] : "available";
-        const missing = isCli(id) && tools !== null && !version;
+        const agent = supervisorAgent(id);
+        const version = agent ? tools?.[agent] : "available";
+        const missing = agent !== null && tools !== null && !version;
         return (
           <label key={id} className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2.5 ${
             provider === id ? "border-accent/60 bg-accent/10" : "border-border bg-panel hover:border-border-focus"} ${missing ? "opacity-70" : ""}`}>
@@ -28,7 +27,7 @@ export function AgentProviders({ provider, onChange }: { provider: AgentSettings
             <span className="min-w-0">
               <span className="flex items-center gap-2 text-body font-medium text-bright">
                 {title}
-                {isCli(id) && tools !== null && (
+                {agent !== null && tools !== null && (
                   <span className={`rounded-full px-2 text-body ${version ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"}`}>
                     {version || "Not installed"}
                   </span>

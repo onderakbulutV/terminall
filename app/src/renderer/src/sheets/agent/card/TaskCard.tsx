@@ -1,3 +1,4 @@
+import { AGENT_IDS } from "@shared/agents";
 import { useState } from "react";
 import type { AgentCard } from "@shared/agent";
 import type { ModelProvider } from "@shared/agentModels";
@@ -18,7 +19,7 @@ import { RunProgress } from "./RunProgress";
 /** The agent a card's run or session is, for signing it in. */
 const agentOf = (card: AgentCard): ModelProvider | null => {
   const p = card.target?.provider ?? "";
-  return /^codex/i.test(p) ? "codex" : /^claude/i.test(p) ? "claude" : /^grok/i.test(p) ? "grok" : null;
+  return AGENT_IDS.find((a) => p.toLowerCase().startsWith(a)) ?? null;
 };
 
 const STATE_TONE: Record<string, string> = {

@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentInstall } from "@shared/agentInstalls";
-import { AGENTS, type Agent } from "@shared/terminal";
+import { PACKAGED_AGENTS, type PackagedAgent } from "@shared/agents";
 import { compareVersions } from "@shared/versions";
 import { AGENT_PACKAGES, type AgentPackage } from "../core/agent/agentPackages";
 import { isExecutable } from "../core/agent/cli";
@@ -18,7 +18,7 @@ export interface AgentClisOptions {
   path: string;
   fetch: Fetch;
   changed(installs: AgentInstall[]): void;
-  packages?: Record<Agent, AgentPackage>;
+  packages?: Record<PackagedAgent, AgentPackage>;
   /** The demo runs no agent: everything reads as installed, and nothing is downloaded. */
   demo?: boolean;
 }
@@ -29,13 +29,11 @@ interface Download {
   progress: number;
 }
 
-const NAMES = Object.keys(AGENTS) as Agent[];
-
 export class AgentClis {
-  private readonly packages: Record<Agent, AgentPackage>;
+  private readonly packages: Record<PackagedAgent, AgentPackage>;
   /** Decided once, so everything in one run of the app uses the same copy. */
-  private readonly own = new Map<Agent, OwnCli | null>();
-  private readonly downloads = new Map<Agent, Download>();
+  private readonly own = new Map<PackagedAgent, OwnCli | null>();
+  private readonly downloads = new Map<PackagedAgent, Download>();
   private toldAt = 0;
 
   constructor(private readonly options: AgentClisOptions) {
@@ -44,17 +42,17 @@ export class AgentClis {
   }
 
   /** The path to run, whether or not there is a copy there yet. */
-  executable(agent: Agent): string {
+  executable(agent: PackagedAgent): string {
     if (!this.own.has(agent)) this.own.set(agent, this.options.demo ? null : this.look(agent).found);
     return this.own.get(agent)?.path ?? join(this.folder(agent), this.packages[agent].executable);
   }
 
   list(): AgentInstall[] {
-    return NAMES.map((agent) => this.view(agent));
+    return PACKAGED_AGENTS.map((agent) => this.view(agent));
   }
 
   /** Downloads terminALL's copy, or its update. Returns what went wrong, "" when nothing did or it was cancelled. */
-  async install(agent: Agent): Promise<unknown> {
+  async install(agent: PackagedAgent): Promise<unknown> {
     if (this.options.demo || this.downloads.has(agent)) return "";
     const pkg = this.packages[agent];
     const download: Download = { stop: new AbortController(), state: "downloading", progress: 0 };
@@ -78,20 +76,20 @@ export class AgentClis {
     }
   }
 
-  cancel(agent: Agent): void {
+  cancel(agent: PackagedAgent): void {
     this.downloads.get(agent)?.stop.abort();
   }
 
-  private folder(agent: Agent): string {
+  private folder(agent: PackagedAgent): string {
     return join(this.options.root, agent);
   }
 
-  private look(agent: Agent) {
+  private look(agent: PackagedAgent) {
     return ownCli(agent, this.packages[agent].version, this.options.path, this.options.home);
   }
 
   /** The version of terminALL's own copy, "" when there is none. */
-  private kept(agent: Agent): string {
+  private kept(agent: PackagedAgent): string {
     try {
       const { version } = JSON.parse(readFileSync(join(this.folder(agent), ABOUT), "utf8")) as { version?: unknown };
       return typeof version === "string" && isExecutable(join(this.folder(agent), this.packages[agent].executable)) ? version : "";
@@ -100,7 +98,7 @@ export class AgentClis {
     }
   }
 
-  private view(agent: Agent): AgentInstall {
+  private view(agent: PackagedAgent): AgentInstall {
     const { size, version: latest } = this.packages[agent];
     const base: AgentInstall = { agent, state: "missing", own: false, version: "", update: "", tooOld: "", progress: 0, size };
     if (this.options.demo) return { ...base, state: "ready", version: latest };

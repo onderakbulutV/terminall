@@ -3,6 +3,7 @@
 //
 // A card is approved for an exact prompt and an exact session. Changing either (an edit, another target) takes
 // the approval back; the dispatcher checks the binding again before anything is typed.
+import { AGENTS, isAgentId } from "@shared/agents";
 import { createHash } from "node:crypto";
 import type { ModelProvider } from "@shared/agentModels";
 import type { Json } from "../json";
@@ -42,8 +43,7 @@ export const CHAIN_AUTO = "auto";     // every step is sent as soon as the earli
 export const BACKGROUND = "background:";   // the id of a "session" that is a background run (no window): background:claude
 
 /** The agents' short names, as cards and notes write them. */
-export const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", grok: "Grok" };
-export const agentLabel = (agent: string, fallback = agent): string => AGENT_LABEL[agent] ?? fallback;
+export const agentLabel = (agent: string, fallback = agent): string => (isAgentId(agent) ? AGENTS[agent].short : fallback);
 
 /** A live session a card can go to, and what must still be true when it is sent. */
 export interface Target {

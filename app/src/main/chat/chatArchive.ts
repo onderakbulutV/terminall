@@ -1,5 +1,6 @@
 // The chats kept between runs of the app (chats.json in its config folder): each one's last state, newest first, so
 // the window lists them again after a restart and you can pick any of them up where it stopped.
+import { isChatAgent } from "@shared/agents";
 import type { ChatItem, ChatState } from "@shared/chat";
 import { readText, toJsonText, writeFileAtomic } from "../../core/config/files";
 
@@ -24,7 +25,7 @@ export function restoredChat(raw: unknown): ChatState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const c = raw as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === "string" ? v : "");
-  if (!text(c.id) || !text(c.cwd) || (c.agent !== "claude" && c.agent !== "codex") || !Array.isArray(c.items)) return null;
+  if (!text(c.id) || !text(c.cwd) || !isChatAgent(c.agent) || !Array.isArray(c.items)) return null;
   const items = (c.items as unknown[])
     .filter((i): i is ChatItem => typeof i === "object" && i !== null && ITEM_KINDS.has((i as ChatItem).kind) && typeof (i as ChatItem).id === "string")
     .map((i): ChatItem => {

@@ -1,3 +1,4 @@
+import { AGENTS, agentShort } from "@shared/agents";
 import { ago, fmtTok, oneLine } from "@shared/format";
 import type { SessionDetails } from "@shared/dashboard";
 import { contextTone, dollars, STATUS_TONE } from "./present";
@@ -18,7 +19,7 @@ interface Props {
 export function DetailsPanel({ details, ...shown }: Props & { details: SessionDetails | null }) {
   return (
     <section aria-label="Details" className="flex min-h-0 flex-col">
-      <PanelHead title="Details" extra={details ? (details.agent === "codex" ? "Codex" : "Claude") : null} actions={<ViewButtons />} />
+      <PanelHead title="Details" extra={details ? (agentShort(details.agent)) : null} actions={<ViewButtons />} />
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 font-mono text-body leading-6">
         {details ? <Body d={details} {...shown} /> : <p className="text-faint">Select a session</p>}
       </div>
@@ -31,7 +32,7 @@ function Body({ d, now, home, limits, cost, tokens }: Props & { d: SessionDetail
   const where = home && d.cwd.startsWith(home) ? "~" + d.cwd.slice(home.length) : d.cwd;
   const opened = d.started ? new Date(d.started * 1000).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   const usage = (label: string, used: string, price: number) => {
-    const priced = cost && d.agent === "claude";
+    const priced = cost && AGENTS[d.agent].priced;
     return (tokens || priced) && (
       <Line label={label}>
         {tokens && <span className="text-blue">{used}</span>}

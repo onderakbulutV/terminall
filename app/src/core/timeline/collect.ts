@@ -1,9 +1,10 @@
 // Gathering everything a timeline shows: its entries, the sessions whose history is missing, and notes.
+import { agentShort } from "@shared/agents";
 import { shortPath } from "@shared/format";
 import type { MissingHistory, TimelineMeta } from "@shared/timeline";
 import type { Session } from "../claude/session";
 import { commandEntries } from "./commandEntries";
-import { AGENT_LABEL, type Entry } from "./entry";
+import { type Entry } from "./entry";
 import { flowEntries, type RowNames } from "./flowEntries";
 import { RecordedRuns } from "./recordedRuns";
 import { sessionEntries } from "./sessionEntries";
@@ -24,7 +25,7 @@ export interface Collected {
   now: number;
 }
 
-const label = (s: Session) => AGENT_LABEL[s.agent] ?? s.agent;
+const label = (s: Session) => agentShort(s.agent);
 
 /** Hours as Python's "%g" writes them: 0.5, 24, 1.25. */
 const hoursText = (h: number) => String(Number(h.toPrecision(6)));

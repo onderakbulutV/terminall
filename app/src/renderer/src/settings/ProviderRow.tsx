@@ -1,6 +1,6 @@
 import type { AgentAccount } from "@shared/agentAccounts";
 import type { AgentInstall } from "@shared/agentInstalls";
-import { AGENTS } from "@shared/terminal";
+import { AGENTS } from "@shared/agents";
 import type { ReactNode } from "react";
 import { installAgent } from "./agentInstalls";
 import { Button, Field } from "./controls";
@@ -32,7 +32,7 @@ interface RowProps extends AccountProps {
 export function ProviderRow(props: RowProps) {
   const { install, ...account } = props;
   return (
-    <Field name={AGENTS[install.agent]} help={copyText(install)}>
+    <Field name={AGENTS[install.agent].name} help={copyText(install)}>
       {install.state === "ready" ? <Account {...account}>
         {install.update && <Button title={`Download version ${install.update}`} onClick={() => void installAgent(install.agent)}>Update</Button>}
       </Account> : <Install install={install} />}
@@ -63,7 +63,7 @@ function Install({ install: i }: { install: AgentInstall }) {
   if (i.state === "downloading" || i.state === "unpacking") {
     return (
       <>
-        <span role="progressbar" aria-label={`Installing ${AGENTS[i.agent]}`} aria-valuemin={0} aria-valuemax={100}
+        <span role="progressbar" aria-label={`Installing ${AGENTS[i.agent].name}`} aria-valuemin={0} aria-valuemax={100}
           aria-valuenow={Math.floor(i.progress * 100)} aria-valuetext={text} className="h-1.5 w-28 overflow-hidden rounded-full bg-border">
           <span className="block h-full rounded-full bg-accent transition-[width]" style={{ width: `${i.progress * 100}%` }} />
         </span>

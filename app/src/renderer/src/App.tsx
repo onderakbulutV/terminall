@@ -1,3 +1,4 @@
+import { watchInstalledAgents } from "./agents/installed";
 import { useEffect } from "react";
 import type { AppCommand } from "@shared/commands";
 import { ActivityBar } from "./components/ActivityBar";
@@ -44,6 +45,7 @@ export function App() {
   const sidebar = useLayout((s) => s.sidebar);
 
   useEffect(() => window.terminall.commands.onCommand(runCommand), []);
+  useEffect(watchInstalledAgents, []);
   useDashboardKeys();
   useEffect(() => window.terminall.notifications.onShowSession(showNoticeTarget), []);
 

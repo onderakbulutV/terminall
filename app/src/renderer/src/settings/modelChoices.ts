@@ -1,16 +1,17 @@
 // The models Settings and the model menus offer, from what each agent's CLI lists (no fixed names): the CLI default
 // always, the listed models, and a saved id its CLI doesn't list now, marked. DOM-free, so it is tested in node.
+import { AGENT_IDS, supervisorId, type SupervisorId } from "@shared/agents";
 import { CLI_DEFAULT, CLI_DEFAULT_LABEL, type AgentModel, type ModelProvider, type ProviderModels } from "@shared/agentModels";
 import type { AgentSettings } from "@shared/settings";
 import { compareVersions, versionIn } from "@shared/versions";
 
 export type ModelLists = Partial<Record<ModelProvider, ProviderModels>>;
-export type DraftingCli = "claude-code" | "codex" | "grok";
+export type DraftingCli = SupervisorId;
 
 /** Each drafting agent's model setting, and whose CLI lists its models. */
 export const DRAFT_MODEL_KEYS = { "claude-code": "claude_model", codex: "codex_model", grok: "grok_model" } as const satisfies
   Record<DraftingCli, keyof AgentSettings>;
-export const DRAFT_LISTS: Record<DraftingCli, ModelProvider> = { "claude-code": "claude", codex: "codex", grok: "grok" };
+export const DRAFT_LISTS = Object.fromEntries(AGENT_IDS.map((a) => [supervisorId(a), a])) as Record<DraftingCli, ModelProvider>;
 /** Each kind of worker's allowed step models ([] allows every listed one). */
 export const STEP_MODEL_KEYS = { claude: "claude_models", codex: "codex_models", grok: "grok_models" } as const satisfies
   Record<ModelProvider, keyof AgentSettings>;

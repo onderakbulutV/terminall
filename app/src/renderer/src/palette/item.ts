@@ -1,4 +1,4 @@
-import type { ChatAgent } from "@shared/chat";
+import type { AgentId } from "@shared/agents";
 
 export const SEARCH_LABEL = "Search files, chats, sessions and actions";
 
@@ -10,7 +10,7 @@ export type PaletteGroup = (typeof GROUPS)[number];
 export const SECTIONS = ["Waiting for you", "Start", "Go to", "Open now"] as const;
 export type PaletteSection = (typeof SECTIONS)[number];
 
-export type PaletteIconName = ChatAgent | "agent" | "branch" | "file" | "files" | "chat" | "library" | "overview" | "settings" | "terminal" | "view";
+export type PaletteIconName = AgentId | "agent" | "branch" | "file" | "files" | "chat" | "library" | "overview" | "settings" | "terminal" | "view";
 
 export interface PaletteItem {
   id: string;

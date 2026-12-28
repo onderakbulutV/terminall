@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import type { AgentInstall } from "@shared/agentInstalls";
-import { AGENTS, type Agent } from "@shared/terminal";
+import { AGENTS, type AgentId, type PackagedAgent } from "@shared/agents";
 import { fail, succeed } from "../feedback/feedback";
 
 const useInstalls = create<{ installs: AgentInstall[] | null }>()(() => ({ installs: null }));
@@ -17,26 +17,26 @@ export function useAgentInstalls(): AgentInstall[] | null {
   return useInstalls((s) => s.installs);
 }
 
-const GROK_EVERY_MS = 5000;
+const LOOK_EVERY_MS = 5000;
 
-/** Grok's version, null while it isn't installed, undefined until it is known; looked for again while the page is open,
- *  as you install it yourself. */
-export function useGrok(): string | null | undefined {
+/** The version of an agent you install yourself: null while it isn't installed, undefined until it is known; looked for
+ *  again while the page is open. */
+export function useOwnVersion(agent: AgentId): string | null | undefined {
   const [version, setVersion] = useState<string | null>();
   useEffect(() => {
     let current = true;
-    const look = () => void window.terminall.agentSetup.grok().then((v) => current && setVersion(v));
+    const look = () => void window.terminall.agentSetup.versions().then((v) => current && setVersion(v[agent] ?? null));
     look();
-    const timer = version ? null : setInterval(look, GROK_EVERY_MS);
+    const timer = version ? null : setInterval(look, LOOK_EVERY_MS);
     return () => { current = false; if (timer) clearInterval(timer); };
-  }, [version]);
+  }, [agent, version]);
   return version;
 }
 
 /** Downloads an agent; it says so when it is done, also when Settings was closed meanwhile. */
-export async function installAgent(agent: Agent): Promise<void> {
+export async function installAgent(agent: PackagedAgent): Promise<void> {
   const problem = await window.terminall.agentSetup.install(agent);
-  if (problem) return fail(problem, `Couldn't install ${AGENTS[agent]}`);
+  if (problem) return fail(problem, `Couldn't install ${AGENTS[agent].name}`);
   const now = (await window.terminall.agentSetup.installs()).find((i) => i.agent === agent);
-  if (now?.state === "ready") succeed(`${AGENTS[agent]} is installed`);       // not when it was cancelled
+  if (now?.state === "ready") succeed(`${AGENTS[agent].name} is installed`);       // not when it was cancelled
 }

@@ -63,8 +63,8 @@ const settings: SettingsApi = {
 };
 
 const agentSetup: AgentSetupApi = {
-  tools: () => ipcRenderer.invoke(AgentSetupChannel.tools),
-  grok: () => ipcRenderer.invoke(AgentSetupChannel.grok),
+  versions: () => ipcRenderer.invoke(AgentSetupChannel.versions),
+  installed: () => ipcRenderer.invoke(AgentSetupChannel.installed),
   builtin: () => ipcRenderer.invoke(AgentSetupChannel.builtin),
   installs: () => ipcRenderer.invoke(AgentSetupChannel.installs),
   install: (agent) => ipcRenderer.invoke(AgentSetupChannel.install, agent),

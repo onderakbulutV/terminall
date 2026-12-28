@@ -1,8 +1,8 @@
 // Claude Code and Codex on this Mac: the user's own copy, or one terminALL downloads when the user asks for it.
-import { AGENTS, type Agent } from "./terminal";
+import { AGENTS, PACKAGED_AGENTS, type PackagedAgent } from "./agents";
 
 export interface AgentInstall {
-  agent: Agent;
+  agent: PackagedAgent;
   /** ready: it can run; missing: no copy terminALL can use; restart: one was found after terminALL started. */
   state: "ready" | "missing" | "downloading" | "unpacking" | "restart";
   /** The user's own copy, not the one terminALL downloaded. */
@@ -18,21 +18,19 @@ export interface AgentInstall {
   size: number;
 }
 
-export const isAgent = (v: unknown): v is Agent => typeof v === "string" && Object.hasOwn(AGENTS, v);
-
 const ENDING = " isn't installed. Install it in Settings › Providers.";
 
 /** What the window says when an agent has no copy to run. */
-export const notInstalled = (agent: Agent): string => AGENTS[agent] + ENDING;
+export const notInstalled = (agent: PackagedAgent): string => AGENTS[agent].name + ENDING;
 
 /** Whether a message says that. */
 export const saysNotInstalled = (text: string): boolean =>
-  (Object.keys(AGENTS) as Agent[]).some((agent) => text.includes(notInstalled(agent)));
+  PACKAGED_AGENTS.some((agent) => text.includes(notInstalled(agent)));
 
 /** An agent that can't start because it isn't installed. */
 export class NotInstalled extends Error {
   override name = "NotInstalled";
-  constructor(readonly agent: Agent) {
+  constructor(readonly agent: PackagedAgent) {
     super(notInstalled(agent));
   }
 }

@@ -1,6 +1,7 @@
 // Running the official `claude` and `codex` command-line tools for drafting, signed in with the user's own
 // plan: no API key (API credentials in the environment are removed, see cliEnv). Each run is non-interactive,
 // keeps no session, and works in an empty folder whose path holds no user name.
+import { AGENTS, type AgentId } from "@shared/agents";
 import { spawn } from "node:child_process";
 import { accessSync, constants, mkdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
@@ -87,9 +88,10 @@ export function findClis(name: string, path: string, home: string, canRun: (p: s
 export const findCli = (name: string, path: string, home: string, canRun: (p: string) => boolean = isExecutable): string | null =>
   findClis(name, path, home, canRun)[0] ?? null;
 
-/** Where the user's own Grok is, or where its installer will put it: a Grok installed while terminALL runs is used at
- *  once. */
-export const grokPath = (path: string, home: string): string => findCli("grok", path, home) ?? join(home, ".grok/bin/grok");
+/** Where the user's own copy of an agent terminALL doesn't install is, or where its installer will put it: one installed
+ *  while terminALL runs is used at once. */
+export const ownPath = (agent: AgentId, path: string, home: string): string =>
+  findCli(AGENTS[agent].command, path, home) ?? (AGENTS[agent].home ? join(home, AGENTS[agent].home) : "");
 
 /** A RunCli that starts real processes, with no standard input and the environment `env`. */
 export function spawnCli(env: Record<string, string>): RunCli {

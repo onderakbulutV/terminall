@@ -1,9 +1,10 @@
 // The project presets file (presets.json): presets in memory, saved after every change.
+import { kindName } from "@shared/agents";
 import { isObject, parseLine } from "../json";
 import type { Cleaned } from "../config/cleaning";
 import { errorReason, readText, writeFileAtomic } from "../config/files";
 import type { Panel } from "../config/windowLayout";
-import { checkPreset, KIND_LABEL, MAX_PRESETS, type Preset, type PresetKind } from "./preset";
+import { checkPreset, MAX_PRESETS, type Preset, type PresetKind } from "./preset";
 
 export interface PresetView {
   id: string;
@@ -88,7 +89,7 @@ export class Presets {
   view(): PresetView[] {
     return this.presets.map((p) => ({
       id: p.id, name: p.name, layout: p.layout !== null,
-      items: p.items.map((i) => ({ folder: i.folder, kind: i.kind, kindLabel: KIND_LABEL[i.kind], title: i.title })),
+      items: p.items.map((i) => ({ folder: i.folder, kind: i.kind, kindLabel: kindName(i.kind), title: i.title })),
     }));
   }
 

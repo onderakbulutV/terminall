@@ -1,4 +1,5 @@
 // The dashboard as the window draws it: plain rows, the usage summary and the feed (shared/dashboard.ts).
+import { AGENTS } from "@shared/agents";
 import type {
   DashboardOptions, DashboardState, FeedLine, FilesPanel, Project, SessionDetails, SessionQuestion, SessionRow,
   UsageSummary,
@@ -78,10 +79,10 @@ export function details(s: Session | undefined, now: number, windowStart: number
     sid: s.sid, agent: s.agent, title: s.title || s.name, name: s.name, color: s.color, cwd: s.cwd,
     status, doing, tty: s.tty, pid: s.pid, subagents: s.agents.length, model: s.model,
     context: context.used
-      ? { used: context.used, window: context.window, percent: s.contextPercent(), estimated: s.agent === "claude" }
+      ? { used: context.used, window: context.window, percent: s.contextPercent(), estimated: !s.reportedWindow }
       : null,
-    total: { cost: s.agent === "claude" ? all.cost : 0, output: all.output, tokens: all.total },
-    sinceOpened: since && s.agent === "claude" ? { cost: since.cost, output: since.output } : null,
+    total: { cost: AGENTS[s.agent].priced ? all.cost : 0, output: all.output, tokens: all.total },
+    sinceOpened: since && AGENTS[s.agent].priced ? { cost: since.cost, output: since.output } : null,
     inWindow: { cost: inWindow.cost, output: inWindow.output },
     started: s.started,
     lastPrompt: s.main?.lastPrompt ?? "",
@@ -145,7 +146,7 @@ export function sessionRow(
     attention: needsAttention(s, now),
     started: s.started,
     lastTs: s.lastTs,
-    cost: s.agent === "claude" ? all.cost : 0,
+    cost: AGENTS[s.agent].priced ? all.cost : 0,
     costWindow: windowStart === null ? 0 : s.totals(windowStart).cost,
     output: all.output,
     contextPercent: s.live ? s.contextPercent() : null,

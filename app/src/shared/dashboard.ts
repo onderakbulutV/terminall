@@ -1,5 +1,6 @@
 // What the window shows of the dashboard: plain data (numbers, states, text) that the components format.
 // Times are seconds since the epoch.
+import type { AgentId } from "./agents";
 import type { AgentNotice, AgentSummary } from "./agent";
 import type { TagChip } from "./tags";
 
@@ -7,7 +8,7 @@ export type SessionStatus = "working" | "input?" | "idle" | "closed";
 
 export interface SessionRow {
   sid: string;
-  agent: "claude" | "codex";
+  agent: AgentId;
   name: string;
   color: string;
   project: string;
@@ -86,7 +87,7 @@ export interface FeedLine {
 /** The selected session in full, for the Details panel. */
 export interface SessionDetails {
   sid: string;
-  agent: "claude" | "codex";
+  agent: AgentId;
   title: string;
   name: string;
   color: string;

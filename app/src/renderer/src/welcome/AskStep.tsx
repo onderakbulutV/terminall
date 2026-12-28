@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
-import type { Agent } from "@shared/terminal";
-import { AGENTS } from "@shared/terminal";
+import { AGENTS, type ChatAgent } from "@shared/agents";
 import type { Workspace } from "@shared/workspaces";
 import { Button } from "../components/Button";
 import { Composer } from "../components/Composer";
@@ -10,9 +9,9 @@ import { startChat } from "../store/chats";
 const IDEAS = ["Explain how this project is organized", "Look for bugs, without changing anything", "Review my uncommitted changes"];
 
 /** The first request: it starts a chat in the folder and sends it. `why`: what is missing before it can. */
-export function AskStep({ agents, workspace, why, onStarted }: { agents: Agent[]; workspace: Workspace | undefined; why: string; onStarted(): void }) {
+export function AskStep({ agents, workspace, why, onStarted }: { agents: ChatAgent[]; workspace: Workspace | undefined; why: string; onStarted(): void }) {
   const [text, setText] = useState("");
-  const [chosen, setChosen] = useState<Agent | null>(null);
+  const [chosen, setChosen] = useState<ChatAgent | null>(null);
   const [starting, setStarting] = useState(false);
   const field = useRef<HTMLTextAreaElement | null>(null);
   const agent = chosen && agents.includes(chosen) ? chosen : agents[0];
@@ -32,8 +31,8 @@ export function AskStep({ agents, workspace, why, onStarted }: { agents: Agent[]
         rows={2} enterSends send={{ label: "Send", run: () => void start(), can: Boolean(text.trim()) && !why, busy: starting }}
         status={why || undefined}
         tools={agents.length > 1 && (
-          <Select aria-label="Who answers" value={agent} onChange={(e) => setChosen(e.target.value as Agent)}>
-            {agents.map((a) => <option key={a} value={a}>{AGENTS[a]}</option>)}
+          <Select aria-label="Who answers" value={agent} onChange={(e) => setChosen(e.target.value as ChatAgent)}>
+            {agents.map((a) => <option key={a} value={a}>{AGENTS[a].name}</option>)}
           </Select>
         )} />
     </>

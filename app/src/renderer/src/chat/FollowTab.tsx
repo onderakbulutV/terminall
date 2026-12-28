@@ -1,3 +1,4 @@
+import { agentName } from "@shared/agents";
 import { Composer } from "../components/Composer";
 import { StatusIcon } from "../components/icons";
 import { modelLabel } from "../sheets/agent/requestRules";
@@ -36,7 +37,7 @@ export function FollowTab({ tab }: { tab: Tab }) {
           )}
         </ol>
       </StickyScroll>
-      {terminal && row && <FollowInput terminal={terminal} agent={row.agent === "codex" ? "Codex" : "Claude Code"} model={row.model} />}
+      {terminal && row && <FollowInput terminal={terminal} agent={agentName(row.agent)} model={row.model} />}
     </div>
   );
 }

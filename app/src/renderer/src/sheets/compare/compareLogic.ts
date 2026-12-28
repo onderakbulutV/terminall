@@ -1,5 +1,6 @@
 // The compare view's choices (the Python window's showCompare): which two sessions it opens on, and how each is
 // named in its list. DOM-free, so it is tested in node.
+import { agentShort } from "@shared/agents";
 import type { SessionRow } from "@shared/dashboard";
 
 /** Turns shown per side: the last few, so both fit side by side. */
@@ -16,7 +17,7 @@ export function comparePair(rows: SessionRow[], selected: string | null): { left
 }
 
 /** A session in the lists: "api-refactor · Claude". */
-export const compareLabel = (r: SessionRow): string => `${r.name} · ${r.agent === "codex" ? "Codex" : "Claude"}`;
+export const compareLabel = (r: SessionRow): string => `${r.name} · ${agentShort(r.agent)}`;
 
 /** The lists' choices: the rows, and a chosen session no longer among them (closed meanwhile) kept at the end. */
 export function compareChoices(rows: SessionRow[], chosen: string[]): { sid: string; label: string }[] {

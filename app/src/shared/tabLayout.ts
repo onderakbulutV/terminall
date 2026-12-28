@@ -1,5 +1,6 @@
 // The tabs as they were when the app last closed, so it opens with them again: each terminal in its folder (with the
 // Claude Code or Codex session in it continued by its id), the chats, the order, the tab shown and the side panel.
+import { isAgentId } from "./agents";
 import { RESUME_ID, type Agent } from "./terminal";
 
 export const TabLayoutChannel = { load: "tabs:load", save: "tabs:save" } as const;
@@ -44,7 +45,7 @@ export function cleanTabLayout(raw: unknown): SavedTabs | null {
     else if (t.kind === "chat" && text(t.chat)) tabs.push({ kind: "chat", chat: text(t.chat) });
     else if (t.kind === "terminal") {
       const cwd = text(t.cwd, 4096);
-      const agent = t.agent === "claude" || t.agent === "codex" ? t.agent : undefined;
+      const agent = isAgentId(t.agent) ? t.agent : undefined;
       const resume = agent && RESUME_ID.test(text(t.resume)) ? text(t.resume) : undefined;
       tabs.push({ kind: "terminal", name: text(t.name, 120), ...(text(t.workspace, 64) ? { workspace: text(t.workspace, 64) } : {}),
         ...(cwd.startsWith("/") ? { cwd } : {}), ...(agent ? { agent } : {}), ...(resume ? { resume } : {}) });

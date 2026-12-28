@@ -82,6 +82,8 @@ body,
   outline-offset: 2px;
 }
 /* a composer's text has no ring of its own: its whole box shows the focus (Composer.tsx) */
+/* inside the row: a menu cuts off what goes past its edge */
+[role^="menuitem"]:focus-visible { outline-offset: -2px; }
 .composer textarea:focus-visible { outline: none; }
 /* a drop-down shows the focus inside its own border (components/Select.tsx): a ring outside it is cut off where it
    sits at the top of a scrolling panel */

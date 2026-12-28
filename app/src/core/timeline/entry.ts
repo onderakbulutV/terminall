@@ -4,9 +4,6 @@ import type { Entry } from "@shared/timeline";
 
 export { KINDS, type Entry, type EntryKind } from "@shared/timeline";
 
-/** The provider label shown in the timeline (shorter than the report's "Claude Code"). */
-export const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex" };
-
 /** The fields an entry needs; the rest default to empty. */
 export type EntryInit = Pick<Entry, "id" | "ts" | "kind" | "provider" | "session" | "key" | "project" | "title">
   & Partial<Entry>;

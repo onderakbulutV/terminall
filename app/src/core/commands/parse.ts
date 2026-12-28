@@ -1,4 +1,5 @@
 // The command field's commands (/create, /close, /interrupt, /focus, /restart, /help): parsing one line.
+import { AGENT_IDS } from "@shared/agents";
 import { notice, type CommandNotice, type CreateMode, type Severity } from "@shared/commandBar";
 import { shlexSplit } from "./shlex";
 import { problemText } from "@shared/problems";
@@ -49,9 +50,7 @@ export function parseCommand(raw: string): Command | CommandNotice {
 
 function createMode(what: string): CreateMode | null {
   if (["terminal-session", "terminal", "term"].includes(what)) return "terminal";
-  if (["claude-session", "claude"].includes(what)) return "claude";
-  if (["codex-session", "codex"].includes(what)) return "codex";
-  return null;
+  return AGENT_IDS.find((a) => what === a || what === `${a}-session`) ?? null;
 }
 
 /** The folder and the --name (or -n) of /create; the last folder given wins. */

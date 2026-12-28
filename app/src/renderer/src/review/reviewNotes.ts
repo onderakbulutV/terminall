@@ -1,3 +1,4 @@
+import { agentName, type AgentId } from "@shared/agents";
 import type { ChatState } from "@shared/chat";
 import type { DiffLine, DiffLineKind } from "@shared/changes";
 import type { SessionRow, SessionStatus } from "@shared/dashboard";
@@ -62,7 +63,7 @@ export function reviewMessage(repoName: string, notes: ReviewNote[]): string {
 export interface ReviewDestination {
   kind: "terminal" | "chat";
   id: string;
-  agent: "claude" | "codex";
+  agent: AgentId;
   label: string;
   ready: boolean;
   // Typing into a session that waits for an answer would answer its question.
@@ -70,7 +71,6 @@ export interface ReviewDestination {
 }
 
 const READY: Record<SessionStatus, boolean> = { idle: true, "input?": false, working: false, closed: false };
-const AGENT = { claude: "Claude Code", codex: "Codex" } as const;
 
 export function destinationsFor(root: string, sessions: SessionRow[], chats: ChatState[]): ReviewDestination[] {
   const inRepo = (cwd: string) => !!root && !!cwd && isInside(cwd, root);
@@ -78,12 +78,12 @@ export function destinationsFor(root: string, sessions: SessionRow[], chats: Cha
     // Sessions outside terminALL are left out: it never types into another app.
     .filter((s) => s.live && s.terminal && !s.background && inRepo(s.cwd))
     .map((s) => ({
-      kind: "terminal", id: s.terminal as string, agent: s.agent, label: `${s.name} · ${AGENT[s.agent]}`, ready: READY[s.status],
+      kind: "terminal", id: s.terminal as string, agent: s.agent, label: `${s.name} · ${agentName(s.agent)}`, ready: READY[s.status],
       ...(s.status === "input?" ? { blocked: `${s.name} is waiting for your answer. Answer it first, then send the comments.` } : {}),
     }));
   const fromChats: ReviewDestination[] = chats
     .filter((c) => c.status !== "ended" && inRepo(c.cwd))
-    .map((c) => ({ kind: "chat", id: c.id, agent: c.agent, label: `${chatTitle(c)} · ${AGENT[c.agent]} chat`, ready: c.status === "idle" }));
+    .map((c) => ({ kind: "chat", id: c.id, agent: c.agent, label: `${chatTitle(c)} · ${agentName(c.agent)} chat`, ready: c.status === "idle" }));
   const all = [...fromSessions, ...fromChats];
   const rank = (d: ReviewDestination) => (d.blocked ? 2 : d.ready ? 0 : 1);
   return all.map((d, i) => [d, i] as const).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([d]) => d);

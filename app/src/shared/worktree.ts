@@ -1,11 +1,13 @@
 // "Create worktree and open session": what the form shows and sends, and what comes back. The dashboard
 // thread checks every field, runs git and says where the new session opens; the window opens its own tab there.
 
-/** Session types a new worktree can be opened with, and the form's label for each. */
-export const WORKTREE_KINDS = [["terminal", "Terminal"], ["claude", "Claude Code"], ["codex", "Codex"]] as const;
-export type WorktreeKind = (typeof WORKTREE_KINDS)[number][0];
+import { kindName, START_KINDS, type StartKind } from "./agents";
 
-export const kindLabel = (kind: string): string => WORKTREE_KINDS.find(([k]) => k === kind)?.[1] ?? kind;
+/** Session types a new worktree can be opened with, and the form's label for each. */
+export const WORKTREE_KINDS: readonly (readonly [StartKind, string])[] = START_KINDS.map((k) => [k, kindName(k)] as const);
+export type WorktreeKind = StartKind;
+
+export const kindLabel = kindName;
 
 /** The checkout the form starts from: its HEAD (the new worktree's base) and a suggested branch and folder. */
 export interface WorktreePreview {

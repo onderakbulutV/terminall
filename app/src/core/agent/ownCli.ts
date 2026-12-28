@@ -3,7 +3,7 @@
 // older than terminALL needs, or of another major version is left alone.
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Agent } from "@shared/terminal";
+import type { PackagedAgent } from "@shared/agents";
 import { compareVersions, versionIn } from "@shared/versions";
 import { findClis, isExecutable } from "./cli";
 
@@ -15,7 +15,7 @@ export interface OwnCli {
 const NATIVE = new Set(["cffaedfe", "cafebabe"]);          // Mach-O, for one processor or several
 
 /** Each CLI's npm package, and its executable in the package it brings for this Mac. */
-const NPM: Record<Agent, { name: string; native: string[] }> = {
+const NPM: Record<PackagedAgent, { name: string; native: string[] }> = {
   claude: { name: "@anthropic-ai/claude-code", native: ["claude-code-darwin-arm64", "claude"] },
   codex: { name: "@openai/codex", native: ["codex-darwin-arm64", "vendor", "aarch64-apple-darwin", "bin", "codex"] },
 };
@@ -41,7 +41,7 @@ export function pathVersion(path: string): string {
 }
 
 /** The CLI's npm package a file is in, with its version, or null. */
-function packageOf(agent: Agent, file: string): { dir: string; version: string } | null {
+function packageOf(agent: PackagedAgent, file: string): { dir: string; version: string } | null {
   let dir = dirname(file);
   for (let up = 0; up < 3; up++, dir = dirname(dir)) {
     try {
@@ -53,7 +53,7 @@ function packageOf(agent: Agent, file: string): { dir: string; version: string }
 }
 
 /** What a command on this Mac runs, "" for its version when it can't be told. */
-function readCopy(agent: Agent, command: string): OwnCli | null {
+function readCopy(agent: PackagedAgent, command: string): OwnCli | null {
   let real: string;
   try {
     real = realpathSync(command);
@@ -85,7 +85,7 @@ const major = (version: string): string => version.split(".")[0];
 
 /** The user's newest copy that is at least `least` and of its major version, and the newest one that is too old.
  *  A native copy is given as found, not as its real path, so it keeps working after the CLI updates itself. */
-export function ownCli(agent: Agent, least: string, path: string, home: string): { found: OwnCli | null; tooOld: string } {
+export function ownCli(agent: PackagedAgent, least: string, path: string, home: string): { found: OwnCli | null; tooOld: string } {
   let found: OwnCli | null = null;
   let tooOld = "";
   for (const command of findClis(agent, [path, ...moreDirs(home)].join(":"), home)) {

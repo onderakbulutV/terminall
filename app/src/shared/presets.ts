@@ -1,9 +1,10 @@
 // Project presets as the window sees them: the saved presets, what opening one would do item by item, and the
+import type { StartKind } from "./agents";
 import { problemText } from "./problems";
 // result of opening it. The main process plans (it reads the disk and what is open); the window, which owns
 // the tabs, opens what the plan says to open.
 
-export type PresetKind = "claude" | "codex" | "terminal";
+export type PresetKind = StartKind;
 
 export interface PresetItemView {
   folder: string;

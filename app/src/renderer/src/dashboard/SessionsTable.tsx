@@ -1,3 +1,4 @@
+import { AGENTS, agentShort } from "@shared/agents";
 import type { ReactNode } from "react";
 import { ago, fmtTok, oneLine } from "@shared/format";
 import type { SessionRow } from "@shared/dashboard";
@@ -128,6 +129,8 @@ function SecondLine({ row, shown, where }: { row: SessionRow; shown: Set<Session
 
 type CellProps = React.TdHTMLAttributes<HTMLTableCellElement>;
 
+const KIND_TONE = { accent: "font-semibold text-accent", ok: "font-semibold text-ok", bright: "font-semibold text-bright" };
+
 /** One cell of a row by its column id. */
 function cell(id: SessionColumn, row: SessionRow, now: number, limits: AlertLimits, tint: (c: string) => string): CellProps {
   const tone = STATUS_TONE[row.status];
@@ -135,8 +138,8 @@ function cell(id: SessionColumn, row: SessionRow, now: number, limits: AlertLimi
   switch (id) {
     case "dot": return { className: tone.className, children: <StatusIcon status={row.status} /> };
     case "kind": return {
-      className: muted ? "" : row.agent === "codex" ? "font-semibold text-ok" : "font-semibold text-accent",
-      children: row.agent === "codex" ? "Codex" : "Claude",
+      className: muted ? "" : KIND_TONE[AGENTS[row.agent].tone],
+      children: agentShort(row.agent),
     };
     case "name": return {
       className: "font-semibold", style: muted ? undefined : { color: tint(row.color) }, title: row.name, children: oneLine(row.name, 18),
@@ -150,7 +153,7 @@ function cell(id: SessionColumn, row: SessionRow, now: number, limits: AlertLimi
     case "up": return { children: row.live && row.started ? ago(row.started, now) : "-" };
     case "spark": return { children: <Spark counts={row.spark} color={tint(row.color)} /> };
     case "c5": return { className: row.costWindow ? "font-semibold text-warn" : "text-faint", children: dollars(row.costWindow) };
-    case "cost": return { className: "text-warn/80", children: row.agent === "claude" ? dollars(row.cost) : "-" };
+    case "cost": return { className: "text-warn/80", children: AGENTS[row.agent].priced ? dollars(row.cost) : "-" };
     case "out": return { className: "text-blue", children: fmtTok(row.output) };
     case "ctx": return {
       className: contextTone(row.contextPercent, limits), children: row.contextPercent === null ? "-" : `${row.contextPercent}%`,

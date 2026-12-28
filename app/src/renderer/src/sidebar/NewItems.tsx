@@ -1,24 +1,28 @@
+import { isChatAgent } from "@shared/agents";
 import type { Workspace } from "@shared/workspaces";
-import { TerminalIcon } from "../components/icons";
-import { MenuItem, MenuSection } from "../components/Menu";
-import { ClaudeMark, CodexMark } from "../components/ProviderMark";
+import { AgentStart } from "../agents/AgentStart";
+import { useChatAgents, useInstalledAgents } from "../agents/installed";
+import { RobotIcon, TerminalIcon } from "../components/icons";
+import { MenuItem } from "../components/Menu";
 import { startChat } from "../store/chats";
+import { createAgentIn } from "./workspaceActions";
 import { openIn } from "./worktreeActions";
 
-/** What a + menu starts in `folder`, in its two kinds: a chat drawn by terminALL, or an agent's own command line in a
- *  terminal tab. `name`: what the tabs are named after (the workspace or the branch). */
+/** What a + menu starts in `folder`: a chat, an agent's own command line in a terminal, a plain terminal, or an agent
+ *  that works on a goal. However many coding agents there are, it stays these four lines. `name`: what the tabs are
+ *  named after (the workspace or the branch). */
 export function NewItems({ w, folder, name }: { w: Workspace; folder: string; name: string }) {
+  const installed = useInstalledAgents();
+  const chats = useChatAgents();
   return (
     <>
-      <MenuSection title="Chat" about="You allow each change.">
-        <MenuItem icon={<ClaudeMark />} onClick={() => void startChat("claude", folder, w.id)}>New Claude chat</MenuItem>
-        <MenuItem icon={<CodexMark />} onClick={() => void startChat("codex", folder, w.id)}>New Codex chat</MenuItem>
-      </MenuSection>
-      <MenuSection title="Terminal" about="A command line, in a tab.">
-        <MenuItem icon={<ClaudeMark />} onClick={() => openIn(w.id, folder, "claude", name)}>Claude Code in a terminal</MenuItem>
-        <MenuItem icon={<CodexMark />} onClick={() => openIn(w.id, folder, "codex", name)}>Codex in a terminal</MenuItem>
-        <MenuItem icon={<TerminalIcon />} onClick={() => openIn(w.id, folder, "terminal", name)}>Empty terminal</MenuItem>
-      </MenuSection>
+      <AgentStart what="chat" label="New chat" workspace={w.id} offered={chats}
+        start={(a) => { if (isChatAgent(a)) void startChat(a, folder, w.id); }} />
+      {installed.length > 0 && (
+        <AgentStart what="terminal" label="New terminal" workspace={w.id} offered={installed} start={(a) => openIn(w.id, folder, a, name)} />
+      )}
+      <MenuItem icon={<TerminalIcon />} onClick={() => openIn(w.id, folder, "terminal", name)}>Empty terminal</MenuItem>
+      <MenuItem icon={<RobotIcon />} onClick={() => createAgentIn(folder)}>New agent…</MenuItem>
     </>
   );
 }

@@ -1,7 +1,7 @@
 // The window's one drop-down menu of actions (components/Select is the one drop-down for a choice): a menu under the
 // button that opened it (or above it, or at the pointer for a right click), its items, and MenuButton, which puts a
 // button and its menu together. An item closes its menu when chosen, so callers only say what it does.
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, ChevronIcon } from "./icons";
 import { menuPlace, submenuPlace } from "./menuPlace";
@@ -63,9 +63,9 @@ export function Menu({ onClose, at, up = false, align, children }:
   return <><span ref={mark} hidden />{createPortal(menu, document.body)}</>;
 }
 
-/** One action in a menu; choosing it closes the menu, unless `keepOpen` (an item that opens more inside the menu). */
-export function MenuItem({ icon, danger, disabled, keepOpen = false, onClick, children }:
-  { icon?: ReactNode; danger?: boolean; disabled?: boolean; keepOpen?: boolean; onClick(): void; children: ReactNode }) {
+/** One action in a menu (`checked`: with a tick, as the current one); choosing it closes the menu, unless `keepOpen` (an item that opens more inside the menu). */
+export function MenuItem({ icon, danger, disabled, checked, keepOpen = false, onClick, children }:
+  { icon?: ReactNode; danger?: boolean; disabled?: boolean; checked?: boolean; keepOpen?: boolean; onClick(): void; children: ReactNode }) {
   const close = useContext(CloseMenu);
   return (
     <button type="button" role="menuitem" disabled={disabled}
@@ -73,6 +73,7 @@ export function MenuItem({ icon, danger, disabled, keepOpen = false, onClick, ch
       className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left whitespace-nowrap hover:bg-row-hover disabled:cursor-default disabled:text-muted disabled:hover:bg-transparent ${danger ? "text-err" : "text-text"}`}>
       {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
       {children}
+      {checked && <CheckIcon className="ml-auto size-4 shrink-0 text-accent" />}
     </button>
   );
 }
@@ -91,8 +92,11 @@ export function MenuCheck({ on, onChange, children }: { on: boolean; onChange(on
 const LEAVE_MS = 300;      // the pointer may cut a corner on its way to the submenu
 
 /** An item that opens more items beside it: on hover, a click, Enter or the right arrow; the left arrow or Esc goes
- *  back to it. */
-export function SubMenu({ icon, label, children }: { icon?: ReactNode; label: string; children: ReactNode }) {
+ *  back to it. With `onPick` the item does something itself when clicked, with its current choice (`value`), and its
+ *  items change the choice. */
+export function SubMenu({ icon, label, value, onPick, children }:
+  { icon?: ReactNode; label: string; value?: string; onPick?(): void; children: ReactNode }) {
+  const close = useContext(CloseMenu);
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const row = useRef<HTMLButtonElement>(null);
@@ -105,13 +109,14 @@ export function SubMenu({ icon, label, children }: { icon?: ReactNode; label: st
     setPlace(submenuPlace(r, box.current.offsetWidth, box.current.offsetHeight, { width: window.innerWidth, height: window.innerHeight }));
   }, [open]);
   useEffect(() => {
-    if (place && byKey.current) box.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    // a list with a field to search it is typed in right away
+    if (place) box.current?.querySelector<HTMLElement>(byKey.current ? "input, [role=menuitem]" : "input")?.focus();
     byKey.current = false;
   }, [place]);
   useEffect(() => () => clearTimeout(leaving.current), []);
   const show = (key: boolean) => {
     clearTimeout(leaving.current);
-    if (key && open) box.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    if (key && open) box.current?.querySelector<HTMLElement>("input, [role=menuitem]")?.focus();
     else byKey.current = key;
     setOpen(true);
   };
@@ -119,13 +124,16 @@ export function SubMenu({ icon, label, children }: { icon?: ReactNode; label: st
   return (
     <div onMouseEnter={() => show(false)} onMouseLeave={() => { leaving.current = setTimeout(() => setOpen(false), LEAVE_MS); }}
       onKeyDown={(e) => {
-        if (open && (e.key === "ArrowLeft" || e.key === "Escape")) { e.preventDefault(); e.stopPropagation(); back(); }
+        const typed = e.target instanceof HTMLInputElement && e.target.value !== "";      // then ← moves in the text
+        if (open && ((e.key === "ArrowLeft" && !typed) || e.key === "Escape")) { e.preventDefault(); e.stopPropagation(); back(); }
       }}>
-      <button ref={row} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} onClick={(e) => show(e.detail === 0)}
+      <button ref={row} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open}
+        onClick={(e) => { if (onPick) { close(); onPick(); } else show(e.detail === 0); }}
         onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); show(true); } }}
         className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left whitespace-nowrap text-text hover:bg-row-hover ${open ? "bg-row-hover" : ""}`}>
         {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
         <span className="flex-1">{label}</span>
+        {value && <span className="pl-6 text-muted">{value}</span>}
         <ChevronIcon open={false} className="size-3.5 text-muted" />
       </button>
       {open && (
@@ -135,20 +143,6 @@ export function SubMenu({ icon, label, children }: { icon?: ReactNode; label: st
           {children}
         </div>
       )}
-    </div>
-  );
-}
-
-/** A titled group of items: under the title, what they have in common; after the group, a line, unless it is the last. */
-export function MenuSection({ title, about, children }: { title: string; about: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <div role="group" aria-labelledby={id} className="mb-1 border-b border-border pb-1 last:mb-0 last:border-b-0 last:pb-0">
-      <div className="px-3 pt-1.5 pb-1">
-        <p id={id} className="font-semibold text-bright">{title}</p>
-        <p className="text-muted">{about}</p>
-      </div>
-      {children}
     </div>
   );
 }

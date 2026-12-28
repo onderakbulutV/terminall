@@ -2,6 +2,8 @@
 // The main process loads, checks and saves them (core/config); the page only draws and asks. Keys keep the
 // settings file's format (snake_case), so the page sends back exactly what it was given, changed.
 
+import type { SupervisorId } from "./agents";
+
 export type Theme = "dark" | "dimmed" | "light";
 export type VoiceLocale = "en-US" | "tr-TR";
 export type VoiceMode = "toggle" | "push";
@@ -20,7 +22,7 @@ export type Overrides = Record<OverrideSection, Record<string, OverrideValue>>;
 
 export interface AgentSettings {
   enabled: boolean;
-  provider: "fake" | "claude-code" | "codex" | "grok";
+  provider: "fake" | SupervisorId;
   /** The model each agent drafts and supervises with ("" its CLI's own default), kept even when its CLI doesn't list
    *  it right now. */
   claude_model: string;

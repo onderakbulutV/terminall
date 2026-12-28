@@ -1,3 +1,4 @@
+import { kindName } from "@shared/agents";
 import type { SessionRow } from "@shared/dashboard";
 import { isInside, type Workspace, type WorktreeRecord } from "@shared/workspaces";
 import { askToConfirm } from "../dialogs/confirm";
@@ -11,11 +12,10 @@ import { removeWarning } from "./worktreeWords";
 import { useChats } from "../store/chats";
 import { refreshGitRepos } from "../git/sharedRepos";
 
-const KIND_NAME: Record<SessionKind, string> = { claude: "Claude Code", codex: "Codex", terminal: "Terminal" };
 
 /** Opens Claude Code, Codex or a shell in `folder`, in a new tab listed under `workspace`. */
 export function openIn(workspace: string | undefined, folder: string, kind: SessionKind, name: string): void {
-  terminals.open({ launch: launchIn(folder, kind), name: `${KIND_NAME[kind]} · ${name}`, workspace });
+  terminals.open({ launch: launchIn(folder, kind), name: `${kindName(kind)} · ${name}`, workspace });
 }
 
 export async function removeWorktree(w: Workspace, t: WorktreeRecord): Promise<void> {

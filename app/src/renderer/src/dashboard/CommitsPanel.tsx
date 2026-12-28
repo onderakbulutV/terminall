@@ -1,7 +1,7 @@
 import type { CommitRow } from "@shared/dashboard";
 import { ago, oneLine } from "@shared/format";
 import { COMMITS_TITLE, freshCommit, NO_COMMITS } from "./recentPresent";
-import { ClaudeMark } from "../components/ProviderMark";
+import { AgentMark } from "../components/ProviderMark";
 import { ArrowUpIcon } from "../components/icons";
 import { PanelHead } from "./PanelHead";
 
@@ -14,7 +14,7 @@ export function CommitsPanel({ commits, now }: { commits: CommitRow[]; now: numb
   return (
     <section aria-label="Recent commits" className="flex min-h-0 flex-col">
       <PanelHead title={COMMITS_TITLE} extra={<>
-        <span className="flex items-center gap-1"><ClaudeMark className="size-3.5" />Claude</span>
+        <span className="flex items-center gap-1"><AgentMark agent="claude" className="size-3.5" />Claude</span>
         <span className="flex items-center gap-1"><ArrowUpIcon className="size-3.5" />not pushed</span>
       </>} />
       <div className="min-h-0 flex-1 overflow-auto">
@@ -41,7 +41,7 @@ function Commit({ c, fresh, now }: { c: CommitRow; fresh: boolean; now: number }
       <td className={`px-2 py-0.5 whitespace-nowrap ${fresh ? "font-semibold text-ok" : "text-muted"}`}>{ago(c.ts, now)}</td>
       <td className="px-2 py-0.5 whitespace-nowrap text-blue">{oneLine(c.repo, 16)}</td>
       <td className="w-full max-w-0 truncate px-2 py-0.5" title={c.subject}>
-        {c.claude && <ClaudeMark className="mr-1 inline size-3 align-[-2px]" />}
+        {c.claude && <AgentMark agent="claude" className="mr-1 inline size-3 align-[-2px]" />}
         <span className={fresh ? "font-semibold text-text" : "text-text"}>{oneLine(c.subject, 200)}</span>
         {c.tags.map((t) => <span key={t} className="font-semibold text-ok">  {t}</span>)}
       </td>

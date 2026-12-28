@@ -1,9 +1,10 @@
+import { agentShort } from "@shared/agents";
 import type { SessionDetails, SessionQuestion } from "@shared/dashboard";
 import { openAnswer } from "../sheets/openViews";
 
 /** "? Claude is asking: …" in the Details panel, with the way to answer it. */
 export function QuestionLine({ agent, question: q }: { agent: SessionDetails["agent"]; question: SessionQuestion }) {
-  const who = agent === "codex" ? "Codex" : "Claude";
+  const who = agentShort(agent);
   return (
     <p>
       <b className="text-orange">? {who} is asking: </b>

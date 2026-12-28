@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Agent } from "@shared/terminal";
+import type { PackagedAgent } from "@shared/agents";
 import { ownCli, pathVersion } from "./ownCli";
 
 const NATIVE = Buffer.from("cffaedfe00000000", "hex");
@@ -18,7 +18,7 @@ function file(path: string, content: Buffer | string = NATIVE): string {
   return at;
 }
 /** Links the command in `bin` to the file at `real` (both under the home folder). */
-function command(real: string, bin = "bin", name: Agent = "claude"): string {
+function command(real: string, bin = "bin", name: PackagedAgent = "claude"): string {
   const link = join(home, bin, name);
   mkdirSync(dirname(link), { recursive: true });
   rmSync(link, { force: true });
@@ -26,7 +26,7 @@ function command(real: string, bin = "bin", name: Agent = "claude"): string {
   return link;
 }
 const native = (real: string, bin = "bin") => { file(real); return command(real, bin); };
-const look = (least = "2.1.346", agent: Agent = "claude") => ownCli(agent, least, join(home, "bin"), home);
+const look = (least = "2.1.346", agent: PackagedAgent = "claude") => ownCli(agent, least, join(home, "bin"), home);
 // this Mac's own Homebrew folder is looked in too: only versions no real copy has are used
 const none = { found: null, tooOld: "" };
 

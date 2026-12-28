@@ -1,5 +1,6 @@
 // The contract between the window and the main process for terminals. The window names each terminal
 // (a random id) before it opens, so it can listen for its output before the first byte arrives.
+import { AGENT_IDS, AGENTS, isAgentId, type AgentId, type AgentInfo } from "./agents";
 
 export const TerminalChannel = {
   open: "terminal:open",
@@ -11,9 +12,8 @@ export const TerminalChannel = {
   chooseFolder: "terminal:choose-folder",
 } as const;
 
-/** The coding agents a terminal can start with. */
-export const AGENTS = { claude: "Claude Code", codex: "Codex" } as const;
-export type Agent = keyof typeof AGENTS;
+/** The coding agents a terminal can start with: every one. */
+export type Agent = AgentId;
 
 /** Where a terminal opens, and the agent it starts (none: just the shell). */
 export interface Launch {
@@ -25,28 +25,26 @@ export interface Launch {
   task?: Task;
 }
 
+/** Each agent's command that signs it in, or out, under its task's name ("claude-sign-in"). */
+function signTasks<Kind extends "sign-in" | "sign-out">(kind: Kind, command: (a: AgentInfo) => string): Record<`${Agent}-${Kind}`, string> {
+  return Object.fromEntries(AGENT_IDS.map((id) => [`${id}-${kind}`, command(AGENTS[id]).replace("{exe}", `{${id}}`)])) as Record<`${Agent}-${Kind}`, string>;
+}
+
 /** Jobs a terminal can be opened for, each one fixed command: signing GitHub CLI in to GitHub in the browser (then
  *  letting Git use that sign-in to push and pull), signing it out, and signing each agent in with its subscription
- *  or out ({claude}, {codex} and {grok}: the agent's executable). */
+ *  or out ({claude}: Claude Code's executable, and so on). */
 export const TASKS = {
   "github-sign-in": "gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git",
   "github-sign-out": "gh auth logout --hostname github.com",
-  "claude-sign-in": "{claude} auth login --claudeai",
-  "claude-sign-out": "{claude} auth logout",
-  "codex-sign-in": "{codex} login",
-  "codex-sign-out": "{codex} logout",
-  "grok-sign-in": "{grok} login",
-  "grok-sign-out": "{grok} logout",
-} as const;
+  ...signTasks("sign-in", (a) => a.signIn),
+  ...signTasks("sign-out", (a) => a.signOut),
+};
 export type Task = keyof typeof TASKS;
 
-/** The agents a task names by their executable: those a terminal starts, and Grok, which only runs in the background. */
-export type TaskAgent = Agent | "grok";
-
 /** A task's command, with each agent's executable quoted for the shell. */
-export function taskCommand(task: Task, executables: Record<TaskAgent, string>): string {
+export function taskCommand(task: Task, executables: Record<Agent, string>): string {
   const quoted = (path: string) => `'${path.replace(/'/g, `'\\''`)}'`;
-  return TASKS[task].replace(/\{(claude|codex|grok)\}/g, (_m, agent: TaskAgent) => quoted(executables[agent]));
+  return TASKS[task].replace(/\{(\w+)\}/g, (whole, agent: string) => (isAgentId(agent) ? quoted(executables[agent]) : whole));
 }
 
 /** What a session id to continue may look like: letters, digits and dashes only, as it is typed into the shell. */
@@ -54,8 +52,8 @@ export const RESUME_ID = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/;
 
 /** The command typed into a new terminal to start the agent, or to continue one of its sessions. */
 export function agentCommand(agent: Agent, resume?: string): string {
-  if (!resume) return agent;
-  return agent === "codex" ? `codex resume ${resume}` : `claude --resume ${resume}`;
+  const { command, resume: continues } = AGENTS[agent];
+  return resume && continues ? continues(resume) : command;
 }
 
 export interface TerminalSize {

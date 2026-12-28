@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { GitRepoRow } from "@shared/git";
 import { folderName, type Workspace } from "@shared/workspaces";
-import { BranchIcon, ChevronIcon, DotsIcon, FolderIcon, PlusIcon, RobotIcon } from "../components/icons";
+import { BranchIcon, ChevronIcon, DotsIcon, FolderIcon, PlusIcon } from "../components/icons";
 import { useLayout } from "../store/layout";
 import { useWorkspaces } from "../store/workspaces";
 import type { Checkout, SidebarGroup } from "./groups";
@@ -10,10 +10,9 @@ import { removeWorkspace, removeWorktree } from "./worktreeActions";
 import { openNewWorktree } from "../sheets/openWorkViews";
 import { useGitSelection } from "../git/selection";
 import { useTabs } from "../store/tabs";
-import { Menu, MenuItem, MenuSection } from "../components/Menu";
+import { Menu, MenuItem, MenuSeparator } from "../components/Menu";
 import { NewItems } from "./NewItems";
 import { SidebarRow } from "./SidebarRow";
-import { createAgentIn } from "./workspaceActions";
 import { IndentGuide } from "../components/IndentGuide";
 
 /** Where the lines run: down from the centre of a workspace's arrow, and of a checkout's (indented past it). */
@@ -69,9 +68,7 @@ export function WorkspaceGroup({ group, activeTab, repos }: { group: SidebarGrou
             {menu === "new" && (
               <Menu onClose={close}>
                 <NewItems w={w} folder={w.folders[0]} name={w.name} />
-                <MenuSection title="Agent" about="Works on a goal in steps.">
-                  <MenuItem icon={<RobotIcon />} onClick={() => createAgentIn(w.folders[0])}>New agent</MenuItem>
-                </MenuSection>
+                {repoAt(w.folders[0], repos) && <MenuSeparator />}
                 {repoAt(w.folders[0], repos) && (
                   <MenuItem icon={<BranchIcon />} onClick={() => openNewWorktree(w.id, w.folders[0])}>New worktree…</MenuItem>
                 )}
@@ -147,6 +144,7 @@ function CheckoutRow({ w, checkout: c, repo }: { w: Workspace; checkout: Checkou
       {menu === "new" && (
         <Menu onClose={close}>
           <NewItems w={w} folder={c.path} name={name} />
+          {!c.worktree && repo && <MenuSeparator />}
           {!c.worktree && repo && <MenuItem icon={<BranchIcon />} onClick={() => openNewWorktree(w.id, c.path)}>New worktree from here…</MenuItem>}
         </Menu>
       )}

@@ -8,15 +8,16 @@
 //
 // What a type can't set, because the workers are your own sessions: the model and the tools of each worker. Those
 // are the sessions' own settings.
+import { AGENT_IDS, AGENTS, type AgentId } from "@shared/agents";
 import { arr, isObject, type Json } from "../json";
 import { cpSlice, squeeze } from "./text";
 import { rstrip, splitLines, strip } from "./runs/lines";
 
 export const CUSTOM = "custom";
 export const PRODUCT_MANAGER = "product-manager";
-export const WORKERS = ["claude", "codex", "grok"] as const;
-export type Worker = (typeof WORKERS)[number];
-export const WORKER_NAMES: Record<Worker, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
+export const WORKERS = AGENT_IDS;
+export type Worker = AgentId;
+export const WORKER_NAMES = Object.fromEntries(AGENT_IDS.map((a) => [a, AGENTS[a].name])) as Record<Worker, string>;
 export const MAX_TYPES = 50;
 export const MAX_SUB_AGENTS = 4;
 /** The most sub-agents an agent may have of one that it can have several of. */

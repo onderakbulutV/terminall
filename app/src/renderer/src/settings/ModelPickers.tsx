@@ -1,3 +1,4 @@
+import { agentName } from "@shared/agents";
 import { useState } from "react";
 import { ChevronIcon } from "../components/icons";
 import type { ModelProvider, ProviderModels } from "@shared/agentModels";
@@ -6,7 +7,6 @@ import { Field, Group, Select, Toggle, Wide } from "./controls";
 import { canSwitchOff, defaultLabel, draftChoices, listStatus, NOT_LISTED, OLDER_MODELS, splitOlder, stepRows, switchStepModel,
   type ModelChoice, type StepRow } from "./modelChoices";
 
-const WORKER_NAMES: Record<ModelProvider, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
 
 /** How far a CLI's list can be trusted (nothing when it is fresh). */
 export function ModelStatus({ list, loading }: { list: ProviderModels | undefined; loading: boolean }) {
@@ -40,7 +40,7 @@ export function StepModelsGroup({ provider, list, loading, saved, onChange }:
   const rows = stepRows(list, saved);
   const { current, older } = splitOlder(rows);
   const [open, setOpen] = useState(false);
-  const worker = WORKER_NAMES[provider];
+  const worker = agentName(provider);
   const row = (r: StepRow) => (
     <Field key={r.id} name={<span>{r.label} <span className="text-muted">· {TIER_LABELS[tierOf(provider, r.id)]}</span>
       {!r.listed && <span className="text-muted"> ({NOT_LISTED})</span>}</span>}

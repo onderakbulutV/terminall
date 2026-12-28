@@ -1,14 +1,14 @@
 // How an agent stands, without the page: whether an agent waits for you, where its
 // current step goes in the dock, and the line about a step under way. The core decides and checks everything; this
 // only sorts and words. DOM-free, so it is tested in node (the Python window's agentlog.js).
+import { agentName, AGENTS, isAgentId, PACKAGED_AGENTS, type AgentId } from "@shared/agents";
 import type { AgentCard, AgentLane, AgentMission, AgentRunApproval } from "@shared/agent";
 
-export type Worker = "claude" | "codex" | "grok";
-/** The workers the forms always offer; Grok is offered besides them where its CLI is installed. */
-export const WORKERS: [Worker, string][] = [["claude", "Claude Code"], ["codex", "Codex"]];
-const NAMES: Record<Worker, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
-export const isWorker = (w: unknown): w is Worker => typeof w === "string" && Object.hasOwn(NAMES, w);
-export const workerName = (w: string): string => (isWorker(w) ? NAMES[w] : w);
+export type Worker = AgentId;
+/** The workers the forms always offer; the others are offered besides them where they are installed. */
+export const WORKERS: [Worker, string][] = PACKAGED_AGENTS.map((a) => [a, AGENTS[a].name]);
+export const isWorker = isAgentId;
+export const workerName = agentName;
 
 export const ASKING = "waiting for your answer";      // a card's background run asks to run a command or change a file
 const APPROVE_STEP = "waiting for you to approve the step";
