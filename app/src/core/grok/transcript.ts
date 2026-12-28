@@ -39,6 +39,12 @@ export class GrokTranscript extends Transcript {
     super(id, settings);
   }
 
+  /** Its turn is over, though its records don't say so. */
+  rest(): void {
+    this.busy = false;
+    this.pending.clear();
+  }
+
   /** Reads what was added since the last time. */
   refresh(store: GrokStore, now: number): void {
     const stamp = store.stamp(this.id);

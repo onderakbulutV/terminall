@@ -179,7 +179,7 @@ export function startApp(): void {
     dashboard.start(isOwnPage, () => screens.texts(), { settings: settings.core(), prices: settings.prices(),
       tagsPath: settings.paths.tags, demo, agent: { settings: settings.current.agent, ...agentPaths(settings.paths.window),
         executables: executables(),
-        version: app.getVersion() } });
+        version: app.getVersion() } }, () => screens.programs());
     // after the dashboard's thread is up: it gets the folders at once
     registerWorkspaceIpc(new WorkspaceStore(join(dirname(settings.paths.window), "workspaces.json")), isOwnPage,
       (workspaces) => dashboard.setWorkspaces(workspaces));

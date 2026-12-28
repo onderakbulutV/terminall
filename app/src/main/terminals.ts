@@ -26,7 +26,8 @@ export interface TerminalEvents {
 
 /** Something that keeps a copy of each terminal's screen (the dashboard reads questions from it). */
 export interface TerminalMirror {
-  open(id: string, size: TerminalSize): void;
+  /** `answer`: writes back to the terminal's program. */
+  open(id: string, size: TerminalSize, answer: (data: string) => void): void;
   write(id: string, data: string): void;
   resize(id: string, size: TerminalSize): void;
   close(id: string): void;
@@ -62,7 +63,7 @@ export class TerminalService {
     if (this.terminals.has(id)) throw new Error(`Terminal ${id} is already open.`);
     const pty = this.spawn(validSize(size), launch.cwd);
     this.terminals.set(id, pty);
-    this.mirror.open(id, validSize(size));
+    this.mirror.open(id, validSize(size), (data) => { if (this.terminals.get(id) === pty) pty.write(data); });
     pty.onData((data) => {
       if (this.batchMs <= 0) {
         this.mirror.write(id, data);

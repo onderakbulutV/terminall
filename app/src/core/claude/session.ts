@@ -49,6 +49,8 @@ export interface SessionInit {
   agent?: AgentId;
   /** Codex writes its context window down; Claude Code doesn't. */
   reportedWindow?: number;
+  /** What its agent says it does or waits for, in its own words. */
+  saying?: string;
   /** The id its agent continues it by, when it isn't its sid (a running Codex session's thread). */
   resumeId?: string;
   /** A background job Claude Code runs on its own (often started from another session, whose name it takes). */
@@ -72,6 +74,7 @@ export class Session {
   largeContext: boolean;
   agent: AgentId;
   reportedWindow: number;
+  readonly saying: string;
   /** The id its agent continues it by ("" when not known): Claude Code's session id, Codex's thread id. */
   readonly resumeId: string;
   /** A background job Claude Code runs on its own, not a session in a terminal. */
@@ -94,6 +97,7 @@ export class Session {
     this.largeContext = init.largeContext ?? false;
     this.agent = init.agent ?? "claude";
     this.reportedWindow = init.reportedWindow ?? 0;
+    this.saying = oneLine(init.saying ?? "", 120);
     this.background = init.background ?? false;
     this.jobId = init.jobId ?? "";
     this.resumeId = init.resumeId ?? (this.agent === "codex" ? (init.sid.startsWith("codex:") && !/^codex:\d+$/.test(init.sid) ? init.sid.slice(6) : "") : init.sid);
@@ -145,7 +149,7 @@ export class Session {
    *  suite, a build) is not stuck: activity() reports it on its own. */
   isStuck(now: number): boolean {
     if (this.quietFor(now) < this.settings.stuckMinutes * 60) return false;
-    if (this.transcripts.some((t) => t.pending.size)) return false;
+    if (this.saying || this.transcripts.some((t) => t.pending.size)) return false;
     return !this.agents.some((a) => a.agentRunning(now));
   }
 
@@ -177,6 +181,7 @@ export class Session {
     const last = pending[pending.length - 1];
     if (this.status === RAW_BUSY) return this.busyActivity(now, last);
     if (this.status === RAW_WAITING) {
+      if (this.saying) return { status: "input?", doing: `waiting for your answer · ${this.saying}` };
       return { status: "input?", doing: last ? `waiting for your answer · ${last.tool}: ${last.text}` : "waiting for your answer" };
     }
     if (this.status === RAW_SHELL) return { status: "idle", doing: "⤷ a background command is running" };
@@ -185,6 +190,7 @@ export class Session {
   }
 
   private busyActivity(now: number, last: ToolEvent | undefined): Activity {
+    if (this.saying) return { status: "working", doing: this.saying };
     const quiet = this.quietFor(now) >= this.settings.stuckMinutes * 60;
     if (last) {
       const from = last.agent ? "⤷ agent · " : "";

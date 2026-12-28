@@ -1,3 +1,4 @@
+import type { ProgramStatus } from "./programStatus";
 import type { DashboardOptions, DashboardState } from "@shared/dashboard";
 import type { SessionNotice } from "@shared/notifications";
 import type { Workspace } from "@shared/workspaces";
@@ -27,8 +28,8 @@ export type ToDashboard =
   | { type: "shells"; shells: ShellProcess[] }
   /** The workspaces: their folders are the agents' projects, and with their worktrees the Git panel's. */
   | { type: "workspaces"; workspaces: Workspace[] }
-  /** What each of the app's terminals shows now, by terminal id. */
-  | { type: "screens"; screens: Record<string, string> }
+  /** What each of the app's terminals shows now, and what its program says of itself, by terminal id. */
+  | { type: "screens"; screens: Record<string, string>; programs: Record<string, ProgramStatus> }
   /** A query from the window, answered with the same id. */
   | { type: "query"; id: number; kind: QueryKind; args: unknown }
   /** The settings changed in the window (they apply from the next refresh). */

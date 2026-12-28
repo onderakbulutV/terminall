@@ -90,8 +90,12 @@ export class GrokFiles implements GrokStore {
   }
 
   turns(id: string): GrokTurn[] {
-    return arr(obj(this.json(this.folder(id, "usage.json"))).turns).map(obj).map((t: Json) => ({ id: str(t.turnId) || String(num(t.turnNumber)),
+    const all = arr(obj(this.json(this.folder(id, "usage.json"))).turns).map(obj).map((t: Json) => ({ id: str(t.turnId).replace(/^usage:/, "") || String(num(t.turnNumber)),
       ended: seconds(t.endedAt), output: num(t.outputTokens), total: num(t.totalTokens), model: str(t.primaryModelId) })).filter((t) => t.ended > 0);
+    // a turn you stop is written twice: that it ended, then what it used
+    const turns = new Map<string, GrokTurn>();
+    for (const t of all) if (t.total >= (turns.get(t.id)?.total ?? 0)) turns.set(t.id, t);
+    return [...turns.values()];
   }
 
   stamp(id: string): string {

@@ -3,6 +3,7 @@ import type { Worker } from "node:worker_threads";
 import type { DashboardState } from "@shared/dashboard";
 import type { SessionNotice } from "@shared/notifications";
 import type { QueryKind, QueryReply } from "@shared/queries";
+import type { ProgramStatus } from "../core/programStatus";
 import type { CoreSettings } from "../core/settings";
 import type { DashboardInit, FromDashboard, ToDashboard } from "../core/workerProtocol";
 import createDashboardWorker from "../core/worker?nodeWorker";
@@ -16,6 +17,7 @@ export class DashboardService {
   private screenTimer: ReturnType<typeof setInterval> | null = null;
   private nextQuery = 1;
   private screens: () => Record<string, string> = () => ({});
+  private programs: () => Record<string, ProgramStatus> = () => ({});
   private readonly waiting = new Map<number, (reply: QueryReply<QueryKind>) => void>();
   private readonly listeners: ((message: FromDashboard) => void)[] = [];
 
@@ -24,12 +26,14 @@ export class DashboardService {
     private readonly notify: (notice: SessionNotice) => void = () => {},
   ) {}
 
-  /** `screens`: what each of the app's terminals shows (sent to the dashboard every second). `init`: the
-   *  settings, prices and tags file it starts with. */
-  start(isOwnPage: (url: string) => boolean, screens: () => Record<string, string>, init?: DashboardInit): void {
+  /** `screens`: what each of the app's terminals shows (sent to the dashboard every second), and `programs`
+   *  what the program in each says of itself. `init`: the settings, prices and tags file it starts with. */
+  start(isOwnPage: (url: string) => boolean, screens: () => Record<string, string>, init?: DashboardInit,
+    programs: () => Record<string, ProgramStatus> = () => ({})): void {
     this.worker = createDashboardWorker({ workerData: init });
     this.screens = screens;
-    this.screenTimer = setInterval(() => this.send({ type: "screens", screens: screens() }), SCREEN_MS);
+    this.programs = programs;
+    this.screenTimer = setInterval(() => this.sendScreens(), SCREEN_MS);
     this.worker.on("message", (message: FromDashboard) => {
       for (const listener of this.listeners) listener(message);
       if (message.type === "state") this.show(message.state);
@@ -85,7 +89,7 @@ export class DashboardService {
 
   /** A query that reads the terminals' screens as they are now (answering a question checks the screen first). */
   queryFresh(kind: QueryKind, args: unknown): Promise<QueryReply<QueryKind>> {
-    this.send({ type: "screens", screens: this.screens() });     // the thread handles messages in order
+    this.sendScreens();                                          // the thread handles messages in order
     return this.query(kind, args);
   }
 
@@ -93,6 +97,10 @@ export class DashboardService {
     if (this.screenTimer) clearInterval(this.screenTimer);
     void this.worker?.terminate();
     this.worker = null;
+  }
+
+  private sendScreens(): void {
+    this.send({ type: "screens", screens: this.screens(), programs: this.programs() });
   }
 
   private send(message: ToDashboard): void {

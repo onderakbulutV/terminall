@@ -1,9 +1,10 @@
 // How the dashboard gets an agent's sessions: each agent has a reader, and one without its own still shows every window
-// it runs in (WindowSessions), without what it does there.
+// it runs in (WindowSessions), with the status it tells its terminal.
 import { basename } from "node:path";
 import { AGENTS, type AgentId } from "@shared/agents";
-import { RAW_IDLE, Session } from "./claude/session";
+import { RAW_BUSY, RAW_IDLE, RAW_WAITING, Session } from "./claude/session";
 import type { Owner } from "./codex/owners";
+import type { ProgramState, ProgramStatus } from "./programStatus";
 import type { CoreSettings } from "./settings";
 import type { TtyProcess, TtyProcessTable, WorkingDirs } from "./system/processes";
 
@@ -62,9 +63,21 @@ export class AgentWindows {
   }
 }
 
-/** A window's row while nothing is known of what its agent does. */
-export const windowRow = (agent: AgentId, w: AgentWindow, settings: CoreSettings): Session => new Session({
-  sid: `${agent}:${w.pid}`, name: basename(w.cwd) || AGENTS[agent].command, cwd: w.cwd, live: true, status: RAW_IDLE, pid: w.pid, tty: w.tty,
+/** What the program in a terminal says of itself; null when it says nothing, or the terminal isn't one of the app's. */
+export type ProgramOf = (tty: string) => ProgramStatus | null;
+
+const RAW: Record<ProgramState, string> = { idle: RAW_IDLE, done: RAW_IDLE, error: RAW_IDLE, working: RAW_BUSY, blocked: RAW_WAITING };
+
+/** The status an agent gives itself in its window's terminal ("" when it gives none), and what it says of it. */
+export function toldBy(agent: AgentId, told: ProgramStatus | null): { status: string; saying: string } {
+  if (!told || (told.app && !told.app.startsWith(AGENTS[agent].command))) return { status: "", saying: "" };
+  const status = RAW[told.state];
+  return { status, saying: status === RAW_IDLE ? "" : told.message };
+}
+
+/** A window's row while its session isn't known. `told`: what its agent says of itself. */
+export const windowRow = (agent: AgentId, w: AgentWindow, settings: CoreSettings, told = { status: "", saying: "" }): Session => new Session({
+  sid: `${agent}:${w.pid}`, name: basename(w.cwd) || AGENTS[agent].command, cwd: w.cwd, live: true, status: told.status || RAW_IDLE, saying: told.saying, pid: w.pid, tty: w.tty,
   started: w.started, statusSince: 0, main: null, agents: [], agent, resumeId: "",
 }, settings);
 
@@ -75,7 +88,8 @@ export const windowOwner = (agent: AgentId, w: AgentWindow): Owner => ({ owner: 
 export class WindowSessions implements SessionReader {
   private readonly windows: AgentWindows;
 
-  constructor(private readonly agent: AgentId, processes: TtyProcessTable, workingDirs: WorkingDirs, private readonly settings: CoreSettings) {
+  constructor(private readonly agent: AgentId, processes: TtyProcessTable, workingDirs: WorkingDirs, private readonly settings: CoreSettings,
+    private readonly program: ProgramOf = () => null) {
     this.windows = new AgentWindows(agent, processes, workingDirs);
   }
 
@@ -85,7 +99,7 @@ export class WindowSessions implements SessionReader {
 
   scan(now: number): SessionScan {
     const windows = this.windows.now(now);
-    return { sessions: windows.map((w) => windowRow(this.agent, w, this.settings)),
+    return { sessions: windows.map((w) => windowRow(this.agent, w, this.settings, toldBy(this.agent, this.program(w.tty)))),
       owners: new Map(windows.map((w) => [`${this.agent}:${w.pid}`, windowOwner(this.agent, w)])) };
   }
 }

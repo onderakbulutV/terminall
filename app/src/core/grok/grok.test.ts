@@ -1,4 +1,5 @@
 // Grok's sessions, from records made up in the shape Grok keeps them in.
+import type { ProgramStatus } from "../programStatus";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -48,8 +49,8 @@ function grok(id = ID) {
 }
 
 const window = (pid: number, args = "grok"): TtyProcess => ({ pid, ppid: 1, pgid: pid, tpgid: pid, sec: 30, args, name: "grok" });
-function sessions(g: ReturnType<typeof grok>, windows: [string, TtyProcess[]][]) {
-  return new GrokSessions({ store: g.store, processes: () => new Map(windows), workingDirs: (pids) => new Map(pids.map((p) => [p, CWD])),
+function sessions(g: ReturnType<typeof grok>, windows: [string, TtyProcess[]][], told: ProgramStatus | null = null) {
+  return new GrokSessions({ store: g.store, processes: () => new Map(windows), workingDirs: (pids) => new Map(pids.map((p) => [p, CWD])), program: () => told,
     home: "/home/me", settings: DEFAULT_SETTINGS });
 }
 
@@ -100,6 +101,13 @@ describe("a Grok session's messages", () => {
     expect([alone.some((f) => /-(wal|shm)$/.test(f)), g.store.messages(ID, 0).length, readdirSync(g.dir).sort()]).toEqual([false, 2, alone]);
   });
 
+  it("count a turn you stopped once, though Grok writes it twice", () => {
+    const g = grok();
+    const turn = (turnId: string, totalTokens: number) => ({ turnNumber: 1, turnId, endedAt: new Date((SENT + 40) * 1000).toISOString(), outputTokens: 1, totalTokens });
+    writeFileSync(join(g.dir, "usage.json"), JSON.stringify({ turns: [turn("t1", 0), turn("usage:t1", 900)] }));
+    expect(g.store.turns(ID).map((t) => [t.id, t.total])).toEqual([["t1", 900]]);
+  });
+
   it("have the time their prompt says", () => {
     const at = (s: string) => promptTime(`<timestamp>${s}</timestamp>`);
     expect(at("Monday, Dec 28, 2026, 2:30 PM (UTC+3)")).toBe(SENT);
@@ -121,6 +129,23 @@ describe("Grok's rows", () => {
     expect([owners.get(`grok:${ID}`), owners.get("grok:700")]).toEqual([{ owner: `grok:${ID}`, durable: true }, { owner: "grok-run:700", durable: false }]);
     const closed = sessions(g, []).scan(NOW).sessions;
     expect(closed.map((s) => [s.sid, s.live, s.cwd, s.activity(NOW).status])).toEqual([[`grok:${ID}`, false, CWD, "closed"]]);
+  });
+
+  it("say what Grok tells its terminal: that it waits for you, works, or rests after a turn you stopped", () => {
+    const g = grok();
+    g.add(prompt("Add retries"), says("", ["c1", "Shell", { command: "npm test" }]));
+    g.open([501, ID]);
+    const at = (state: ProgramStatus["state"], app = "grok", message = "") => sessions(g, [["ttys001", [window(501)]]], { state, kind: "", app, message }).scan(NOW).sessions[0].activity(NOW);
+    expect(at("blocked")).toEqual({ status: "input?", doing: "waiting for your answer · Shell: npm test" });
+    expect(at("working")).toEqual({ status: "working", doing: "Shell: npm test" });
+    expect(at("blocked", "grok", "Write hi to made.txt").doing).toBe("waiting for your answer · Write hi to made.txt");
+    expect(at("working", "grok", "Thinking").doing).toBe("Thinking");
+    expect(at("idle", "grok", "Turn complete").doing).not.toContain("Turn");
+    expect(at("blocked", "other").status).toBe("working");
+    const later = NOW + 10;
+    const row = sessions(g, [["ttys001", [window(501)]]], { state: "idle", kind: "", app: "grok", message: "" });
+    row.scan(NOW);
+    expect(row.scan(later).sessions[0].activity(later)).toEqual({ status: "idle", doing: "waiting for input" });
   });
 
   it("leave out archived and old sessions, and show a window whatever Grok's files hold", () => {

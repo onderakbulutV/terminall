@@ -1,19 +1,23 @@
 // Grok's sessions on this Mac: a row per window it runs in, with what its open session does, and the recent sessions no
-// window has open. A window whose Grok asks for a permission still says it works: Grok keeps no record of that.
+// window has open. Whether it waits for you
+// it tells only its terminal: a window outside the app that asks for a permission still says it works.
 import { RAW_BUSY, RAW_IDLE, Session } from "../claude/session";
 import type { Owner } from "../codex/owners";
-import { AgentWindows, windowOwner, windowRow, type SessionReader, type SessionScan } from "../sessionReader";
+import { AgentWindows, windowOwner, windowRow, toldBy, type ProgramOf, type SessionReader, type SessionScan } from "../sessionReader";
 import type { CoreSettings } from "../settings";
 import type { TtyProcessTable, WorkingDirs } from "../system/processes";
 import type { GrokMeta, GrokStore } from "./store";
 import { GrokTranscript } from "./transcript";
 
+const SETTLED = 3;                 // seconds its terminal and its records may differ
 const LOOK_EVERY = 10;             // seconds between looks for sessions no window has open
 
 export interface GrokDeps {
   store: GrokStore;
   processes: TtyProcessTable;
   workingDirs: WorkingDirs;
+  /** What the program in a terminal says of itself. */
+  program: ProgramOf;
   home: string;
   settings: CoreSettings;
   trim?: boolean;
@@ -46,17 +50,19 @@ export class GrokSessions implements SessionReader {
     const owners = new Map<string, Owner>();
     const shown = new Set<string>();
     for (const w of this.windows.now(now)) {
-      const id = open.get(w.pid) ?? "";
+      const id = open.get(w.pid) ?? "", told = toldBy("grok", this.deps.program(w.tty));
       if (!id || shown.has(id)) {
-        const row = windowRow("grok", w, settings);
+        const row = windowRow("grok", w, settings, told);
         sessions.push(row);
         owners.set(row.sid, windowOwner("grok", w));
         continue;
       }
       shown.add(id);
       const meta = store.meta(id), tr = this.read(id, meta, now), row = windowRow("grok", w, settings);
+      // a turn you stopped: Grok rests, though its records still say it runs (they may be ahead of its word by a moment)
+      if (told.status === RAW_IDLE && now - tr.lastTs > SETTLED) tr.rest();
       sessions.push(new Session({ sid: `grok:${id}`, name: nameOf(meta?.title ?? "", tr.lastPrompt) || row.name, cwd: w.cwd || meta?.cwd || "", live: true,
-        status: tr.busy ? RAW_BUSY : RAW_IDLE, pid: w.pid, tty: w.tty, started: w.started,
+        status: told.status || (tr.busy ? RAW_BUSY : RAW_IDLE), saying: told.saying, pid: w.pid, tty: w.tty, started: w.started,
         statusSince: tr.busy ? tr.busySince : tr.lastTs, main: tr, agents: [], agent: "grok", resumeId: id }, settings));
       owners.set(`grok:${id}`, { owner: `grok:${id}`, durable: true });
     }
