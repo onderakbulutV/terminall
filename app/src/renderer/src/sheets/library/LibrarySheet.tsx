@@ -101,7 +101,7 @@ export function LibrarySheet({ close }: SheetProps) {
       </p>
       <div className="grid min-h-0 flex-1 grid-cols-[20rem_1fr]">
         <div className="flex min-h-0 flex-col gap-2 border-r border-border p-3">
-          <input autoFocus type="text" value={query} placeholder="Search prompts and commands…" aria-label="Search the Library"
+          <input autoFocus type="text" value={query} placeholder="Search prompts and commands" aria-label="Search the Library"
             onChange={(e) => { setQuery(e.target.value); choose(0); }} onKeyDown={onSearchKey} className={INPUT} />
           <div>
             <button type="button" onClick={() => setEditing(newDraft())}

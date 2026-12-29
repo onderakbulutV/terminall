@@ -21,7 +21,7 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Work in terminals inside the app.** A workspace's **+** menu starts a chat with Claude or Codex, drawn by terminALL, or opens Claude Code, Codex or an empty shell in a terminal tab. Drag tabs to reorder them. The side panel on the right (⌥⌘B) has four views, chosen with its icons at the top: Files, a chat of its own, the session in the middle followed as a chat, and Source Control. When terminALL closes and opens again, its tabs come back as they were, each session continued with its conversation.
 
-**Give each agent its own worktree.** Each workspace in the sidebar lists its main checkout and its worktrees, with the sessions working in each. **New worktree…** makes a branch in a folder of its own, can copy the main checkout's ignored `.env` files into it, and opens Claude Code, Codex or a terminal there; **Remove worktree…** says first what would be lost.
+**Give each agent its own worktree.** Each workspace in the sidebar lists its main checkout and its worktrees, with the sessions working in each. **New worktree** makes a branch in a folder of its own, can copy the main checkout's ignored `.env` files into it, and opens Claude Code, Codex or a terminal there; **Remove worktree** says first what would be lost.
 
 **Browse and edit files.** The side panel's Files view browses your workspaces' folders and worktrees. A file opens in a tab: edit it and save with ⌘S (a save never overwrites an agent's newer change without asking), and preview images, Markdown, CSV and PDF files.
 
@@ -35,13 +35,13 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 **Know when it is really done.** Give a project a check command, such as its tests, in Settings › Supervisor: it runs before an agent counts as done, and a failed check goes back to the agent. An agent that stops making progress plans again or waits for you, and time limits say how long an agent and each of its steps may work.
 
-**Deliver as a pull request.** With GitHub connected, **Deliver…** on a finished agent shows its commits and the pull request's text, checks them for secrets and private paths, then pushes the branch and opens a draft pull request. **Watch** sends failing checks and review comments back to the agent, and nothing is merged until you click **Merge**.
+**Deliver as a pull request.** With GitHub connected, **Deliver** on a finished agent shows its commits and the pull request's text, checks them for secrets and private paths, then pushes the branch and opens a draft pull request. **Watch** sends failing checks and review comments back to the agent, and nothing is merged until you click **Merge**.
 
 ![An agent's conversation, delivered: its phases from plan to delivery, and its rounds, with Codex planning and Claude Code building and testing in the background, ready to be delivered as a pull request](docs/agents.png)
 
 **Build your own agents.** An agent type is defined once and used for any number of agents: its instructions, up to four sub-agents (each a part of the work with a session of its own), the checks that mean it is done, and its limits. Agents (`g`) are off until you turn them on in Settings › Agents; Settings › Supervisor is where you choose who supervises them.
 
-**Sign in with your own subscription.** Settings › Providers shows each agent, the account and plan it is signed in with, and **Sign In…** or **Sign Out…** beside it. Signing in runs the agent's own sign-in in a terminal tab and finishes in your browser; terminALL never sees your password or token. When a chat or a step stops because an agent isn't signed in, **Sign In…** appears right there.
+**Sign in with your own subscription.** Settings › Providers shows each agent, the account and plan it is signed in with, and **Sign In** or **Sign Out** beside it. Signing in runs the agent's own sign-in in a terminal tab and finishes in your browser; terminALL never sees your password or token. When a chat or a step stops because an agent isn't signed in, **Sign In** appears right there.
 
 **And more:** a Library of saved prompts and project presets (`s`, `p`), a search (⌘K, or the magnifying glass at the top) that finds files, chats and sessions, starts a chat or an agent and goes to any view or Settings page, dictation into any message field (⌃⇧V, recognised on this Mac), and a right-click on a session to continue it in terminALL or close it.
 

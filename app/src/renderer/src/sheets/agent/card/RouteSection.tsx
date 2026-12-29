@@ -36,7 +36,7 @@ export function RouteSection({ card }: { card: AgentCard }) {
         <label className="flex items-center gap-1">
           <span className="text-muted">Project</span>
           <Select value="" disabled={!card.editable} onChange={(e) => void chooseProject(e.target.value)}>
-            <option value="">Choose a project…</option>
+            <option value="">Choose a project</option>
             {card.projects.map((p) => <option key={p.root} value={p.root}>{p.label}</option>)}
           </Select>
         </label>
@@ -47,7 +47,7 @@ export function RouteSection({ card }: { card: AgentCard }) {
           <Select aria-label="Session" value={target && target.available ? target.sid : ""}
             disabled={!card.retargetable || !card.choices.length || saving}
             onChange={(e) => void chooseSession(e.target.value)} className="max-w-[28rem]">
-            {!target && <option value="" disabled>{card.choices.length ? "Choose a session…" : card.sessionHint || "No session can take it"}</option>}
+            {!target && <option value="" disabled>{card.choices.length ? "Choose a session" : card.sessionHint || "No session can take it"}</option>}
             {target && !target.available && <option value="" disabled>{`Unavailable — ${target.label}`}</option>}
             {target && target.available && !listed && <option value={target.sid}>{target.label}</option>}
             {card.choices.map((c) => <option key={c.sid} value={c.sid}>{c.label}</option>)}

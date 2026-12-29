@@ -52,8 +52,8 @@ export function Account({ account, waiting, onSignIn, onSignOut, children }: Acc
       <Status dot={DOT[account.state]}>{stateText(account, waiting)}</Status>
       {children}
       {account.state === "subscription"
-        ? onSignOut && <Button onClick={onSignOut}>Sign Out…</Button>
-        : <Button tone="primary" onClick={onSignIn}>Sign In…</Button>}
+        ? onSignOut && <Button onClick={onSignOut}>Sign Out</Button>
+        : <Button tone="primary" onClick={onSignIn}>Sign In</Button>}
     </>
   );
 }

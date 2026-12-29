@@ -100,7 +100,7 @@ function RepoBar({ repos, repo }: { repos: GitRepoRow[]; repo: GitRepoRow }) {
           <MenuItem disabled={!remote} onClick={() => act("push")}>{repo.upstream ? `Push${repo.ahead ? ` ${repo.ahead}↑` : ""}` : "Publish Branch"}</MenuItem>
           <MenuItem disabled={!remote || !repo.upstream} onClick={() => act("sync")}>Sync</MenuItem>
           <MenuItem disabled={!repo.origin} onClick={() => act("fetch")}>Fetch</MenuItem>
-          <MenuItem onClick={picker}>Switch or create branch…</MenuItem>
+          <MenuItem onClick={picker}>Switch or create branch</MenuItem>
         </MenuButton>
       </div>
       <button type="button" onClick={picker}

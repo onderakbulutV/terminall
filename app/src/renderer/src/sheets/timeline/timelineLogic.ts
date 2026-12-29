@@ -13,7 +13,7 @@ export const KIND_FILTERS: [string, string][] = [["Errors", "is:error"], ["Promp
   ["Tools", "is:tool"], ["Terminals", "is:terminal"], ["Failed commands", "is:failed-command"]];
 
 export const SEARCH_PLACEHOLDER =
-  "Search prompts, replies, commands, folders, errors…   is:error · is:prompt · is:tool · is:failed-command";
+  "Search prompts, replies, commands, folders and errors   is:error · is:prompt · is:tool · is:failed-command";
 
 const words = (query: string) => query.split(/\s+/).filter(Boolean);
 

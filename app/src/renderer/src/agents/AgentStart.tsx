@@ -15,7 +15,7 @@ export function AgentStart({ what, label, workspace, offered, start }: {
   const [query, setQuery] = useState("");
   const last = agentFor(what, workspace, offered);
   const run = (agent: AgentId) => { rememberAgent(what, workspace, agent); start(agent); };
-  const install = <MenuItem icon={<PlusIcon />} onClick={() => openSettings("providers")}>Add a coding agent…</MenuItem>;
+  const install = <MenuItem icon={<PlusIcon />} onClick={() => openSettings("providers")}>Add a coding agent</MenuItem>;
   if (!last) return install;
   return (
     <SubMenu icon={<AgentMark agent={last} />} label={label} value={AGENTS[last].name} onPick={() => run(last)}>

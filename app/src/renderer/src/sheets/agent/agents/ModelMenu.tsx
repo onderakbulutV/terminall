@@ -36,7 +36,7 @@ export function ModelMenu({ provider, model, about }: { provider: string; model:
       {older.length > 0 && <SubMenu icon={<span className="size-4" />} label={OLDER_MODELS}>{older.map((c) => item(c))}</SubMenu>}
       {status && <p className="max-w-72 px-3 py-1 text-body text-muted">{status}</p>}
       {cli && <MenuSeparator />}
-      <MenuItem icon={<span className="size-4" />} onClick={() => openSettings("supervisor")}>Change who supervises…</MenuItem>
+      <MenuItem icon={<span className="size-4" />} onClick={() => openSettings("supervisor")}>Change who supervises</MenuItem>
     </MenuButton>
   );
 }
