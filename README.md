@@ -55,7 +55,7 @@ terminALL talks to its agents through one protocol of its own, so a chat and an 
 
 terminALL runs on macOS on Apple silicon.
 
-1. Download `terminALL-2.3.3-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
+1. Download `terminALL-2.3.4-arm64.dmg` from the [latest release](https://github.com/onderakbulutV/terminall/releases/latest).
 2. Open it and drag **terminALL** to **Applications**.
 3. Open terminALL. It is signed with an Apple Developer ID and notarized by Apple, so macOS only asks once whether
    to open an app downloaded from the internet.
