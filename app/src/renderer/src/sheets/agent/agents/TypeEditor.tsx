@@ -53,7 +53,7 @@ export function TypeEditor({ start }: { start: TypeEditing }) {
       <Field label="Name"><input ref={name} type="text" maxLength={80} value={e.name} placeholder="e.g. Reviewer and fixer" onChange={(x) => change({ name: x.target.value })} className={INPUT} /></Field>
       <Field label="Description (optional)"><input type="text" maxLength={300} value={e.description} placeholder="One line: what it is for" onChange={(x) => change({ description: x.target.value })} className={INPUT} /></Field>
       <Field label="Instructions" hint="Who the agent is and what it is responsible for.">
-        <textarea rows={8} maxLength={view.maxInstructions || 6000} value={e.instructions} placeholder="You are a … Your responsibilities are: 1. … 2. …"
+        <textarea rows={8} maxLength={view.maxInstructions || 6000} value={e.instructions} placeholder="You are a careful reviewer. Your responsibilities are: 1. Read every change. 2. Say what could break."
           onChange={(x) => change({ instructions: x.target.value })} className={INPUT} />
       </Field>
       <p className={`${LABEL} flex items-center gap-1.5`}>Sub-agents (optional, up to 4)

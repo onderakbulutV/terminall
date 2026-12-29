@@ -70,14 +70,14 @@ export function WorkspaceGroup({ group, activeTab, repos }: { group: SidebarGrou
                 <NewItems w={w} folder={w.folders[0]} name={w.name} />
                 {repoAt(w.folders[0], repos) && <MenuSeparator />}
                 {repoAt(w.folders[0], repos) && (
-                  <MenuItem icon={<BranchIcon />} onClick={() => openNewWorktree(w.id, w.folders[0])}>New worktree…</MenuItem>
+                  <MenuItem icon={<BranchIcon />} onClick={() => openNewWorktree(w.id, w.folders[0])}>New worktree</MenuItem>
                 )}
               </Menu>
             )}
             {menu === "more" && (
               <Menu onClose={close}>
                 <MenuItem onClick={() => { close(); setRenaming(true); }}>Rename</MenuItem>
-                <MenuItem onClick={() => { close(); void useWorkspaces.getState().addFolder(w.id); }}>Add a folder…</MenuItem>
+                <MenuItem onClick={() => { close(); void useWorkspaces.getState().addFolder(w.id); }}>Add a folder</MenuItem>
                 <MenuItem danger onClick={() => { close(); void removeWorkspace(w); }}>Remove workspace</MenuItem>
               </Menu>
             )}
@@ -145,13 +145,13 @@ function CheckoutRow({ w, checkout: c, repo }: { w: Workspace; checkout: Checkou
         <Menu onClose={close}>
           <NewItems w={w} folder={c.path} name={name} />
           {!c.worktree && repo && <MenuSeparator />}
-          {!c.worktree && repo && <MenuItem icon={<BranchIcon />} onClick={() => openNewWorktree(w.id, c.path)}>New worktree from here…</MenuItem>}
+          {!c.worktree && repo && <MenuItem icon={<BranchIcon />} onClick={() => openNewWorktree(w.id, c.path)}>New worktree from here</MenuItem>}
         </Menu>
       )}
       {menu === "more" && (
         <Menu onClose={close}>
           <MenuItem disabled={!repo} onClick={review}>Review changes</MenuItem>
-          {c.worktree && <MenuItem danger onClick={() => void removeWorktree(w, c.worktree!)}>Remove worktree…</MenuItem>}
+          {c.worktree && <MenuItem danger onClick={() => void removeWorktree(w, c.worktree!)}>Remove worktree</MenuItem>}
         </Menu>
       )}
     </div>

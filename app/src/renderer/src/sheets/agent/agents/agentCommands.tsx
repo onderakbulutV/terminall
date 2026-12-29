@@ -44,7 +44,7 @@ export function agentMenuItems(a: AgentMission, reload: Reload, close: () => voi
   const run = (f: () => Promise<void>) => () => { close(); void f(); };
   return [
     !a.over && <MenuItem key="pause" onClick={run(() => pauseAgent(a, reload))}>{a.paused ? "Resume" : "Pause"}</MenuItem>,
-    !a.over && <MenuItem key="stop" danger onClick={run(() => stopAgent(a, reload))}>Stop…</MenuItem>,
-    <MenuItem key="remove" danger onClick={run(() => removeAgent(a, reload))}>Remove…</MenuItem>,
+    !a.over && <MenuItem key="stop" danger onClick={run(() => stopAgent(a, reload))}>Stop</MenuItem>,
+    <MenuItem key="remove" danger onClick={run(() => removeAgent(a, reload))}>Remove</MenuItem>,
   ].filter(Boolean);
 }

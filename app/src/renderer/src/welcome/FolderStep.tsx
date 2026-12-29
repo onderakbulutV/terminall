@@ -23,7 +23,7 @@ export function FolderStep({ projects, home, next }: { projects: Project[]; home
         </ul>
       )}
       <div className="flex items-center justify-between gap-4">
-        <Button variant={projects.length ? "secondary" : "primary"} onClick={() => void add()}>{projects.length ? "Choose another folder…" : "Choose a folder…"}</Button>
+        <Button variant={projects.length ? "secondary" : "primary"} onClick={() => void add()}>{projects.length ? "Choose another folder" : "Choose a folder"}</Button>
         {next}
       </div>
     </>

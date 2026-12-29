@@ -6,7 +6,7 @@ const labels = (query: string) => pickerItems(list, query).map((i) => i.label);
 
 describe("the branch picker", () => {
   it("offers a new branch first, then the local branches and origin's", () => {
-    expect(labels("")).toEqual(["Create new branch…", "main", "feature/login", "origin/fix-docs"]);
+    expect(labels("")).toEqual(["Create new branch", "main", "feature/login", "origin/fix-docs"]);
     expect(pickerItems(list, "").find((i) => i.kind === "local" && i.current)?.label).toBe("main");
   });
 

@@ -71,7 +71,7 @@ export function PullBar({ agent: a }: { agent: AgentMission }) {
             The work is on <span className="font-medium text-bright">{a.branch}</span>. Deliver it as a draft pull request when you're ready.
           </span>
           <Button size="sm" variant="primary" disabled={a.pullBusy} onClick={() => setDelivering(true)}
-            title="See what would be pushed, then push the branch and open a draft pull request">Deliver…</Button>
+            title="See what would be pushed, then push the branch and open a draft pull request">Deliver</Button>
         </>
       )}
       {delivering && <DeliverDialog id={a.id} onClose={() => setDelivering(false)} />}

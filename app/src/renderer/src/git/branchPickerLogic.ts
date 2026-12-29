@@ -1,5 +1,5 @@
 // The branch picker's list, without DOM: the branches matching what is typed (local ones first, the current one
-// marked, then origin's not checked out yet), and creating a branch: "Create new branch…" when nothing is typed, or
+// marked, then origin's not checked out yet), and creating a branch: "Create new branch" when nothing is typed, or
 // "Create branch “name”" when what is typed is a new, valid name.
 import { isBranchName, type BranchList } from "@shared/git";
 import { rank } from "@shared/fuzzy";
@@ -22,7 +22,7 @@ export function pickerItems(list: BranchList, query: string): PickerItem[] {
     : all.map((b) => ({ ...b, positions: [] }));
   const exists = all.some((b) => b.name === typed);
   const create: PickerItem[] = !typed
-    ? [{ kind: "ask-name", label: "Create new branch…" }]
+    ? [{ kind: "ask-name", label: "Create new branch" }]
     : !exists && isBranchName(typed) ? [{ kind: "create", name: typed, label: `Create branch “${typed}”` }] : [];
   return [...create, ...matched];
 }

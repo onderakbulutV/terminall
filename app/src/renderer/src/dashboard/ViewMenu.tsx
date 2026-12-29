@@ -31,7 +31,7 @@ export function ViewMenu() {
       {group("tokens", "Tokens")}
       <MenuCheck on={feedShown} onChange={() => flip("feedShown")}>Live feed</MenuCheck>
       <MenuSeparator />
-      <MenuItem icon={<span />} onClick={() => openSettings("columns")}>All columns…</MenuItem>
+      <MenuItem icon={<span />} onClick={() => openSettings("columns")}>All columns</MenuItem>
     </MenuButton>
   );
 }

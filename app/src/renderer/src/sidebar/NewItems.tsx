@@ -22,7 +22,7 @@ export function NewItems({ w, folder, name }: { w: Workspace; folder: string; na
         <AgentStart what="terminal" label="New terminal" workspace={w.id} offered={installed} start={(a) => openIn(w.id, folder, a, name)} />
       )}
       <MenuItem icon={<TerminalIcon />} onClick={() => openIn(w.id, folder, "terminal", name)}>Empty terminal</MenuItem>
-      <MenuItem icon={<RobotIcon />} onClick={() => createAgentIn(folder)}>New agent…</MenuItem>
+      <MenuItem icon={<RobotIcon />} onClick={() => createAgentIn(folder)}>New agent</MenuItem>
     </>
   );
 }
