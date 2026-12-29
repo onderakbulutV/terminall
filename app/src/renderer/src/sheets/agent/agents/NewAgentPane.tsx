@@ -58,9 +58,11 @@ export function NewAgentPane() {
     if (where === "text") { text.current?.focus(); return; }
     if (where === "project") { pane.current?.querySelector<HTMLElement>("[data-field=project]")?.focus(); return; }
     setCustomize(true);
+    if (where === "checks" && !d.criteria.length) update({ criteria: [""], criteriaTouched: true });          // a field to write it in
     requestAnimationFrame(() => pane.current?.querySelector<HTMLElement>(`[data-field=${where}] input, [data-field=${where}] button, input[data-field=${where}]`)?.focus());
   };
-  const start = () => void startAgent(kind, reload);
+  // Start isn't off while something is missing: a click goes to it, also when it is under Customize
+  const start = () => (problem ? showMissing() : void startAgent(kind, reload));
 
   return (
     <div ref={pane} className="min-h-0 flex-1 overflow-y-auto"
@@ -83,7 +85,7 @@ export function NewAgentPane() {
           </Row>
           <Row label="Project">
             <Select data-field="project" value={d.project} aria-label="Project" onChange={(e) => update({ project: e.target.value, projectTouched: true })}>
-              <option value="">{projects.length ? "Choose…" : "No project is open"}</option>
+              <option value="">{projects.length ? "Choose a project" : "No project is open"}</option>
               {projects.map((p) => <option key={p.root} value={p.root} title={p.label}>{p.name}</option>)}
             </Select>
           </Row>
@@ -113,7 +115,7 @@ export function NewAgentPane() {
             {problem && <button type="button" onClick={showMissing} className="cursor-pointer text-left text-warn hover:underline">{problem}</button>}
             {privacy.warn && <p className="text-warn">{privacy.text}</p>}
           </div>
-          <Button primary disabled={!d.text.trim() || Boolean(problem) || !view.supervisor || creating} onClick={start}>Start</Button>
+          <Button primary disabled={!d.text.trim() || !view.supervisor || creating} onClick={start}>Start</Button>
         </div>
       </div>
     </div>
