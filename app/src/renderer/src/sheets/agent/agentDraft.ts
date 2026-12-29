@@ -67,7 +67,7 @@ export function formProblem(p: Pick<AgentPayload, "name" | "goal" | "criteria" |
   const slotted = Boolean(kind?.slots.length);
   if (!p.name) return "Give the agent a name.";
   if (!p.goal) return slotted ? "Write what you want done." : "Write what the agent should do.";
-  if (!p.criteria.length) return "Add at least one check under Done when.";
+  if (!p.criteria.length) return "Say when it is done: add at least one check.";
   if (!p.projects.length) return "Choose the project it works in.";
   if (kind?.oneProject && p.projects.length !== 1) return `A ${kind.label.toLowerCase()} works in one project — choose only one.`;
   if (!slotted && !p.agents.length) return "Choose at least one worker.";
@@ -77,7 +77,7 @@ export function formProblem(p: Pick<AgentPayload, "name" | "goal" | "criteria" |
 
 export type DraftField = "name" | "text" | "checks" | "project" | "workers" | "steps" | "";
 
-/** The field a disabled Start is waiting for, from what formProblem said. */
+/** The field Start is waiting for, from what formProblem said. */
 export function fieldFor(problem: string): DraftField {
   if (/name/i.test(problem)) return "name";
   if (/write what/i.test(problem)) return "text";

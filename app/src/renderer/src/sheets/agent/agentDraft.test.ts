@@ -71,7 +71,7 @@ describe("a new agent's draft", () => {
     expect(formProblem(p, CUSTOM)).toBe("Choose at least one worker.");
     expect(formProblem({ ...p, projects: ["/a", "/b"] }, PM)).toBe("A product manager works in one project — choose only one.");
     expect(formProblem({ ...p, goal: "" }, PM)).toBe("Write what you want done.");
-    expect(formProblem({ ...p, criteria: [] }, PM)).toBe("Add at least one check under Done when.");
+    expect(formProblem({ ...p, criteria: [] }, PM)).toBe("Say when it is done: add at least one check.");
     expect(formProblem({ ...p, projects: [] }, PM)).toBe("Choose the project it works in.");
     expect(formProblem({ ...p, rounds: 31 }, PM)).toBe("Steps go from 1 to 30.");
     const ok = { name: "n", goal: "g", criteria: ["c"], projects: ["/a"], agents: ["claude" as const], rounds: 3 };
