@@ -2,39 +2,31 @@
 // crashed, or was killed), the watchdog is handed to launchd and ends the run's whole process tree, so no agent
 // works on where nobody sees what it asks. It ends by itself once the run has.
 
-/** The watchdog's own program (plain Node, run with `-e`; its last argument is the run's pid). */
+/** The watchdog's own program for /bin/sh, given the run's pid and terminALL's. A shell script, as the packaged app
+ *  can't run as plain Node: another program could then run its own code as terminALL. */
 export const WATCHDOG = `
-const { execFileSync } = require("child_process");
-const run = Number(process.argv[process.argv.length - 1]);
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-function tree(pid) {
-  let out = "";
-  try { out = execFileSync("/bin/ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }); } catch {}
-  const kids = new Map();
-  for (const line of out.split("\\n")) {
-    const p = line.trim().split(/\\s+/);
-    if (p.length === 2) kids.set(Number(p[1]), [...(kids.get(Number(p[1])) || []), Number(p[0])]);
-  }
-  const found = [], todo = [pid];
-  while (todo.length) for (const c of kids.get(todo.pop()) || []) { found.push(c); todo.push(c); }
-  return found;
+run=$1 parent=$2
+alive() { kill -0 "$1" 2>/dev/null; }
+tree() {
+  /bin/ps -axo pid=,ppid= | /usr/bin/awk -v root="$1" '
+    { kids[$2] = kids[$2] " " $1 }
+    END { n = split(kids[root], todo, " "); for (i = 1; i <= n; i++) { print todo[i]; m = split(kids[todo[i]], more, " "); for (j = 1; j <= m; j++) todo[++n] = more[j] } }'
 }
-const end = (pids, sig) => { for (const pid of pids) { try { process.kill(pid, sig); } catch {} } };
-const parent = process.ppid;
-function look() {
-  if (!(run > 0) || !alive(run)) return;
-  if (process.ppid !== parent) {
-    const pids = [run, ...tree(run)];
-    end(pids, "SIGTERM");
-    setTimeout(() => end(pids.filter(alive), "SIGKILL"), 3000);
-    return;
-  }
-  setTimeout(look, 2000);
-}
-look();
+[ "$run" -gt 1 ] 2>/dev/null || exit 0
+while alive "$run"; do
+  now=$(/bin/ps -o ppid= -p $$ | /usr/bin/tr -d ' ')
+  if [ -n "$now" ] && [ "$now" != "$parent" ]; then
+    pids="$run $(tree "$run")"
+    for pid in $pids; do kill -TERM "$pid" 2>/dev/null; done
+    /bin/sleep 3
+    for pid in $pids; do kill -KILL "$pid" 2>/dev/null; done
+    exit 0
+  fi
+  /bin/sleep 2
+done
 `;
 
-/** Starts a process running `source` with `pid` as its last argument, in a session of its own. */
+/** Starts a process running `source` with `pid` as its first argument, in a session of its own. */
 export type WatchdogLauncher = (source: string, pid: number) => void;
 
 /** Starts the watchdog for a run's process. Best effort: a run starts without one. */

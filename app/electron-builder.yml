@@ -16,6 +16,14 @@ asarUnpack:
 afterPack: build/afterPack.cjs
 # makes the disk image smaller than electron-builder can, and writes the list of releases the app updates from
 afterAllArtifactBuild: build/afterDmg.cjs
+# another program can't run its own code as terminALL (with the permissions you gave terminALL), and the app loads only
+# the code it was built with
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 # the voice input helper (native/voice), built by scripts/build-voice.sh
 extraResources:
   - from: native/voice/build/terminall-voice

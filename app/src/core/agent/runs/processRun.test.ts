@@ -10,7 +10,7 @@ import { RunError, systemMessage } from "./errors";
 import { message, finished, type EventSink, type RunEvent } from "./events";
 import { below, descendants, type ProcessTable } from "./processes";
 import { ProcessRun, TIMING, type RunSystem, type Timing } from "./processRun";
-import { processTable, realSystem } from "./system";
+import { processTable, realSystem, shellWatchdog } from "./system";
 import { end, isAlive, Recorder, sleep, waitUntil } from "./testing";
 import { WATCHDOG } from "./watchdog";
 
@@ -383,27 +383,30 @@ describe("the run ends after its process", () => {
 });
 
 describe("the watchdog", () => {
-  it("ends a run's processes when terminALL ends without stopping it", async () => {
-    // a stand-in for terminALL: it starts a run's process and its watchdog, then dies without stopping it
+  it("ends a run's processes, and what they started, when terminALL ends without stopping it", async () => {
+    // a stand-in for terminALL: it starts a run's process and the watchdog terminALL ships, then dies without stopping it
+    const child = `require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(SLEEPER)}], { detached: true, stdio: "ignore" }).pid`;
     const parent = `
       const { spawn } = require("child_process");
-      const run = spawn(process.execPath, ["-e", ${JSON.stringify(SLEEPER)}], { detached: true, stdio: "ignore" });
-      spawn(process.execPath, ["-e", ${JSON.stringify(WATCHDOG)}, String(run.pid)], { detached: true, stdio: "ignore" }).unref();
-      console.log(run.pid);
+      const run = spawn(process.execPath, ["-e", ${JSON.stringify(`console.log(${child}); setTimeout(() => {}, 60000);`)}], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+      const launch = ${shellWatchdog.toString()};
+      run.stdout.on("data", (d) => { launch(${JSON.stringify(WATCHDOG)}, run.pid); console.log(run.pid + " " + String(d).trim()); });
       setTimeout(() => {}, 60000);`;
-    const terminall: ChildProcess = spawn(NODE, ["-e", parent], { stdio: ["ignore", "pipe", "ignore"] });
+    const source = parent.replace(/__vite_ssr_import_\d+__\.spawn|\(0,\s*spawn\)/g, "spawn");
+    const terminall: ChildProcess = spawn(NODE, ["-e", source], { stdio: ["ignore", "pipe", "ignore"] });
     let out = "";
     terminall.stdout!.on("data", (chunk: Buffer) => (out += chunk.toString()));
     await waitUntil(() => out.includes("\n"));
-    const pid = Number(out.trim());
+    const [pid, started] = out.trim().split(" ").map(Number) as [number, number];
     try {
-      expect(isAlive(pid)).toBe(true);
-      await sleep(0.3);
+      await sleep(2.5);                         // it looked at least once and left them alone
+      expect([isAlive(pid), isAlive(started)]).toEqual([true, true]);
       terminall.kill("SIGKILL");
-      await waitUntil(() => !isAlive(pid), 8);
+      await waitUntil(() => !isAlive(pid) && !isAlive(started), 8);
     } finally {
       end(pid);
+      end(started);
       terminall.kill("SIGKILL");
     }
-  }, 15_000);
+  }, 20_000);
 });
