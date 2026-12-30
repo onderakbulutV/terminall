@@ -19,6 +19,8 @@ export interface Asked extends Checked {
 export interface Checked {
   command?: string;
   cwd?: string;
+  /** It asks to run outside the fence (runs/fence.ts). */
+  unfenced?: boolean;
 }
 
 /** The end capped() gives a detail it shortened. */
@@ -37,11 +39,12 @@ export function describe(action: Action, home: string): Asked {
     }
     case "tool": {
       const input = obj(action.input as Json);
-      const title = oneLine(action.description || `${action.name} ${toolSummary(action.name, input, home)}`, TITLE);
+      const title = action.name === "SandboxNetworkAccess" ? oneLine(`connect to ${str(input.host)}`, TITLE) : oneLine(action.description || `${action.name} ${toolSummary(action.name, input, home)}`, TITLE);
       const detail = changeDetail(action.name, input);
       const command = str(input.command);
       // the tool's own name is what auto mode checks; a long command is cut in the detail, so it is kept whole
-      return { kind: action.name, title, detail, ...(command && !detail.includes(command) ? { command } : {}) };
+      return { kind: action.name, title, detail, ...(command && !detail.includes(command) ? { command } : {}),
+        ...(input.dangerouslyDisableSandbox === true ? { unfenced: true } : {}) };
     }
   }
 }

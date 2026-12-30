@@ -22,6 +22,7 @@ interface Word {
 interface Op {
   op: string;
   body?: string;                // a here-document's text
+  writes?: boolean;             // a > (not a <)
 }
 type Token = Word | Op;
 
@@ -196,7 +197,7 @@ export function tokens(text: string): Token[] {
       else end();
       let j = i + 1;
       while (j < text.length && ">&|".includes(text[j])) j += 1;
-      out.push({ op: "redirect" });
+      out.push({ op: "redirect", ...(c === ">" ? { writes: true } : {}) });
       i = j;
     } else {
       const x = word();

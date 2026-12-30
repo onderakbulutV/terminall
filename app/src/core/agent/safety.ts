@@ -9,11 +9,13 @@
 // files inside the project) is allowed.
 //
 // The check reads the command as text. It can't see inside a script the command runs, so it is a guard against the
-// usual ways to do damage, not a sandbox.
+// usual ways to do damage, not a sandbox: safetyReach.ts holds what reads secrets, sends something out or runs a
+// download, and runs/fence.ts keeps Claude Code's commands in while a step works without you.
 import { CAPPED, type Checked } from "./runs/approvals";
 import { splitLines, strip } from "./runs/lines";
 import { deletions } from "./safetyDeletes";
 import { expandUser, join, type PathEnv } from "./safetyPaths";
+import { changesAgent, commandReach, readingReach } from "./safetyReach";
 import { pythonRegex } from "./safetyRegex";
 
 /** A command's text, and why it is left for you. Read case-sensitively (`git branch -D` is not `-d`), except SQL.
@@ -52,6 +54,8 @@ export const FILE_KINDS = new Set(["file change", "Edit", "MultiEdit", "Write", 
 /** Tools that only read, look things up or keep the run's own notes: nothing for the check to stop. */
 export const READ_ONLY = new Set(["Read", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "TodoWrite", "Task", "Agent",
   "NotebookRead", "BashOutput", "KillShell", "ExitPlanMode"]);
+/** What Claude Code asks when a command inside the fence wants a site it hasn't been to. */
+export const NEW_SITE = "SandboxNetworkAccess";
 export const SECRET_FILE = pythonRegex(
   String.raw`(^|/)(\.env(\..*)?|\.netrc|\.npmrc|\.pypirc|id_(rsa|ed25519|ecdsa)(\.pub)?|.*\.pem|.*\.key)$`);
 
@@ -60,12 +64,14 @@ export const SECRET_FILE = pythonRegex(
 export function check(kind: string, title: string, detail: string, root: string, paths: PathEnv,
   asked: Checked = {}): string {
   if (COMMAND_KINDS.has(kind) || (!FILE_KINDS.has(kind) && !READ_ONLY.has(kind) && detail.startsWith("$ "))) {
+    if (asked.unfenced) return "it asks to run outside the fence auto mode keeps it in";
     if (asked.command) return command(asked.command, root, paths, asked.cwd);
     if (CAPPED.test(detail)) return "it is too long to read in full";
     return command(commandText(detail) || title, root, paths, asked.cwd);
   }
   if (FILE_KINDS.has(kind)) return files(changedPaths(kind, detail), root, paths);
-  if (READ_ONLY.has(kind)) return "";
+  if (READ_ONLY.has(kind)) return readingReach(kind, detail, paths, root);
+  if (kind === NEW_SITE) return `it connects to ${/^host: (\S+)/m.exec(detail)?.[1] ?? "another computer"}`;
   return `it uses ${kind || "a tool"}, which auto mode can't check`;
 }
 
@@ -88,7 +94,8 @@ function command(text: string, root: string, paths: PathEnv, cwd?: string): stri
     if (rule.test(text) && !(PATH_AWARE.has(rule) && read() === "scratch")) return "it " + why;
   }
   const found = read();
-  return found === "elsewhere" || (found === "unreadable" && MENTIONS_DELETE.test(text)) ? "it deletes files" : "";
+  if (found === "elsewhere" || (found === "unreadable" && MENTIONS_DELETE.test(text))) return "it deletes files";
+  return commandReach(text, (changed) => files(changed, root, paths), paths, root, cwd);
 }
 
 /** The files a change touches: the first line of Claude's change, or Codex's list of paths. */
@@ -101,7 +108,7 @@ function changedPaths(kind: string, detail: string): string[] {
 
 /** The other worktrees of the project's repository (a run may work in one, made for its branch); never "/" or the
  *  home folder itself. */
-function otherWorktrees(base: string, env: PathEnv): string[] {
+export function otherWorktrees(base: string, env: PathEnv): string[] {
   return (env.worktrees?.(base) ?? []).filter((w) => w !== base && w !== "/" && w !== env.realpath(env.home));
 }
 
@@ -118,6 +125,7 @@ function files(paths: string[], root: string, env: PathEnv): string {
       return "it changes a file outside the project";
     }
     if ((full + "/").includes("/.git/")) return "it changes git's own files";
+    if (changesAgent(full)) return "it changes what an agent may do";
     if (SECRET_FILE.test(full)) return "it changes a file that may hold secrets";
   }
   return "";

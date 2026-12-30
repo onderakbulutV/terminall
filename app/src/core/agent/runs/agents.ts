@@ -3,6 +3,7 @@ import { claudeEngine, loadClaudeSdk, type StartQuery } from "../../drivers/clau
 import { codexEngine, serverWire } from "../../drivers/codex/codexEngine";
 import { grokEngine } from "../../drivers/grok/grokEngine";
 import { grokWire } from "../../drivers/grok/grokWire";
+import { claudeFence } from "./fence";
 import type { RunAgent } from "./driverRun";
 import type { RunSystem } from "./processRun";
 
@@ -36,6 +37,7 @@ export function claudeAgent(system: RunSystem, executable: string, load: () => P
         // a run that may only read gets none of the tools that edit files
         disallowedTools: ["AskUserQuestion", ...(start.readOnly ? READ_ONLY_DENIED : [])],
         ...(readable.length ? { additionalDirectories: readable } : {}),
+        ...(start.fence ? claudeFence(start.fence) : {}),
         includePartialMessages: false,
         env: pinSubagents(system.env(), start.model ?? ""),
         spawnClaudeCodeProcess: (o: SdkSpawn) => spawn(o.command, o.args, o.env),

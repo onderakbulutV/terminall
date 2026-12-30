@@ -107,6 +107,7 @@ export interface RunApproval {
   detail: string;
   command?: string;                  // the whole command, when the detail had to be cut (for the safety check)
   cwd?: string;                      // the folder the agent said the command runs in
+  unfenced?: boolean;                // it asks to run outside the fence a step without you runs in
 }
 
 export class Card {

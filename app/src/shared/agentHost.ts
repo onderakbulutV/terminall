@@ -59,6 +59,13 @@ export interface DriverStart {
   effort?: string;
   /** It may only read files: no editing tools, and a read-only sandbox where the agent has one. */
   readOnly?: boolean;
+  /** It works without you: what its commands may touch is held in (Claude Code; Codex always is). */
+  fence?: Fence;
+}
+
+/** `write`: folders besides its own that it may change. */
+export interface Fence {
+  write: string[];
 }
 
 export interface AgentDriver {
