@@ -30,13 +30,11 @@ export const processTable: ProcessTable = {
   },
 };
 
-/** Runs the watchdog with the Node that runs terminALL. In Electron that binary is the app itself, which acts as
- *  plain Node only with ELECTRON_RUN_AS_NODE (a packaged build whose RunAsNode fuse is off needs another
- *  launcher). Its own session, so it outlives terminALL's process group; unref'd, so terminALL never waits on it. */
-export const nodeWatchdog: WatchdogLauncher = (source, pid) => {
-  const child = spawn(process.execPath, ["-e", source, String(pid)], {
-    detached: true, stdio: "ignore", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-  });
+/** Runs the watchdog with macOS's own shell. Its own session, so it outlives terminALL's process group; unref'd, so
+ *  terminALL never waits on it. */
+export const shellWatchdog: WatchdogLauncher = (source, pid) => {
+  const child = spawn("/bin/sh", ["-c", source, "terminall-watchdog", String(pid), String(process.pid)],
+    { detached: true, stdio: "ignore", cwd: "/", env: {} });
   child.on("error", () => undefined);
   child.unref();
 };
@@ -49,7 +47,7 @@ export function realSystem(env: Record<string, string | undefined> = process.env
     env: () => cliEnv(env),
     isDir,
     processes: processTable,
-    watchdog: nodeWatchdog,
+    watchdog: shellWatchdog,
     home,
   };
 }
