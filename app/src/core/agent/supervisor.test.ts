@@ -207,6 +207,7 @@ describe("in auto mode", () => {
     expect(sent.map((c) => c.id)).toEqual([m.card]);
     expect(await chat.send(sent[0])).toBe(RUNNING);
     const r = runs.made[0];
+    expect(r.fence).toEqual({ write: [] });                  // it works without you: held in
     r.emit(approval("a1", "command", "run npm test", "$ npm test"));
     expect(chat.find(m.card)!.state).toBe(ASKING);
     await run(agents);

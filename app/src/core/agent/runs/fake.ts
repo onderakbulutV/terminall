@@ -12,6 +12,7 @@ const CLEANUP_WAIT = 10;               // seconds stop() waits for a fake cleanu
  *  processes it says outlived being stopped, until a test empties the list; unsure: that what it started
  *  couldn't be listed when it was stopped. */
 export class FakeRun implements BackgroundRun {
+  fence?: { write: string[] };
   prompt: string | null = null;
   model = "";
   effort = "";

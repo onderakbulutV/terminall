@@ -1,4 +1,5 @@
 // A background run's process life: its own process group, what it starts tracked, and the run ended only after all of it.
+import type { Fence } from "@shared/agentHost";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { constants } from "node:os";
 import { isSignInProvider, needsSignIn, signInMessage } from "@shared/agentAccounts";
@@ -81,6 +82,7 @@ export abstract class ProcessRun implements BackgroundRun {
   /** The session it continues ("" a new one): only a driver's run can. */
   resume = "";
   readOnly = false;
+  fence?: Fence;
   env: Record<string, string> = {};
 
   // ---- for subclasses

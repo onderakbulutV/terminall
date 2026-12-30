@@ -202,6 +202,27 @@ describe("Claude Code in the background", () => {
       "Agent", "mcp__*"]);
   });
 
+  it("runs inside the fence when it works without you, and says when a command asks to leave it", async () => {
+    const plain = claudeRun(async function* () { yield result("ok"); });
+    await plain.run.start("Do it");
+    expect(plain.sdk.options[0]).not.toHaveProperty("sandbox");         // you answer what it asks
+    const { run, ev, sdk } = claudeRun(async function* (_text, can) {
+      await Promise.all([can("Bash", { command: "npm run e2e", dangerouslyDisableSandbox: true }, { signal: never }),
+        can("SandboxNetworkAccess", { host: "example.com" }, { signal: never })]);
+      yield result("");
+    });
+    run.fence = { write: ["/tmp/app-feature"] };
+    await run.start("Do it");
+    await waitUntil(() => ev.of("approval").length > 1);
+    expect(sdk.options[0]).toMatchObject({ sandbox: { enabled: true, autoAllowBashIfSandboxed: false },
+      settings: { permissions: { ask: expect.arrayContaining(["Bash", "Write", "Read(**/.env)"]) } } });
+    const files = (sdk.options[0].sandbox as { filesystem: { allowWrite: string[]; denyRead: string[] } }).filesystem;
+    expect(files.allowWrite).toContain("/tmp/app-feature");
+    expect(files.denyRead.filter((path) => "~/Library/Application Support/terminall/agent-worktrees/x".startsWith(path))).toEqual([]);  // where steps side by side work
+    expect(ev.of("approval").map((a) => [a.kind, a.title, a.unfenced ?? false])).toEqual([["Bash", "Bash npm run e2e", true],
+      ["SandboxNetworkAccess", "connect to example.com", false]]);
+  });
+
   it("withdraws an approval it cancels, and shows a long change cut", async () => {
     const { run, ev } = claudeRun(async function* (_text, can) {
       const cancel = new AbortController();

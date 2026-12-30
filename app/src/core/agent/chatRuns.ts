@@ -1,6 +1,7 @@
 // Background runs: a card given to a coding agent that works without a window. terminALL is where the user sees
 // and answers it. One run per folder, held from before it starts until its processes have ended: two runs
 // in one folder would edit the same files and switch branches under each other.
+import type { Fence } from "@shared/agentHost";
 import type { UsageReport } from "./planUsage";
 import { shortPath } from "@shared/format";
 import type { Json } from "../json";
@@ -41,6 +42,8 @@ export interface RunHost {
   usage?(report: UsageReport): void;
   /** A run ended because this agent's plan is used up. */
   limited?(agent: string): void;
+  /** The fence of a step that works without you; null when you answer what it asks. */
+  fence?(card: Card, root: string): Fence | null;
 }
 
 export class BackgroundRuns {
@@ -91,6 +94,8 @@ export class BackgroundRuns {
       const run = host.runner.create(t.agent, root, (event) => this.onEvent(card, event, attempt),
         card.model && (!card.agent || card.agent === t.agent) ? card.model : "", card.effort);
       if (card.ports) run.env = portEnv(card.ports);
+      const fence = host.fence?.(card, root);
+      if (fence) run.fence = fence;
       if (card.resume) run.resume = card.resume;        // its sub-agent's last session goes on
       if (this.stopping.has(card.id)) return this.stoppedBeforeStart(card, key, attempt);   // stopped while set up
       this.runs.set(card.id, run);
@@ -223,7 +228,8 @@ export class BackgroundRuns {
       if (this.stopping.has(card.id)) return;           // it is being stopped: nobody is asked any more
       card.runApprovals = [...card.runApprovals.filter((a) => a.id !== event.id),
         { id: event.id, kind: event.kind, title: event.title, detail: event.detail,
-          ...(event.command ? { command: event.command } : {}), ...(event.cwd ? { cwd: event.cwd } : {}) }];
+          ...(event.command ? { command: event.command } : {}), ...(event.cwd ? { cwd: event.cwd } : {}),
+          ...(event.unfenced ? { unfenced: true } : {}) }];
       this.log(card, "asks", event.title);
       card.setState(ASKING, `${name} asks to ${event.title} — allow or deny it here.`, now);
       host.notice("approval", card);

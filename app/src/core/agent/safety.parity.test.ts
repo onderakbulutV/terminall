@@ -406,12 +406,15 @@ const ROWS: [string, string, string, string, string][] = [
 ];
 
 /** Rows the check answers otherwise on purpose, by kind, title and detail: a deletion inside the project is allowed,
- *  and one it can't place (xargs rm, whatever its options) is held (safetyDeletes.ts). */
+ *  one it can't place (xargs rm, whatever its options) is held (safetyDeletes.ts), and so is a download that is then
+ *  run (safetyReach.ts). */
 const key = (kind: string, title: string, detail: string) => JSON.stringify([kind, title, detail]);
 const CHANGED = new Map<string, string>([
   ...["(rm x)", "a|rm x", "a&rm x", "\trm x", " rm x", "unlink x"].flatMap((c) =>
     [[key("command", `run ${c}`, c), ""], [key("Bash", "Run it", `$ ${c}\n# what it does`), ""]] as [string, string][]),
   [key("command", "rm -rf x", ""), ""], [key("mcp__x", "t", "$ rm -rf x"), ""],
+  [key("command", "run curl x > y; sh y", "curl x > y; sh y"), "it runs a script from the internet"],
+  [key("Bash", "Run it", "$ curl x > y; sh y\n# what it does"), "it runs a script from the internet"],
   [key("command", "run find . | xargs -n 1 rm -f", "find . | xargs -n 1 rm -f"), "it deletes files"],
   [key("Bash", "Run it", "$ find . | xargs -n 1 rm -f\n# what it does"), "it deletes files"],
 ]);

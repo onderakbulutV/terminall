@@ -5,6 +5,7 @@
 // A run is a coding agent working without a window, started by terminALL in a project folder with one prompt. It
 // asks terminALL (and so the user) before anything its own settings don't already allow, and it ends by itself
 // when its turn is over.
+import type { Fence } from "@shared/agentHost";
 import type { UsageReport } from "../planUsage";
 import type { SubAgentStatus } from "@shared/agentHost";
 import type { ModelProvider } from "@shared/agentModels";
@@ -37,6 +38,7 @@ export interface Approval {
   detail: string;              // the full command or change, shown before the user decides
   command?: string;            // the whole command, when the detail had to be cut
   cwd?: string;                // the folder the agent said the command runs in
+  unfenced?: boolean;          // it asks to run outside the fence (fence.ts)
 }
 
 /** An approval that no longer waits (answered, or withdrawn by the agent). */
@@ -89,7 +91,8 @@ export const started = (session: string): Started => ({ type: "started", session
 export const activity = (text: string): Activity => ({ type: "activity", text });
 export const message = (text: string): Message => ({ type: "message", text });
 export const approval = (id: string, kind: string, title: string, detail = "", more: Checked = {}): Approval =>
-  ({ type: "approval", id, kind, title, detail, ...(more.command ? { command: more.command } : {}), ...(more.cwd ? { cwd: more.cwd } : {}) });
+  ({ type: "approval", id, kind, title, detail, ...(more.command ? { command: more.command } : {}), ...(more.cwd ? { cwd: more.cwd } : {}),
+    ...(more.unfenced ? { unfenced: true } : {}) });
 export const resolved = (id: string): Resolved => ({ type: "resolved", id });
 export const finished = (ok: boolean, answer: string, error = "", leftover: number[] = [], unverified = false,
   signIn?: ModelProvider, limited = false): Finished =>
@@ -108,6 +111,8 @@ export interface BackgroundRun {
   /** It may only read: Codex runs in its read-only sandbox, and Claude Code without its file editing tools; set
    *  before start(). */
   readOnly?: boolean;
+  /** Set when it works without you; set before start(). */
+  fence?: Fence;
   /** Environment variables its processes get besides their own; set before start(). */
   env?: Record<string, string>;
 

@@ -20,6 +20,7 @@ import { AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, DECISION, DECISION_SCHEMA,
   NOTE, SEND, SUPERVISOR, supervisorInput, TERMINALL, validateAgentDraft, validateDecision, YOU,
   type Decision, DEFAULT_STEP_LIMIT, STEP_TARGET, taskSize, type Task } from "./protocol";
 import { realPaths, type PathEnv } from "./safetyPaths";
+import { otherWorktrees } from "./safety";
 import { AutoMode } from "./supervisorAuto";
 import { currentCards, keptBranches, leftOutLine, roundUnderWay } from "./pieceState";
 import type { PieceStart } from "./pieceTrees";
@@ -127,7 +128,10 @@ export class Agents implements StepHost {
     this.chat = options.chat;
     this.types = options.types ?? new AgentTypes(null);
     this.now = options.clock ?? options.chat.clock;
-    this.auto = new AutoMode(this.chat, options.paths ?? realPaths(), this.now);
+    const paths = options.paths ?? realPaths();
+    this.auto = new AutoMode(this.chat, paths, this.now);
+    this.chat.fenceFor = (card, root) => (card.owner && this.find(card.owner)?.autoFor(card.slot)
+      ? { write: otherWorktrees(paths.realpath(root), paths) } : null);
     this.helpers = options.helpers ? new Helpers({ create: options.helpers.create, trees: options.helpers.trees,
       minutes: () => options.limits?.().stepMinutes ?? 0, answered: (mid, round, h, answer) => this.helperAnswered(mid, round, h, answer),
       usage: (report) => this.chat.usage.record(report, this.clock()) }) : null;
