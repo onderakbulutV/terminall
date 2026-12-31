@@ -1,6 +1,7 @@
 // Builds the agents for the dashboard's thread, from what it starts with: the agent
 // settings, where the cards and agent types are kept, and whether this is the demo (the built-in splitter, the
 // scripted supervisor and scripted background runs; nothing reaches a real agent).
+import { projectTrust, trustPath } from "../drivers/projectTrust";
 import { isPackaged, supervisorId } from "@shared/agents";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -130,7 +131,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
     rules: () => settings().rules,
     inboxPath: deps.init?.inboxPath ?? null,
     runner: demo ? demoRunner() : agentRunner(realSystem(process.env, home), { executables: deps.init?.executables,
-      readable: stepsDir ? [stepsDir] : [] }),
+      readable: stepsDir ? [stepsDir] : [], trust: projectTrust(trustPath(deps.init?.inboxPath)) }),
     home,
   });
   const agents = new Agents({ chat, supervisor: (standIn) => supervisorFor(standIn ? { ...settings(), provider: supervisorId(standIn) }

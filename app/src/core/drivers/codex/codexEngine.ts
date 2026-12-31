@@ -1,6 +1,7 @@
 // Codex through its server (`codex app-server`): one thread per chat, one turn per message (your next message waits
 // for the turn before it). Codex works in its sandbox, where it can't reach the network, and asks before it runs a
 // command or changes a file: each request becomes a permission card in the chat, answered by you.
+import { above, repoRoot } from "../projectCommands";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
@@ -64,7 +65,9 @@ class CodexEngine implements AgentDriver {
     await rpc.request("initialize", { clientInfo: { name: "terminall", title: "terminALL", version }, capabilities: { experimentalApi: false, requestAttestation: false } });
     rpc.notify("initialized");
     const options = { cwd: start.cwd, ...THREAD, ...(start.readOnly ? { sandbox: "read-only" as const } : {}),
-      ...(start.model ? { model: start.model } : {}) };
+      ...(start.model ? { model: start.model } : {}),
+      // starting here would mark the project as trusted in Codex's own settings, and run what its .codex folder says
+      ...(start.withoutProject ? { config: { projects: Object.fromEntries([...above(start.cwd), ...above(repoRoot(start.cwd))].map((p) => [p, { trust_level: "untrusted" }])) } } : {}) };
     const reply = obj(start.resume ? await rpc.request("thread/resume", { threadId: start.resume, ...options }) : await rpc.request("thread/start", options));
     this.thread = str(obj(reply.thread).id);
     this.host.emit({ type: "session", sessionId: this.thread, model: str(reply.model) });

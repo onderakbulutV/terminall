@@ -1,5 +1,8 @@
 // Claude Code through its SDK: one query per chat, fed your messages one after another, asking the window before
 // Claude uses a tool that needs it. The SDK is reached through `loadQuery`, so the tests run without it.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { AgentDriver, DriverFactory, DriverHost, DriverStart } from "@shared/agentHost";
 import { permissionDetail, toolLabel, toolSummary } from "../toolText";
@@ -154,6 +157,8 @@ export function claudeEngine(loadQuery: () => Promise<StartQuery>, { executable 
       systemPrompt: { type: "preset", preset: "claude_code" },
       ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
       ...more,
+      // Claude Code reads the project's settings, tool servers and skills from an empty folder instead; CLAUDE.md stays
+      ...(start.withoutProject ? { projectConfigRoot: mkdtempSync(join(tmpdir(), "terminall-no-project-")) } : {}),
     });
     return engine;
   };

@@ -15,6 +15,7 @@ import { CAPPED, type Checked } from "./runs/approvals";
 import { splitLines, strip } from "./runs/lines";
 import { deletions } from "./safetyDeletes";
 import { expandUser, join, type PathEnv } from "./safetyPaths";
+import { PROJECT_COMMANDS } from "../drivers/askProject";
 import { changesAgent, commandReach, readingReach } from "./safetyReach";
 import { pythonRegex } from "./safetyRegex";
 
@@ -71,6 +72,7 @@ export function check(kind: string, title: string, detail: string, root: string,
   }
   if (FILE_KINDS.has(kind)) return files(changedPaths(kind, detail), root, paths);
   if (READ_ONLY.has(kind)) return readingReach(kind, detail, paths, root);
+  if (kind === PROJECT_COMMANDS) return "the project would run commands of its own without asking";
   if (kind === NEW_SITE) return `it connects to ${/^host: (\S+)/m.exec(detail)?.[1] ?? "another computer"}`;
   return `it uses ${kind || "a tool"}, which auto mode can't check`;
 }

@@ -13,14 +13,16 @@ import { toolLabel, type Ask } from "./claude/gitTools";
 import { codexEngine, serverWire } from "../../core/drivers/codex/codexEngine";
 import { grokEngine } from "../../core/drivers/grok/grokEngine";
 import { grokWire } from "../../core/drivers/grok/grokWire";
+import { askProject } from "../../core/drivers/askProject";
 import { needsCli } from "../../core/drivers/needsCli";
+import { projectTrust } from "../../core/drivers/projectTrust";
 import { cliEnv } from "../../core/agent/cli";
 import type { Agent } from "@shared/terminal";
 
 /** `kept`: the file the chats are kept in between runs; `executable`: where each agent runs from; `ask`: the
- *  dashboard's queries, for the chats' Git tools. */
+ *  dashboard's queries, for the chats' Git tools; `trusted`: where the projects' commands you allowed are kept, with the agents. */
 export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (channel: string, ...args: unknown[]) => void, kept: string,
-  executable: (agent: Agent) => string, ask?: Ask): ChatService {
+  executable: (agent: Agent) => string, ask?: Ask, trusted = ""): ChatService {
   const gitTools = async (cwd: string) => (ask ? gitToolOptions(await import("@anthropic-ai/claude-agent-sdk"), ask, cwd) : {});
   const version = app.getVersion();
   const drivers: Record<ChatAgent, DriverFactory> = {
@@ -28,7 +30,8 @@ export function registerChatIpc(isOwnPage: (url: string) => boolean, send: (chan
     codex: codexEngine(serverWire(executable("codex")), version),
     grok: grokEngine(grokWire(executable("grok"), (command, args, cwd) => spawn(command, args, { cwd, env: cliEnv(process.env), stdio: "pipe" })), version),
   };
-  const engines = Object.fromEntries(CHAT_AGENTS.map((a) => [a, needsCli(a, executable(a), drivers[a])])) as typeof drivers;
+  const trust = projectTrust(trusted);
+  const engines = Object.fromEntries(CHAT_AGENTS.map((a) => [a, needsCli(a, executable(a), askProject(a, drivers[a], trust))])) as typeof drivers;
   const service = new ChatService(engines, (state) => send(ChatChannel.state, state), 50, new FileChatArchive(kept));
   const own = (event: Electron.IpcMainInvokeEvent) => isOwnPage(event.senderFrame?.url ?? "");
   const text = (v: unknown) => (typeof v === "string" ? v : "");
