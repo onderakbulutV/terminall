@@ -99,6 +99,6 @@ export class AutoMode {
 /** What the agent is told, so that it goes on instead of waiting. */
 const turnedDown = (why: string): string => `terminALL's auto mode turned this down because ${why}. The developer is away, so nobody can allow it: don't ask, and don't try the same thing another way around this rule. `
   + "Go on with a way that stays inside the project and doesn't need it. If there is none, leave that part out, finish the rest, and say in your answer what was left out and why. "
-  + "A push, a pull request or a merge is only possible as a command of its own.";
+  + "A push, a pull request or a merge is only possible as a command of its own, with a pull request's description in a file (--body-file, its path written out).";
 
 const keyOf = (card: string, request: string): string => `${card}\n${request}`;

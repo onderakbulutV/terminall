@@ -21,7 +21,8 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 export const SANDBOX_NOTE = "Codex asks before it runs a command or changes a file here, and can't reach the network.";
 
 /** How a chat's thread is set up: the sandbox, and every step asked first. */
-const THREAD = { approvalPolicy: "untrusted", sandbox: "workspace-write" } as const;
+/** What Codex asks comes to terminALL, never to Codex's own reviewer: that one would push by itself when a goal says so. */
+const THREAD = { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "workspace-write" } as const;
 
 /** Opens a wire to a new Codex server in `cwd`. */
 export type OpenWire = (cwd: string) => LineWire;
@@ -64,7 +65,9 @@ class CodexEngine implements AgentDriver {
     this.effort = start.effort ?? "";
     await rpc.request("initialize", { clientInfo: { name: "terminall", title: "terminALL", version }, capabilities: { experimentalApi: false, requestAttestation: false } });
     rpc.notify("initialized");
-    const options = { cwd: start.cwd, ...THREAD, ...(start.readOnly ? { sandbox: "read-only" as const } : {}),
+    const options = { cwd: start.cwd, ...THREAD, 
+      // one that works without you asks only for what its sandbox keeps from it
+      ...(start.fence ? { approvalPolicy: "on-request" as const } : {}), ...(start.readOnly ? { sandbox: "read-only" as const } : {}),
       ...(start.model ? { model: start.model } : {}),
       // starting here would mark the project as trusted in Codex's own settings, and run what its .codex folder says
       ...(start.withoutProject ? { config: { projects: Object.fromEntries([...above(start.cwd), ...above(repoRoot(start.cwd))].map((p) => [p, { trust_level: "untrusted" }])) } } : {}) };

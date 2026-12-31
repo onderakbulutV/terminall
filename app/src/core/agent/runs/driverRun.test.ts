@@ -214,13 +214,25 @@ describe("Claude Code in the background", () => {
     run.fence = { write: ["/tmp/app-feature"] };
     await run.start("Do it");
     await waitUntil(() => ev.of("approval").length > 1);
-    expect(sdk.options[0]).toMatchObject({ sandbox: { enabled: true, autoAllowBashIfSandboxed: false },
-      settings: { permissions: { ask: expect.arrayContaining(["Bash", "Write", "Read(**/.env)"]) } } });
+    // its own reviewer settles what it may, a push and a pull request come to terminALL, and no command leaves the fence by itself
+    expect(sdk.options[0]).toMatchObject({ permissionMode: "auto", sandbox: { enabled: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false },
+      settings: { permissions: { ask: expect.arrayContaining(["Bash(git push:*)", "Bash(gh pr:*)", "Read(~/.ssh/**)"]) } } });
     const files = (sdk.options[0].sandbox as { filesystem: { allowWrite: string[]; denyRead: string[] } }).filesystem;
     expect(files.allowWrite).toContain("/tmp/app-feature");
     expect(files.denyRead.filter((path) => "~/Library/Application Support/terminall/agent-worktrees/x".startsWith(path))).toEqual([]);  // where steps side by side work
     expect(ev.of("approval").map((a) => [a.kind, a.title, a.unfenced ?? false])).toEqual([["Bash", "Bash npm run e2e", true],
       ["SandboxNetworkAccess", "connect to example.com", false]]);
+  });
+
+  it("tells what its own reviewer turned down, and asks nobody", async () => {
+    const { run, ev } = claudeRun(async function* () {
+      yield { type: "system", subtype: "permission_denied", tool_name: "Bash", tool_use_id: "t1", decision_reason: "It sends a file out.", message: "Denied" };
+      yield result("ok");
+    });
+    await run.start("Do it");
+    await waitUntil(() => ev.of("finished").length);
+    expect(ev.of("activity").map((a) => a.text)).toContain("its reviewer turned down Bash: It sends a file out.");
+    expect(ev.of("approval")).toEqual([]);
   });
 
   it("withdraws an approval it cancels, and shows a long change cut", async () => {
@@ -270,8 +282,16 @@ describe("Codex in the background", () => {
     run.effort = "high";
     await run.start("Do it");
     await settle();
-    expect(server.sentFor("thread/start")!.params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", sandbox: "workspace-write", model: "gpt-6.3-astra" });
+    expect(server.sentFor("thread/start")!.params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "workspace-write", model: "gpt-6.3-astra" });
     expect(server.sentFor("turn/start")!.params).toMatchObject({ threadId: "t-1", input: [{ type: "text", text: "Do it" }], effort: "high" });
+  });
+
+  it("asks only for what its sandbox keeps from it when it works without you, and asks terminALL", async () => {
+    const { run, server } = codexRun();
+    run.fence = { write: [] };
+    await run.start("Do it");
+    await settle();
+    expect(server.sentFor("thread/start")!.params).toMatchObject({ approvalPolicy: "on-request", approvalsReviewer: "user", sandbox: "workspace-write" });
   });
 
   it("starts a read-only run in Codex's read-only sandbox", async () => {
@@ -279,7 +299,7 @@ describe("Codex in the background", () => {
     run.readOnly = true;
     await run.start("Review it");
     await settle();
-    expect(server.sentFor("thread/start")!.params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", sandbox: "read-only" });
+    expect(server.sentFor("thread/start")!.params).toEqual({ cwd: "/code/app", approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only" });
   });
 
   it("turns its messages into a run's events", async () => {

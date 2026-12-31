@@ -60,6 +60,10 @@ export class ClaudeReader {
       return this.assistant(obj(m.message));
     }
     if (m.type === "user") return this.results(obj(m.message));
+    if (m.type === "system" && m.subtype === "permission_denied") {
+      this.emit({ type: "turned.down", what: str(m.tool_name), why: str(m.decision_reason) || str(m.message) });
+      return true;
+    }
     if (m.type === "system" && m.subtype === "background_tasks_changed") {
       this.emit({ type: "tasks", running: Array.isArray(m.tasks) ? m.tasks.length : 0 });
       return false;

@@ -54,6 +54,7 @@ function options(args: string[], known: Record<string, boolean>): { with: Map<st
  *  a command that only shortens what is shown. */
 function parts(text: string, start: string, home: string): { words: string[]; cwd: string }[] | null {
   const out: { words: string[]; cwd: string }[] = [];
+  if (text.includes("`")) return null;             // Claude Code would keep it inside the fence, where it can't reach GitHub
   let words: Word[] = [], cwd = start, piped = false, redirect = false, fine = true;
   const end = () => {
     const w = words.map((x) => x.text);

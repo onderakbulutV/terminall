@@ -31,6 +31,8 @@ export type AgentEvent =
   /** `signIn`: the error is that this agent's sign-in is needed (the text is then the safe message). */
   /** `limited`: the plan is used up; with the tone "info", the agent waits for it to start over by itself. */
   | { type: "note"; text: string; tone: "info" | "error"; signIn?: ModelProvider; limited?: true }
+  /** The agent's own reviewer turned something down, and told it why: nobody is asked. */
+  | { type: "turned.down"; what: string; why: string }
   /** The agent finished its turn: the next message can go. `answer` is its last reply. */
   | { type: "turn.done"; status: TurnStatus; answer?: string; error?: string; signIn?: ModelProvider; limited?: true }
   /** How many tasks the agent still runs in the background; it takes a turn of its own when one ends. */
@@ -68,8 +70,6 @@ export interface DriverStart {
 /** `write`: folders besides its own that it may change. */
 export interface Fence {
   write: string[];
-  /** You let it push and open pull requests: those commands need the network and your sign-in, so they run outside. */
-  github?: "ask" | "pull" | "merge";
 }
 
 export interface AgentDriver {
