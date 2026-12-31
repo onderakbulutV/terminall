@@ -15,6 +15,7 @@ import { runChangesOf } from "./runChangesSummary";
 export const RUN_LOG = 40;          // entries of a background run's activity kept on its card
 export const DENIALS_IN_A_ROW = 3;  // a run whose requests are denied this often in a row is stopped
 export const DENIALS_PER_RUN = 10;  // … or this often in all
+const TOLD_WHY = 3;                 // times as many when it was told why and can go on another way
 export const STOP_ALL_WAIT = 10;    // seconds closing terminALL waits for every run's processes
 
 /** A folder held by one run. attempt: which start of that card (a late event of an earlier one frees nothing). */
@@ -298,17 +299,18 @@ export class BackgroundRuns {
   }
 
   /** The user's decision on what a run asked to do. */
-  answer(cardId: string, approvalId: string, allow: boolean): { ok: true } | { error: string } {
+  answer(cardId: string, approvalId: string, allow: boolean, reason?: string): { ok: true } | { error: string } {
     const card = this.host.find(cardId);
     const run = this.runs.get(cardId);
     const asked = card?.runApprovals.find((a) => a.id === approvalId);
     if (!card || !run || !asked) return { error: "That request isn't waiting any more." };
     this.log(card, allow ? "allowed" : "denied", asked.title);
-    if (!run.answer(approvalId, allow)) return { error: "The run no longer waits for that answer." };
+    if (!run.answer(approvalId, allow, reason)) return { error: "The run no longer waits for that answer." };
     card.deniedInRow = allow ? 0 : card.deniedInRow + 1;
     if (!allow) card.deniedInRun += 1;
-    const why = card.deniedInRow >= DENIALS_IN_A_ROW ? `${card.deniedInRow} of its requests in a row were denied`
-      : card.deniedInRun >= DENIALS_PER_RUN ? `${card.deniedInRun} of its requests were denied` : "";
+    const patience = reason ? TOLD_WHY : 1;
+    const why = card.deniedInRow >= DENIALS_IN_A_ROW * patience ? `${card.deniedInRow} of its requests in a row were denied`
+      : card.deniedInRun >= DENIALS_PER_RUN * patience ? `${card.deniedInRun} of its requests were denied` : "";
     if (why) void this.stop(cardId, `terminALL stopped the background run: ${why}.`).catch(() => undefined);
     return { ok: true };
   }

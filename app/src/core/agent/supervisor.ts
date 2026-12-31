@@ -4,6 +4,7 @@
 // it returns, and sends the cards it returns, as it does for an automatic chain.
 //
 // Nothing here types into a terminal: AgentChat.send() does, and only for a card that was approved.
+import { AGENT_GITHUB } from "@shared/agent";
 import { roleOf } from "@shared/modelTiers";
 import { signInNeeded } from "@shared/agentAccounts";
 import type { ModelProvider } from "@shared/agentModels";
@@ -21,6 +22,7 @@ import { AGENT_DRAFT_SCHEMA, AGENT_DRAFT_SYSTEM, ASK, DECISION, DECISION_SCHEMA,
   type Decision, DEFAULT_STEP_LIMIT, STEP_TARGET, taskSize, type Task } from "./protocol";
 import { realPaths, type PathEnv } from "./safetyPaths";
 import { otherWorktrees } from "./safety";
+import type { ShareEnv } from "./safetyShare";
 import { AutoMode } from "./supervisorAuto";
 import { currentCards, keptBranches, leftOutLine, roundUnderWay } from "./pieceState";
 import type { PieceStart } from "./pieceTrees";
@@ -33,7 +35,7 @@ import { PlanHolds } from "./planHolds";
 import { escalate, type Level } from "./escalation";
 import { runChecks, type CheckRunner, type ProjectCheck } from "./doneChecks";
 import { planFileName, planFileText, pointerTask, stepFileName, stepFileText, type StepFiles } from "./stepFiles";
-import { AUTO_OFF, AUTO_ON, MAX_REPLY, PLAN_APPROVED, PLAN_FIRST_ON, NO_SUPERVISOR, stepLimitOf, systemFor, type Supervisor } from "./supervisorSystem";
+import { GITHUB_SAID, AUTO_OFF, AUTO_ON, MAX_REPLY, PLAN_APPROVED, PLAN_FIRST_ON, NO_SUPERVISOR, stepLimitOf, systemFor, type Supervisor } from "./supervisorSystem";
 import { missionsView } from "./supervisorView";
 import { Helpers, helperCopyRule, helperProblem, HELPER_KEPT, type HelperTask, type HelperView, type HelpersOptions } from "./helpers";
 import type { HelperTrees } from "./helperTrees";
@@ -53,6 +55,8 @@ export interface AgentsOptions {
   clock?: () => number;
   /** The agent types a new agent can be (built-in and yours). */
   types?: AgentTypes;
+  /** What git says before an agent pushes by itself (the real git by default). */
+  share?: ShareEnv;
   /** How auto mode's safety check resolves a run's files (the real file system by default). */
   paths?: PathEnv;
   /** Where a step longer than the step limit is written whole (none: such a step is refused). */
@@ -129,9 +133,9 @@ export class Agents implements StepHost {
     this.types = options.types ?? new AgentTypes(null);
     this.now = options.clock ?? options.chat.clock;
     const paths = options.paths ?? realPaths();
-    this.auto = new AutoMode(this.chat, paths, this.now);
+    this.auto = new AutoMode(this.chat, paths, this.now, options.share);
     this.chat.fenceFor = (card, root) => (card.owner && this.find(card.owner)?.autoFor(card.slot)
-      ? { write: otherWorktrees(paths.realpath(root), paths) } : null);
+      ? { write: otherWorktrees(paths.realpath(root), paths), github: this.find(card.owner)!.github } : null);
     this.helpers = options.helpers ? new Helpers({ create: options.helpers.create, trees: options.helpers.trees,
       minutes: () => options.limits?.().stepMinutes ?? 0, answered: (mid, round, h, answer) => this.helperAnswered(mid, round, h, answer),
       usage: (report) => this.chat.usage.record(report, this.clock()) }) : null;
@@ -352,6 +356,21 @@ export class Agents implements StepHost {
     if (m.mode !== mode) {
       m.mode = mode;
       this.note(m, mode === ON_ITS_OWN ? AUTO_ON : mode === PLAN_FIRST ? PLAN_FIRST_ON : AUTO_OFF);
+    }
+    this.chat.save();
+    return { ok: true };
+  }
+
+  /** What it may do on GitHub by itself while it works on its own; from the next thing it asks. */
+  setGithub(mid: string, github: string): Result {
+    const to = AGENT_GITHUB.find((g) => g === github), m = this.find(mid);
+    if (!to) return { error: "Unknown choice." };
+    if (!m) return { error: "No such agent." };
+    if (OVER.includes(m.state)) return { error: "This agent has ended." };
+    m.since = this.clock();
+    if (m.github !== to) {
+      m.github = to;
+      this.note(m, GITHUB_SAID[to]);
     }
     this.chat.save();
     return { ok: true };

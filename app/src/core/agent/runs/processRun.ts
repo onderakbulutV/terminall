@@ -89,7 +89,7 @@ export abstract class ProcessRun implements BackgroundRun {
   /** Starts the agent in `root` with this prompt. Rejects with a RunError only when no process was started. */
   abstract start(prompt: string): Promise<void>;
 
-  abstract reply(approvalId: string, allow: boolean): boolean;
+  abstract reply(approvalId: string, allow: boolean, why?: string): boolean;
 
   /** Asks the agent to end, once its processes have been looked at a last time: its input is closed. */
   protected release(): void {
@@ -172,10 +172,10 @@ export abstract class ProcessRun implements BackgroundRun {
     return this.decided;
   }
 
-  answer(approvalId: string, allow: boolean): boolean {
+  answer(approvalId: string, allow: boolean, why?: string): boolean {
     if (this.decided) return false;
     try {
-      return this.reply(approvalId, allow);
+      return this.reply(approvalId, allow, why);
     } catch {
       return false;
     }

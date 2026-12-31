@@ -58,6 +58,8 @@ export class FakeRun implements BackgroundRun {
   /** What the developer told it while it worked. */
   steered: string[] = [];
   steerable = true;
+  /** What it was told with each denial. */
+  told: string[] = [];
 
   steer(text: string): Promise<boolean> {
     if (!this.steerable) return Promise.resolve(false);
@@ -65,7 +67,8 @@ export class FakeRun implements BackgroundRun {
     return Promise.resolve(true);
   }
 
-  answer(approvalId: string, allow: boolean): boolean {
+  answer(approvalId: string, allow: boolean, why = ""): boolean {
+    if (!allow) this.told.push(why);
     if (!this.waiting.has(approvalId)) return false;
     this.waiting.delete(approvalId);
     this.answers.push([approvalId, allow]);
@@ -127,8 +130,8 @@ export class DemoRun extends FakeRun {
     this.later(this.pace * 3, approval("demo-1", "command", "run npm test", "$ npm test"));
   }
 
-  override answer(approvalId: string, allow: boolean): boolean {
-    if (!super.answer(approvalId, allow)) return false;
+  override answer(approvalId: string, allow: boolean, why = ""): boolean {
+    if (!super.answer(approvalId, allow, why)) return false;
     if (this.readOnly) {                                               // a read-only helper: it read, and says what it found
       this.later(this.pace, activity("Read the last commit"));
       this.later(this.pace * 2, finished(true, "Read the last commit (demo): the change keeps to the plan. One thing to check: "

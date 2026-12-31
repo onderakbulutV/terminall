@@ -120,7 +120,7 @@ export interface BackgroundRun {
   start(prompt: string): Promise<void>;
 
   /** The user's decision on an Approval. False when nothing waits under that id. */
-  answer(approvalId: string, allow: boolean): boolean;
+  answer(approvalId: string, allow: boolean, why?: string): boolean;
 
   /** The developer's words for the turn under way; false when it can't take them. */
   steer(text: string): Promise<boolean>;

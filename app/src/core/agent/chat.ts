@@ -407,8 +407,8 @@ export class AgentChat {
     return isBackground(card.target) ? this.runs.start(card) : this.dispatcher.dispatch(card);
   }
 
-  answerRun(cardId: string, approvalId: string, allow: boolean): Result {
-    return this.runs.answer(cardId, approvalId, allow);
+  answerRun(cardId: string, approvalId: string, allow: boolean, why?: string): Result {
+    return this.runs.answer(cardId, approvalId, allow, why);
   }
 
   stopRun(cardId: string): Promise<Result> {

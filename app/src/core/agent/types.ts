@@ -53,6 +53,11 @@ export const PROJECT_RULES_RULE = "Before you commit, read the project's rules f
   + "if there is one) and follow it and the Rules at the end of this prompt; they decide how a commit message is "
   + "written. Check each commit message against them before you report.";
 
+/** What a step is told when you let its agent push: said so that each command is one auto mode can read. */
+export const githubRule = (branch: string, merge: boolean): string => `When this task asks for it, you may push ${branch || "your branch"} to origin and open its pull request${merge ? ", and merge it once its checks pass" : ""}. `
+  + "Run each of these as a command of its own, never joined with others: git push -u origin <branch>; gh pr create --base <main branch> --title <title> --body-file <a file in the temporary folder>"
+  + (merge ? "; gh pr merge with --rebase, --squash or --merge and no number" : "") + ". Never push with force, to another branch, or past the repository's rules.";
+
 export const isWorker = (value: unknown): value is Worker => (WORKERS as readonly unknown[]).includes(value);
 
 /** A part of an agent that takes steps. The agent chooses the worker for each one (supervisorSystem.workersLine). */

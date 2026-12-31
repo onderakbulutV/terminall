@@ -68,11 +68,14 @@ export interface DriverStart {
 /** `write`: folders besides its own that it may change. */
 export interface Fence {
   write: string[];
+  /** You let it push and open pull requests: those commands need the network and your sign-in, so they run outside. */
+  github?: "ask" | "pull" | "merge";
 }
 
 export interface AgentDriver {
   send(text: string): void;
-  answer(permissionId: string, allow: boolean): void;
+  /** `why`: said to the agent when terminALL turned it down for you, so it can go on another way. */
+  answer(permissionId: string, allow: boolean, why?: string): void;
   /** Stops the current turn; the session stays open. */
   interrupt(): Promise<void>;
   /** Adds the developer's words to the turn under way; false when no turn is under way or the agent can't take them. */

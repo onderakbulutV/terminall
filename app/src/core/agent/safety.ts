@@ -77,6 +77,12 @@ export function check(kind: string, title: string, detail: string, root: string,
   return `it uses ${kind || "a tool"}, which auto mode can't check`;
 }
 
+/** The whole command a request asks to run, "" when it isn't one or it was cut. */
+export function askedCommand(kind: string, title: string, detail: string, asked: Checked): string {
+  if (!COMMAND_KINDS.has(kind)) return "";
+  return asked.command ?? (CAPPED.test(detail) ? "" : commandText(detail) || title);
+}
+
 /** The command alone: without Claude's "# description" line or Codex's "Why: …" (words, not commands). */
 function commandText(detail: string): string {
   const lines = splitLines(detail).filter((x) => !x.startsWith("# ") && !x.startsWith("Why: "));

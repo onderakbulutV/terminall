@@ -45,8 +45,8 @@ class Asking implements AgentDriver {
       action: { kind: "tool", name: PROJECT_COMMANDS, input, description: "run this project's own commands" } });
   }
 
-  answer(id: string, allow: boolean): void {
-    if (this.inner) return this.inner.answer(id, allow);
+  answer(id: string, allow: boolean, why?: string): void {
+    if (this.inner) return this.inner.answer(id, allow, why);
     if (!id || id !== this.asked) return;
     this.asked = "";
     this.answered = true;

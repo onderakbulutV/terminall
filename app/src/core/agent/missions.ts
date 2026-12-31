@@ -7,6 +7,7 @@
 // to run on its own; even then it stays within its projects, its kinds of worker and its number of rounds, and it
 // stops for you whenever a step is blocked, uncertain, interrupted or unanswered. It never retries on its own, and
 // after a restart it comes back paused.
+import { AGENT_GITHUB, type AgentGithub } from "@shared/agent";
 import { isSignInProvider } from "@shared/agentAccounts";
 import type { ModelProvider } from "@shared/agentModels";
 import { arr, isObject, type Json } from "../json";
@@ -94,6 +95,7 @@ export interface MissionFields {
   instructions: string;                // the agent's own instructions ("You are …"), from the form
   signIn: ModelProvider | "";          // why it needs you is this agent's sign-in ("" for anything else)
   pieces: Piece[];                     // its steps that ran side by side, and where their work is (pieceState.ts)
+  github: AgentGithub;                 // what it may do on GitHub by itself while it works on its own
   pull: Json;                          // its pull request once delivered (delivery/delivery.ts AgentPull; {} for none)
 }
 
@@ -136,6 +138,7 @@ export class Mission implements MissionFields {
   instructions = "";
   signIn: ModelProvider | "" = "";
   pieces: Piece[] = [];
+  github: AgentGithub = "ask";
   pull: Json = {};
   #type: { source: Json; type: AgentType } | null = null;
 
@@ -185,6 +188,9 @@ export class Mission implements MissionFields {
     }
     if (this.branch) d.branch = this.branch;
     else if (t.oneBranch) d.branch = TO_NAME;                // the supervisor names it in its next decision
+    if (this.github !== "ask") {
+      d.may = `push ${this.branch || "its branch"} to origin and open its pull request${this.github === "merge" ? ", and merge that pull request" : ""}, when the goal asks for it`;
+    }
     if (this.planCut) {
       d.plan_cut = `The plan's first ${this.planCut} characters didn't fit: the plan you get starts after ` +
         "them. Ask the planner for a shorter plan if what is missing matters; until a plan fits, " +
@@ -260,6 +266,8 @@ function lines(value: unknown): string[] {
   return items.map((x) => line(x, MAX_TEXT)).filter(Boolean).slice(0, MAX_LIST);
 }
 
+export const githubOf = (value: unknown): AgentGithub => AGENT_GITHUB.find((g) => g === value) ?? "ask";
+
 /** What an agent's definition says while the supervisor hasn't named the agent or its branch yet. */
 export const TO_NAME = "to name";
 
@@ -308,6 +316,7 @@ export function newMission(data: unknown, known: ReadonlyMap<string, string>, no
   const own = typeof data.instructions === "string" ? strip(splitLines(data.instructions).map(rstrip).join("\n")) : "";
   m.instructions = cpSlice(own, 0, MAX_INSTRUCTIONS) || kind.instructions;
   m.autoName = data.autoName === true;
+  m.github = githubOf(data.github);
   // every step that may change files works on one branch: the supervisor names it, in English, in its first decision
   return { mission: m, problem: "" };
 }
@@ -341,7 +350,7 @@ function fits(value: unknown, kind: Kind): boolean {
 
 /** An agent as it is saved (Python's field names, in Python's order). */
 export function toJson(m: Mission): Json {
-  return { ...Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]])), ...(m.autoName ? { auto_name: true } : {}), ...(m.signIn ? { sign_in: m.signIn } : {}),
+  return { ...Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]])), ...(m.autoName ? { auto_name: true } : {}), ...(m.signIn ? { sign_in: m.signIn } : {}), ...(m.github !== "ask" ? { github: m.github } : {}),
     ...(m.pieces.length ? { pieces: piecesJson(m.pieces) } : {}), ...(Object.keys(m.pull).length ? { pull: m.pull } : {}) };
 }
 
@@ -367,6 +376,7 @@ export function fromJson(d: unknown): Mission | null {
   if (!m.since) m.since = m.created;               // saved before it was kept
   m.signIn = isSignInProvider(d.sign_in) ? d.sign_in : "";
   m.autoName = d.auto_name === true;
+  m.github = githubOf(d.github);
   m.pieces = readPieces(d.pieces);
   m.pull = isObject(d.pull) ? d.pull : {};
   if (![...ACTIVE, ...OVER, NEEDS_YOU].includes(m.state)) m.state = NEEDS_YOU;

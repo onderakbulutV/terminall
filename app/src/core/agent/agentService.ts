@@ -2,6 +2,8 @@
 // view, the header's summary, every call, the work after each refresh, and the notices. The worker owns one; tests
 // drive it with fakes. Slow work (drafting, a supervisor's round, sending) runs in the background and is told by
 // notices; a call returns at once.
+import { commandsKey, projectCommands } from "../drivers/projectCommands";
+import type { ProjectTrust } from "../drivers/projectTrust";
 import { randomUUID } from "node:crypto";
 import type { AgentNotice, AgentSummary, AgentTypeView, AgentView } from "@shared/agent";
 import { MODEL_PROVIDERS, type ModelProvider, type ProviderModels } from "@shared/agentModels";
@@ -31,6 +33,8 @@ export interface AgentServiceOptions {
   models?: Pick<ModelCatalog, "lists">;
   /** Pushing an agent's branch and its pull request; missing: agents can't deliver. */
   deliveries?: Deliveries;
+  /** The projects' own commands you allowed; missing: nothing is asked (the demo). */
+  trust?: ProjectTrust;
 }
 
 const errorName = (e: unknown): string => (e instanceof Error ? e.name : typeof e);
@@ -185,6 +189,17 @@ export class AgentService {
     if (kind !== "approval") return false;
     const m = this.agents.find(card.owner);
     return !m || !m.autoFor(card.slot) || m.paused;
+  }
+
+  /** What a project would make its agents run by itself, after allowing those of `allow` that are still the same. */
+  project(root: string, allow: string[]): { key: string; agent: string; text: string }[] {
+    const trust = this.options.trust;
+    if (!trust || !this.chat.known().some((p) => p.root === root)) return [];
+    return (["claude", "codex"] as const).flatMap((agent) => {
+      const found = projectCommands(agent, root), key = found.length ? commandsKey(agent, root, found) : "";
+      if (key && allow.includes(key) && !trust.has(key)) trust.add(key);
+      return !key || trust.has(key) ? [] : [{ key, agent, text: found.map((c) => `${c.what}: ${c.runs}`).join("\n") }];
+    });
   }
 
   private tellInboxProblems(): void {

@@ -1,7 +1,7 @@
 // A new agent, from what you write: its draft, the checks before it starts, what the supervisor's reading of your
 // text adds, and what agentsCreate gets. The core checks everything again. DOM-free, so it is tested in node.
 import { AGENT_IDS, isPackaged } from "@shared/agents";
-import type { AgentDescribed, AgentForm, AgentMode, AgentProjectChoice } from "@shared/agent";
+import type { AgentDescribed, AgentForm, AgentGithub, AgentMode, AgentProjectChoice } from "@shared/agent";
 import type { ProviderModels } from "@shared/agentModels";
 import { slotName, type AgentKind } from "./agentKinds";
 import { startApprovals } from "./agentModes";
@@ -21,6 +21,7 @@ export interface AgentDraft {
   projectTouched: boolean;
   agents: Worker[];
   mode: AgentMode;
+  github: AgentGithub;
   rounds: string;
   roundsTouched: boolean;
   instructions: string;
@@ -32,7 +33,7 @@ export interface AgentDraft {
 export function freshDraft(kind: AgentKind | undefined, kindId = "product-manager"): AgentDraft {
   return {
     kind: kind?.id ?? kindId, text: "", name: "", nameTouched: false, goal: "", criteria: [...(kind?.criteria ?? [])],
-    criteriaTouched: false, constraints: [], project: "", projectTouched: false, agents: WORKERS.map(([a]) => a), mode: "ask",
+    criteriaTouched: false, constraints: [], project: "", projectTouched: false, agents: WORKERS.map(([a]) => a), mode: "ask", github: "ask",
     rounds: String(kind?.rounds ?? 6), roundsTouched: false, instructions: kind?.prompt ?? "", instructionsTouched: false,
     preparedText: null,
   };
@@ -55,6 +56,7 @@ export interface AgentPayload {
   projects: string[];
   agents: Worker[];
   mode: AgentMode;
+  github: AgentGithub;
   rounds: number;
   instructions: string;
 }
@@ -149,7 +151,7 @@ export function draftPayload(d: AgentDraft, kind: Pick<AgentKind, "id" | "slots"
   return {
     kind: kind.id, name: d.name.trim() || nameFrom(d.text) || "New agent", autoName: !d.name.trim(), goal: slotted ? d.text.trim() : (d.goal || d.text).trim(),
     criteria: d.criteria.map((c) => c.trim()).filter(Boolean), constraints: d.constraints.map((c) => c.trim()).filter(Boolean),
-    projects: d.project ? [d.project] : [], agents: slotted ? [] : [...d.agents], mode: d.mode,
+    projects: d.project ? [d.project] : [], agents: slotted ? [] : [...d.agents], mode: d.mode, github: d.mode === "ask" ? "ask" : d.github,
     rounds: Number.parseInt(d.rounds, 10) || kind.rounds, instructions: d.instructions.trim(),
   };
 }
