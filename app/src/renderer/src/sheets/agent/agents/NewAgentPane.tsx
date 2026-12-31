@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentMode } from "@shared/agent";
 import { useAgentContext } from "../AgentContext";
-import { MODE_CHOICES } from "../agentModes";
+import { GITHUB_SWITCHES, githubAfter, githubOn, MODE_CHOICES } from "../agentModes";
 import { draftPayload, draftSummary, fieldFor, formProblem, projectIn, startPrivacy, withKind, type AgentDraft } from "../agentDraft";
 import { useAgents } from "../agentsStore";
 import { isSubmitKey } from "../requestRules";
-import { Button, useGrow } from "../ui";
+import { Button, Switch, useGrow } from "../ui";
 import { newAgentField } from "../voiceFields";
 import { NewAgentCustomize } from "./NewAgentCustomize";
 import { startAgent } from "./newAgentActions";
@@ -94,6 +94,11 @@ export function NewAgentPane() {
               {MODE_CHOICES.map((c) => <option key={c.mode} value={c.mode} title={c.help}>{c.label}</option>)}
             </Select>
           </Row>
+          {d.mode !== "ask" && GITHUB_SWITCHES.map((g) => (
+            <Row key={g.id} label={`${g.label} without asking`} help={g.help}>
+              <Switch label={g.label} on={githubOn(d.github, g.id)} onChange={(on) => update({ github: githubAfter(g.id, on) })} />
+            </Row>
+          ))}
         </Group>
         <details open={customize} onToggle={(e) => setCustomize(e.currentTarget.open)}>
           <summary className="-mx-2 flex h-8 w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 text-body text-muted transition-colors hover:bg-row-hover hover:text-bright [&::-webkit-details-marker]:hidden">

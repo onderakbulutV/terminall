@@ -14,6 +14,8 @@ const LOCAL = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=
 
 const READS_SECRETS = [new RegExp(`${START}${HOME}\\/${SECRET_PLACES}`), new RegExp(`${START}(?:[^\\s"'=:@<(,]*\\/)?${ENV_FILE}(?=$|[\\s"';|&)<>,])`),
   /\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)/, /\bgh\s+auth\s+token\b/, /\bsecurity\s+(?:export|unlock)-?/];
+/** A .env a program is given, or that is only looked for: nothing of it is shown. */
+const LOADS_ENV = new RegExp(String.raw`(?:(?:^|[;&|(\n]\s*)(?:source|\.)\s+|--env-file(?:-if-exists)?[= ]|(?:\[|\btest)\s+(?:!\s+)?-[efs]\s+|\bls\s+(?:-\w+\s+)*|\bgit\s+check-ignore\s+(?:-\w+\s+)*)["']?(?:\.\/)?${ENV_FILE}["']?(?=$|[\s;&|)\]])`, "g");
 const SECRET_PATH = new RegExp(`(?:^|/)${ENV_FILE}$|/(?:id_(?:rsa|ed25519|ecdsa)|[^/]+\\.(?:pem|p12|key))$`);
 
 const FETCH = /\b(?:curl|wget)\b/;
@@ -47,7 +49,8 @@ function outside(text: string): boolean {
 
 /** Why a command is left for you, "" when nothing here holds it. `judge` says whether files may be changed. */
 export function commandReach(text: string, judge: (paths: string[]) => string, env: PathEnv, root: string, cwd = ""): string {
-  if (READS_SECRETS.some((r) => r.test(text))) return "it reads a file that may hold secrets";
+  if (READS_SECRETS.some((r) => r.test(text.replace(LOADS_ENV, " ")))) return "it reads a file that may hold secrets";
+  if (/(?:^|[;&|\n]\s*)(?:env\s[^;&|\n]*|(?:\w+=\S*\s+)+)gh\s/.test(text)) return "it changes how gh runs";
   if (STARTS_LATER.test(text)) return "it would start something by itself later";
   if (CONTROLS_MAC.test(text)) return "it controls your Mac or its apps";
   if (GIT_SETTINGS.test(text)) return "it changes git's own settings";

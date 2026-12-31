@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GithubChoice } from "./GithubChoice";
 import { stepsGo } from "../agentModes";
 import type { AgentMission } from "@shared/agent";
 import { slotsLine, workerName } from "../agentState";
@@ -44,6 +45,7 @@ export function AgentInspector({ agent: a }: { agent: AgentMission }) {
           {a.slots.length > 0 && <><dt className="text-muted">Sub-agents</dt><dd>{a.slots.filter((s) => !s.spare).map((s) => <div key={s.id}>{slotsLine([s])}</div>)}</dd></>}
         </dl>
       </div>
+      {a.mode !== "ask" && !a.over && <GithubChoice agent={a} />}
       {a.plan && <PlanText agent={a} />}
       <details>
         <summary className="cursor-pointer text-muted hover:text-bright">Its instructions</summary>

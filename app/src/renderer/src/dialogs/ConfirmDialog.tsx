@@ -14,6 +14,7 @@ export function ConfirmDialog() {
       onClose={() => request.answer("cancel")} initialFocus={request.danger ? cancel : go} className="w-[420px] p-5">
       <h2 id="confirm-title" className="text-title font-semibold text-bright">{request.title}</h2>
       <p id="confirm-body" className="mt-2 text-body text-text">{request.body}</p>
+      {request.code && <pre className="mt-3 max-h-60 overflow-auto rounded-lg bg-bar p-3 font-mono text-body whitespace-pre-wrap text-text">{request.code}</pre>}
       <div className="mt-5 flex justify-end gap-2">
         {request.other && (
           <button type="button" onClick={() => request.answer("other")} className={buttonClass("secondary", "md", "mr-auto")}>{request.other}</button>

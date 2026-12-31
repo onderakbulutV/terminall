@@ -1,5 +1,6 @@
 // Who supervises an agent, and what it is told: how agents work in terminALL, the agent's own instructions, how its
 // type's sub-agents work, the draft language and the developer's standing instructions.
+import type { AgentGithub } from "@shared/agent";
 import { olderModels, tierOf, TIER_LABELS } from "@shared/modelTiers";
 import { MODEL_PROVIDERS, type AgentModel, type ModelProvider } from "@shared/agentModels";
 import type { Json } from "../json";
@@ -16,12 +17,19 @@ export const NO_SUPERVISOR = "An agent needs an AI supervisor. In Settings › S
 // What an agent's log says about auto mode (the page shows these lines, as they are about what you allowed)
 export const AUTO_ON = "Auto mode on: the agent approves its steps itself and allows what its background runs ask, "
   + "without asking you.";
+/** The log's line when you change what an agent may do on GitHub. */
+export const GITHUB_SAID: Record<AgentGithub, string> = {
+  ask: "It asks before it pushes, opens a pull request or merges one.",
+  pull: "It may push its branch and open a pull request without asking. It asks before it merges.",
+  merge: "It may push its branch, open its pull request and merge it without asking.",
+};
 export const AUTO_OFF = "Auto mode off: every step waits for your approval again.";
 export const PLAN_FIRST_ON = "Plan approval on: the next building step waits for the user to approve the plan; after that "
   + "the agent approves its steps itself and allows what its background runs ask, until the plan changes.";
 export const PLAN_APPROVED = "The user approved the plan: from now on the agent approves its steps itself and allows what "
   + "its background runs ask, as in auto mode, until the plan changes.";
 export const AUTO_ALLOWED = "Auto mode allowed:";
+export const AUTO_DENIED = "Auto mode turned this down:";
 export const AUTO_HELD = "Auto mode left this for you:";
 /** What the supervisor is told when a step of an agent in auto mode didn't go through. */
 export const AUTO_DECIDES_NEXT = "Auto mode is on: decide how to go on yourself. Send the step again, change it, or fail "

@@ -8,7 +8,7 @@ import { expandUser, join, type PathEnv } from "./safetyPaths";
  *  when the command can't be read as a shell would (an open quote, $'…', a brace list). */
 export type Deletions = "none" | "scratch" | "elsewhere" | "unreadable";
 
-interface Word {
+export interface Word {
   text: string;                 // quotes removed; an expansion is kept as written
   raw: string;                  // as written
   expansions: number;

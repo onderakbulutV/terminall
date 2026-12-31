@@ -91,8 +91,9 @@ class CodexEngine implements AgentDriver {
     }
   }
 
-  answer(permissionId: string, allow: boolean): void {
+  answer(permissionId: string, allow: boolean, why = ""): void {
     this.decide(permissionId, allow, allow ? "accept" : "decline");
+    if (!allow && why) void this.steer(why);              // Codex takes no reason with the answer itself
   }
 
   async interrupt(): Promise<void> {

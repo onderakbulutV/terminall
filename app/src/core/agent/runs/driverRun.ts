@@ -70,9 +70,9 @@ export class DriverRun extends ProcessRun {
     else driver.send(prompt);
   }
 
-  reply(approvalId: string, allow: boolean): boolean {
+  reply(approvalId: string, allow: boolean, why?: string): boolean {
     if (!this.driver || !this.asked.has(approvalId)) return false;
-    this.driver.answer(approvalId, allow);
+    this.driver.answer(approvalId, allow, why);
     return true;
   }
 

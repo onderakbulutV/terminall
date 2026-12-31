@@ -84,12 +84,12 @@ class ClaudeEngine implements AgentDriver {
     return Promise.resolve(true);
   }
 
-  answer(permissionId: string, allow: boolean): void {
+  answer(permissionId: string, allow: boolean, why = DENIED): void {
     const resolve = this.pending.get(permissionId);
     if (!resolve) return;
     this.pending.delete(permissionId);
     this.host.emit({ type: "permission.answered", id: permissionId, allowed: allow });
-    resolve(allow ? { behavior: "allow" } : { behavior: "deny", message: DENIED });
+    resolve(allow ? { behavior: "allow" } : { behavior: "deny", message: why });
   }
 
   async interrupt(): Promise<void> {

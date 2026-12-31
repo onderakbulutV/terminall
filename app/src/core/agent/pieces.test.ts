@@ -321,9 +321,11 @@ describe("steps that run side by side", () => {
     api.emit(approval("a1", "file change", "edit a file", `${api.root}/src/api/orders.ts`));
     ui.emit(approval("u1", "file change", "edit a file", `${TERMINALL}/src/ui/page.tsx`));
     agents.tick();
-    expect([api.answers, ui.answers]).toEqual([[["a1", true]], []]);
-    expect(chat.find(m.pieces[1].card)!.state).toBe(ASKING);
-    expect(agents.waiting()).toBe(1);
+    expect([api.answers, ui.answers]).toEqual([[["a1", true]], [["u1", false]]]);        // turned down, so it goes on in its own
+    expect([chat.find(m.pieces[1].card)!.state, agents.waiting()]).toEqual([RUNNING, 0]);
+    ui.emit(approval("u2", "command", "run git push", "git push"));                    // this one waits for you
+    agents.tick();
+    expect([chat.find(m.pieces[1].card)!.state, agents.waiting()]).toEqual([ASKING, 1]);
     agents.tick();
     expect(m.note).toBe("Round 1: 2 of 2 steps still at work, 1 waiting for your answer.");
   });

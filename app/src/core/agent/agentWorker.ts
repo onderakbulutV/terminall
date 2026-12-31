@@ -123,6 +123,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   const stepsDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-steps") : "";
   const helpersDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-helpers") : "";
   const piecesDir = deps.init?.inboxPath ? join(dirname(deps.init.inboxPath), "agent-worktrees") : "";
+  const trust = projectTrust(trustPath(deps.init?.inboxPath));
   const chat = new AgentChat({
     world: dashboardWorld(deps.dashboard, deps.git, clock, deps.terminalOnTty, cached(() => [...deps.terminalFolders().values(), ...(deps.workspaceFolders?.() ?? [])], FOLDERS_EVERY, clock)),
     writer: new TerminalWriter(appTerminals(requests.ask, deps.terminalOnTty, deps.ttyProcesses)),
@@ -131,7 +132,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
     rules: () => settings().rules,
     inboxPath: deps.init?.inboxPath ?? null,
     runner: demo ? demoRunner() : agentRunner(realSystem(process.env, home), { executables: deps.init?.executables,
-      readable: stepsDir ? [stepsDir] : [], trust: projectTrust(trustPath(deps.init?.inboxPath)) }),
+      readable: stepsDir ? [stepsDir] : [], trust }),
     home,
   });
   const agents = new Agents({ chat, supervisor: (standIn) => supervisorFor(standIn ? { ...settings(), provider: supervisorId(standIn) }
@@ -165,7 +166,7 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
       notify(title, message);
     },
   }) : undefined;
-  service = new AgentService({ chat, agents, demo, models, settings: deps.init?.settings ?? defaultAgent(), notify, deliveries });
+  service = new AgentService({ chat, agents, demo, models, settings: deps.init?.settings ?? defaultAgent(), notify, deliveries, ...(demo ? {} : { trust }) });
   const grok = new GrokUsage(tools, (report) => chat.usage.record(report, clock()), clock);
   return { service, requests, models,
     checkPlans: () => { if (!demo && agents.missions.some((m) => !m.paused && !OVER.includes(m.state))) grok.refresh(); } };

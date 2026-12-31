@@ -12,7 +12,7 @@ type Handlers = { [K in AgentActionKind]: (s: AgentService, args: AgentActionArg
 /** A value from the page as text ("" when it isn't text). */
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
-const handlers: Handlers = {
+export const handlers: Handlers = {
   agentEdit: (s, { cardId, fields }) => s.chat.edit(text(cardId), isObject(fields) ? fields : {}),
   agentProject: (s, { cardId, root }) => s.chat.chooseProject(text(cardId), text(root)),
   agentTarget: (s, { cardId, sid }) => s.chat.chooseTarget(text(cardId), text(sid)),
@@ -42,6 +42,8 @@ const handlers: Handlers = {
   agentsSteer: (s, { id, text: words }) => s.agents.steer(text(id), text(words)),
   agentsPause: (s, { id, paused }) => s.agents.pause(text(id), paused === true),
   agentsMode: (s, { id, mode }) => s.agents.setMode(text(id), text(mode)),
+  agentsGithub: (s, { id, github }) => s.agents.setGithub(text(id), text(github)),
+  agentsProject: (s, { root, allow }) => ({ ok: true, commands: s.project(text(root), Array.isArray(allow) ? allow.map(text) : []) }),
   agentsStop: (s, { id }) => s.agents.stop(text(id)),
   agentsRemove: (s, { id }) => s.agents.remove(text(id)),
   agentTypeSave: (s, { data }) => {

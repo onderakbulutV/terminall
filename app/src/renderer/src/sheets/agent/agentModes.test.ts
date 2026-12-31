@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modeChanged, modeLabel, startApprovals, stepsGo } from "./agentModes";
+import { modeChanged, modeLabel, startApprovals, stepsGo, GITHUB_SWITCHES, githubAfter, githubOn } from "./agentModes";
 
 describe("an agent's mode on the page", () => {
   it("is named, and its details say how its steps go now", () => {
@@ -14,5 +14,13 @@ describe("an agent's mode on the page", () => {
     expect(modeChanged("plan")).toBe("Plan approval on: the next building step waits for you");
     expect(startApprovals("ask")).toBe("Nothing reaches a session before you approve.");
     expect(startApprovals("plan")).toBe("Steps wait for you until you approve the plan.");
+  });
+});
+
+describe("what an agent may do on GitHub without asking", () => {
+  it("is two switches, where merging comes and goes with the pull request", () => {
+    expect(GITHUB_SWITCHES.map((g) => g.id)).toEqual(["pull", "merge"]);
+    expect([githubAfter("pull", true), githubAfter("merge", true), githubAfter("merge", false), githubAfter("pull", false)]).toEqual(["pull", "merge", "pull", "ask"]);
+    expect([githubOn("ask", "pull"), githubOn("pull", "pull"), githubOn("pull", "merge"), githubOn("merge", "pull")]).toEqual([false, true, false, true]);
   });
 });

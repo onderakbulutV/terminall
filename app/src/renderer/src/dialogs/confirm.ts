@@ -3,6 +3,8 @@ import { create } from "zustand";
 export interface ConfirmRequest {
   title: string;
   body: string;
+  /** Shown as it is written, under the body (commands). */
+  code?: string;
   /** The button that goes ahead. */
   confirm: string;
   /** Going ahead stops or removes something: the button says so in red. */

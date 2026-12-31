@@ -214,6 +214,10 @@ export interface AgentSlotView {
 /** How an agent's steps go: each waits for you, the plan waits for you and then it goes on by itself, or it goes on
  *  by itself. */
 export type AgentMode = "ask" | "plan" | "auto";
+/** What an agent that works on its own may do on GitHub without asking: nothing, push its branch and open a pull request,
+ *  or merge that too. */
+export type AgentGithub = "ask" | "pull" | "merge";
+export const AGENT_GITHUB: readonly AgentGithub[] = ["ask", "pull", "merge"];
 
 export interface AgentMission {
   id: string;
@@ -225,6 +229,7 @@ export interface AgentMission {
   projects: string[];
   agents: string[];
   mode: AgentMode;
+  github: AgentGithub;
   /** It acts on its own now: in auto mode, or once you approved its plan. */
   auto: boolean;
   /** In "approve the plan" mode, its plan still waits for you (its next building step approves it). */
@@ -464,6 +469,10 @@ export interface AgentActions {
   agentsSteer: { args: { id: string; text: string }; result: Ok | Failed };
   agentsPause: { args: { id: string; paused: boolean }; result: Ok | Failed };
   agentsMode: { args: { id: string; mode: AgentMode }; result: Ok | Failed };
+  agentsGithub: { args: { id: string; github: AgentGithub }; result: Ok | Failed };
+  /** What this project would make Claude Code or Codex run by itself and you haven't allowed; `allow`: the keys of the
+   *  ones you do. */
+  agentsProject: { args: { root: string; allow: string[] }; result: { ok: true; commands: { key: string; agent: string; text: string }[] } | Failed };
   agentsStop: { args: { id: string }; result: Ok | Failed };
   /** `kept`: the local branches that still hold work of it that is only there, or not committed in the project yet. */
   agentsRemove: { args: { id: string }; result: { ok: true; removed: number; kept?: string[] } | Failed };
@@ -496,7 +505,7 @@ export const AgentChannel = { action: "agent:action" } as const;
 /** Every call's name, for the preload to make one method each. */
 export const AGENT_ACTIONS: readonly AgentActionKind[] = [
   "agentEdit", "agentProject", "agentTarget", "agentRemove", "agentApprove", "agentRunAnswer", "agentRunStop",
-  "agentsDescribe", "agentsCreate", "agentsReply", "agentsSteer", "agentsPause", "agentsMode", "agentsStop", "agentsRemove", "agentTypeSave",
+  "agentsDescribe", "agentsCreate", "agentsReply", "agentsSteer", "agentsPause", "agentsMode", "agentsGithub", "agentsProject", "agentsStop", "agentsRemove", "agentTypeSave",
   "agentTypeDelete", "agentsPullDraft", "agentsDeliver", "agentsPullRefresh", "agentsPullReady", "agentsPullMerge",
   "agentsPullWatch", "agentsPullPushFix", "agentsPullFixConflicts", "agentsPullRerun",
 ];
