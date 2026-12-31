@@ -135,7 +135,7 @@ export class Agents implements StepHost {
     const paths = options.paths ?? realPaths();
     this.auto = new AutoMode(this.chat, paths, this.now, options.share);
     this.chat.fenceFor = (card, root) => (card.owner && this.find(card.owner)?.autoFor(card.slot)
-      ? { write: otherWorktrees(paths.realpath(root), paths), github: this.find(card.owner)!.github } : null);
+      ? { write: otherWorktrees(paths.realpath(root), paths) } : null);
     this.helpers = options.helpers ? new Helpers({ create: options.helpers.create, trees: options.helpers.trees,
       minutes: () => options.limits?.().stepMinutes ?? 0, answered: (mid, round, h, answer) => this.helperAnswered(mid, round, h, answer),
       usage: (report) => this.chat.usage.record(report, this.clock()) }) : null;

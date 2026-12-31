@@ -1,5 +1,8 @@
-// The fence around a step that works without you: macOS keeps Claude Code's commands from writing outside the project
+// How a step that works without you is held in. Claude Code's own reviewer decides what it may do, and a fence stays around it
+// whatever that decides: macOS keeps Claude Code's commands from writing outside the project
 // and from reading keys, and a site they haven't been to is asked about first. Codex has a fence of its own.
+import { realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import type { Fence } from "@shared/agentHost";
 
 /** Where packages and what they download come from: reached without asking, so installing them goes on by itself. */
@@ -12,21 +15,26 @@ const CACHES = ["~/.npm", "~/.cache", "~/Library/Caches", "~/Library/pnpm", "~/.
 /** Not terminALL's own folder: steps side by side work in worktrees kept there. */
 const SECRETS = ["~/.aws", "~/.gnupg", "~/.kube", "~/.azure", "~/.netrc", "~/.git-credentials", "~/.docker/config.json", "~/.config/gcloud",
   "~/.config/gh", "~/Library/Keychains"];
-/** Asked about whatever a project's own settings allow, so that the safety check sees them. */
-const ASKED = ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "Read(**/.env)", "Read(**/.env.*)", "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(**/*.pem)", "Read(**/*.key)"];
+/** What Claude Code's own reviewer never settles by itself: these come to terminALL, whose rules answer (safetyShare.ts, safety.ts). */
+const ASKED = ["Bash(git push:*)", "Bash(git push)", "Bash(gh pr:*)", "Bash(gh api:*)", "Bash(gh release:*)", "Bash(gh repo:*)", "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(**/*.pem)", "Read(**/*.key)"];
 
 /** Claude Code's options for a step inside the fence. */
-export function claudeFence({ write, github = "ask" }: Fence): Record<string, unknown> {
+export function claudeFence({ write }: Fence): Record<string, unknown> {
   return {
     settingsDelivery: "argv",                       // nothing in it is private, and every version reads it there
+    // its own reviewer reads each step with what you asked for in view, and settles it without anyone; where this Claude
+    // Code or plan has none, it asks, and terminALL's rules answer
+    permissionMode: "auto",
     settings: { permissions: { ask: ASKED } },
     sandbox: {
       enabled: true,
-      // still asked, and read word by word (safetyShare.ts); one joined with anything else stays inside
-      ...(github === "ask" ? {} : { excludedCommands: ["git push:*", ...["create", "view", "checks", "status", "list", "diff", ...(github === "merge" ? ["merge"] : [])].map((c) => `gh pr ${c}:*`)] }),
+      // a push and a pull request need the network and your sign-in: outside the fence, but only once terminALL's rules or
+      // you allowed them (ASKED). Nothing else leaves it: the reviewer could let a command out by itself
+      excludedCommands: ["git push:*", "gh pr:*"],
+      allowUnsandboxedCommands: false,
       autoAllowBashIfSandboxed: false,              // inside the fence too, each command is checked
       network: { allowedDomains: PACKAGES, allowLocalBinding: true },
-      filesystem: { allowWrite: [...write, ...CACHES], denyRead: SECRETS },
+      filesystem: { allowWrite: [...write, realpathSync(tmpdir()), ...CACHES], denyRead: SECRETS },
     },
   };
 }

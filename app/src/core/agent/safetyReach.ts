@@ -9,7 +9,7 @@ const START = String.raw`(?:^|[\s"'=:@<(,])`;
 /** Folders and files in the home folder that hold keys and sign-ins. */
 const SECRET_PLACES = String.raw`(?:\.ssh|\.aws|\.gnupg|\.kube|\.azure|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.docker\/config|\.config\/(?:gcloud|gh)|Library\/Keychains|\.claude\/\.credentials|\.claude\.json|\.codex\/auth|\.grok\/auth)`;
 /** .env and its kin, not the samples a project shares. */
-const ENV_FILE = String.raw`\.env(?!\.(?:example|sample|template|dist)\b)(?:\.[\w-]+)?`;
+const ENV_FILE = String.raw`\.env(?!\.(?:example|sample|template|dist|test)\b)(?:\.[\w-]+)?`;
 const LOCAL = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=[:/?#]|$)/i;
 
 const READS_SECRETS = [new RegExp(`${START}${HOME}\\/${SECRET_PLACES}`), new RegExp(`${START}(?:[^\\s"'=:@<(,]*\\/)?${ENV_FILE}(?=$|[\\s"';|&)<>,])`),

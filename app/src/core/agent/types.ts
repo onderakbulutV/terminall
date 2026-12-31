@@ -8,6 +8,10 @@
 //
 // What a type can't set, because the workers are your own sessions: the model and the tools of each worker. Those
 // are the sessions' own settings.
+import { realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentGithub } from "@shared/agent";
 import { AGENT_IDS, AGENTS, type AgentId } from "@shared/agents";
 import { arr, isObject, type Json } from "../json";
 import { cpSlice, squeeze } from "./text";
@@ -53,10 +57,13 @@ export const PROJECT_RULES_RULE = "Before you commit, read the project's rules f
   + "if there is one) and follow it and the Rules at the end of this prompt; they decide how a commit message is "
   + "written. Check each commit message against them before you report.";
 
-/** What a step is told when you let its agent push: said so that each command is one auto mode can read. */
-export const githubRule = (branch: string, merge: boolean): string => `When this task asks for it, you may push ${branch || "your branch"} to origin and open its pull request${merge ? ", and merge it once its checks pass" : ""}. `
-  + "Run each of these as a command of its own, never joined with others: git push -u origin <branch>; gh pr create --base <main branch> --title <title> --body-file <a file in the temporary folder>"
-  + (merge ? "; gh pr merge with --rebase, --squash or --merge and no number" : "") + ". Never push with force, to another branch, or past the repository's rules.";
+/** Where an agent writes its pull request's description: a path that is the same inside and outside the fence. */
+export const pullText = (id: string): string => join(realpathSync(tmpdir()), `terminall-pull-request-${id.replace(/[^\w-]/g, "")}.md`);
+
+/** What a step that works without you is told about pushing: said so that each command is one auto mode can read. */
+export const githubRule = (branch: string, may: AgentGithub, file: string): string => `Only when this task asks for it, push ${branch || "your branch"} to origin, open its pull request${may === "merge" ? " and merge it once its checks pass" : ""}${may === "ask" ? " (the developer is asked about each first)" : ""}. `
+  + "Run each of these as a command of its own, never joined with others: git push -u origin <branch>; gh pr create --base <main branch> --title <title> --body-file " + file + " (write the description there first, and give this path as it is)"
+  + (may === "merge" ? "; gh pr merge with --rebase, --squash or --merge and no number" : "") + ". Never push with force, to another branch, or past the repository's rules.";
 
 export const isWorker = (value: unknown): value is Worker => (WORKERS as readonly unknown[]).includes(value);
 

@@ -123,6 +123,9 @@ export class DriverRun extends ProcessRun {
       case "usage":
         this.onEvent(event);
         return;
+      case "turned.down":
+        this.onEvent(activity(oneLine(`its reviewer turned down ${event.what}: ${event.why}`, LINE)));
+        return;
       case "turn.done":
         return this.turnDone(event);
       case "ended": {

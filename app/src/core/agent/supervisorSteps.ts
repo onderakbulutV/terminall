@@ -15,7 +15,7 @@ import { reportFlags } from "./reportFlags";
 import { place, toBackground } from "./routing";
 import { cleanCommand, cpLen, cpSlice } from "./text";
 import { AUTO_DECIDES_NEXT } from "./supervisorSystem";
-import { PROJECT_RULES_RULE, githubRule, READ_ONLY_RULE, REVIEW_FILTER, reviewRule, reviews } from "./types";
+import { PROJECT_RULES_RULE, githubRule, pullText, READ_ONLY_RULE, REVIEW_FILTER, reviewRule, reviews } from "./types";
 
 /** What the steps need from the agents: the chat, the time, and how an agent's state changes (and is told). */
 export interface StepHost {
@@ -327,7 +327,7 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
     }
   }
   if (!slot?.readOnly && !card.constraints.includes(READ_ONLY_RULE)) added.push(PROJECT_RULES_RULE);   // it may commit
-  if (!slot?.readOnly && m.github !== "ask" && m.autoFor(card.slot)) added.push(githubRule(m.branch, m.github === "merge"));
+  if (!slot?.readOnly && m.autoFor(card.slot)) added.push(githubRule(m.branch, m.github, pullText(m.id)));
   card.constraints = [...card.constraints.slice(0, MAX_ITEMS - added.length), ...added.map(one)];
   // its own plan, to revise, whole in its file (a background run starts fresh). No other sub-agent gets it: the
   // supervisor writes their part of it in its own words
