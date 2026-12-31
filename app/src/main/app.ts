@@ -14,6 +14,7 @@ import { CommandChannel } from "@shared/commands";
 import { DashboardChannel } from "@shared/dashboard";
 import { NotificationChannel, type NoticeTarget } from "@shared/notifications";
 import { WindowChannel } from "@shared/windowState";
+import { trustPath } from "../core/drivers/projectTrust";
 import { registerChatIpc } from "./chat/chatIpc";
 import { registerTabLayoutIpc, TabLayoutStore } from "./tabLayout";
 import type { ChatService } from "./chat/chatService";
@@ -166,7 +167,7 @@ export function startApp(): void {
     registerTerminalIpc(terminals, isOwnPage);
     registerTabLayoutIpc(tabLayout, isOwnPage);
     chats = registerChatIpc(isOwnPage, send, join(configHome, "chats.json"), (agent) => executables()[agent],
-      (kind, args) => dashboard.query(kind, args) as never);
+      (kind, args) => dashboard.query(kind, args) as never, trustPath(agentPaths(settings.paths.window).inboxPath));
     registerLibraryIpc(library, isOwnPage);
     registerCommandBarIpc(commandBar, isOwnPage, () => {
       app.relaunch();

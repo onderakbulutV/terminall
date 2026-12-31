@@ -3,7 +3,9 @@
 import type { AgentId } from "@shared/agents";
 import { existsSync } from "node:fs";
 import { claudeAgent, codexAgent, grokAgent } from "./agents";
-import { DriverRun } from "./driverRun";
+import { askProject } from "../../drivers/askProject";
+import { projectTrust, type ProjectTrust } from "../../drivers/projectTrust";
+import { DriverRun, type RunAgent } from "./driverRun";
 import { RunError } from "./errors";
 import type { BackgroundRun, EventSink } from "./events";
 import { DemoRun, type DemoOptions } from "./fake";
@@ -55,12 +57,15 @@ export type Executables = Record<AgentId, string>;
 
 /** The real agents: Claude Code, Codex and Grok, offered when their executable is there. */
 export function agentRunner(system: RunSystem, options: { executables?: Executables; installed?: (agent: string) => boolean;
-  timing?: Timing; readable?: string[] } = {}): Runner {
+  timing?: Timing; readable?: string[]; trust?: ProjectTrust } = {}): Runner {
   const timing = options.timing ?? TIMING;
   const exe = options.executables ?? { claude: system.findCli("claude") ?? "", codex: system.findCli("codex") ?? "", grok: system.findCli("grok") ?? "" };
   const agents = [claudeAgent(system, exe.claude, undefined, options.readable), codexAgent(exe.codex), grokAgent(exe.grok)];
-  const adapters = new Map<string, RunFactory>(agents.map((agent) =>
-    [agent.name, (root: string, sink: EventSink) => new DriverRun(root, sink, system, agent, timing)]));
+  const trust = options.trust ?? projectTrust();
+  const adapters = new Map<string, RunFactory>(agents.map((agent) => {
+    const asking: RunAgent = { ...agent, driver: (spawn) => askProject(agent.name as AgentId, agent.driver(spawn), trust) };
+    return [agent.name, (root: string, sink: EventSink) => new DriverRun(root, sink, system, asking, timing)];
+  }));
   const paths: Record<string, string | undefined> = { claude: exe.claude, codex: exe.codex, grok: exe.grok };
   const installed = options.installed ?? ((agent: string) => Boolean(paths[agent]) && existsSync(paths[agent]!));
   return new Runner(adapters, installed);

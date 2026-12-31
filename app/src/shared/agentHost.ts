@@ -59,6 +59,8 @@ export interface DriverStart {
   effort?: string;
   /** It may only read files: no editing tools, and a read-only sandbox where the agent has one. */
   readOnly?: boolean;
+  /** Without the project's own settings, which can run commands by themselves: you denied them. */
+  withoutProject?: boolean;
   /** It works without you: what its commands may touch is held in (Claude Code; Codex always is). */
   fence?: Fence;
 }
