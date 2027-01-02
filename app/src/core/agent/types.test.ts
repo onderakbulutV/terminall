@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  BUILTIN, builtin, check, CUSTOM_INSTRUCTIONS, fromJson, isWorker, PM_INSTRUCTIONS, PRODUCT_MANAGER, reviewRule, toJson, WORKER_NAMES,
+  BUILTIN, builtin, check, CUSTOM_INSTRUCTIONS, fromJson, isWorker, ALLY_INSTRUCTIONS, PRODUCT_MANAGER, reviewRule, toJson, WORKER_NAMES,
   WORKERS,
 } from "./types";
 import { PYTHON, REVIEWER } from "./typesReference";
@@ -34,13 +34,13 @@ describe("agent types", () => {
     expect(types.put({ ...REVIEWER, id: "product-manager" }).problem).toContain("can't be changed");
     expect(types.delete("custom")).toContain("can't be deleted");
     const again = new AgentTypes(path);                                     // kept on disk
-    expect(again.all().map((x) => x.name)).toEqual(["Product manager", "Custom agent", "Reviewer and fixer"]);
+    expect(again.all().map((x) => x.name)).toEqual(["Ally", "Custom agent", "Reviewer and fixer"]);
   });
 
   it("are built in with Python's texts, fields and rules", () => {
     expect(BUILTIN.map(toJson)).toEqual(PYTHON.builtin);
     expect(builtin(PRODUCT_MANAGER)!.mechanics()).toBe(PYTHON.pmMechanics);
-    expect(PM_INSTRUCTIONS.startsWith("You are a product manager. ")).toBe(true);
+    expect(ALLY_INSTRUCTIONS.startsWith("You lead a piece of work for a developer, ")).toBe(true);
     expect(CUSTOM_INSTRUCTIONS.startsWith("You are a careful engineering lead.")).toBe(true);
     expect(builtin("nope")).toBeNull();
     expect(() => {

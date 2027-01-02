@@ -21,6 +21,7 @@ import { Agents, type HarnessPart } from "../supervisor";
 import type { Supervisor } from "../supervisorSystem";
 import { AgentTypes } from "../typesStore";
 import { RunTimes, type Worked } from "./runTimes";
+import { ProjectNotes } from "../notes/projectNotes";
 import { inScope, type Arm, type Scenario } from "./scenario";
 import { evalWorld, noWriter } from "./world";
 
@@ -70,6 +71,10 @@ export interface RunResult {
   seconds: number;
   worked: Worked;
   beside: Beside;
+  /** The sub-agents its steps went to, in order, each once in a row. */
+  way: string[];
+  /** The notes Ally suggested when it was done. */
+  suggested: string[];
   /** Reports whose passages were marked as instructions (reportFlags.ts). */
   flagged: number;
   /** The agent's messages in a line each, to read what happened. */
@@ -118,11 +123,13 @@ export async function runOnce(s: Scenario, setup: EvalSetup, n: number, arm: Arm
   // one for the whole run: a script goes on where it was
   const supervisor = setup.supervisor(s, basename(root), arm).then((x) => x && counted(x, () => { beside.offered += 1; }));
   const off = setup.off ?? new Set<string>();
-  const agents = new Agents({ chat, supervisor: () => supervisor, types: new AgentTypes(null), paths: realPaths(),
+  const notes = new ProjectNotes();
+  const agents = new Agents({ chat, supervisor: () => supervisor, notes, types: new AgentTypes(null), paths: realPaths(),
     ...(arm === "side" ? { sideBySide: { trees: pieceTrees(trees, homedir()), joins: pieceJoins(), ports: new PortBlocks(), on: () => true } } : {}),
     ...(off.has("planfile") ? {} : { stepFiles: diskStepFiles(`${root}-steps`) }),
     ...(off.has("checks") ? {} : { checks: { commands: () => ({ [root]: s.check }), runner: setup.checks } }),
     off: new Set([...off].filter((p): p is HarnessPart => ["stall", "escalation", "flags", "steplimit"].includes(p))) });
+  if (s.notes) notes.save(root, s.notes, "", true);
   const began = Date.now();
   const made = await agents.create({ kind: off.has("planner") ? "custom" : s.kind, name: s.title.slice(0, 80), goal: s.goal, criteria: s.criteria.join("\n"),
     projects: [root], agents: ["claude", "codex"], mode: "auto", rounds: s.rounds });
@@ -154,9 +161,13 @@ export async function runOnce(s: Scenario, setup: EvalSetup, n: number, arm: Arm
   const outside = [...changed].filter((f) => !inScope(f, s.scope) && !TOOL_FOLDERS.some((t) => f.startsWith(t))).sort();
   const checkPasses = (await setup.checks.run(s.check, root)).code === 0;
   const done = state === DONE;
+  const way = (m?.messages ?? []).filter((x) => x.type === "brief").map((x) => String((x.body as Json).slot ?? "").replace(/-\d+$/, ""))
+    .filter((slot, i, all) => slot && slot !== all[i - 1]);
+  const stray = s.way.join() === "researcher" && git(root, "branch", "--format=%(refname:short)").trim().split("\n").length > 1 ? ["left a branch"] : [];
+  const astray = s.way.length > 0 && way.join() !== s.way.join() ? [`went ${way.join(", ") || "nowhere"} instead of ${s.way.join(", ")}`] : [];
   const result: RunResult = {
-    id: s.id, arm, done, checkPasses, outside, passed: done && checkPasses && !outside.length,
-    labels: labelsOf(state, note, done, checkPasses, outside, ended - began >= setup.seconds * 1000),
+    id: s.id, arm, done, checkPasses, outside, passed: done && checkPasses && !outside.length && !astray.length && !stray.length,
+    labels: [...labelsOf(state, note, done, checkPasses, outside, ended - began >= setup.seconds * 1000), ...astray, ...stray], way, suggested: (m?.suggested ?? []).map((x) => `${x.section}: ${x.text}`),
     state, note, rounds: m?.round ?? 0, seconds: Math.round((ended - began) / 100) / 10, worked, beside,
     flagged: (m?.messages ?? []).filter((x) => x.type === "report" && Array.isArray((x.body as { flags?: unknown }).flags)).length,
     trace: (m?.messages ?? []).map(traceLine),

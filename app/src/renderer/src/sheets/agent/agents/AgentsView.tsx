@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { pickSelected } from "../agentState";
 import { useAgentContext } from "../AgentContext";
 import { freshDraft } from "../agentDraft";
+import { ALLY_KIND } from "../agentKinds";
 import { useAgents } from "../agentsStore";
 import { setListedAgents } from "../voiceFields";
 import { AgentPane } from "./AgentPane";
@@ -24,7 +25,7 @@ export function AgentsView() {
   useDescribeSettlement();
 
   useEffect(() => {
-    if (!hasDraft && kinds.length) useAgents.getState().freshDraft(freshDraft(kindOf("product-manager")));
+    if (!hasDraft && kinds.length) useAgents.getState().freshDraft(freshDraft(kindOf(ALLY_KIND)));
   }, [hasDraft, kinds, kindOf]);
   useEffect(() => {
     if (listed) useAgents.getState().set({ pending: "" });

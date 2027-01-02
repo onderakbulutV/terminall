@@ -7,7 +7,7 @@ import { isWorker, workerName } from "./agentState";
 
 const kind = (over: Partial<AgentKind>): AgentKind => ({ id: "custom", label: "Custom agent", about: "", prompt: "", slots: [],
   criteria: [], rounds: 6, oneProject: false, oneBranch: false, builtin: true, sessions: {}, maxPrompt: 6000, ...over });
-const PM = kind({ id: "product-manager", label: "Product manager", oneProject: true, oneBranch: true, rounds: 12,
+const PM = kind({ id: "product-manager", label: "Ally", oneProject: true, oneBranch: true, rounds: 12,
   criteria: ["Plan agreed", "Tests pass"], prompt: "You plan",
   slots: [{ id: "planner", label: "Planner", worker: "codex", instructions: "", readOnly: true, keepsPlan: true, upTo: 1 }] });
 const CUSTOM = kind({});
@@ -69,7 +69,7 @@ describe("a new agent's draft", () => {
     const p = { name: "N", goal: "G", criteria: ["c"], projects: ["/a"], agents: [], rounds: 12 };
     expect(formProblem(p, PM)).toBe("");
     expect(formProblem(p, CUSTOM)).toBe("Choose at least one worker.");
-    expect(formProblem({ ...p, projects: ["/a", "/b"] }, PM)).toBe("A product manager works in one project — choose only one.");
+    expect(formProblem({ ...p, projects: ["/a", "/b"] }, PM)).toBe("Choose only one project: this agent works in one.");
     expect(formProblem({ ...p, goal: "" }, PM)).toBe("Write what you want done.");
     expect(formProblem({ ...p, criteria: [] }, PM)).toBe("Say when it is done: add at least one check.");
     expect(formProblem({ ...p, projects: [] }, PM)).toBe("Choose the project it works in.");
@@ -97,7 +97,9 @@ describe("a new agent's draft", () => {
     expect([moved.kind, moved.criteria, moved.instructions, moved.rounds]).toEqual(["product-manager", ["Mine"], "You plan", "12"]);
     const projects = [{ root: "/r/m", name: "mobile-app", label: "mobile-app — ~/r/m" }];
     expect(draftSummary({ ...moved, text: "In mobile-app, retry a 429 once.", project: "/r/m" }, PM, projects))
-      .toBe("in mobile-app · Planner · up to 12 steps · on its own branch");
+      .toBe("in mobile-app · Ally decides how it is done · up to 12 steps");
+    const own = { ...PM, id: "type-1", label: "Reviewer" };
+    expect(draftSummary({ ...moved, text: "Review it", project: "/r/m" }, own, projects)).toBe("in mobile-app · Planner · up to 12 steps · on its own branch");
     expect(draftSummary(moved, PM, projects)).toBe("");
     expect(startPrivacy("", "ask").warn).toBe(true);
     expect(startPrivacy("Claude Code", "auto").text).toMatch(/reads their answers with .*\. Auto mode:/);

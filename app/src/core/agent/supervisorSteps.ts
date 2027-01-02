@@ -87,8 +87,9 @@ export function follow(host: StepHost, m: Mission, card: Card, pausedChat: boole
       host.set(m, STEP, `Round ${n}: sending to ${worker}…`);
       return true;
     }
-    const plan = m.planPending() ? ` Approving it approves the plan${m.planRound ? ` from round ${m.planRound}` : ""}, and `
-      + "the agent then goes on by itself." : "";
+    const plan = m.planPending() ? m.planRound
+      ? ` Approving it approves the plan from round ${m.planRound}, and the agent then goes on by itself.`
+      : " It has no plan. Once you approve it the agent goes on by itself, until there is a plan to approve." : "";
     host.set(m, APPROVAL, `Round ${n} is ready: check the step below, then approve it, edit it, or reply to have it `
       + `written again.${plan}`);
   }
@@ -321,7 +322,9 @@ export function stepCard(host: StepHost, m: Mission, task: Task): Card {
       const changed = chat.cards.some((c) => c.owner === m.id && c.state === DELIVERED && !m.type().sub(c.slot)?.readOnly);
       added.push(reviewRule(m.branch, m.criteria, changed));
     }
-    else if (m.branch) {
+    else if (m.branch && slot.readOnly && !slot.keepsPlan) {          // a question may turn out to change nothing
+      added.push(`Don't create or switch branches. If the branch ${m.branch} exists, read the code as it is there.`);
+    } else if (m.branch) {                                        // also the planner's: work that is planned goes on it
       added.push(`Work on the branch ${m.branch}: switch to it, creating it from the current branch if it doesn't exist `
         + "yet, and create no other branch.");
     }

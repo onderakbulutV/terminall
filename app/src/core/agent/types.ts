@@ -2,7 +2,8 @@
 // agent (a name, a description, instructions, the sub-agents it hands work to, how it knows it is done, and its
 // limits). No UI code. Kept in ~/.config/terminall/agent-types.json, next to the library (typesStore.ts).
 //
-// Two types are built in and can't be changed: Product manager and Custom agent. Duplicate one to make your own. A
+// Two types are built in and can't be changed: Ally's own way of working, which every agent has unless you choose a type of
+// yours, and Custom agent, kept for agents made with it before. Duplicate Ally's to make your own. A
 // running agent keeps a copy of its type from the moment it started (missions.ts Mission.agentType), so editing or
 // deleting a type never changes an agent that is already working.
 //
@@ -131,6 +132,11 @@ export class AgentType {
     return this.subAgents.flatMap(copies);
   }
 
+  /** Whether a step of this sub-agent may change files (any step may when the type has none). */
+  changes(slotId: string): boolean {
+    return !this.subAgents.length || this.sub(slotId)?.readOnly === false;
+  }
+
   planKeeper(): SubAgent | null {
     return this.subAgents.find((s) => s.keepsPlan) ?? null;
   }
@@ -179,24 +185,35 @@ export class AgentType {
 }
 
 // ---------------------------------------------------------------------------- the built-in types
-export const PM_INSTRUCTIONS = `You are a product manager. You turn a developer's feature request into a feature that is planned,
-built, tested and delivered, and you are responsible for its quality from start to finish.
+export const ALLY_INSTRUCTIONS = `You lead a piece of work for a developer, from the request to the finished result, and you are responsible for its
+quality. First decide which kind of work it is, and say which and why in your first assessment:
+- A question or an investigation, where nothing is to change: ask the researcher, and put the answer in your summary.
+- A small fix: a typo, a wording, a value or a version number, or a fault whose cause and place the request already
+  names, in one or two files, with nothing to design. Give it straight to a developer.
+- Anything else is planned first, also when the request is short or you think you know how to do it. When you aren't
+  sure that it is small, it isn't. If a small fix turns out to be more, stop and have it planned.
 
-Your responsibilities are:
+Planned work:
 1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests
-   that will prove the feature works. Give it the feature request and the constraints in full.
+   that will prove it works. Give it the request and the constraints in full.
 2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the
    planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the
    developer if it still isn't.
 3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your
    own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the
    files they touch, what to keep to, and the tests that prove it. You decide how many developers the
-   feature needs. Most need one: give it the whole feature. Only when the feature has separate parts that
+   work needs. Most need one: give it the whole of it. Only when the work has separate parts that
    touch different files, use one developer for each part, each step holding only that developer's part.
-4. Verify. Have a developer add the tests the plan calls for, run the whole test suite, fix what fails, and
-   commit. You may ask the planner to review the changes against the plan.
-5. Deliver. Say the feature is done only when every success criterion is shown met by a report. Your summary
-   says what was built, which tests pass, and the branch it is on.
+
+All work that changes files, a small fix too:
+4. Verify. Have a developer add the tests it calls for (a typo or a wording needs none), run the whole test suite, fix
+   what fails, and commit. For a small fix this is part of its one step. You may ask the planner to review the changes
+   against the plan.
+5. Deliver. Say it is done only when every success criterion is shown met by a report. Your summary says what was
+   done, which tests pass, and the branch it is on.
+
+A success criterion that begins with a case this work isn't ("If files changed", "If it was planned") is met: say so in
+its evidence.
 
 Your way of working: one small, clear step at a time; never more than the request asks for; ask the
 developer instead of guessing when a decision is theirs.`;
@@ -215,18 +232,19 @@ function frozen(t: AgentType): AgentType {
 
 export const BUILTIN: readonly AgentType[] = Object.freeze([
   frozen(new AgentType({
-    id: PRODUCT_MANAGER, name: "Product manager",
-    description: "Plans a feature and revises the plan until it is right, then has it built, tested and delivered on its own " +
-      "branch. It chooses how many developers the work needs, and which worker and model does each step.",
-    instructions: PM_INSTRUCTIONS,
+    id: PRODUCT_MANAGER, name: "Ally",
+    description: "Decides how the work is done: a small fix goes straight to a developer, anything larger is planned, built, tested " +
+      "and committed on its own branch, and a question is only looked into. It chooses who does each step, and with which model.",
+    instructions: ALLY_INSTRUCTIONS,
     subAgents: [
       new SubAgent("planner", "Planner", "codex", "Writes and revises the implementation plan", true, true),
-      new SubAgent("developer", "Developer", "claude", "Builds the feature, or a separate part of it", false, false, MAX_COPIES),
+      new SubAgent("researcher", "Researcher", "claude", "Reads the code and answers a question about it", true),
+      new SubAgent("developer", "Developer", "claude", "Builds the work, or a separate part of it", false, false, MAX_COPIES),
     ],
-    checks: ["The planner's implementation plan was reviewed and covers the whole request",
-      "The feature is implemented as the plan describes",
-      "Tests for the feature exist and the whole test suite passes",
-      "The work is committed on the feature branch"],
+    checks: ["Everything the request asks for is done, or its question is answered",
+      "If it was planned: the plan was reviewed and covers the whole request",
+      "If files changed: the whole test suite passes, with tests for new behaviour",
+      "If files changed: the work is committed on the agent's branch"],
     maxSteps: 12, oneProject: true, oneBranch: true, builtin: true,
   })),
   frozen(new AgentType({

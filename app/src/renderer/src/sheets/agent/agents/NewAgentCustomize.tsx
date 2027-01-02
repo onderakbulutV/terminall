@@ -1,6 +1,7 @@
 import type { AgentDraft } from "../agentDraft";
-import { workerChoices } from "../agentDraft";
-import type { AgentKind } from "../agentKinds";
+import { withKind, workerChoices } from "../agentDraft";
+import { choiceName, type AgentKind } from "../agentKinds";
+import { Select } from "../../../components/Select";
 import { useAgentModels } from "../../../settings/useAgentModels";
 import { useAgentContext } from "../AgentContext";
 import { useAgents } from "../agentsStore";
@@ -9,8 +10,8 @@ import { ListEditor } from "./ListEditor";
 import { prepareWithAI } from "./newAgentActions";
 import { Group, Row, Wide } from "./rows";
 
-/** Customize: everything you can still change before the agent starts, from its type. */
-export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind }) {
+/** Customize: everything you can still change before the agent starts, and its type once you made one. */
+export function NewAgentCustomize({ d, kind, kinds }: { d: AgentDraft; kind: AgentKind; kinds: AgentKind[] }) {
   const { view, reload } = useAgentContext();
   const update = useAgents((s) => s.update);
   const describing = useAgents((s) => s.describing);
@@ -20,6 +21,13 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
   return (
     <div className="flex flex-col gap-1.5 pt-2">
       <Group>
+        {kinds.length > 1 && (
+          <Row label="Type" help={kind.about}>
+            <Select value={kind.id} aria-label="Agent type" onChange={(e) => { const to = kinds.find((k) => k.id === e.target.value); if (to) update(withKind(d, to)); }}>
+              {kinds.map((k) => <option key={k.id} value={k.id}>{choiceName(k)}</option>)}
+            </Select>
+          </Row>
+        )}
         <Row label="Name">
           <input type="text" data-field="name" maxLength={80} value={d.name} aria-label="Name"
             placeholder="The agent names itself" onChange={(e) => update({ name: e.target.value, nameTouched: true })}
@@ -38,7 +46,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
                 );
               })}
             </ul>
-            <p className="mt-1.5 text-muted">The agent chooses who does each step, among the coding agents on this Mac.</p>
+            <p className="mt-1.5 text-muted">Ally chooses who does each step, among the coding agents on this Mac.</p>
           </Wide>
         ) : (
           <Row label="Workers" help="Which kinds of session can take a step.">
@@ -79,7 +87,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
           </Button>
         </Row>
       </Group>
-      {kind.oneBranch && <p className="text-body text-muted">Its work goes on one branch, which the agent names in English when it starts.</p>}
+      {kind.oneBranch && <p className="text-body text-muted">Work that changes files goes on one branch, which Ally names in English when it starts.</p>}
     </div>
   );
 }

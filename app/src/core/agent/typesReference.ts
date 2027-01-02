@@ -1,5 +1,5 @@
 // What terminALL's Python app gives for the agent types and agents the tests make (types.py, missions.py),
-// recorded once, so the tests can check this port gives exactly the same: texts, saved fields and their order, the
+// recorded once (the built-in type Ally works by was changed since), so the tests can check this port gives exactly the same: texts, saved fields and their order, the
 // file it writes, and what the supervisor is told. Test data only.
 /** The agent type the reference was recorded with. */
 export const REVIEWER = {
@@ -15,9 +15,9 @@ export const PYTHON = {
   "builtin": [
     {
       "id": "product-manager",
-      "name": "Product manager",
-      "description": "Plans a feature and revises the plan until it is right, then has it built, tested and delivered on its own branch. It chooses how many developers the work needs, and which worker and model does each step.",
-      "instructions": "You are a product manager. You turn a developer's feature request into a feature that is planned,\nbuilt, tested and delivered, and you are responsible for its quality from start to finish.\n\nYour responsibilities are:\n1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests\n   that will prove the feature works. Give it the feature request and the constraints in full.\n2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the\n   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the\n   developer if it still isn't.\n3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your\n   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the\n   files they touch, what to keep to, and the tests that prove it. You decide how many developers the\n   feature needs. Most need one: give it the whole feature. Only when the feature has separate parts that\n   touch different files, use one developer for each part, each step holding only that developer's part.\n4. Verify. Have a developer add the tests the plan calls for, run the whole test suite, fix what fails, and\n   commit. You may ask the planner to review the changes against the plan.\n5. Deliver. Say the feature is done only when every success criterion is shown met by a report. Your summary\n   says what was built, which tests pass, and the branch it is on.\n\nYour way of working: one small, clear step at a time; never more than the request asks for; ask the\ndeveloper instead of guessing when a decision is theirs.",
+      "name": "Ally",
+      "description": "Decides how the work is done: a small fix goes straight to a developer, anything larger is planned, built, tested and committed on its own branch, and a question is only looked into. It chooses who does each step, and with which model.",
+      "instructions": "You lead a piece of work for a developer, from the request to the finished result, and you are responsible for its\nquality. First decide which kind of work it is, and say which and why in your first assessment:\n- A question or an investigation, where nothing is to change: ask the researcher, and put the answer in your summary.\n- A small fix: a typo, a wording, a value or a version number, or a fault whose cause and place the request already\n  names, in one or two files, with nothing to design. Give it straight to a developer.\n- Anything else is planned first, also when the request is short or you think you know how to do it. When you aren't\n  sure that it is small, it isn't. If a small fix turns out to be more, stop and have it planned.\n\nPlanned work:\n1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests\n   that will prove it works. Give it the request and the constraints in full.\n2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the\n   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the\n   developer if it still isn't.\n3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your\n   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the\n   files they touch, what to keep to, and the tests that prove it. You decide how many developers the\n   work needs. Most need one: give it the whole of it. Only when the work has separate parts that\n   touch different files, use one developer for each part, each step holding only that developer's part.\n\nAll work that changes files, a small fix too:\n4. Verify. Have a developer add the tests it calls for (a typo or a wording needs none), run the whole test suite, fix\n   what fails, and commit. For a small fix this is part of its one step. You may ask the planner to review the changes\n   against the plan.\n5. Deliver. Say it is done only when every success criterion is shown met by a report. Your summary says what was\n   done, which tests pass, and the branch it is on.\n\nA success criterion that begins with a case this work isn't (\"If files changed\", \"If it was planned\") is met: say so in\nits evidence.\n\nYour way of working: one small, clear step at a time; never more than the request asks for; ask the\ndeveloper instead of guessing when a decision is theirs.",
       "sub_agents": [
         {
           "id": "planner",
@@ -28,20 +28,28 @@ export const PYTHON = {
           "keeps_plan": true
         },
         {
+          "id": "researcher",
+          "label": "Researcher",
+          "worker": "claude",
+          "instructions": "Reads the code and answers a question about it",
+          "read_only": true,
+          "keeps_plan": false
+        },
+        {
           "id": "developer",
           "label": "Developer",
           "worker": "claude",
-          "instructions": "Builds the feature, or a separate part of it",
+          "instructions": "Builds the work, or a separate part of it",
           "read_only": false,
           "keeps_plan": false,
           "up_to": 4
         }
       ],
       "checks": [
-        "The planner's implementation plan was reviewed and covers the whole request",
-        "The feature is implemented as the plan describes",
-        "Tests for the feature exist and the whole test suite passes",
-        "The work is committed on the feature branch"
+        "Everything the request asks for is done, or its question is answered",
+        "If it was planned: the plan was reviewed and covers the whole request",
+        "If files changed: the whole test suite passes, with tests for new behaviour",
+        "If files changed: the work is committed on the agent's branch"
       ],
       "max_steps": 12,
       "one_project": true,
@@ -61,14 +69,14 @@ export const PYTHON = {
       "builtin": true
     }
   ],
-  "pmMechanics": "This agent works through these sub-agents, one step at a time; each keeps its own session while the same worker has it:\n- planner: Writes and revises the implementation plan. It is told not to change files. Its latest answer is kept in full as the plan.\n- developer-1 to developer-4: Builds the feature, or a separate part of it. You decide how many of these the work needs: only developer-1, unless it has separate parts that change different files; then one for each part.\nSet task.slot to the sub-agent whose part the step is.\nThe latest plan is given to you in full as \"plan\". Only you and planner see it: no other sub-agent ever does. When a step builds on the plan, review the plan and write that sub-agent's part of it yourself, in your own words: the goal; in changes, the concrete steps in order, naming the files they touch; in constraints, what it must keep to or leave alone; in acceptance, the tests and checks that prove the step. Leave out what you found wrong in the plan and what isn't that sub-agent's part, and don't refer to \"the plan\" as if they had it. A step to planner gets its own latest plan attached by terminALL, so a revision only needs to say what to change.\nA sub-agent remembers its own earlier steps in its session, also in the background for a few steps in a row, but never what other sub-agents did, and a background step may start fresh: put what a step needs from earlier reports into its task.",
+  "pmMechanics": "This agent works through these sub-agents, one step at a time; each keeps its own session while the same worker has it:\n- planner: Writes and revises the implementation plan. It is told not to change files. Its latest answer is kept in full as the plan.\n- researcher: Reads the code and answers a question about it. It is told not to change files.\n- developer-1 to developer-4: Builds the work, or a separate part of it. You decide how many of these the work needs: only developer-1, unless it has separate parts that change different files; then one for each part.\nSet task.slot to the sub-agent whose part the step is.\nThe latest plan is given to you in full as \"plan\". Only you and planner see it: no other sub-agent ever does. When a step builds on the plan, review the plan and write that sub-agent's part of it yourself, in your own words: the goal; in changes, the concrete steps in order, naming the files they touch; in constraints, what it must keep to or leave alone; in acceptance, the tests and checks that prove the step. Leave out what you found wrong in the plan and what isn't that sub-agent's part, and don't refer to \"the plan\" as if they had it. A step to planner gets its own latest plan attached by terminALL, so a revision only needs to say what to change.\nA sub-agent remembers its own earlier steps in its session, also in the background for a few steps in a row, but never what other sub-agents did, and a background step may start fresh: put what a step needs from earlier reports into its task.",
   "reviewerMechanics": "This agent works through these sub-agents, one step at a time; each keeps its own session while the same worker has it:\n- reviewer: Reviews the code and lists problems. It is told not to change files. Its latest answer is kept in full as the plan. It starts fresh for every review, without its earlier sessions: give it what to check.\n- fixer: Fixes the problems the review lists.\nSet task.slot to the sub-agent whose part the step is.\nThe latest plan is given to you in full as \"plan\". Only you and reviewer see it: no other sub-agent ever does. When a step builds on the plan, review the plan and write that sub-agent's part of it yourself, in your own words: the goal; in changes, the concrete steps in order, naming the files they touch; in constraints, what it must keep to or leave alone; in acceptance, the tests and checks that prove the step. Leave out what you found wrong in the plan and what isn't that sub-agent's part, and don't refer to \"the plan\" as if they had it. A step to reviewer gets its own latest plan attached by terminALL, so a revision only needs to say what to change.\nA sub-agent remembers its own earlier steps in its session, also in the background for a few steps in a row, but never what other sub-agents did, and a background step may start fresh: put what a step needs from earlier reports into its task.",
   "view": [
     {
       "id": "product-manager",
-      "name": "Product manager",
-      "description": "Plans a feature and revises the plan until it is right, then has it built, tested and delivered on its own branch. It chooses how many developers the work needs, and which worker and model does each step.",
-      "instructions": "You are a product manager. You turn a developer's feature request into a feature that is planned,\nbuilt, tested and delivered, and you are responsible for its quality from start to finish.\n\nYour responsibilities are:\n1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests\n   that will prove the feature works. Give it the feature request and the constraints in full.\n2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the\n   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the\n   developer if it still isn't.\n3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your\n   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the\n   files they touch, what to keep to, and the tests that prove it. You decide how many developers the\n   feature needs. Most need one: give it the whole feature. Only when the feature has separate parts that\n   touch different files, use one developer for each part, each step holding only that developer's part.\n4. Verify. Have a developer add the tests the plan calls for, run the whole test suite, fix what fails, and\n   commit. You may ask the planner to review the changes against the plan.\n5. Deliver. Say the feature is done only when every success criterion is shown met by a report. Your summary\n   says what was built, which tests pass, and the branch it is on.\n\nYour way of working: one small, clear step at a time; never more than the request asks for; ask the\ndeveloper instead of guessing when a decision is theirs.",
+      "name": "Ally",
+      "description": "Decides how the work is done: a small fix goes straight to a developer, anything larger is planned, built, tested and committed on its own branch, and a question is only looked into. It chooses who does each step, and with which model.",
+      "instructions": "You lead a piece of work for a developer, from the request to the finished result, and you are responsible for its\nquality. First decide which kind of work it is, and say which and why in your first assessment:\n- A question or an investigation, where nothing is to change: ask the researcher, and put the answer in your summary.\n- A small fix: a typo, a wording, a value or a version number, or a fault whose cause and place the request already\n  names, in one or two files, with nothing to design. Give it straight to a developer.\n- Anything else is planned first, also when the request is short or you think you know how to do it. When you aren't\n  sure that it is small, it isn't. If a small fix turns out to be more, stop and have it planned.\n\nPlanned work:\n1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests\n   that will prove it works. Give it the request and the constraints in full.\n2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the\n   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the\n   developer if it still isn't.\n3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your\n   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the\n   files they touch, what to keep to, and the tests that prove it. You decide how many developers the\n   work needs. Most need one: give it the whole of it. Only when the work has separate parts that\n   touch different files, use one developer for each part, each step holding only that developer's part.\n\nAll work that changes files, a small fix too:\n4. Verify. Have a developer add the tests it calls for (a typo or a wording needs none), run the whole test suite, fix\n   what fails, and commit. For a small fix this is part of its one step. You may ask the planner to review the changes\n   against the plan.\n5. Deliver. Say it is done only when every success criterion is shown met by a report. Your summary says what was\n   done, which tests pass, and the branch it is on.\n\nA success criterion that begins with a case this work isn't (\"If files changed\", \"If it was planned\") is met: say so in\nits evidence.\n\nYour way of working: one small, clear step at a time; never more than the request asks for; ask the\ndeveloper instead of guessing when a decision is theirs.",
       "sub_agents": [
         {
           "id": "planner",
@@ -79,20 +87,28 @@ export const PYTHON = {
           "keeps_plan": true
         },
         {
+          "id": "researcher",
+          "label": "Researcher",
+          "worker": "claude",
+          "instructions": "Reads the code and answers a question about it",
+          "read_only": true,
+          "keeps_plan": false
+        },
+        {
           "id": "developer",
           "label": "Developer",
           "worker": "claude",
-          "instructions": "Builds the feature, or a separate part of it",
+          "instructions": "Builds the work, or a separate part of it",
           "read_only": false,
           "keeps_plan": false,
           "up_to": 4
         }
       ],
       "checks": [
-        "The planner's implementation plan was reviewed and covers the whole request",
-        "The feature is implemented as the plan describes",
-        "Tests for the feature exist and the whole test suite passes",
-        "The work is committed on the feature branch"
+        "Everything the request asks for is done, or its question is answered",
+        "If it was planned: the plan was reviewed and covers the whole request",
+        "If files changed: the whole test suite passes, with tests for new behaviour",
+        "If files changed: the work is committed on the agent's branch"
       ],
       "max_steps": 12,
       "one_project": true,
@@ -100,7 +116,7 @@ export const PYTHON = {
       "builtin": true,
       "sessions": {
         "codex": 1,
-        "claude": 4
+        "claude": 5
       }
     },
     {
@@ -188,7 +204,7 @@ export const PYTHON = {
     "messages": [],
     "created": 1700000000.5,
     "since": 1700000000.5,
-    "finished": 0.0,
+    "finished": 0,
     "supervisor": "",
     "kind": "custom",
     "agent_type": {
@@ -247,10 +263,10 @@ export const PYTHON = {
     "role": "",
     "goal": "g",
     "criteria": [
-      "The planner's implementation plan was reviewed and covers the whole request",
-      "The feature is implemented as the plan describes",
-      "Tests for the feature exist and the whole test suite passes",
-      "The work is committed on the feature branch"
+      "Everything the request asks for is done, or its question is answered",
+      "If it was planned: the plan was reviewed and covers the whole request",
+      "If files changed: the whole test suite passes, with tests for new behaviour",
+      "If files changed: the work is committed on the agent's branch"
     ],
     "constraints": [],
     "projects": [
@@ -273,16 +289,16 @@ export const PYTHON = {
     "reported": "",
     "paused": false,
     "messages": [],
-    "created": 5.0,
-    "since": 5.0,
-    "finished": 0.0,
+    "created": 5,
+    "since": 5,
+    "finished": 0,
     "supervisor": "",
     "kind": "product-manager",
     "agent_type": {
       "id": "product-manager",
-      "name": "Product manager",
-      "description": "Plans a feature and revises the plan until it is right, then has it built, tested and delivered on its own branch. It chooses how many developers the work needs, and which worker and model does each step.",
-      "instructions": "You are a product manager. You turn a developer's feature request into a feature that is planned,\nbuilt, tested and delivered, and you are responsible for its quality from start to finish.\n\nYour responsibilities are:\n1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests\n   that will prove the feature works. Give it the feature request and the constraints in full.\n2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the\n   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the\n   developer if it still isn't.\n3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your\n   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the\n   files they touch, what to keep to, and the tests that prove it. You decide how many developers the\n   feature needs. Most need one: give it the whole feature. Only when the feature has separate parts that\n   touch different files, use one developer for each part, each step holding only that developer's part.\n4. Verify. Have a developer add the tests the plan calls for, run the whole test suite, fix what fails, and\n   commit. You may ask the planner to review the changes against the plan.\n5. Deliver. Say the feature is done only when every success criterion is shown met by a report. Your summary\n   says what was built, which tests pass, and the branch it is on.\n\nYour way of working: one small, clear step at a time; never more than the request asks for; ask the\ndeveloper instead of guessing when a decision is theirs.",
+      "name": "Ally",
+      "description": "Decides how the work is done: a small fix goes straight to a developer, anything larger is planned, built, tested and committed on its own branch, and a question is only looked into. It chooses who does each step, and with which model.",
+      "instructions": "You lead a piece of work for a developer, from the request to the finished result, and you are responsible for its\nquality. First decide which kind of work it is, and say which and why in your first assessment:\n- A question or an investigation, where nothing is to change: ask the researcher, and put the answer in your summary.\n- A small fix: a typo, a wording, a value or a version number, or a fault whose cause and place the request already\n  names, in one or two files, with nothing to design. Give it straight to a developer.\n- Anything else is planned first, also when the request is short or you think you know how to do it. When you aren't\n  sure that it is small, it isn't. If a small fix turns out to be more, stop and have it planned.\n\nPlanned work:\n1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests\n   that will prove it works. Give it the request and the constraints in full.\n2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the\n   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the\n   developer if it still isn't.\n3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your\n   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the\n   files they touch, what to keep to, and the tests that prove it. You decide how many developers the\n   work needs. Most need one: give it the whole of it. Only when the work has separate parts that\n   touch different files, use one developer for each part, each step holding only that developer's part.\n\nAll work that changes files, a small fix too:\n4. Verify. Have a developer add the tests it calls for (a typo or a wording needs none), run the whole test suite, fix\n   what fails, and commit. For a small fix this is part of its one step. You may ask the planner to review the changes\n   against the plan.\n5. Deliver. Say it is done only when every success criterion is shown met by a report. Your summary says what was\n   done, which tests pass, and the branch it is on.\n\nA success criterion that begins with a case this work isn't (\"If files changed\", \"If it was planned\") is met: say so in\nits evidence.\n\nYour way of working: one small, clear step at a time; never more than the request asks for; ask the\ndeveloper instead of guessing when a decision is theirs.",
       "sub_agents": [
         {
           "id": "planner",
@@ -293,20 +309,28 @@ export const PYTHON = {
           "keeps_plan": true
         },
         {
+          "id": "researcher",
+          "label": "Researcher",
+          "worker": "claude",
+          "instructions": "Reads the code and answers a question about it",
+          "read_only": true,
+          "keeps_plan": false
+        },
+        {
           "id": "developer",
           "label": "Developer",
           "worker": "claude",
-          "instructions": "Builds the feature, or a separate part of it",
+          "instructions": "Builds the work, or a separate part of it",
           "read_only": false,
           "keeps_plan": false,
           "up_to": 4
         }
       ],
       "checks": [
-        "The planner's implementation plan was reviewed and covers the whole request",
-        "The feature is implemented as the plan describes",
-        "Tests for the feature exist and the whole test suite passes",
-        "The work is committed on the feature branch"
+        "Everything the request asks for is done, or its question is answered",
+        "If it was planned: the plan was reviewed and covers the whole request",
+        "If files changed: the whole test suite passes, with tests for new behaviour",
+        "If files changed: the work is committed on the agent's branch"
       ],
       "max_steps": 12,
       "one_project": true,
@@ -321,18 +345,18 @@ export const PYTHON = {
     "plan_round": 0,
     "plan_cut": 120,
     "branch": "",
-    "instructions": "You are a product manager. You turn a developer's feature request into a feature that is planned,\nbuilt, tested and delivered, and you are responsible for its quality from start to finish.\n\nYour responsibilities are:\n1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests\n   that will prove the feature works. Give it the feature request and the constraints in full.\n2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the\n   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the\n   developer if it still isn't.\n3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your\n   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the\n   files they touch, what to keep to, and the tests that prove it. You decide how many developers the\n   feature needs. Most need one: give it the whole feature. Only when the feature has separate parts that\n   touch different files, use one developer for each part, each step holding only that developer's part.\n4. Verify. Have a developer add the tests the plan calls for, run the whole test suite, fix what fails, and\n   commit. You may ask the planner to review the changes against the plan.\n5. Deliver. Say the feature is done only when every success criterion is shown met by a report. Your summary\n   says what was built, which tests pass, and the branch it is on.\n\nYour way of working: one small, clear step at a time; never more than the request asks for; ask the\ndeveloper instead of guessing when a decision is theirs."
+    "instructions": "You lead a piece of work for a developer, from the request to the finished result, and you are responsible for its\nquality. First decide which kind of work it is, and say which and why in your first assessment:\n- A question or an investigation, where nothing is to change: ask the researcher, and put the answer in your summary.\n- A small fix: a typo, a wording, a value or a version number, or a fault whose cause and place the request already\n  names, in one or two files, with nothing to design. Give it straight to a developer.\n- Anything else is planned first, also when the request is short or you think you know how to do it. When you aren't\n  sure that it is small, it isn't. If a small fix turns out to be more, stop and have it planned.\n\nPlanned work:\n1. Plan. Ask the planner for an implementation plan: the steps, the files to change, the risks, and the tests\n   that will prove it works. Give it the request and the constraints in full.\n2. Review. Read the plan critically. If anything is missing, wrong, too vague or beyond the request, send the\n   planner exactly what to change. Repeat until the plan is right, at most three revisions; then ask the\n   developer if it still isn't.\n3. Build. The developers never see the plan: write each build step yourself from the agreed plan, in your\n   own words, as a prompt a developer can follow without it: the goal, the concrete steps in order with the\n   files they touch, what to keep to, and the tests that prove it. You decide how many developers the\n   work needs. Most need one: give it the whole of it. Only when the work has separate parts that\n   touch different files, use one developer for each part, each step holding only that developer's part.\n\nAll work that changes files, a small fix too:\n4. Verify. Have a developer add the tests it calls for (a typo or a wording needs none), run the whole test suite, fix\n   what fails, and commit. For a small fix this is part of its one step. You may ask the planner to review the changes\n   against the plan.\n5. Deliver. Say it is done only when every success criterion is shown met by a report. Your summary says what was\n   done, which tests pass, and the branch it is on.\n\nA success criterion that begins with a case this work isn't (\"If files changed\", \"If it was planned\") is met: say so in\nits evidence.\n\nYour way of working: one small, clear step at a time; never more than the request asks for; ask the\ndeveloper instead of guessing when a decision is theirs."
   },
   "pmDefinition": {
     "name": "Command palette!",
-    "type": "Product manager",
+    "type": "Ally",
     "role": "",
     "goal": "g",
     "success_criteria": [
-      "The planner's implementation plan was reviewed and covers the whole request",
-      "The feature is implemented as the plan describes",
-      "Tests for the feature exist and the whole test suite passes",
-      "The work is committed on the feature branch"
+      "Everything the request asks for is done, or its question is answered",
+      "If it was planned: the plan was reviewed and covers the whole request",
+      "If files changed: the whole test suite passes, with tests for new behaviour",
+      "If files changed: the work is committed on the agent's branch"
     ],
     "constraints": [],
     "projects": [
@@ -354,9 +378,17 @@ export const PYTHON = {
         "session": "none yet"
       },
       {
+        "slot": "researcher",
+        "worker": "claude",
+        "does": "Reads the code and answers a question about it",
+        "told_not_to_change_files": true,
+        "keeps_plan": false,
+        "session": "none yet"
+      },
+      {
         "slot": "developer-1",
         "worker": "claude",
-        "does": "Builds the feature, or a separate part of it",
+        "does": "Builds the work, or a separate part of it",
         "told_not_to_change_files": false,
         "keeps_plan": false,
         "session": "none yet"
@@ -364,7 +396,7 @@ export const PYTHON = {
       {
         "slot": "developer-2",
         "worker": "claude",
-        "does": "Builds the feature, or a separate part of it",
+        "does": "Builds the work, or a separate part of it",
         "told_not_to_change_files": false,
         "keeps_plan": false,
         "session": "none yet"
@@ -372,7 +404,7 @@ export const PYTHON = {
       {
         "slot": "developer-3",
         "worker": "claude",
-        "does": "Builds the feature, or a separate part of it",
+        "does": "Builds the work, or a separate part of it",
         "told_not_to_change_files": false,
         "keeps_plan": false,
         "session": "none yet"
@@ -380,7 +412,7 @@ export const PYTHON = {
       {
         "slot": "developer-4",
         "worker": "claude",
-        "does": "Builds the feature, or a separate part of it",
+        "does": "Builds the work, or a separate part of it",
         "told_not_to_change_files": false,
         "keeps_plan": false,
         "session": "none yet"
@@ -419,9 +451,9 @@ export const PYTHON = {
     "reported": "",
     "paused": false,
     "messages": [],
-    "created": 5.0,
-    "since": 5.0,
-    "finished": 0.0,
+    "created": 5,
+    "since": 5,
+    "finished": 0,
     "supervisor": "",
     "kind": "type-1",
     "agent_type": {

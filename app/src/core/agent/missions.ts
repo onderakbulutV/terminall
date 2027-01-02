@@ -14,7 +14,7 @@ import { readSuggested, suggestedJson, type KeptSuggestion } from "./notes/sugge
 import { arr, isObject, type Json } from "../json";
 import type { MissionCodec } from "./inbox";
 import { readPieces, piecesJson, restoredPiece, type Piece } from "./pieceState";
-import { isEnvelope, type Envelope } from "./protocol";
+import { BRIEF, isEnvelope, type Envelope } from "./protocol";
 import { rstrip, splitLines, strip } from "./runs/lines";
 import { cpSlice, fold } from "./text";
 import { AgentType, builtin, CUSTOM, fromJson as typeFromJson, isInt, isWorker, line, toJson as typeToJson, WORKERS, type Worker } from "./types";
@@ -223,6 +223,14 @@ export class Mission implements MissionFields {
     return this.mode === PLAN_FIRST && this.planApproved !== this.planRound;
   }
 
+  /** Whether it sent steps and none of them was to change files: a question that was only looked into. */
+  onlyRead(): boolean {
+    const t = this.type();
+    // old messages are dropped after a while; a sub-agent's session stays known
+    const sent = [...this.messages.filter((x) => x.type === BRIEF).map((x) => String(x.body.slot ?? "")), ...Object.keys(this.slots), ...Object.keys(this.resumes)];
+    return sent.length > 0 && !sent.some((id) => t.changes(id));
+  }
+
   projectNames(): string[] {
     return this.projects.map((p) => p.name);
   }
@@ -304,7 +312,7 @@ export function newMission(data: unknown, known: ReadonlyMap<string, string>, no
   if (new Set(projects.map((p) => fold(p.name))).size < projects.length) {
     return refuse("Two of the chosen projects have the same name — choose only one of them.");
   }
-  if (kind.oneProject && projects.length !== 1) return refuse(`A ${kind.name.toLowerCase()} works in one project — choose only one.`);
+  if (kind.oneProject && projects.length !== 1) return refuse("Choose only one project: this agent works in one.");
   const chosen = arr(data.agents);
   const agents: string[] = kind.subAgents.length ? kind.workers()     // its workers are its sub-agents'
     : WORKERS.filter((a) => chosen.includes(a));

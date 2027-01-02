@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentMode } from "@shared/agent";
 import { useAgentContext } from "../AgentContext";
 import { GITHUB_SWITCHES, githubAfter, githubOn, MODE_CHOICES } from "../agentModes";
-import { draftPayload, draftSummary, fieldFor, formProblem, projectIn, startPrivacy, withKind, type AgentDraft } from "../agentDraft";
+import { draftPayload, draftSummary, fieldFor, formProblem, projectIn, startPrivacy, type AgentDraft } from "../agentDraft";
 import { useAgents } from "../agentsStore";
 import { isSubmitKey } from "../requestRules";
 import { Button, Switch, useGrow } from "../ui";
@@ -18,7 +18,7 @@ import { ChevronIcon } from "../../../components/icons";
 
 const MODE_HELP = MODE_CHOICES.map((c) => `${c.label}: ${c.help}`).join(" ");
 
-/** A new agent: what you want, in your words, then its type, project and auto mode, a one-line summary of what will
+/** A new agent: what you want, in your words, then its project and how its steps go, a one-line summary of what will
  *  start, Customize for the rest, and Start. ⌘Enter anywhere in it starts the agent. */
 export function NewAgentPane() {
   const { view, reload } = useAgentContext();
@@ -76,13 +76,8 @@ export function NewAgentPane() {
           boxRef={(el) => { text.current = el; newAgentField.box.current = el; }}
           value={d.text} onChange={onText} voice={newAgentField}
           label="What do you want done?" rows={3} maxLength={4000}
-          placeholder={kind.id === "product-manager" ? "Describe the feature you want" : "Describe what you want done"} />
+          placeholder="Describe a feature, a fix or a question" />
         <Group>
-          <Row label="Type" help={kind.about}>
-            <Select value={d.kind} aria-label="Agent type" onChange={(e) => { const to = kindOf(e.target.value); if (to) update(withKind(d, to)); }}>
-              {kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-            </Select>
-          </Row>
           <Row label="Project">
             <Select data-field="project" value={d.project} aria-label="Project" onChange={(e) => update({ project: e.target.value, projectTouched: true })}>
               <option value="">{projects.length ? "Choose a project" : "No project is open"}</option>
@@ -104,7 +99,7 @@ export function NewAgentPane() {
           <summary className="-mx-2 flex h-8 w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 text-body text-muted transition-colors hover:bg-row-hover hover:text-bright [&::-webkit-details-marker]:hidden">
             <ChevronIcon open={customize} className="size-3.5" />Customize
           </summary>
-          <NewAgentCustomize d={d} kind={kind} />
+          <NewAgentCustomize d={d} kind={kind} kinds={kinds} />
         </details>
         {d.preparedText !== null && d.preparedText !== d.text.trim() && (
           <p className="text-body text-warn">Your text changed since Ally prepared this — prepare again, or start as it is.</p>

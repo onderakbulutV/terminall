@@ -20,6 +20,14 @@ export const slotName = (s: Pick<KindSlot, "label" | "upTo">): string => (s.upTo
 /** The most of one sub-agent an agent type may ask for. */
 export const MAX_COPIES = 4;
 
+/** The built-in way of working: Ally decides how each piece of work is done. */
+export const ALLY_KIND = "product-manager";
+/** The choices for a new agent: Ally's own way first, then your types. "Custom agent" is only kept for older agents. */
+export const offered = (types: AgentTypeView[]): AgentTypeView[] =>
+  [...types.filter((t) => t.id === ALLY_KIND), ...types.filter((t) => !t.builtin)];
+/** What a choice is called where you choose. */
+export const choiceName = (t: Pick<AgentKind, "id" | "label">): string => (t.id === ALLY_KIND ? "Ally decides" : t.label);
+
 /** An agent type as the page uses it. */
 export interface AgentKind {
   id: string;

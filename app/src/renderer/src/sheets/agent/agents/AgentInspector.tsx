@@ -3,6 +3,7 @@ import { GithubChoice } from "./GithubChoice";
 import { stepsGo } from "../agentModes";
 import type { AgentMission } from "@shared/agent";
 import { slotsLine, workerName } from "../agentState";
+import { ALLY_KIND } from "../agentKinds";
 import { useAgents } from "../agentsStore";
 import { Icon, IconButton, PRE } from "../ui";
 
@@ -10,7 +11,7 @@ import { Icon, IconButton, PRE } from "../ui";
  *  for in full when opened, and its instructions). */
 export function AgentInspector({ agent: a }: { agent: AgentMission }) {
   const met = new Map(a.criteriaMet.map((c) => [c.criterion, c]));
-  const facts: [string, string][] = [["Type", a.kindLabel], ["Project", a.projects.join(", ")]];
+  const facts: [string, string][] = [...(a.kind === ALLY_KIND ? [] : [["Type", a.kindLabel] as [string, string]]), ["Project", a.projects.join(", ")]];
   if (!a.slots.length) facts.push(["Workers", a.agents.map(workerName).join(", ")]);
   if (a.branch) facts.push(["Branch", a.branch]);
   facts.push(["Steps", `${a.round} of up to ${a.limit}`],

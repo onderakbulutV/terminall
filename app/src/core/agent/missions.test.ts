@@ -5,7 +5,7 @@ import {
   ASK_EACH, fromJson, Mission, missionCodec, MissionIds, NEEDS_YOU, newMission, ON_ITS_OWN, PLANNING, restored, ROUNDS, STOPPED, toJson,
 } from "./missions";
 import { envelope, NOTE, TERMINALL, SUPERVISOR } from "./protocol";
-import { builtin, check, CUSTOM, PM_INSTRUCTIONS } from "./types";
+import { builtin, check, CUSTOM, ALLY_INSTRUCTIONS } from "./types";
 import { PYTHON, REVIEWER } from "./typesReference";
 import { AgentTypes } from "./typesStore";
 
@@ -41,7 +41,7 @@ describe("a new agent", () => {
     expect(m!.definition()).toEqual(PYTHON.formDefinition);
   });
 
-  it("of a product manager works in one project on one branch, through its sub-agents", () => {
+  it("of the built-in type works in one project on one branch, through its sub-agents", () => {
     const ids = new MissionIds();
     ids.next();
     const pm = builtin("product-manager");
@@ -50,9 +50,9 @@ describe("a new agent", () => {
     m!.planCut = 120;
     expect(toJson(m!)).toEqual(PYTHON.pm);
     expect(m!.definition()).toEqual(PYTHON.pmDefinition);
-    expect(m!.instructions).toBe(PM_INSTRUCTIONS);
+    expect(m!.instructions).toBe(ALLY_INSTRUCTIONS);
     expect(newMission({ ...FORM, projects: [ROOT, "/p/mobile-app"] }, KNOWN, 5, ids, pm).problem)
-      .toBe("A product manager works in one project — choose only one.");
+      .toBe("Choose only one project: this agent works in one.");
   });
 
   it("of your own type starts with its checks, instructions and branch", () => {
