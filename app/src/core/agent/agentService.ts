@@ -17,6 +17,10 @@ import { ASKING, RUNNING, type Card } from "./drafts";
 import { MAX_INSTRUCTIONS } from "./missions";
 import type { Agents } from "./supervisor";
 import type { Deliveries } from "./delivery/delivery";
+import { basename } from "node:path";
+import type { ProjectNotesRow } from "@shared/projectNotes";
+import { repositoryOf, type ProjectNotes } from "./notes/projectNotes";
+import { openNotes } from "./notes/suggestions";
 
 export const OFF = "Agents are off — turn them on in Settings › Agents.";
 
@@ -109,7 +113,8 @@ export class AgentService {
 
   // ---- what the window shows
   summary(): AgentSummary | null {
-    return this.enabled ? { ...this.chat.summary(), waiting: this.agents.waiting() } : null;
+    return this.enabled ? { ...this.chat.summary(), waiting: this.agents.waiting(),
+      notes: this.agents.notes ? this.agents.missions.reduce((n, m) => n + openNotes(m).length, 0) : 0 } : null;
   }
 
   /** The chat and its task cards, and the agents. Reads no key. */
@@ -132,7 +137,33 @@ export class AgentService {
       agentTypesSaved: Boolean(types.path),
       agentProjects: this.chat.known().map((p) => ({ root: p.root, name: p.name,
         label: `${p.name} — ${shortPath(p.root, this.chat.home)}` })),
+      notes: this.noteRows(),
     };
+  }
+
+  /** The projects in Notes: those open, and those an agent has suggestions for. A repository's worktrees are one. */
+  private noteRows(): ProjectNotesRow[] {
+    const { notes, missions } = this.agents;
+    if (!notes) return [];
+    const rows = new Map<string, ProjectNotesRow>();
+    const row = (folder: string): ProjectNotesRow => {
+      const root = repositoryOf(folder);
+      const found = rows.get(root);
+      if (found) return found;
+      const made: ProjectNotesRow = { root, name: basename(root), label: shortPath(root, this.chat.home), kept: notes.has(root), suggestions: [] };
+      rows.set(root, made);
+      return made;
+    };
+    for (const p of this.chat.known()) row(p.root);
+    for (const m of missions) {
+      for (const s of openNotes(m)) row(s.root).suggestions.push({ id: s.id, agent: m.id, agentName: m.name, section: s.section, text: s.text });
+    }
+    return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** The notes, for a project that is in the list. */
+  notesOf(root: string): ProjectNotes | null {
+    return this.enabled && this.noteRows().some((r) => r.root === root) ? this.agents.notes : null;
   }
 
   // ---- sending

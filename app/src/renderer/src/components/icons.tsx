@@ -1,7 +1,7 @@
 // Every icon in the window comes from one library (Tabler Icons, MIT), at one stroke width, so they look alike.
 // Components ask for an icon by what it means here; the size comes from the className (Tailwind size-*).
 import {
-  IconAdjustmentsHorizontal, IconAlertTriangle, IconRobot, IconArrowBackUp, IconPlayerPlayFilled, IconPlayerStopFilled, IconSearch, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
+  IconAdjustmentsHorizontal, IconNotes, IconAlertTriangle, IconRobot, IconArrowBackUp, IconPlayerPlayFilled, IconPlayerStopFilled, IconSearch, IconArrowDown, IconArrowUp, IconBolt, IconArrowUpRight, IconBook2, IconCheck, IconChevronRight, IconCircle,
   IconLoader2, IconCornerDownRight, IconHelpCircleFilled, IconDots, IconFolder, IconFolderPlus, IconEye, IconPencil, IconMinus, IconFiles, IconFile, IconInfoCircle, IconLayoutDashboard,
   IconLayoutSidebar, IconList, IconMessageChatbot, IconMicrophone, IconPlayerTrackNext, IconPlus, IconPoint,
   IconSettings, IconTerminal2, IconFileText, IconX, IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconMessagePlus,
@@ -54,6 +54,7 @@ export const UndoIcon = make(IconArrowBackUp);
 export const PlayIcon = make(IconPlayerPlayFilled);
 export const StopIcon = make(IconPlayerStopFilled);
 export const RobotIcon = make(IconRobot);
+export const NoteIcon = make(IconNotes);
 /** Something under way: a turning spinner. */
 export function SpinnerIcon({ className = "size-4" }: { className?: string }) {
   return <IconLoader2 className={`${className} animate-spin motion-reduce:animate-none`} stroke={2.25} aria-hidden />;

@@ -3,6 +3,7 @@ import { useAgents } from "../agentsStore";
 import { AgentDock } from "./AgentDock";
 import { AgentHeader } from "./AgentHeader";
 import { AgentInspector } from "./AgentInspector";
+import { NotesBar } from "../../../notes/NotesBar";
 import { Conversation } from "./Conversation";
 import { HelperBar } from "./HelperBar";
 import { PullBar } from "./PullBar";
@@ -19,6 +20,7 @@ export function AgentPane({ agent }: { agent: AgentMission }) {
         <AgentHeader agent={agent} />
         <PullBar agent={agent} />
         <HelperBar agent={agent} />
+        <NotesBar agent={agent} />
         <Conversation agent={agent} labels={labels} />
         <AgentDock agent={agent} labels={labels} />
       </div>

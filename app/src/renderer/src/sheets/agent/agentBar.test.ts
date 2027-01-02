@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentSummary } from "@shared/agent";
 import { agentBar } from "./agentBar";
 
-const summary = (over: Partial<AgentSummary>): AgentSummary => ({ runs: 0, asking: 0, waiting: 0, ...over });
+const summary = (over: Partial<AgentSummary>): AgentSummary => ({ runs: 0, asking: 0, waiting: 0, notes: 0, ...over });
 const words = (a: AgentSummary) => agentBar(a)?.parts.map((p) => p.text).join("") ?? null;
 
 describe("the status bar's Agents item", () => {

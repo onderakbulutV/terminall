@@ -30,8 +30,8 @@ const STARTS_LATER = /Library\/Launch(?:Agents|Daemons)\b|\blaunchctl\b|\bcronta
 const CONTROLS_MAC = /\bosascript\b|\bdefaults\s+(?:write|delete|import)\b|\btccutil\b|\bxattr\s+-\w*[dc]/;
 const GIT_SETTINGS = /\bgit\s+(?:-\S+\s+)*config\s+(?!.*--(?:get|list)\b)(?!-l\b)[^;&|\n]*(?:--(?:global|system)|\b(?:core|credential|alias|url|filter|diff|include|includeIf|gpg|remote)\.)/;
 
-/** An agent's own settings, hooks and tools: what they say decides what an agent may do, or runs by itself. */
-const AGENT_FILE = /(?:^|\/)(?:\.claude\/(?:settings(?:\.local)?\.json|hooks\/.*|plugins\/.*)|\.codex\/(?:config\.toml|hooks.*|rules\/.*)|\.grok\/(?:config|settings|hooks).*|\.mcp\.json|\.husky\/.*)$/;
+/** An agent's own settings, hooks and tools, and terminALL's own (the projects' notes too): what they say decides what an agent may do, or runs by itself. */
+const AGENT_FILE = /(?:^|\/)(?:\.claude\/(?:settings(?:\.local)?\.json|hooks\/.*|plugins\/.*)|\.codex\/(?:config\.toml|hooks.*|rules\/.*)|\.grok\/(?:config|settings|hooks).*|\.mcp\.json|\.husky\/.*|\.config\/terminall\/(?:project-notes\/.*|project-commands\.json|agent-(?:inbox|types)\.json|desktop\.json|config\.toml))$/;
 export const changesAgent = (path: string): boolean => AGENT_FILE.test(path);
 
 /** Whether `path` holds secrets: a .env, a key, or a sign-in in the home folder. */

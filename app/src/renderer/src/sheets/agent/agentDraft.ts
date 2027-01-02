@@ -173,6 +173,6 @@ export function startPrivacy(supervisor: string, mode: AgentMode): { text: strin
     return { text: "Ally needs a model to think with: in Settings › Ally, choose a coding agent with your plan.",
       warn: true };
   }
-  return { warn: false, text: `Ally plans the steps and reads their answers with ${supervisor}. `
+  return { warn: false, text: `Ally plans the steps and reads their answers with ${supervisor}, which also gets the project's notes. `
     + startApprovals(mode) };
 }

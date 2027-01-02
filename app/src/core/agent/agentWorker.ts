@@ -1,10 +1,11 @@
 // Builds the agents for the dashboard's thread, from what it starts with: the agent
 // settings, where the cards and agent types are kept, and whether this is the demo (the built-in splitter, the
 // scripted supervisor and scripted background runs; nothing reaches a real agent).
+import { NOTES_FOLDER, notesFolder, ProjectNotes, realPath } from "./notes/projectNotes";
 import { projectTrust, trustPath } from "../drivers/projectTrust";
 import { isPackaged, supervisorId } from "@shared/agents";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { SessionNotice } from "@shared/notifications";
 import { defaultAgent, type AgentSettings } from "../config/agentSettings";
 import type { Dashboard } from "../dashboard";
@@ -79,6 +80,13 @@ export interface AgentWorker {
   checkPlans(): void;
 }
 
+/** The notes, and the files that say what agents may do and what you allowed, where they are and where a link leads. */
+function ownFiles(inboxPath: string): string[] {
+  const folder = dirname(inboxPath);
+  const names = [NOTES_FOLDER, basename(inboxPath), "agent-types.json", "desktop.json", "config.toml", basename(trustPath(inboxPath))];
+  return [...new Set([folder, realPath(folder)])].flatMap((f) => names.map((n) => join(f, n)));
+}
+
 const FOLDERS_EVERY = 10;      // seconds the terminals' folders are reused (lsof is asked at most this often)
 
 /** `read`, its answer reused for `every` seconds. */
@@ -137,7 +145,8 @@ export function startAgentWorker(deps: AgentWorkerDeps): AgentWorker {
   });
   const agents = new Agents({ chat, supervisor: (standIn) => supervisorFor(standIn ? { ...settings(), provider: supervisorId(standIn) }
     : settings(), providerDeps),
-    types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home),
+    types: new AgentTypes(deps.init?.typesPath ?? null), paths: realPaths(home), notes: new ProjectNotes(notesFolder(deps.init?.inboxPath), home),
+    own: deps.init?.inboxPath ? ownFiles(deps.init.inboxPath) : [],
     stepFiles: stepsDir ? diskStepFiles(stepsDir) : undefined,
     // the demo never runs a command: its checks pass
     checks: { commands: () => settings().checks, runner: demo ? { run: async () => ({ code: 0, output: "", timedOut: false }) }

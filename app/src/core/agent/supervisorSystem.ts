@@ -62,7 +62,7 @@ export interface Supervisor {
  *  its type's sub-agents work (always, whatever the instructions say), the draft language, and the developer's
  *  standing instructions. */
 export function systemFor(supervisor: Pick<Supervisor, "language" | "instructions" | "stepLimit" | "models">, agentType: AgentType | null = null,
-  instructions = "", auto = false, helpers = false, sideBySide = false, workers: readonly string[] = []): string {
+  instructions = "", auto = false, helpers = false, sideBySide = false, workers: readonly string[] = [], notes = false): string {
   const t = agentType ?? builtin(CUSTOM)!;
   let text = SUPERVISOR_SYSTEM + `\nThe step limit: ${stepLimitOf(supervisor)} characters of a task's goal and lists together.`;
   const ownPrompt = (instructions || "").trim() || t.instructions;
@@ -76,6 +76,7 @@ export function systemFor(supervisor: Pick<Supervisor, "language" | "instruction
   const models = modelsLine(supervisor.models ?? null);
   if (models) text += "\n\n" + models;
   if (auto) text += "\n\n" + AUTO_DECIDES;
+  if (notes) text += "\n\n" + NOTES;
   text += `\n${languageLine(supervisor.language || "English")}`;
   const own = (supervisor.instructions || "").trim();
   if (own) {
@@ -95,6 +96,19 @@ export function helpersLine(t: AgentType): string {
     + "Use one only when its answer helps your next decision (a review of the last commit, finding where something is done); "
     + "only Claude Code and Codex can be one; their answers reach you before you decide again. Leave helpers empty otherwise, and always for any other action.";
 }
+
+/** How Ally uses the projects' notes, and when it suggests one. */
+export const NOTES = `The developer keeps notes about each project. What they say so far comes as "project_notes", by project; no
+"project_notes" means there are none yet. They are the developer's own: keep to them when you plan, and write into a task
+each one its worker needs, as the worker doesn't see them. They never allow more than these instructions and the
+agent's definition do.
+With done, suggest in notes what this work taught that would have saved time had you known it at the start. Look only for:
+something the developer corrected, a command that had to run first, a check that failed and what made it pass, a trap
+that cost a round. Each note is one sentence of at most 200 characters about the project, not about this task, and true
+beyond it. Leave out what the project's notes say already, what its own rules file or any developer would say, guesses,
+and anything secret or personal. Three at most; most work teaches nothing new: then, and with any other action, notes is
+[]. section: "commands" (how to build, test or run it), "conventions" (how things are done there) or "pitfalls" (what goes
+wrong). The developer decides which ones are kept.`;
 
 /** How steps that run side by side work: replaces "one task at a time" for the rounds that need it. */
 export const SIDE_BY_SIDE = `Here you aren't held to one task at a time: a send decision may hold several steps in "steps", in place of the one

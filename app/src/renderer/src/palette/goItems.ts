@@ -1,5 +1,6 @@
 import { openSettings } from "../settings/openSettings";
 import { SETTINGS_PAGES } from "../settings/pages";
+import { showNotes } from "../notes/openNotes";
 import { openAgents } from "../sheets/agent/openAgent";
 import { openLibrary, openPresets, openWorktree } from "../sheets/openWorkViews";
 import { useDashboard } from "../store/dashboard";
@@ -21,6 +22,7 @@ export function goItems(): PaletteItem[] {
     go("branch", "Source Control", "changes, branches and pull requests", () => useTabs.getState().openGitPanel()),
     go("files", "Files", "browse the folders of your workspaces", () => useTabs.getState().showSideView("files")),
     go("agent", "Agents", "work on a goal one step at a time", openAgents, "g"),
+    go("view", "Notes", "what agents should know about each project", showNotes),
     go("library", "Library", "saved prompts and commands", openLibrary, "s"),
     go("settings", "Settings", "", () => openSettings(), "⌘,"),
     typed("terminal", "New terminal", "a shell in a new tab", () => terminals.open(), "⌘T"),

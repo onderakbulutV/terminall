@@ -1,13 +1,35 @@
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { create } from "zustand";
-import type { FileContent, FileRef } from "@shared/files";
+import type { FileContent, FileRef, FileSaved } from "@shared/files";
 import { askToConfirm } from "../dialogs/confirm";
 import { fail } from "../feedback/feedback";
 import { editorExtensions, loadLanguage } from "./editorSetup";
 import { languageOf } from "./fileKinds";
 
 type Text = Extract<FileContent, { kind: "text" }>;
+
+/** Where an editor's text comes from and goes to: a workspace's file, or a project's notes. */
+export interface TextSource {
+  /** Its path or name: the language it is coloured in, and its preview. */
+  path: string;
+  read(): Promise<Text | null>;
+  save(text: string, eol: "\n" | "\r\n", version: string, force: boolean): Promise<FileSaved>;
+  /** Shown while it is empty. */
+  hint?: string;
+}
+
+export const workspaceFile = (ref: FileRef): TextSource => ({
+  path: ref.path,
+  read: async () => {
+    const reply = await window.terminall.queries.query("fileRead", ref);
+    return reply.ok && reply.result.kind === "text" ? reply.result : null;
+  },
+  save: async (text, eol, version, force) => {
+    const reply = await window.terminall.queries.query("fileSave", { ...ref, text, eol, version, force });
+    return reply.ok ? reply.result : { ok: false, conflict: false, error: reply.error };
+  },
+});
 
 interface FileState {
   dirty: boolean;
@@ -37,13 +59,13 @@ export class FileSession {
   private eol: "\n" | "\r\n";
   private readonly language = new Compartment();
 
-  constructor(readonly id: string, readonly ref: FileRef, content: Text) {
+  constructor(readonly id: string, readonly source: TextSource, content: Text) {
     this.saved = content.text;
     this.version = content.version;
     this.eol = content.eol;
     this.view = new EditorView({ state: EditorState.create({ doc: content.text,
-      extensions: editorExtensions(() => void this.save(false), this.language.of([]), () => patch(id, { dirty: this.dirty })) }) });
-    const key = languageOf(ref.path);
+      extensions: editorExtensions(() => void this.save(false), this.language.of([]), () => patch(id, { dirty: this.dirty }), source.hint) }) });
+    const key = languageOf(source.path);
     if (key) void loadLanguage(key).then((support) => this.view.dispatch({ effects: this.language.reconfigure(support) })).catch(() => {});
     patch(id, { dirty: false, stale: false });
   }
@@ -61,20 +83,20 @@ export class FileSession {
     this.view.requestMeasure();
   }
 
-  async save(force: boolean): Promise<void> {
+  /** `ask`: a file that changed meanwhile is asked about; otherwise the bar above the editor says so. */
+  async save(force: boolean, ask = true): Promise<void> {
     if (!force && !this.dirty) return;
     const text = this.text;
     patch(this.id, { saving: true });
-    const reply = await window.terminall.queries.query("fileSave", { ...this.ref, text, eol: this.eol, version: this.version, force });
+    const saved = await this.source.save(text, this.eol, this.version, force);
     patch(this.id, { saving: false });
-    const saved = reply.ok ? reply.result : { ok: false as const, conflict: false, error: reply.error };
     if (saved.ok) {
       this.saved = text;
       this.version = saved.version;
       patch(this.id, { dirty: this.dirty, stale: false });
       return;
     }
-    if (saved.conflict && await askToConfirm({ title: "The file changed on disk",
+    if (saved.conflict && ask && await askToConfirm({ title: "The file changed on disk",
       body: "Something else changed it since you opened it, an agent perhaps. Overwrite it with your version?", confirm: "Overwrite", danger: true })) {
       return this.save(true);
     }
@@ -83,15 +105,15 @@ export class FileSession {
   }
 
   async refresh(): Promise<void> {
-    const reply = await window.terminall.queries.query("fileRead", this.ref);
-    if (!reply.ok || reply.result.kind !== "text" || reply.result.version === this.version) return;
+    const now = await this.source.read();
+    if (!now || now.version === this.version) return;
     if (this.dirty) return patch(this.id, { stale: true });
-    this.replace(reply.result);
+    this.replace(now);
   }
 
   async reload(): Promise<void> {
-    const reply = await window.terminall.queries.query("fileRead", this.ref);
-    if (reply.ok && reply.result.kind === "text") this.replace(reply.result);
+    const now = await this.source.read();
+    if (now) this.replace(now);
   }
 
   private replace(content: Text): void {
@@ -112,10 +134,10 @@ const sessions = new Map<string, FileSession>();
 
 export const fileSessions = {
   get: (id: string) => sessions.get(id),
-  open: (id: string, ref: FileRef, content: Text): FileSession => {
+  open: (id: string, source: TextSource, content: Text): FileSession => {
     const found = sessions.get(id);
     if (found) return found;
-    const made = new FileSession(id, ref, content);
+    const made = new FileSession(id, source, content);
     sessions.set(id, made);
     return made;
   },

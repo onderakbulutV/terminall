@@ -39,6 +39,8 @@ Supported today: Claude Code and Codex, with more agents to come.
 
 ![An agent's conversation, delivered: its phases from plan to delivery, and its rounds, with Codex planning and Claude Code building and testing in the background, ready to be delivered as a pull request](docs/agents.png)
 
+**Learn from each piece of work.** Every project has notes: a Markdown file you write in **Notes**, on the left. Ally reads it whenever an agent works there, and when an agent is done it may suggest up to three more, such as a command that has to run before the tests. A suggestion is added only when you keep it, as it is or edited. The notes are in terminALL's own folder, not in the repository, a repository's worktrees share them, and they never widen what an agent may do.
+
 **Build your own agents.** An agent type is defined once and used for any number of agents: its instructions, up to four sub-agents (each a part of the work with a session of its own), the checks that mean it is done, and its limits. Agents (`g`) are off until you turn them on in Settings › Agents; Settings › Ally is where you choose the coding agent Ally thinks with.
 
 **Sign in with your own subscription.** Settings › Providers shows each agent, the account and plan it is signed in with, and **Sign In** or **Sign Out** beside it. Signing in runs the agent's own sign-in in a terminal tab and finishes in your browser; terminALL never sees your password or token. When a chat or a step stops because an agent isn't signed in, **Sign In** appears right there.

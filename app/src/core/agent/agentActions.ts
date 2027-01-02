@@ -64,7 +64,14 @@ export const handlers: Handlers = {
   agentsPullPushFix: (s, { id }) => (s.deliveries ? s.deliveries.pushFix(text(id)) : { error: NO_DELIVERY }),
   agentsPullFixConflicts: (s, { id }) => (s.deliveries ? s.deliveries.fixConflicts(text(id)) : { error: NO_DELIVERY }),
   agentsPullRerun: (s, { id }) => (s.deliveries ? s.deliveries.rerun(text(id)) : { error: NO_DELIVERY }),
+  agentsNotes: (s, { root }) => s.notesOf(text(root))?.read(text(root)) ?? { error: NO_NOTES },
+  agentsNotesSave: (s, { root, text: words, version, force }) =>
+    s.notesOf(text(root))?.save(text(root), text(words), text(version), force === true) ?? { error: NO_NOTES },
+  agentsNoteKeep: (s, { id, note, text: words }) => s.agents.keepNote(text(id), text(note), text(words)),
+  agentsNoteDismiss: (s, { id, note }) => s.agents.dismissNote(text(id), text(note)),
 };
+
+const NO_NOTES = "That project isn't in Notes any more.";
 
 const NO_DELIVERY = "terminALL can't reach GitHub from here.";
 

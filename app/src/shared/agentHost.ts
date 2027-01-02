@@ -67,9 +67,10 @@ export interface DriverStart {
   fence?: Fence;
 }
 
-/** `write`: folders besides its own that it may change. */
+/** `write`: folders besides its own that it may change; `never`: files and folders it may not, wherever they are. */
 export interface Fence {
   write: string[];
+  never?: string[];
 }
 
 export interface AgentDriver {

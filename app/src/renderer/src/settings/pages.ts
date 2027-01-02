@@ -28,7 +28,7 @@ export const SETTINGS_PAGES: [string, SettingsPage[]][] = [
   ["Automation", [
     { id: "agents", title: "Agents", about: "Turn agents on, and choose their limits, their models and how their pull requests are checked.",
       keywords: "agent agents turn on off enable step steps prompt length limit characters long short file model models claude codex sonnet opus haiku time minutes hours side by side helpers" },
-    { id: "supervisor", title: "Ally", about: "Ally plans every agent's work, hands it out and checks it. Choose what it thinks with and what it is told.",
+    { id: "supervisor", title: "Ally", about: "Ally plans and checks every agent's work. Choose what it thinks with.",
       keywords: "ally ai agents supervisor claude codex subscription plan model instructions prompt provider language rules check checks" },
   ]],
   ["Accounts", [
