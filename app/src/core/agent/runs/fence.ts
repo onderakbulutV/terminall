@@ -19,13 +19,14 @@ const SECRETS = ["~/.aws", "~/.gnupg", "~/.kube", "~/.azure", "~/.netrc", "~/.gi
 const ASKED = ["Bash(git push:*)", "Bash(git push)", "Bash(gh pr:*)", "Bash(gh api:*)", "Bash(gh release:*)", "Bash(gh repo:*)", "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(**/*.pem)", "Read(**/*.key)"];
 
 /** Claude Code's options for a step inside the fence. */
-export function claudeFence({ write }: Fence): Record<string, unknown> {
+export function claudeFence({ write, never = [] }: Fence): Record<string, unknown> {
   return {
     settingsDelivery: "argv",                       // nothing in it is private, and every version reads it there
     // its own reviewer reads each step with what you asked for in view, and settles it without anyone; where this Claude
     // Code or plan has none, it asks, and terminALL's rules answer
     permissionMode: "auto",
-    settings: { permissions: { ask: ASKED } },
+    // its own tools aren't held by the fence below: a file they may never change is named here too ("//" is the disk's root)
+    settings: { permissions: { ask: ASKED, ...(never.length ? { deny: never.flatMap((p) => [`Edit(/${p})`, `Edit(/${p}/**)`]) } : {}) } },
     sandbox: {
       enabled: true,
       // a push and a pull request need the network and your sign-in: outside the fence, but only once terminALL's rules or
@@ -34,7 +35,7 @@ export function claudeFence({ write }: Fence): Record<string, unknown> {
       allowUnsandboxedCommands: false,
       autoAllowBashIfSandboxed: false,              // inside the fence too, each command is checked
       network: { allowedDomains: PACKAGES, allowLocalBinding: true },
-      filesystem: { allowWrite: [...write, realpathSync(tmpdir()), ...CACHES], denyRead: SECRETS },
+      filesystem: { allowWrite: [...write, realpathSync(tmpdir()), ...CACHES], ...(never.length ? { denyWrite: never } : {}), denyRead: SECRETS },
     },
   };
 }

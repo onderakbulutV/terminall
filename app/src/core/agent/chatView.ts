@@ -19,7 +19,7 @@ export function chatView(chat: AgentChat): ChatViewPart {
 }
 
 /** For the status bar: the steps running in the background, and how many of them ask you something. */
-export function chatSummary(chat: AgentChat): Omit<AgentSummary, "waiting"> {
+export function chatSummary(chat: AgentChat): Omit<AgentSummary, "waiting" | "notes"> {
   const runs = chat.cards.filter((c) => chat.runs.runs.has(c.id));
   return { runs: runs.length, asking: runs.filter((c) => c.state === ASKING).length };
 }

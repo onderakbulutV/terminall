@@ -134,7 +134,9 @@ function withSubAgents(agent: Json, messages: Message[], plan: string, helpersOn
   const criteria = strings(agent.success_criteria).map((c) => ({ criterion: c, met: true, evidence }));
   const where = agent.branch ? ` on ${str(agent.branch)}` : "";
   return { action: "done", assessment: "Built and tested.", criteria, task: BLANK, question: "",
-    summary: `Delivered${where}: ${evidence}` };
+    summary: `Delivered${where}: ${evidence}`,
+    notes: [{ project, section: "commands", note: "Run the whole test suite before a commit: one file's tests miss what the others need." },
+      { project, section: "conventions", note: "Every new screen gets a test of its own next to it." }] };
 }
 
 const WORD = /[\p{L}\p{N}_-]+/gu;

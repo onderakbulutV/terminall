@@ -54,7 +54,7 @@ export function SupervisorPage({ view }: { view: SettingsView }) {
       </Group>
       <AgentChecks saved={s.checks} onSave={(checks) => set({ checks })} />
       <Note>
-        Ally gets the agent's goal, your instructions, the names of its projects, the reports of its steps
+        Ally gets the agent's goal, your instructions, the names of its projects and their notes, the reports of its steps
         and the end of a failed check's output (each coding agent adds its usual context of its own). It reads no
         code, transcripts or terminal output itself. Nothing is typed into a session until you approve the step, or
         the agent is in auto mode.

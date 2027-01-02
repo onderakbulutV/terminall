@@ -44,8 +44,11 @@ import { cpSlice, pyDumps, squeeze } from "./text";
 import { AgentTypes } from "./typesStore";
 import { CUSTOM, READ_ONLY_RULE, WORKERS } from "./types";
 import { reportFlags } from "./reportFlags";
+import type { ProjectNotes } from "./notes/projectNotes";
+import { openNotes, suggest } from "./notes/suggestions";
 
 const DESCRIBED_KEPT = 8;
+const NO_NOTE = "That suggestion isn't there any more.";
 
 export interface AgentsOptions {
   chat: AgentChat;
@@ -59,6 +62,8 @@ export interface AgentsOptions {
   share?: ShareEnv;
   /** How auto mode's safety check resolves a run's files (the real file system by default). */
   paths?: PathEnv;
+  /** terminALL's own files no step may change: the notes and the commands you allowed among them. */
+  own?: string[];
   /** Where a step longer than the step limit is written whole (none: such a step is refused). */
   stepFiles?: StepFiles;
   /** Each project's check command (by its folder) and how it runs: terminALL's own check before an agent is done
@@ -71,6 +76,8 @@ export interface AgentsOptions {
   /** Read-only helpers beside a step: how their runs are made and their copies kept, and whether they are on
    *  (Settings › Agents); none: a decision's helpers are left out. */
   helpers?: { create: HelpersOptions["create"]; trees: HelperTrees; on: () => boolean };
+  /** The projects' notes: given to Ally, and added to when you keep one it suggests; none: agents work without them. */
+  notes?: ProjectNotes;
   /** Steps that run side by side, each in a worktree of its own; none: an agent does one step at a time. */
   sideBySide?: PiecesOptions;
 }
@@ -135,7 +142,7 @@ export class Agents implements StepHost {
     const paths = options.paths ?? realPaths();
     this.auto = new AutoMode(this.chat, paths, this.now, options.share);
     this.chat.fenceFor = (card, root) => (card.owner && this.find(card.owner)?.autoFor(card.slot)
-      ? { write: otherWorktrees(paths.realpath(root), paths) } : null);
+      ? { write: otherWorktrees(paths.realpath(root), paths), ...(options.own?.length ? { never: options.own } : {}) } : null);
     this.helpers = options.helpers ? new Helpers({ create: options.helpers.create, trees: options.helpers.trees,
       minutes: () => options.limits?.().stepMinutes ?? 0, answered: (mid, round, h, answer) => this.helperAnswered(mid, round, h, answer),
       usage: (report) => this.chat.usage.record(report, this.clock()) }) : null;
@@ -567,9 +574,10 @@ export class Agents implements StepHost {
       limit = this.options.off?.has("steplimit") ? Number.MAX_SAFE_INTEGER : stepLimitOf(supervisor);
       const sideBySide = ask.auto && this.pieces.on();
       const system = systemFor(supervisor, kind, ask.prompt, ask.auto,
-        Boolean(this.helpers && ask.auto && this.options.helpers?.on()), sideBySide, workers);
+        Boolean(this.helpers && ask.auto && this.options.helpers?.on()), sideBySide, workers, Boolean(this.options.notes));
+      const notes = this.options.notes?.forAlly(m.projects) ?? {};
       const decide = async (messages: Json[]) => validateDecision(await supervisor.ask(system,
-        supervisorInput(ask.definition, messages, 40000, ask.plan), sideBySide ? GROUP_DECISION_SCHEMA : DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
+        supervisorInput(ask.definition, messages, 40000, ask.plan, notes), sideBySide ? GROUP_DECISION_SCHEMA : DECISION_SCHEMA), ask.projects, ask.agents, ask.criteria, slots,
         supervisor.models ?? null, roles, sideBySide);
       let checked = await decide(ask.messages);
       if (!checked.ok && ask.auto) {           // auto mode: asked once more, with why its answer was refused
@@ -694,6 +702,34 @@ export class Agents implements StepHost {
     return m.state;
   }
 
+  get notes(): ProjectNotes | null {
+    return this.options.notes ?? null;
+  }
+
+  /** Puts a note Ally suggested into its project's notes, as you left it in the field. */
+  keepNote(mid: string, id: string, text: string): { ok: true } | { error: string } {
+    const s = this.openNote(mid, id);
+    if (!s || !this.options.notes) return { error: NO_NOTE };
+    const why = this.options.notes.add(s.root, s.section, text || s.text);
+    if (why) return { error: why };
+    s.settled = true;
+    this.chat.save();
+    return { ok: true };
+  }
+
+  dismissNote(mid: string, id: string): { ok: true } | { error: string } {
+    const s = this.openNote(mid, id);
+    if (!s) return { error: NO_NOTE };
+    s.settled = true;
+    this.chat.save();
+    return { ok: true };
+  }
+
+  private openNote(mid: string, id: string) {
+    const m = this.find(mid);
+    return m ? openNotes(m).find((s) => s.id === id) : undefined;
+  }
+
   planFile(m: Mission, plan: string): string {
     try {
       return this.options.stepFiles?.write(planFileName(m.id, m.round), planFileText(m.name, m.round, plan)) ?? "";
@@ -807,6 +843,7 @@ export class Agents implements StepHost {
       const checked = checks === null ? "" : checks.length ? " terminALL's checks passed."
         : " Not checked by terminALL: no check command is set for its projects (Settings › Ally).";
       m.branch ||= workBranch(this.chat.cards.filter((c) => c.owner === m!.id));
+      if (this.options.notes && d.notes) suggest(m, d.notes, this.options.notes, this.chat.home);
       this.set(m, DONE, told + checked + leftOutLine(m));
       this.pieces.forget(m);
     }

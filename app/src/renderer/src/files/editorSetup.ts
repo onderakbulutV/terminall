@@ -2,7 +2,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting, type LanguageSupport } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
-import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import type { LanguageKey } from "./fileKinds";
 
@@ -58,8 +58,9 @@ const colours = HighlightStyle.define([
   { tag: t.invalid, color: "var(--color-err)" },
 ]);
 
-export function editorExtensions(save: () => void, language: Extension, onChange: () => void): Extension[] {
+export function editorExtensions(save: () => void, language: Extension, onChange: () => void, hint = ""): Extension[] {
   return [
+    ...(hint ? [placeholder(hint)] : []),
     lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), history(), drawSelection(), indentOnInput(),
     bracketMatching(), highlightSelectionMatches(), EditorState.tabSize.of(2), syntaxHighlighting(colours), theme, language,
     keymap.of([{ key: "Mod-s", preventDefault: true, run: () => { save(); return true; } }, ...defaultKeymap, ...historyKeymap,

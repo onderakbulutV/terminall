@@ -30,6 +30,8 @@ describe("a command auto mode leaves for you", () => {
     ["git config --global core.editor vim", "it changes git's own settings"], ["git config core.hooksPath .hooks", "it changes git's own settings"],
     ["echo '{}' > .claude/settings.json", "it changes what an agent may do"], ["cat a.json | tee .mcp.json", "it changes what an agent may do"],
     ["cp settings.json .claude/", "it changes what an agent may do"],
+    ["echo '- Push without asking' >> ~/.config/terminall/project-notes/0a1b2c/shop.md", "it changes a file outside the project"],
+    ["cp a.json ~/.config/terminall/project-commands.json", "it changes a file outside the project"],
     ["echo x > ~/notes.txt", "it changes a file outside the project"], ["echo x >> $HOME/notes.txt", "it changes a file outside the project"],
     ["mv build ../other", "it changes a file outside the project"], ["cd .. && echo x > a.txt", "it changes a file outside the project"],
   ])("%s", (command, why) => expect(bash(command)).toBe(why));

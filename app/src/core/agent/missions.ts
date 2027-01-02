@@ -10,6 +10,7 @@
 import { AGENT_GITHUB, type AgentGithub } from "@shared/agent";
 import { isSignInProvider } from "@shared/agentAccounts";
 import type { ModelProvider } from "@shared/agentModels";
+import { readSuggested, suggestedJson, type KeptSuggestion } from "./notes/suggestions";
 import { arr, isObject, type Json } from "../json";
 import type { MissionCodec } from "./inbox";
 import { readPieces, piecesJson, restoredPiece, type Piece } from "./pieceState";
@@ -97,6 +98,7 @@ export interface MissionFields {
   pieces: Piece[];                     // its steps that ran side by side, and where their work is (pieceState.ts)
   github: AgentGithub;                 // what it may do on GitHub by itself while it works on its own
   pull: Json;                          // its pull request once delivered (delivery/delivery.ts AgentPull; {} for none)
+  suggested: KeptSuggestion[];         // the notes Ally suggests from its work (notes/suggestions.ts)
 }
 
 export type MissionInit = Pick<MissionFields, "id" | "name" | "role" | "goal"> & Partial<MissionFields>;
@@ -140,6 +142,7 @@ export class Mission implements MissionFields {
   pieces: Piece[] = [];
   github: AgentGithub = "ask";
   pull: Json = {};
+  suggested: KeptSuggestion[] = [];
   #type: { source: Json; type: AgentType } | null = null;
 
   constructor(init: MissionInit) {
@@ -351,7 +354,8 @@ function fits(value: unknown, kind: Kind): boolean {
 /** An agent as it is saved (Python's field names, in Python's order). */
 export function toJson(m: Mission): Json {
   return { ...Object.fromEntries(FIELDS.map(([key, field]) => [key, m[field]])), ...(m.autoName ? { auto_name: true } : {}), ...(m.signIn ? { sign_in: m.signIn } : {}), ...(m.github !== "ask" ? { github: m.github } : {}),
-    ...(m.pieces.length ? { pieces: piecesJson(m.pieces) } : {}), ...(Object.keys(m.pull).length ? { pull: m.pull } : {}) };
+    ...(m.pieces.length ? { pieces: piecesJson(m.pieces) } : {}), ...(Object.keys(m.pull).length ? { pull: m.pull } : {}),
+    ...(m.suggested.length ? { suggested: suggestedJson(m.suggested) } : {}) };
 }
 
 /** An agent as it was saved, or null when the record is unusable. Unknown fields are ignored, and a field of the
@@ -379,6 +383,7 @@ export function fromJson(d: unknown): Mission | null {
   m.github = githubOf(d.github);
   m.pieces = readPieces(d.pieces);
   m.pull = isObject(d.pull) ? d.pull : {};
+  m.suggested = readSuggested(d.suggested);
   if (![...ACTIVE, ...OVER, NEEDS_YOU].includes(m.state)) m.state = NEEDS_YOU;
   return m;
 }

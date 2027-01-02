@@ -4,6 +4,7 @@
 // Times are seconds since the epoch; "time" fields are already formatted ("14:05", "14:05:09", "13 Dec 14:05").
 import type { AgentId } from "./agents";
 import type { SignInNeeded } from "./agentAccounts";
+import type { NotesSaved, NotesText, ProjectNotesRow } from "./projectNotes";
 
 // ---------------------------------------------------------------------------- task cards
 /** A session shown in a card's selector, with what tells two alike apart. */
@@ -427,6 +428,8 @@ export interface AgentViewOn extends AgentViewBase {
   maxInstructions: number;
   agentTypesSaved: boolean;
   agentProjects: AgentProjectChoice[];
+  /** Every project with what it has in Notes. */
+  notes: ProjectNotesRow[];
 }
 
 /** The window's agent sheet (Python's agent_view): only the provider while the chat is off. */
@@ -438,6 +441,8 @@ export interface AgentSummary {
   asking: number;
   /** How many agents wait for you (Agents' badge). */
   waiting: number;
+  /** How many notes Ally suggests (Notes' badge). */
+  notes: number;
 }
 
 /** A message for the window to show for a few seconds (Python's notices). */
@@ -491,6 +496,12 @@ export interface AgentActions {
   agentsPullPushFix: { args: { id: string }; result: Ok | Failed };
   agentsPullFixConflicts: { args: { id: string }; result: Ok | Failed };
   agentsPullRerun: { args: { id: string }; result: Ok | Failed };
+  /** A project's notes (`root`: one of the view's `notes`). */
+  agentsNotes: { args: { root: string }; result: NotesText | Failed };
+  agentsNotesSave: { args: { root: string; text: string; version: string; force: boolean }; result: NotesSaved | Failed };
+  /** Puts a suggested note into its project's notes, as `text` says it now ("" as it was suggested). */
+  agentsNoteKeep: { args: { id: string; note: string; text: string }; result: Ok | Failed };
+  agentsNoteDismiss: { args: { id: string; note: string }; result: Ok | Failed };
 }
 
 export type AgentActionKind = keyof AgentActions;
@@ -508,6 +519,7 @@ export const AGENT_ACTIONS: readonly AgentActionKind[] = [
   "agentsDescribe", "agentsCreate", "agentsReply", "agentsSteer", "agentsPause", "agentsMode", "agentsGithub", "agentsProject", "agentsStop", "agentsRemove", "agentTypeSave",
   "agentTypeDelete", "agentsPullDraft", "agentsDeliver", "agentsPullRefresh", "agentsPullReady", "agentsPullMerge",
   "agentsPullWatch", "agentsPullPushFix", "agentsPullFixConflicts", "agentsPullRerun",
+  "agentsNotes", "agentsNotesSave", "agentsNoteKeep", "agentsNoteDismiss",
 ];
 
 /** window.terminall.agent: one method per call, named as Python's bridge (agent_draft → agentDraft). The sheet's
