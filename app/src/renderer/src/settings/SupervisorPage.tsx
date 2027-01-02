@@ -11,7 +11,7 @@ import { useAgentModels } from "./useAgentModels";
 import { TextSetting } from "./TextSetting";
 import { succeed } from "../feedback/feedback";
 
-/** Settings › Supervisor: who supervises agents, the model, the language and the instructions. */
+/** Settings › Ally: what it thinks with, the model, the language and the instructions. */
 export function SupervisorPage({ view }: { view: SettingsView }) {
   const change = useSettings((s) => s.change);
   const s = view.settings.agent;
@@ -21,7 +21,7 @@ export function SupervisorPage({ view }: { view: SettingsView }) {
   return (
     <>
       <section className="mb-5">
-        <h3 className="mb-2 px-1 text-title font-semibold text-bright">Supervised by</h3>
+        <h3 className="mb-2 px-1 text-title font-semibold text-bright">Ally thinks with</h3>
         <AgentProviders provider={s.provider} onChange={(provider) => void set({ provider })} />
       </section>
       {cli && (
@@ -31,7 +31,7 @@ export function SupervisorPage({ view }: { view: SettingsView }) {
         </Group>
       )}
       <Group title="Steps">
-        <Field name="Language" help="The language the supervisor writes each step in.">
+        <Field name="Language" help="The language Ally writes each step in.">
           <Select aria-label="Step language" value={s.language} onChange={(e) => void set({ language: e.target.value })}>
             {view.agent.languages.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
           </Select>
@@ -44,7 +44,7 @@ export function SupervisorPage({ view }: { view: SettingsView }) {
             onSave={(rules) => void set({ rules }).then((ok) => ok && succeed("Saved", "New steps end with it."))} />
         </Wide>
       </Group>
-      <Group title="Instructions" tip="Given to the supervisor of every agent. They shape its steps and aren't typed on their own.">
+      <Group title="Instructions" tip="Given to Ally for every agent. They shape the steps and aren't typed on their own.">
         <Wide>
           <TextSetting label="Your instructions" rows={4} max={view.agent.maxInstructions} saved={s.instructions} saveLabel="Save instructions"
             placeholder="For example: Add or update tests for every change. Keep code comments in English."
@@ -54,7 +54,7 @@ export function SupervisorPage({ view }: { view: SettingsView }) {
       </Group>
       <AgentChecks saved={s.checks} onSave={(checks) => set({ checks })} />
       <Note>
-        The supervisor gets the agent's goal, your instructions, the names of its projects, the reports of its steps
+        Ally gets the agent's goal, your instructions, the names of its projects, the reports of its steps
         and the end of a failed check's output (each coding agent adds its usual context of its own). It reads no
         code, transcripts or terminal output itself. Nothing is typed into a session until you approve the step, or
         the agent is in auto mode.

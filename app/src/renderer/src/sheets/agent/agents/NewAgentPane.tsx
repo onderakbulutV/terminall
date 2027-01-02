@@ -70,7 +70,7 @@ export function NewAgentPane() {
       <div className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6">
         <header className="flex flex-col gap-1">
           <h2 className="text-headline font-bold text-bright">New agent</h2>
-          <p className="text-body text-muted">Describe a goal. The agent works on it step by step in your sessions.</p>
+          <p className="text-body text-muted">Describe a goal. Ally plans the work and checks it, and your coding agents do it step by step.</p>
         </header>
         <Composer
           boxRef={(el) => { text.current = el; newAgentField.box.current = el; }}
@@ -107,7 +107,7 @@ export function NewAgentPane() {
           <NewAgentCustomize d={d} kind={kind} />
         </details>
         {d.preparedText !== null && d.preparedText !== d.text.trim() && (
-          <p className="text-body text-warn">Your text changed since the supervisor prepared this — prepare again, or start as it is.</p>
+          <p className="text-body text-warn">Your text changed since Ally prepared this — prepare again, or start as it is.</p>
         )}
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1 text-body">

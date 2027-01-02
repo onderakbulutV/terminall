@@ -49,6 +49,6 @@ export function AgentComposer({ agent: a }: { agent: AgentMission }) {
         {!a.over && <ModeChoice agent={a} />}
         {a.canReply && a.state === "needs you" && <Button quiet onClick={() => void send(false)}>Try again</Button>}
       </>}
-      model={<ModelMenu provider={view.provider} model={view.model} about="Supervises the agent and reads each step's answer." />} />
+      model={<ModelMenu provider={view.provider} model={view.model} about="What Ally plans the steps and reads their answers with." />} />
   );
 }

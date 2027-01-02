@@ -265,18 +265,18 @@ function readCriteria(value: unknown): Criterion[] {
 function checkTask(value: unknown, projects: string[], agents: string[], slots?: Record<string, string>,
   models: StepModels = null, roles: Record<string, StepRole> = {}): Checked<Task> {
   const task = isObject(value) ? value : null;
-  if (!task || !line(task.goal, MAX_TEXT)) return { ok: null, why: "The supervisor asked to send a task without a goal." };
+  if (!task || !line(task.goal, MAX_TEXT)) return { ok: null, why: "Ally asked to send a task without a goal." };
   const names = new Map(projects.map((p) => [fold(p), p]));
   const project = names.get(fold(line(task.project, 200)));
   if (!project) {
-    return { ok: null, why: `The supervisor asked to send a task to “${line(task.project, 80) || "no project"}”, `
+    return { ok: null, why: `Ally asked to send a task to “${line(task.project, 80) || "no project"}”, `
       + "which isn't one of this agent's projects." };
   }
   let agent: string = isWorker(task.agent) ? task.agent : "any";
   let slot = line(task.slot, 40);
   if (slots && Object.keys(slots).length) {
     if (!Object.hasOwn(slots, slot)) {
-      return { ok: null, why: `The supervisor gave a task to “${slot || "no slot"}”, which isn't one of this agent's `
+      return { ok: null, why: `Ally gave a task to “${slot || "no slot"}”, which isn't one of this agent's `
         + `sub-agents (${Object.keys(slots).join(", ")}).` };
     }
     if (agent === "any") agent = slots[slot];
@@ -284,23 +284,23 @@ function checkTask(value: unknown, projects: string[], agents: string[], slots?:
     slot = "";
   }
   if (agent === "any" && agents.length === 1) agent = agents[0];
-  if (agent !== "any" && !agents.includes(agent)) return { ok: null, why: `The supervisor asked for ${agent}, which this agent may not use now (${agents.join(" or ")} can take its steps).` };
+  if (agent !== "any" && !agents.includes(agent)) return { ok: null, why: `Ally asked for ${agent}, which this agent may not use now (${agents.join(" or ")} can take its steps).` };
   // a model must be one its worker's CLI lists, or "" for the CLI's own default
   const asked = models ? line(task.model, 80) : CLI_DEFAULT;
   if (asked !== CLI_DEFAULT) {
     if (agent === "any") {
-      return { ok: null, why: `The supervisor chose the model “${asked}” without saying which kind of worker runs it.` };
+      return { ok: null, why: `Ally chose the model “${asked}” without saying which kind of worker runs it.` };
     }
     const listed = models?.[agent as ModelProvider] ?? [];
     if (!listed.some((m) => m.id === asked)) {
-      return { ok: null, why: `The supervisor chose the model “${asked}”, which ${agent} doesn't list`
+      return { ok: null, why: `Ally chose the model “${asked}”, which ${agent} doesn't list`
         + (listed.length ? ` (${listed.map((m) => m.id).join(", ")}). Choose one of those, or "" for its default.` : `; use "" for its default.`) };
     }
     const role = roles[slot] ?? "build";
     if (!allowedFor(role, agent as ModelProvider, asked)) {
       const fits = listed.filter((m) => allowedFor(role, agent as ModelProvider, m.id)).map((m) => m.id);
       const tier = TIER_LABELS[tierOf(agent as ModelProvider, asked)].toLowerCase();
-      return { ok: null, why: `The supervisor chose “${asked}”, ${/^[aeiou]/.test(tier) ? "an" : "a"} ${tier} `
+      return { ok: null, why: `Ally chose “${asked}”, ${/^[aeiou]/.test(tier) ? "an" : "a"} ${tier} `
         + `model, for a ${role} step, which runs only on the ${TIER_LABELS[floorOf(role)].toLowerCase()} models. Choose `
         + `${fits.length ? `one of ${fits.join(", ")}, or ` : ""}"" for its default.` };
     }
@@ -363,9 +363,9 @@ export const agentName = (value: unknown): string => {
  *  asked with GROUP_DECISION_SCHEMA, so its steps count when it gives any. */
 export function validateDecision(data: unknown, projects: string[], agents: string[], required: string[] = [],
   slots?: Record<string, string>, models: StepModels = null, roles: Record<string, StepRole> = {}, sideBySide = false): Checked<Decision> {
-  if (!isObject(data)) return { ok: null, why: "The supervisor's answer isn't a JSON object." };
+  if (!isObject(data)) return { ok: null, why: "Ally's answer isn't a JSON object." };
   const action = data.action;
-  if (!(ACTIONS as readonly unknown[]).includes(action)) return { ok: null, why: "The supervisor's answer has no known action." };
+  if (!(ACTIONS as readonly unknown[]).includes(action)) return { ok: null, why: "Ally's answer has no known action." };
   const criteria = readCriteria(data.criteria);
   const out: Decision = {
     action: action as Action, assessment: line(data.assessment, MAX_FIELD), criteria: criteria.slice(0, MAX_ITEMS),
@@ -391,10 +391,10 @@ export function validateDecision(data: unknown, projects: string[], agents: stri
     const unmet = required.filter((r) => !criteria.some((c) => same(c.criterion, r) && c.met));
     if (unmet.length || !criteria.every((c) => c.met)) {
       const missing = unmet.length ? ` (not shown as met: “${unmet[0]}”)` : "";
-      return { ok: null, why: `The supervisor said the goal is done while some success criteria aren't met${missing}.` };
+      return { ok: null, why: `Ally said the goal is done while some success criteria aren't met${missing}.` };
     }
   } else if (action === ASK && !out.question) {
-    return { ok: null, why: "The supervisor wanted to ask you something but wrote no question." };
+    return { ok: null, why: "Ally wanted to ask you something but wrote no question." };
   }
   return { ok: out, why: "" };
 }
@@ -405,7 +405,7 @@ export function taskSize(task: Pick<Task, "goal" | "changes" | "constraints" | "
 }
 
 // ---------------------------------------------------------------------------- the supervisor's instructions
-export const SUPERVISOR_SYSTEM = `You are the supervisor of an agent in terminALL, a developer's dashboard of Claude Code and
+export const SUPERVISOR_SYSTEM = `You are Ally, the supervisor of an agent in terminALL, a developer's dashboard of Claude Code and
 Codex sessions. You don't write code or read files yourself: you reach the goal by giving tasks to workers,
 the developer's Claude Code and Codex sessions, one task at a time, and by reading their reports.
 

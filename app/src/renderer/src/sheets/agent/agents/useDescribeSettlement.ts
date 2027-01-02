@@ -19,7 +19,7 @@ export function useDescribeSettlement(): void {
     s.set({ describing: null });
     if (!s.draft || s.draftSerial !== asked.draft) return;     // that draft was started or replaced: nothing to fill
     if (r.signIn) { warn(r.signIn.message, SIGN_IN_WHERE); return; }
-    if (!r.ok || !r.form) { warn(r.error || "The supervisor couldn't read your text — try again."); return; }
+    if (!r.ok || !r.form) { warn(r.error || "Ally couldn't read your text — try again."); return; }
     const kind = kindOf(s.draft.kind);
     if (!kind) return;
     s.update({ ...mergeDescribed(s.draft, kind, r.form), preparedText: asked.text });

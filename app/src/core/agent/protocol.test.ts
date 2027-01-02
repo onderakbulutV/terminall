@@ -53,7 +53,7 @@ describe("decisions", () => {
     expect(ok.why).toBe("");
     expect([ok.ok?.task?.project, ok.ok?.task?.agent]).toEqual(["terminall", "claude"]);
     expect(protocol.validateDecision(send("secrets"), ["terminall"], ["claude"]).why)
-      .toMatch(/^The supervisor asked to send a task to “secrets”/);
+      .toMatch(/^Ally asked to send a task to “secrets”/);
     expect(protocol.validateDecision(send("terminall", "codex"), ["terminall"], ["claude"]).why).toContain("may not use");
     expect(protocol.validateDecision(send("terminall", "claude", " "), ["terminall"], ["claude"]).why).toContain("without a goal");
     const unmet = decision("done", {}, "", "", [{ criterion: "Tests pass", met: false, evidence: "" }]);
@@ -176,7 +176,7 @@ describe("an agent described in your own words", () => {
     const solDefault = { ...models, codex: [listed("gpt-6.3-astra"), listed("gpt-6.2-sol", true)] };
     expect(ok({ model: "" }, solDefault).ok!.task).toMatchObject({ model: "gpt-6.3-astra",
       modelReason: "its default, gpt-6.2-sol, is below a plan step's tier" });                      // a weaker default: the strongest instead
-    expect(ok({ model: "gpt-6.2-sol" }).why).toBe("The supervisor chose “gpt-6.2-sol”, a strong model, for a plan step, which "
+    expect(ok({ model: "gpt-6.2-sol" }).why).toBe("Ally chose “gpt-6.2-sol”, a strong model, for a plan step, which "
       + "runs only on the strongest models. Choose one of gpt-6.3-astra, or \"\" for its default.");   // planning: the strongest only
     expect(ok({ agent: "claude", model: "claude-opus-5-5", model_reason: "Claude plans this better" }).ok!.task)
       .toMatchObject({ agent: "claude", slot: "planner", model: "claude-opus-5-5" });

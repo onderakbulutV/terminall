@@ -117,7 +117,7 @@ function circle(steps: readonly GroupStep[]): string[] {
 
 /** Why the steps of one decision can't run as they were given ("" when they can). */
 export function groupProblem(steps: readonly GroupStep[]): string {
-  if (steps.length > MAX_GROUP) return `The supervisor gave ${steps.length} steps at once; ${MAX_GROUP} is the most.`;
+  if (steps.length > MAX_GROUP) return `Ally gave ${steps.length} steps at once; ${MAX_GROUP} is the most.`;
   const ids = steps.map((s) => s.id);
   const twice = ids.find((id, i) => ids.indexOf(id) !== i);
   if (twice) return `Two steps have the id ${twice}.`;

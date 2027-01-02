@@ -15,7 +15,7 @@ export function AgentInspector({ agent: a }: { agent: AgentMission }) {
   if (a.branch) facts.push(["Branch", a.branch]);
   facts.push(["Steps", `${a.round} of up to ${a.limit}`],
     ["Steps go", stepsGo(a)]);
-  if (a.supervisor) facts.push(["Supervised by", a.supervisor]);
+  if (a.supervisor) facts.push(["Ally thinks with", a.supervisor]);
   return (
     <aside aria-label="About this agent" className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-bar/40 px-3 py-2 text-body">
       <div className="flex items-center justify-between">

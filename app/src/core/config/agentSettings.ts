@@ -19,7 +19,7 @@ export const STEP_EFFORTS = ["high", "xhigh", "max"] as const;
 /** A model's id as its CLI takes it ("opus", "gpt-6.2-sol", "grok-4"). */
 export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\-\[\]]{0,63}$/;
 
-/** Added to every prompt the agent sends (one line; the user can change or clear it in Settings › Supervisor). */
+/** Added to every prompt the agent sends (one line; the user can change or clear it in Settings › Ally). */
 export const DEFAULT_RULES = "When you commit, write each commit message as a single English sentence, add no Co-Authored-By "
   + "or other trailer lines, and make a separate commit for each feature. Create a new branch for each "
   + "development or new feature and do the work there, never directly on main.";

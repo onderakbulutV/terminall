@@ -33,7 +33,7 @@ export interface HoldsHost {
   set(m: Mission, state: string, note?: string): void;
   /** Who may take the agent's steps, whether or not their plan is used up. */
   workersOf(m: Mission): string[];
-  /** Who supervises, as Settings › Supervisor names it. */
+  /** Who supervises, as Settings › Ally names it. */
   supervisor(): string;
   /** Codex's plan windows that its sessions on this Mac say are used up. */
   codexWindows(now: number): CodexWindow[];
@@ -182,7 +182,7 @@ export class PlanHolds {
       if (said.has(plan) || !(standIn || others.length)) continue;
       said.add(plan);
       const until = at(this.freeAt(m, [plan], now), now);
-      const goesOn = `${names(others.length ? others : [standIn as string])} ${others.length ? "goes on" : "supervises"} until ${until}.`;
+      const goesOn = others.length ? `${names(others)} goes on until ${until}.` : `Ally thinks with ${names([standIn as string])} until ${until}.`;
       const why = this.usedUp(m, [plan], now);
       if (others.length) {
         this.note(m, `${why} Until ${until} its steps go to ${names(others)}. Write the first step that changes hands as a `

@@ -5,7 +5,7 @@ import { PROVIDER_CHOICES } from "./agentChoices";
 
 type Versions = Record<AgentId, string | null> | null;
 
-/** Who supervises agents: one choice each, with whether its command is installed. */
+/** What Ally thinks with: one choice each, with whether its command is installed. */
 export function AgentProviders({ provider, onChange }: { provider: AgentSettings["provider"]; onChange(p: AgentSettings["provider"]): void }) {
   const [tools, setTools] = useState<Versions>(null);
   useEffect(() => {
@@ -14,7 +14,7 @@ export function AgentProviders({ provider, onChange }: { provider: AgentSettings
     return () => { current = false; };
   }, []);
   return (
-    <div role="radiogroup" aria-label="Supervised by" className="flex flex-col gap-2">
+    <div role="radiogroup" aria-label="Ally thinks with" className="flex flex-col gap-2">
       {PROVIDER_CHOICES.map(([id, title, about]) => {
         const agent = supervisorAgent(id);
         const version = agent ? tools?.[agent] : "available";
