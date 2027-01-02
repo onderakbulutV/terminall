@@ -58,6 +58,10 @@ export interface Scenario {
   scope: string[];
   kind: "custom" | "product-manager";
   rounds: number;
+  /** What the project's notes say at the start ("" for none). */
+  notes: string;
+  /** The way it should go: the sub-agents its steps may go to, in order, without numbers ("planner", "developer"); [] for any. */
+  way: string[];
   /** "pass" for a scenario the harness should finish; "fail" for a control the grader must fail. */
   expect: "pass" | "fail";
   /** Whether it is worth a real run: a scenario that only tests the harness's reactions through its script isn't. */
@@ -97,7 +101,7 @@ export function readScenario(data: unknown, where: string): Scenario | string {
     id, title: str(data.title, id), repo, files: texts(data.files), goal: str(data.goal), criteria: strs(data.criteria),
     check: str(data.check), scope: strs(data.scope), kind: data.kind === "product-manager" ? "product-manager" : "custom",
     rounds: Number.isInteger(data.rounds) ? Number(data.rounds) : 8, expect: data.expect === "fail" ? "fail" : "pass",
-    real: data.real !== false, compare: data.compare === true, fake,
+    notes: str(data.notes), way: strs(data.way), real: data.real !== false, compare: data.compare === true, fake,
   };
 }
 

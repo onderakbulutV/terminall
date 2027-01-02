@@ -1026,7 +1026,7 @@ describe("how many developers an agent has", () => {
     const sup = new TestSupervisor([build(1), build(3), build(1), build(5), build(5)]);
     const { agents, m, chat } = await setup(sup, { kind: PRODUCT_MANAGER, mode: "auto", rounds: 12 }, { runner: runs.runner });
     const slots = () => agents.view()[0].slots;
-    expect(slots().filter((s) => !s.spare).map((s) => s.label)).toEqual(["Planner", "Developer 1"]);      // the others only once they are needed
+    expect(slots().filter((s) => !s.spare).map((s) => s.label)).toEqual(["Planner", "Researcher", "Developer 1"]);      // the others only once they are needed
     const resumed: string[] = [];
     for (let i = 0; i < 3; i += 1) {
       await run(agents);
@@ -1040,7 +1040,7 @@ describe("how many developers an agent has", () => {
     }
     expect(resumed).toEqual(["", "", "s-1"]);                                    // developer 1 goes on where it was
     await run(agents);
-    expect(slots().filter((s) => !s.spare).map((s) => s.label)).toEqual(["Planner", "Developer 1", "Developer 3"]);
+    expect(slots().filter((s) => !s.spare).map((s) => s.label)).toEqual(["Planner", "Researcher", "Developer 1", "Developer 3"]);
     expect(m.note).toContain("“developer-5”, which isn't one of this agent's sub-agents");   // no more than its type allows
   });
 });
@@ -1079,7 +1079,7 @@ describe("who does an agent's steps", () => {
   it("goes on with what is installed when a sub-agent's usual worker isn't", async () => {
     const t = await onItsOwn(["claude"], [plan("any")]);
     expect((await t.step()).target!.agent).toBe("claude");
-    expect(t.definition(0)).toMatchObject({ workers: ["claude"], slots: [{ slot: "planner", worker: "claude" }, {}, {}, {}, {}] });
+    expect(t.definition(0)).toMatchObject({ workers: ["claude"], slots: [{ slot: "planner", worker: "claude" }, {}, {}, {}, {}, {}] });
   });
 
   it("starts a new worker without the old one's session, tells it to look first, and leaves the part with it", async () => {

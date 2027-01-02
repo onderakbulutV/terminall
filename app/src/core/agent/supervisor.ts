@@ -631,7 +631,7 @@ export class Agents implements StepHost {
       if (start.problem) decision = oneAlone(decision, start.problem);
     }
     // done only once terminALL's own checks pass: they run while the agent still plans
-    const checks = decision?.action === DONE && this.thinking.get(mid) === token && m.state === PLANNING ? this.checksOf(m) : null;
+    const checks = decision?.action === DONE && this.thinking.get(mid) === token && m.state === PLANNING && !this.onlyRead(m) ? this.checksOf(m) : null;
     let failed: string[] = [];
     if (checks?.length) {
       this.set(m, PLANNING, `Checking before done: ${checks.map((c) => `${c.command} in ${c.project}`).join(", ")}…`);
@@ -700,6 +700,14 @@ export class Agents implements StepHost {
     }
     this.chat.save();
     return m.state;
+  }
+
+  /** Whether nothing was to change and nothing did: there is no work to check or to deliver. */
+  private onlyRead(m: Mission): boolean {
+    return m.onlyRead() && !this.chat.cards.some((c) => {
+      const did = c.runChanges as unknown as Partial<RunChanges> | null;
+      return c.owner === m.id && (m.type().changes(c.slot) || Boolean(did?.files?.length || did?.commits?.length));
+    });
   }
 
   get notes(): ProjectNotes | null {
@@ -828,8 +836,8 @@ export class Agents implements StepHost {
       addBrief(this, m, card, d.task!);
       this.startHelpers(m, d, { slots: [card.slot], root: card.root, off: this.besideStep(m, card) });
       if (m.autoFor(card.slot)) this.set(m, STEP, `Round ${m.round}: about to be sent.`);   // approved on the next refresh
-      else if (m.planPending()) this.set(m, APPROVAL, `Round ${m.round} is ready. Approving it approves the plan`
-        + `${m.planRound ? ` from round ${m.planRound}` : ""}, and the agent then goes on by itself.`);
+      else if (m.planPending()) this.set(m, APPROVAL, m.planRound ? `Round ${m.round} is ready. Approving it approves the plan from round ${m.planRound}, and the agent then goes on by itself.`
+        : `Round ${m.round} is ready, without a plan. Once you approve it the agent goes on by itself, until there is a plan to approve.`);
       else this.set(m, APPROVAL, `Round ${m.round} is ready.`);
     } else if (d.action === ASK) {
       this.set(m, NEEDS_YOU, `Ally asks: ${d.question}`);
@@ -842,6 +850,7 @@ export class Agents implements StepHost {
       if (checks?.length) this.note(m, `The checks passed: ${checks.map((c) => `${c.command} in ${c.project}`).join(", ")}.`);
       const checked = checks === null ? "" : checks.length ? " terminALL's checks passed."
         : " Not checked by terminALL: no check command is set for its projects (Settings › Ally).";
+      if (this.onlyRead(m)) m.branch = "";                 // named before it turned out that nothing is to change
       m.branch ||= workBranch(this.chat.cards.filter((c) => c.owner === m!.id));
       if (this.options.notes && d.notes) suggest(m, d.notes, this.options.notes, this.chat.home);
       this.set(m, DONE, told + checked + leftOutLine(m));

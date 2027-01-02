@@ -24,14 +24,15 @@ export interface MissionViewSource {
   helpers?: (mid: string) => AgentHelper[];
 }
 
-/** Where an agent whose type keeps a plan stands, as an index into PHASES, from which sub-agents its steps went to:
- *  planning until the plan's sub-agent has answered, reviewing until another sub-agent gets a step, building and
+/** Where an agent whose type keeps a plan stands, as an index into PHASES, from which sub-agents its steps went to (-1 for
+ *  work that isn't planned): planning until the plan's sub-agent has answered, reviewing until another sub-agent gets a step, building and
  *  testing from then on, delivered once done. */
 export function phase(m: Mission): number {
   const keeper = m.type().planKeeper();
+  const from = keeper ? m.messages.findIndex((x) => x.type === BRIEF && x.body.slot === keeper.id) : -1;
+  if (!keeper || (from < 0 && !m.planRound)) return -1;                       // not planned
   if (m.state === DONE) return 3;
-  if (!keeper) return -1;
-  const slots = m.messages.filter((x) => x.type === BRIEF || x.type === REPORT).map((x) => String(x.body.slot ?? ""));
+  const slots = m.messages.slice(Math.max(0, from)).filter((x) => x.type === BRIEF || x.type === REPORT).map((x) => String(x.body.slot ?? ""));
   if (slots.some((sl) => sl && sl !== keeper.id)) return 2;
   return m.messages.some((x) => x.type === REPORT && x.body.slot === keeper.id) ? 1 : 0;
 }
@@ -81,8 +82,8 @@ function missionJson(src: MissionViewSource, m: Mission, card: Card | undefined)
       keepsPlan: sl.keepsPlan, session: m.sessionOf(sl.id),
       spare: !t.subAgents.includes(sl) && !sl.id.endsWith("-1") && !m.lastWorker(sl.id) })),
     plan: m.plan ? { round: m.planRound, chars: [...m.plan].length, cut: m.planCut } : null,
-    phases: t.planKeeper() ? [...PHASES] : [],
-    phase: t.planKeeper() ? phase(m) : -1,
+    phases: phase(m) < 0 ? [] : [...PHASES],
+    phase: phase(m),
     messages: shownMessages(m.messages).map(messageJson),
     signIn: m.signIn ? signInNeeded(m.signIn) : card ? cardSignIn(card) : null,
   };

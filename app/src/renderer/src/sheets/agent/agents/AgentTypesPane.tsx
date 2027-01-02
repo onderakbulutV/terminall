@@ -8,7 +8,7 @@ import { TypeEditor } from "./TypeEditor";
 import { useKinds } from "./useKinds";
 import { succeed } from "../../../feedback/feedback";
 
-/** Agent types: every type (built-in ones first) with what it works through and how many sessions it needs, with
+/** Agent types: Ally's own way first, then yours, each with what it works through and how many sessions it needs, with
  *  Use, Duplicate, Edit and Delete; and the editor, for a new type or one of yours. */
 export function AgentTypesPane() {
   const { reload } = useAgentContext();
@@ -33,8 +33,8 @@ export function AgentTypesPane() {
           <div className="flex-1">
             <h2 className="text-headline font-bold text-bright">Agent types</h2>
             <p className="text-muted">
-              What an agent is: its instructions, the sub-agents it hands work to, how it knows it is done, and its limits. An
-              agent keeps its type as it was when it started.
+              You don't need one: Ally decides how each piece of work is done. Make a type of your own for work that always goes
+              the same way, such as a security review. An agent keeps its type as it was when it started.
             </p>
           </div>
           <Button small onClick={() => edit(null)}>New agent type</Button>

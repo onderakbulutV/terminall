@@ -3,7 +3,7 @@
 import { AGENT_IDS, isPackaged } from "@shared/agents";
 import type { AgentDescribed, AgentForm, AgentGithub, AgentMode, AgentProjectChoice } from "@shared/agent";
 import type { ProviderModels } from "@shared/agentModels";
-import { slotName, type AgentKind } from "./agentKinds";
+import { ALLY_KIND, slotName, type AgentKind } from "./agentKinds";
 import { startApprovals } from "./agentModes";
 import { isWorker, WORKERS, workerName, type Worker } from "./agentState";
 
@@ -30,7 +30,7 @@ export interface AgentDraft {
   preparedText: string | null;
 }
 
-export function freshDraft(kind: AgentKind | undefined, kindId = "product-manager"): AgentDraft {
+export function freshDraft(kind: AgentKind | undefined, kindId = ALLY_KIND): AgentDraft {
   return {
     kind: kind?.id ?? kindId, text: "", name: "", nameTouched: false, goal: "", criteria: [...(kind?.criteria ?? [])],
     criteriaTouched: false, constraints: [], project: "", projectTouched: false, agents: WORKERS.map(([a]) => a), mode: "ask", github: "ask",
@@ -71,7 +71,7 @@ export function formProblem(p: Pick<AgentPayload, "name" | "goal" | "criteria" |
   if (!p.goal) return slotted ? "Write what you want done." : "Write what the agent should do.";
   if (!p.criteria.length) return "Say when it is done: add at least one check.";
   if (!p.projects.length) return "Choose the project it works in.";
-  if (kind?.oneProject && p.projects.length !== 1) return `A ${kind.label.toLowerCase()} works in one project — choose only one.`;
+  if (kind?.oneProject && p.projects.length !== 1) return "Choose only one project: this agent works in one.";
   if (!slotted && !p.agents.length) return "Choose at least one worker.";
   if (p.rounds < 1 || p.rounds > 30) return "Steps go from 1 to 30.";
   return "";
@@ -161,9 +161,9 @@ export function draftPayload(d: AgentDraft, kind: Pick<AgentKind, "id" | "slots"
 export function draftSummary(d: AgentDraft, kind: AgentKind, projects: AgentProjectChoice[]): string {
   if (!d.text.trim()) return "";
   const project = projects.find((p) => p.root === d.project);
-  const who = kind.slots.length ? kind.slots.map(slotName).join(", ")
+  const who = kind.id === ALLY_KIND ? "Ally decides how it is done" : kind.slots.length ? kind.slots.map(slotName).join(", ")
     : d.agents.map(workerName).join(" or ") || "no workers yet";
-  return [d.name.trim() && `“${d.name.trim()}”`, project ? `in ${project.name}` : "", who, `up to ${d.rounds} steps`, kind.oneBranch && "on its own branch"]
+  return [d.name.trim() && `“${d.name.trim()}”`, project ? `in ${project.name}` : "", who, `up to ${d.rounds} steps`, kind.oneBranch && kind.id !== ALLY_KIND && "on its own branch"]
     .filter(Boolean).join(" · ");
 }
 

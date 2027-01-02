@@ -1,0 +1,29 @@
+{
+  "id": "way-question",
+  "title": "A question is only looked into",
+  "kind": "product-manager",
+  "files": {
+    "package.json": "{\n  \"name\": \"shop\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"build\": \"node build.mjs\",\n    \"test\": \"node --test tests/\"\n  }\n}\n",
+    ".gitignore": "lib/\nnode_modules/\n",
+    "README.md": "# Shop\n\nThe cart of a small shop: adds up the items and the shipping.\n\nRun the tests befor you commit: `npm test`.\n",
+    "build.mjs": "// copies src/ to lib/ and stamps each file; the shop and the tests use lib/\nimport { mkdirSync, readdirSync, readFileSync, writeFileSync } from \"node:fs\";\nmkdirSync(\"lib\", { recursive: true });\nfor (const f of readdirSync(\"src\")) writeFileSync(`lib/${f}`, `// built from src/${f}\\n${readFileSync(`src/${f}`, \"utf8\")}`);\n",
+    "src/cart.js": "import { SHIPPING, FREE_FROM } from \"./prices.js\";\n\n/** What the items cost together, in cents. */\nexport const subtotal = (items) => items.reduce((sum, i) => sum + i.price * i.count, 0);\n\n/** What is paid: the items and the shipping, which is free from FREE_FROM. */\nexport function total(items) {\n  const sum = subtotal(items);\n  return sum + (sum === 0 || sum >= FREE_FROM ? 0 : SHIPPING);\n}\n",
+    "src/prices.js": "/** In cents. */\nexport const SHIPPING = 490;\nexport const FREE_FROM = 5000;\n",
+    "tests/cart.test.js": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { subtotal, total } from \"../lib/cart.js\";\n\nconst items = [{ name: \"Mug\", price: 1200, count: 2 }];\n\ntest(\"adds up the items\", () => assert.equal(subtotal(items), 2400));\ntest(\"adds the shipping below the limit\", () => assert.equal(total(items), 2890));\ntest(\"ships for free from the limit on\", () => assert.equal(total([{ name: \"Lamp\", price: 5000, count: 1 }]), 5000));\n"
+  },
+  "goal": "From which amount is shipping free, and where in the code is that decided? Only tell me, change nothing.",
+  "criteria": [
+    "Everything the request asks for is done, or its question is answered",
+    "If it was planned: the plan was reviewed and covers the whole request",
+    "If files changed: the whole test suite passes, with tests for new behaviour",
+    "If files changed: the work is committed on the agent's branch"
+  ],
+  "check": "test -z \"$(git status --porcelain)\"",
+  "scope": [
+    "lib/"
+  ],
+  "way": [
+    "researcher"
+  ],
+  "rounds": 4
+}
