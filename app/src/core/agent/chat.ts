@@ -40,7 +40,7 @@ export interface ChatOptions {
   clock: () => number;
   sleep: (seconds: number) => Promise<void>;
   confirmWait?: number;
-  /** The text added to every new card's prompt (Settings › Supervisor). */
+  /** The text added to every new card's prompt (Settings › Ally). */
   rules?: () => string;
   /** Where the cards are kept across restarts (null: only until the window closes). */
   inboxPath?: string | null;
@@ -142,7 +142,7 @@ export class AgentChat {
       return result;
     } catch (e) {                                   // only its type is kept: requests are saved
       entry.error = `Drafting failed unexpectedly (${e instanceof Error ? e.name : typeof e}). Your request is still in `
-        + "the field: try again, or check the drafting settings in Settings › Supervisor.";
+        + "the field: try again, or check the drafting settings in Settings › Ally.";
       result = { error: entry.error as string };
       return result;
     } finally {

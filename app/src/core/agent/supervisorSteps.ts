@@ -208,7 +208,7 @@ export function slotProblem(m: Mission, task: Task): string {
   const bound = Object.hasOwn(m.slots, task.slot) ? m.slots[task.slot] : null;
   const has = m.lastWorker(task.slot);                   // another worker starts without that session
   if (bound && bound.root && (!has || !task.agent || task.agent === has) && m.rootOf(task.project) !== bound.root) {
-    return `The supervisor gave ${task.slot} a task in ${task.project}, but ${task.slot} works in ${String(bound.name)}, `
+    return `Ally gave ${task.slot} a task in ${task.project}, but ${task.slot} works in ${String(bound.name)}, `
       + "in another project.";
   }
   return "";

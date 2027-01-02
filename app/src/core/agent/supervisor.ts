@@ -277,7 +277,7 @@ export class Agents implements StepHost {
     const m = this.find(mid);
     if (!m) return { error: "No such agent." };
     const card = m.card ? this.chat.find(m.card) : undefined;
-    if (m.state === PLANNING) return { error: "The supervisor is already working on the next step — wait for it." };
+    if (m.state === PLANNING) return { error: "Ally is already working on the next step — wait for it." };
     for (const counts of [this.checkFails, this.stalls, this.replans]) counts.delete(m.id);   // you answered: counted anew
     if (roundUnderWay(m)) return { error: "Its current steps are still under way — wait until they have ended, or stop the agent." };
     if (card && m.reported !== card.id && (IN_FLIGHT.includes(card.state) || (card.state === DELIVERED && m.state === STEP))) {
@@ -612,7 +612,7 @@ export class Agents implements StepHost {
       }
       problem = checked.why;
     } catch (e) {
-      problem = e instanceof ProviderError ? e.message : `The supervisor failed unexpectedly (${errorName(e)}).`;
+      problem = e instanceof ProviderError ? e.message : `Ally failed unexpectedly (${errorName(e)}).`;
       signIn = e instanceof ProviderError ? e.signIn ?? "" : "";
       if (this.thinking.get(mid) === token) again = this.holds.supervisorFailed(m, standIn, e instanceof ProviderError && e.limited);
     }
@@ -646,7 +646,7 @@ export class Agents implements StepHost {
       const moved = withTasks(decision!, (t, id) => (taskSize(t) > limit ? this.moveToFile(m!, t, limit, id) ?? t : t));
       if (stepSize(moved) <= limit) decision = moved;
       else {
-        problem = `The supervisor wrote a step of ${stepSize(decision)} characters, more than the step limit of ${limit}, `
+        problem = `Ally wrote a step of ${stepSize(decision)} characters, more than the step limit of ${limit}, `
           + "also when asked to shorten it.";
         decision = null;
       }
@@ -664,10 +664,10 @@ export class Agents implements StepHost {
       this.note(m, `terminALL ran the checks before taking the goal as reached, and ${failed.length === 1 ? "one" : failed.length} `
         + `failed.\n\n${failed.join("\n\n")}\n\nThe goal isn't reached yet: decide the next step.`);
       if (times >= CHECK_TRIES) {
-        this.set(m, NEEDS_YOU, `The checks failed ${times} times after the supervisor said the goal was reached. Reply with `
+        this.set(m, NEEDS_YOU, `The checks failed ${times} times after Ally said the goal was reached. Reply with `
           + "what to do, or stop the agent.");
       } else {
-        this.set(m, PLANNING, "The checks failed: the supervisor decides the next step.");
+        this.set(m, PLANNING, "The checks failed: Ally decides the next step.");
       }
     } else if (decision.action === SEND && this.stalled(m, decision)) {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
@@ -682,7 +682,7 @@ export class Agents implements StepHost {
         this.note(m, `${STALL_ROUNDS} rounds in a row made no progress, so this step wasn't sent. Step back first: say in `
           + "your assessment what keeps failing and why, then take a different approach. If the agent has a planner, ask "
           + "it for a new plan.");
-        this.set(m, PLANNING, `No progress in ${STALL_ROUNDS} rounds: the supervisor plans again (${times + 1} of ${REPLANS}).`);
+        this.set(m, PLANNING, `No progress in ${STALL_ROUNDS} rounds: Ally plans again (${times + 1} of ${REPLANS}).`);
       }
     } else {
       m.add(envelope(DECISION, SUPERVISOR, TERMINALL, m.round, decision as unknown as Json, this.clock()));
@@ -796,16 +796,16 @@ export class Agents implements StepHost {
         + `${m.planRound ? ` from round ${m.planRound}` : ""}, and the agent then goes on by itself.`);
       else this.set(m, APPROVAL, `Round ${m.round} is ready.`);
     } else if (d.action === ASK) {
-      this.set(m, NEEDS_YOU, `The agent asks: ${d.question}`);
+      this.set(m, NEEDS_YOU, `Ally asks: ${d.question}`);
     } else if (d.action === FAIL) {
-      this.set(m, FAILED, (d.summary || d.assessment || "The supervisor gave up on the goal.") + leftOutLine(m));
+      this.set(m, FAILED, (d.summary || d.assessment || "Ally gave up on the goal.") + leftOutLine(m));
       this.pieces.forget(m);
     } else {
       const told = d.summary || d.assessment || "The goal is reached.";
       this.checkFails.delete(m.id);
       if (checks?.length) this.note(m, `The checks passed: ${checks.map((c) => `${c.command} in ${c.project}`).join(", ")}.`);
       const checked = checks === null ? "" : checks.length ? " terminALL's checks passed."
-        : " Not checked by terminALL: no check command is set for its projects (Settings › Supervisor).";
+        : " Not checked by terminALL: no check command is set for its projects (Settings › Ally).";
       m.branch ||= workBranch(this.chat.cards.filter((c) => c.owner === m!.id));
       this.set(m, DONE, told + checked + leftOutLine(m));
       this.pieces.forget(m);

@@ -52,7 +52,7 @@ describe("the supervisor's instructions", () => {
 });
 
 describe("who drafts and who supervises", () => {
-  it("follows Settings › Supervisor, with Claude Code's model pinned to the setting", async () => {
+  it("follows Settings › Ally, with Claude Code's model pinned to the setting", async () => {
     const s = { ...defaultAgent(), provider: "claude-code" as const, claude_model: "claude-sonnet-5-5" };
     const p = await providerFor(s, deps());
     expect([p.name, (p as unknown as { model: string }).model]).toEqual(["claude-code", "claude-sonnet-5-5"]);
@@ -157,7 +157,7 @@ describe("a sub-agent's slot", () => {
     const m = made.mission!;
     m.slots.developer = { sid: "s1", name: "a-1", root: "/code/a" };
     const task = { project: "b", agent: "claude", slot: "developer", goal: "g", changes: [], constraints: [], acceptance: [] };
-    expect(slotProblem(m, task)).toBe("The supervisor gave developer a task in b, but developer works in a-1, in another project.");
+    expect(slotProblem(m, task)).toBe("Ally gave developer a task in b, but developer works in a-1, in another project.");
     expect(slotProblem(m, { ...task, project: "a" })).toBe("");
   });
 });

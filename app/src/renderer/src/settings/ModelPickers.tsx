@@ -23,7 +23,7 @@ export function DraftModelField({ list, loading, value, onChange }:
   const option = (c: ModelChoice) => <option key={c.id || "default"} value={c.id}>{c.label}</option>;
   return (
     <>
-      <Field name="Model" help="Supervises agents and reads each step's answer. Each run counts toward your plan.">
+      <Field name="Model" help="What Ally plans the steps and reads their answers with. Each use counts toward your plan.">
         <Select aria-label="Model" value={value} onChange={(e) => onChange(e.target.value)}>
           {current.map(option)}
           {older.length > 0 && <optgroup label={OLDER_MODELS}>{older.map(option)}</optgroup>}

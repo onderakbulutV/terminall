@@ -13,7 +13,7 @@ const TEXT: Record<string, string> = { good: "text-text", warn: "text-warn", aut
 export function MessageBubble({ message: m, labels, step }: { message: AgentMessage; labels: Record<string, string>; step?: StepState }) {
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState(false);
-  const b = bubbleFor(m, "Agent", labels);
+  const b = bubbleFor(m, "Ally", labels);
 
   if (b.side === "you") {
     return (

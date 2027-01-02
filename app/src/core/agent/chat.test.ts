@@ -194,7 +194,7 @@ describe("requests", () => {
     const { chat } = testChat({ provider: broken });
     const result = await chat.draft("Fix terminall", "r");
     expect((result as { error: string }).error).toBe("Drafting failed unexpectedly (TypeError). Your request is still in the "
-      + "field: try again, or check the drafting settings in Settings › Supervisor.");
+      + "field: try again, or check the drafting settings in Settings › Ally.");
     expect(chat.drafting).toBe(false);
     expect(chat.requests[0].error).not.toContain("secret");
   });
@@ -333,7 +333,7 @@ describe("drafting while the provider is still answering", () => {
   it.each([
     ["a provider's error", new ProviderError("The model is busy."), "The model is busy."],
     ["anything else", new RangeError("secret detail"), "Drafting failed unexpectedly (RangeError). Your request is still "
-      + "in the field: try again, or check the drafting settings in Settings › Supervisor."],
+      + "in the field: try again, or check the drafting settings in Settings › Ally."],
   ])("settles %s while it waits: kept on its request, no card added, one save", async (_what, error, said) => {
     const provider = new WaitingProvider();
     const { chat } = testChat({ provider });

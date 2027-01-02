@@ -66,7 +66,7 @@ export class AgentService {
     }
   }
 
-  /** The agent settings from Settings › Supervisor; they apply to the next request, round and send. */
+  /** The agent settings from Settings › Ally; they apply to the next request, round and send. */
   updateSettings(settings: AgentSettings): void {
     this.current = settings;
   }
@@ -126,7 +126,7 @@ export class AgentService {
         return m && this.deliveries ? { ...a, deliverable: this.deliveries.deliverable(m), pullBusy: this.deliveries.isBusy(a.id) } : a;
       }),
       described: Object.fromEntries(this.agents.described),
-      supervisor: this.demo ? "Built-in demo supervisor (no AI)" : s.provider !== "fake" && Object.hasOwn(PROVIDER_LABELS, s.provider) ? base.providerLabel : "",
+      supervisor: this.demo ? "Built-in demo planner (no AI)" : s.provider !== "fake" && Object.hasOwn(PROVIDER_LABELS, s.provider) ? base.providerLabel : "",
       agentTypes: types.view() as unknown as AgentTypeView[],
       maxInstructions: MAX_INSTRUCTIONS,
       agentTypesSaved: Boolean(types.path),
@@ -168,7 +168,7 @@ export class AgentService {
       this.background(async () => {
         await this.agents.think(mid, token);
         this.tellAgents();
-      }, (e) => `An agent's supervisor stopped unexpectedly (${errorName(e)}).`);
+      }, (e) => `Ally stopped unexpectedly (${errorName(e)}).`);
     }
     this.send(send);
     this.tellAgents();

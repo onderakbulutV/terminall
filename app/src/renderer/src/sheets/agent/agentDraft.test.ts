@@ -100,6 +100,6 @@ describe("a new agent's draft", () => {
       .toBe("in mobile-app · Planner · up to 12 steps · on its own branch");
     expect(draftSummary(moved, PM, projects)).toBe("");
     expect(startPrivacy("", "ask").warn).toBe(true);
-    expect(startPrivacy("Claude Code", "auto").text).toMatch(/reads each step's answer\. Auto mode:/);
+    expect(startPrivacy("Claude Code", "auto").text).toMatch(/reads their answers with .*\. Auto mode:/);
   });
 });

@@ -19,7 +19,7 @@ const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text
 
 export class ScriptedSupervisor implements Supervisor {
   readonly name = "scripted";
-  readonly label = "Built-in demo supervisor (no AI)";
+  readonly label = "Built-in demo planner (no AI)";
   readonly language = "English";
   readonly instructions = "";
 

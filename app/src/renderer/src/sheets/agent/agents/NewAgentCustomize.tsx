@@ -73,7 +73,7 @@ export function NewAgentCustomize({ d, kind }: { d: AgentDraft; kind: AgentKind 
           <textarea rows={7} maxLength={kind.maxPrompt || 6000} value={d.instructions} aria-label="Instructions"
             onChange={(e) => update({ instructions: e.target.value, instructionsTouched: true })} className={`${INPUT} w-full`} />
         </Wide>
-        <Row label="Let the supervisor read your text" help="Suggests a name, checks and limits. Your own edits stay.">
+        <Row label="Let Ally read your text" help="Suggests a name, checks and limits. Your own edits stay.">
           <Button small disabled={!view.supervisor || Boolean(describing)} onClick={() => void prepareWithAI(reload)}>
             {describing ? "Preparing…" : "Fill in with AI"}
           </Button>

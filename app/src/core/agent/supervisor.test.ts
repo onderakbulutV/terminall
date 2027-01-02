@@ -705,7 +705,7 @@ describe("terminALL's checks before done", () => {
     const sup = new TestSupervisor([shipped(), send()]);
     const { agents, m } = await setup(sup, {}, {}, { checks: { commands: () => ({ [TERMINALL]: "npm test" }), runner } });
     await run(agents);
-    expect([m.state, m.note]).toEqual([PLANNING, "The checks failed: the supervisor decides the next step."]);
+    expect([m.state, m.note]).toEqual([PLANNING, "The checks failed: Ally decides the next step."]);
     await run(agents);
     expect(m.state).toBe(APPROVAL);                                          // its next step
     const told = JSON.stringify((sup.asked[1] as { messages: Json[] }).messages.at(-1));
@@ -719,7 +719,7 @@ describe("terminALL's checks before done", () => {
     const sup = new TestSupervisor([shipped(), shipped(), shipped(), shipped()]);
     const { agents, m } = await setup(sup, {}, {}, { checks: { commands: () => ({ [TERMINALL]: "npm test" }), runner } });
     for (let i = 0; i < CHECK_TRIES; i += 1) await run(agents);
-    expect([m.state, m.note]).toEqual([NEEDS_YOU, `The checks failed ${CHECK_TRIES} times after the supervisor said the goal `
+    expect([m.state, m.note]).toEqual([NEEDS_YOU, `The checks failed ${CHECK_TRIES} times after Ally said the goal `
       + "was reached. Reply with what to do, or stop the agent."]);
     expect(agents.reply(m.id, "Look at the failing test first.")).toEqual({ ok: true });
     await run(agents);
@@ -731,7 +731,7 @@ describe("terminALL's checks before done", () => {
     const { agents, m } = await setup(new TestSupervisor([shipped()]), {}, {}, { checks: { commands: () => ({ "/elsewhere": "make" }), runner } });
     await run(agents);
     expect(ran).toEqual([]);
-    expect(m.note).toBe("Shipped Not checked by terminALL: no check command is set for its projects (Settings › Supervisor).");
+    expect(m.note).toBe("Shipped Not checked by terminALL: no check command is set for its projects (Settings › Ally).");
   });
 });
 
@@ -820,12 +820,12 @@ describe("an agent that makes no progress", () => {
     await run(agents);
     await deliver();
     await deliver();                                                           // the third round's step isn't sent
-    expect([m.state, m.round, m.note]).toEqual([PLANNING, 2, "No progress in 3 rounds: the supervisor plans again (1 of 2)."]);
+    expect([m.state, m.round, m.note]).toEqual([PLANNING, 2, "No progress in 3 rounds: Ally plans again (1 of 2)."]);
     expect(JSON.stringify(m.messages.at(-1))).toContain("made no progress, so this step wasn't sent");
     await run(agents);
     await deliver();
     await deliver();
-    expect(m.note).toBe("No progress in 3 rounds: the supervisor plans again (2 of 2).");
+    expect(m.note).toBe("No progress in 3 rounds: Ally plans again (2 of 2).");
     await run(agents);
     await deliver();
     await deliver();
@@ -851,7 +851,7 @@ describe("an agent that makes no progress", () => {
       answers(world, world.claude, report("partial", "Still failing"));
       await run(agents);
     }
-    expect(m.note).toBe("No progress in 3 rounds: the supervisor plans again (1 of 2).");
+    expect(m.note).toBe("No progress in 3 rounds: Ally plans again (1 of 2).");
   });
 });
 

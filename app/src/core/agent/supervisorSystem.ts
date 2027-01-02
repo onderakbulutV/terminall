@@ -11,8 +11,8 @@ import { builtin, CUSTOM, type AgentType } from "./types";
 
 export const MAX_REPLY = 2000;
 export const PHASES = ["Plan", "Review", "Build and test", "Delivered"];
-export const NO_SUPERVISOR = "An agent needs an AI supervisor. In Settings › Supervisor, choose Claude Code or Codex with your "
-  + "plan (the built-in splitter can't supervise).";
+export const NO_SUPERVISOR = "Ally needs a model to think with. In Settings › Ally, choose Claude Code or Codex with your "
+  + "plan (it can't think with the built-in splitter).";
 
 // What an agent's log says about auto mode (the page shows these lines, as they are about what you allowed)
 export const AUTO_ON = "Auto mode on: the agent approves its steps itself and allows what its background runs ask, "
@@ -45,7 +45,7 @@ goal can't be reached within them, fail with why.`;
 /** A provider that can supervise: it answers in a given JSON schema. */
 export interface Supervisor {
   readonly label: string;
-  readonly language: string;           // the draft language (Settings › Supervisor)
+  readonly language: string;           // the draft language (Settings › Ally)
   readonly instructions: string;       // the developer's standing instructions
   /** The most characters a step may have (Settings › Agents); DEFAULT_STEP_LIMIT when not given. */
   readonly stepLimit?: number;

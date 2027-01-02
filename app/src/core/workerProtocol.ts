@@ -36,7 +36,7 @@ export type ToDashboard =
   | { type: "settings"; settings: CoreSettings }
   /** An agent call from the window (shared/agent.ts), answered with the same id. */
   | { type: "agent"; id: number; kind: string; args: unknown }
-  /** Settings › Supervisor changed. */
+  /** Settings › Ally changed. */
   | { type: "agentSettings"; settings: AgentSettings }
   /** The main process's answer to a "terminal" request. */
   | { type: "terminalReply"; id: number; result: unknown }

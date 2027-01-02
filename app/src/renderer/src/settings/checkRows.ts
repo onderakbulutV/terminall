@@ -1,4 +1,4 @@
-// Settings › Supervisor's checks before done, without the page: one row for each open project and for each project
+// Settings › Ally's checks before done, without the page: one row for each open project and for each project
 // whose check is kept while it isn't open, and the settings after one row changes.
 
 export interface CheckRow {

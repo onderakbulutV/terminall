@@ -8,8 +8,8 @@ import { useAgentModels } from "../../../settings/useAgentModels";
 import { useSettings } from "../../../store/settings";
 import { draftedByLabel } from "../requestRules";
 
-/** Who supervises, beside the microphone: the model's name, and a menu to choose another among those its CLI lists (or
- *  its CLI's default), the older ones in a submenu, or to change who supervises in Settings. */
+/** What Ally thinks with, beside the microphone: the model's name, and a menu to choose another among those its CLI lists (or
+ *  its CLI's default), the older ones in a submenu, or to choose another coding agent for it in Settings. */
 export function ModelMenu({ provider, model, about }: { provider: string; model: string; about: string }) {
   const view = useSettings((s) => s.view);
   const change = useSettings((s) => s.change);
@@ -36,7 +36,7 @@ export function ModelMenu({ provider, model, about }: { provider: string; model:
       {older.length > 0 && <SubMenu icon={<span className="size-4" />} label={OLDER_MODELS}>{older.map((c) => item(c))}</SubMenu>}
       {status && <p className="max-w-72 px-3 py-1 text-body text-muted">{status}</p>}
       {cli && <MenuSeparator />}
-      <MenuItem icon={<span className="size-4" />} onClick={() => openSettings("supervisor")}>Change who supervises</MenuItem>
+      <MenuItem icon={<span className="size-4" />} onClick={() => openSettings("supervisor")}>Change what Ally thinks with</MenuItem>
     </MenuButton>
   );
 }

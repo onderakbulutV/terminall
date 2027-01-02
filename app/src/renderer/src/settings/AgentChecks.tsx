@@ -4,14 +4,14 @@ import { succeed } from "../feedback/feedback";
 import { checkRows, MAX_CHECK, withCheck, type CheckRow } from "./checkRows";
 import { Field, Group, inputClass, Wide } from "./controls";
 
-/** Settings › Supervisor › Checks before done: a command for each project, run in its folder before an agent there
+/** Settings › Ally › Checks before done: a command for each project, run in its folder before an agent there
  *  counts as done. */
 export function AgentChecks({ saved, onSave }: { saved: Record<string, string>; onSave(checks: Record<string, string>): Promise<boolean> }) {
   const { view } = useAgentView(5000);
   const rows = checkRows(view?.enabled ? view.agentProjects : [], saved);
   return (
     <Group title="Checks before done" tip={"Before an agent counts as done, terminALL runs the project's check in its folder. A "
-      + "failed check goes back to the supervisor with the end of its output, and the agent goes on."}>
+      + "failed check goes back to Ally with the end of its output, and the agent goes on."}>
       {rows.length ? rows.map((row) => (
         <CheckField key={row.root} row={row} save={async (command) => {
           if (await onSave(withCheck(saved, row.root, command))) {
